@@ -1,4 +1,4 @@
-import { TaskReminderOptionId } from '../task.model';
+import { Task, TaskReminderOptionId } from '../task.model';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * DAY_MS;
@@ -95,3 +95,25 @@ export const getRemindAtForPickedTime = (
   due < Date.now() - PICKED_NOW_TOLERANCE_MS
     ? undefined
     : remindOptionToMilliseconds(due, remindOptId);
+
+/**
+ * `remindAt` for a task dropped on a time. An unscheduled task gets the default
+ * reminder, a scheduled one keeps its own lead (or stays without a reminder).
+ */
+export const getRemindAtForDroppedTask = (
+  task: Pick<Task, 'dueWithTime' | 'remindAt' | 'reminderId'>,
+  due: number,
+  defaultRemindOptId: TaskReminderOptionId,
+): number | undefined => {
+  if (!(task.remindAt ?? task.reminderId)) {
+    return task.dueWithTime
+      ? undefined
+      : getRemindAtForPickedTime(due, defaultRemindOptId);
+  }
+  return getRemindAtForPickedTime(
+    due,
+    task.dueWithTime && typeof task.remindAt === 'number'
+      ? millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt)
+      : TaskReminderOptionId.AtStart,
+  );
+};

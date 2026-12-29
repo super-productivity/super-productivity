@@ -949,6 +949,29 @@ describe('ScheduleWeekDragService', () => {
       expect(dispatchedAction.remindAt).toBe(newScheduleTime - THIRTY_MINUTES_MS);
     });
 
+    // Reminders fire as soon as `remindAt` is in the past.
+    it('should not set a reminder when dropping a task on a time that has passed', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+
+      (service as any)._scheduleTask({ ...baseTask }, Date.now() - ONE_HOUR_MS);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.scheduleTaskWithTime.type);
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
+    it('should drop the reminder when moving a task to a time that has passed', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const dueWithTime = Date.now() + ONE_HOUR_MS;
+      const task = { ...baseTask, dueWithTime, remindAt: dueWithTime };
+
+      (service as any)._scheduleTask(task, Date.now() - ONE_HOUR_MS);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.reScheduleTaskWithTime.type);
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
     it('should not add reminder when task already has schedule but no reminder', () => {
       setupTestBed(TaskReminderOptionId.m30);
 

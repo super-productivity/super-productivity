@@ -1,5 +1,6 @@
 import { TaskReminderOptionId } from '../task.model';
 import {
+  getRemindAtForDroppedTask,
   getRemindAtForPickedTime,
   millisecondsDiffToRemindOption,
   remindOptionToMilliseconds,
@@ -137,5 +138,42 @@ describe('getRemindAtForPickedTime', () => {
     expect(
       getRemindAtForPickedTime(due, TaskReminderOptionId.DoNotRemind),
     ).toBeUndefined();
+  });
+});
+
+describe('getRemindAtForDroppedTask', () => {
+  const NOW = new Date(2026, 5, 15, 12, 0, 30).getTime();
+  const YESTERDAY_10_00 = new Date(2026, 5, 14, 10, 0).getTime();
+  const TOMORROW_10_00 = new Date(2026, 5, 16, 10, 0).getTime();
+  const TOMORROW_09_30 = new Date(2026, 5, 16, 9, 30).getTime();
+  const DAY_AFTER_14_00 = new Date(2026, 5, 17, 14, 0).getTime();
+  const DAY_AFTER_13_30 = new Date(2026, 5, 17, 13, 30).getTime();
+  const { m30, h1 } = TaskReminderOptionId;
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(NOW));
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('gives an unscheduled task the default reminder', () => {
+    expect(getRemindAtForDroppedTask({}, TOMORROW_10_00, m30)).toBe(TOMORROW_09_30);
+  });
+
+  it('keeps the lead time of a scheduled task instead of the default', () => {
+    const task = { dueWithTime: TOMORROW_10_00, remindAt: TOMORROW_09_30 };
+    expect(getRemindAtForDroppedTask(task, DAY_AFTER_14_00, h1)).toBe(DAY_AFTER_13_30);
+  });
+
+  it('keeps a scheduled task without a reminder that way', () => {
+    const task = { dueWithTime: TOMORROW_10_00 };
+    expect(getRemindAtForDroppedTask(task, DAY_AFTER_14_00, m30)).toBeUndefined();
+  });
+
+  it('gives no reminder on a time that has passed', () => {
+    const scheduled = { dueWithTime: TOMORROW_10_00, remindAt: TOMORROW_09_30 };
+    expect(getRemindAtForDroppedTask({}, YESTERDAY_10_00, m30)).toBeUndefined();
+    expect(getRemindAtForDroppedTask(scheduled, YESTERDAY_10_00, m30)).toBeUndefined();
   });
 });
