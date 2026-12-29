@@ -82,4 +82,7 @@ export const addCalendarProvider = async (
     },
   });
   await page.goto('/#/tag/TODAY/tasks');
+  // The settings stay in the DOM while the page change animates: a test that
+  // opens them again right away would find two settings pages.
+  await expect(page.locator('config-page')).toHaveCount(0);
 };
