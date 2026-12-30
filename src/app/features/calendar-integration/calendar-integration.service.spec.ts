@@ -37,6 +37,7 @@ import { CalendarIntegrationEvent } from './calendar-integration.model';
 import { HiddenCalendarEventsService } from './hidden-calendar-events.service';
 import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
 import { TaskArchiveService } from '../archive/task-archive.service';
+import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
 import { IS_ONLINE$ } from '../../util/is-online.token';
 
 describe('CalendarIntegrationService', () => {
@@ -45,6 +46,7 @@ describe('CalendarIntegrationService', () => {
   let httpMock: HttpTestingController;
   let subscriptions: Subscription[] = [];
   let isOnline$: BehaviorSubject<boolean>;
+  let isInSyncWindow$: BehaviorSubject<boolean>;
 
   const mockSnackService = {
     open: jasmine.createSpy('open'),
@@ -100,6 +102,7 @@ END:VCALENDAR`;
     localStorage.clear();
     subscriptions = [];
     isOnline$ = new BehaviorSubject<boolean>(true);
+    isInSyncWindow$ = new BehaviorSubject<boolean>(false);
     mockTaskArchiveService.load.and.callFake(emptyArchive);
 
     TestBed.configureTestingModule({
@@ -115,6 +118,7 @@ END:VCALENDAR`;
         }),
         { provide: SnackService, useValue: mockSnackService },
         { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+        { provide: HydrationStateService, useValue: { isInSyncWindow$ } },
         { provide: IS_ONLINE$, useValue: isOnline$ },
       ],
     });
@@ -733,25 +737,6 @@ END:VCALENDAR`;
 
         expect(getEffectiveCheckInterval(remoteProvider)).toBe(customInterval);
       });
-
-      it('should prefer shorter interval in mixed providers scenario', () => {
-        const remoteProvider = createMockProvider({
-          id: 'remote-provider',
-          icalUrl: 'https://example.com/calendar.ics',
-          checkUpdatesEvery: 2 * 60 * 60 * 1000,
-        });
-
-        const fileProvider = createMockProvider({
-          id: 'file-provider',
-          icalUrl: 'file:///home/user/calendar.ics',
-          checkUpdatesEvery: 2 * 60 * 60 * 1000,
-        });
-
-        const remoteInterval = getEffectiveCheckInterval(remoteProvider);
-        const fileInterval = getEffectiveCheckInterval(fileProvider);
-
-        expect(Math.min(remoteInterval, fileInterval)).toBe(LOCAL_FILE_CHECK_INTERVAL);
-      });
     });
 
     describe('memory leak prevention', () => {
@@ -848,7 +833,7 @@ END:VCALENDAR`;
 
     describe('offline', () => {
       const ONE_HOUR_MS = 60 * 60 * 1000;
-      it('should not request while offline and keep the cached emission', fakeAsync(() => {
+      it('keeps local filters live on cached events offline and refreshes on reconnect', fakeAsync(() => {
         const mockProvider = createMockProvider();
         localStorage.setItem(
           'SUP_CAL_EVENTS_CACHE',
@@ -871,18 +856,24 @@ END:VCALENDAR`;
         store.overrideSelector(selectCalendarProviders, [mockProvider]);
         store.refreshState();
 
-        let lastValue: ScheduleCalendarMapEntry[] | undefined;
+        let visible: CalendarIntegrationEvent[] = [];
         subscriptions.push(
           service.calendarEvents$.subscribe((val) => {
-            lastValue = val;
+            visible = val.flatMap((entry) => entry.items);
           }),
         );
         tick(0);
 
         httpMock.expectNone(mockProvider.icalUrl);
-        expect(lastValue?.flatMap((e) => e.items).map((i) => i.id)).toEqual([
-          'cached-ev',
-        ]);
+        expect(visible.map((i) => i.id)).toEqual(['cached-ev']);
+        const [cachedEvent] = visible;
+        service.skipCalendarEvent(cachedEvent);
+        expect(visible).toEqual([]);
+        service.unskipCalendarEvents([cachedEvent.id]);
+        expect(visible).toEqual([cachedEvent]);
+        TestBed.inject(HiddenCalendarEventsService).hideEvent(cachedEvent);
+        expect(visible).toEqual([]);
+        httpMock.expectNone(mockProvider.icalUrl);
 
         isOnline$.next(true);
         tick(0);
@@ -1021,20 +1012,17 @@ END:VCALENDAR`;
         discardPeriodicTasks();
       }));
 
-      it('should use default interval when all providers are disabled', () => {
-        const disabledProvider = createMockProvider({
-          isEnabled: false,
-          icalUrl: 'https://example.com/calendar.ics',
-        });
-
-        // Access private method via any cast for testing
-        const interval = (service as any)._getCombinedRefreshInterval(
-          [disabledProvider],
-          [],
-        );
-
-        expect(interval).toBe(2 * 60 * 60 * 1000); // Default 2 hours
-      });
+      it('skips providers with a missing URL', fakeAsync(() => {
+        store.overrideSelector(selectCalendarProviders, [
+          createMockProvider({ icalUrl: '' }),
+        ]);
+        store.refreshState();
+        const request = spyOn(service, 'requestEventsForSchedule$');
+        subscriptions.push(service.calendarEvents$.subscribe());
+        tick(0);
+        expect(request).not.toHaveBeenCalled();
+        discardPeriodicTasks();
+      }));
     });
 
     describe('caching', () => {
@@ -1644,86 +1632,6 @@ END:VCALENDAR`;
     });
   });
 
-  describe('_getCombinedRefreshInterval', () => {
-    it('should return default interval for empty provider list', () => {
-      const interval = (service as any)._getCombinedRefreshInterval([], []);
-      expect(interval).toBe(2 * 60 * 60 * 1000);
-    });
-
-    it('should return minimum interval from multiple providers', () => {
-      const provider1 = createMockProvider({
-        id: 'p1',
-        isEnabled: true,
-        checkUpdatesEvery: 60 * 60 * 1000, // 1 hour
-      });
-
-      const provider2 = createMockProvider({
-        id: 'p2',
-        isEnabled: true,
-        checkUpdatesEvery: 30 * 60 * 1000, // 30 minutes
-      });
-
-      const interval = (service as any)._getCombinedRefreshInterval(
-        [provider1, provider2],
-        [],
-      );
-      expect(interval).toBe(30 * 60 * 1000);
-    });
-
-    it('should ignore disabled providers', () => {
-      const enabledProvider = createMockProvider({
-        id: 'enabled',
-        isEnabled: true,
-        checkUpdatesEvery: 60 * 60 * 1000, // 1 hour
-      });
-
-      const disabledProvider = createMockProvider({
-        id: 'disabled',
-        isEnabled: false,
-        checkUpdatesEvery: 10 * 60 * 1000, // 10 minutes - shorter but disabled
-      });
-
-      const interval = (service as any)._getCombinedRefreshInterval(
-        [enabledProvider, disabledProvider],
-        [],
-      );
-      expect(interval).toBe(60 * 60 * 1000);
-    });
-
-    it('should ignore providers without URL', () => {
-      const providerWithUrl = createMockProvider({
-        id: 'with-url',
-        isEnabled: true,
-        icalUrl: 'https://example.com/cal.ics',
-        checkUpdatesEvery: 60 * 60 * 1000,
-      });
-
-      const providerWithoutUrl = createMockProvider({
-        id: 'without-url',
-        isEnabled: true,
-        icalUrl: '',
-        checkUpdatesEvery: 10 * 60 * 1000,
-      });
-
-      const interval = (service as any)._getCombinedRefreshInterval(
-        [providerWithUrl, providerWithoutUrl],
-        [],
-      );
-      expect(interval).toBe(60 * 60 * 1000);
-    });
-
-    it('should use LOCAL_FILE_CHECK_INTERVAL for file:// provider', () => {
-      const fileProvider = createMockProvider({
-        isEnabled: true,
-        icalUrl: 'file:///home/user/calendar.ics',
-        checkUpdatesEvery: 2 * 60 * 60 * 1000, // Configured as 2 hours
-      });
-
-      const interval = (service as any)._getCombinedRefreshInterval([fileProvider], []);
-      expect(interval).toBe(LOCAL_FILE_CHECK_INTERVAL); // Should be 5 minutes
-    });
-  });
-
   describe('constructor', () => {
     it('should load skipped events from localStorage on init', () => {
       const skippedIds = ['event-1', 'event-2'];
@@ -2019,6 +1927,37 @@ END:VCALENDAR`;
       expect(fetchVisibleEventIds([], MOCK_ICAL_DATA)).not.toContain('test-event-1');
     }));
 
+    it('updates links on refresh and after sync even when active IDs stay empty', fakeAsync(() => {
+      const provider = createMockProvider();
+      store.overrideSelector(selectCalendarProviders, [provider]);
+      store.refreshState();
+      let ids: string[] = [];
+      subscriptions.push(
+        service.calendarEvents$.subscribe((entries) => {
+          ids = entries.flatMap((entry) => entry.items.map((item) => item.id));
+        }),
+      );
+      tick(0);
+      httpMock.expectOne(provider.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+      expect(ids).toContain('test-event-1');
+
+      mockTaskArchiveService.load.and.returnValue(
+        archiveOf([{ id: 'archivedTask1', issueId: 'test-event-1', issueType: 'ICAL' }]),
+      );
+      service.triggerRefresh();
+      httpMock.expectOne(provider.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+      expect(ids).not.toContain('test-event-1');
+
+      isInSyncWindow$.next(true);
+      mockTaskArchiveService.load.and.callFake(emptyArchive);
+      isInSyncWindow$.next(false);
+      flushMicrotasks();
+      expect(ids).toContain('test-event-1');
+      discardPeriodicTasks();
+    }));
+
     it('still shows an event whose matching archived task is NOT a calendar task', fakeAsync(() => {
       // A non-calendar archived task (e.g. a GitHub issue) sharing the id must not
       // suppress the calendar event — isCalendarIssueTask gates the contribution.
@@ -2100,6 +2039,10 @@ END:VCALENDAR`;
   });
 
   describe('multiple providers', () => {
+    beforeEach(async () => {
+      await loadIcalModule();
+    });
+
     it('should fetch from multiple providers in parallel', fakeAsync(() => {
       const provider1 = createMockProvider({
         id: 'provider-1',
@@ -2200,8 +2143,8 @@ END:VCALENDAR`;
       freshStore.refreshState();
       tick(100);
 
-      // Should have received data (either from cache fallback or provider 2)
-      expect(lastValue).toBeDefined();
+      expect(lastValue[0].items[0].id).toBe('cached-event-provider-1');
+      expect(lastValue[1].items[0].id).toBe('test-event-2');
 
       sub.unsubscribe();
       discardPeriodicTasks();
@@ -2281,7 +2224,36 @@ END:VCALENDAR`;
       discardPeriodicTasks();
     }));
 
-    it('should use shortest interval among all providers', fakeAsync(() => {
+    it('shows and caches one feed while another has not answered yet', fakeAsync(() => {
+      const slow = createMockProvider({ id: 'slow', icalUrl: 'https://slow.com/a.ics' });
+      const fast = createMockProvider({ id: 'fast', icalUrl: 'https://fast.com/a.ics' });
+      store.overrideSelector(selectCalendarProviders, [slow, fast]);
+      store.refreshState();
+
+      let visible: CalendarIntegrationEvent[] = [];
+      subscriptions.push(
+        service.calendarEvents$.subscribe((val) => {
+          visible = val.flatMap((entry) => entry.items);
+        }),
+      );
+      tick(0);
+      const pending = httpMock.expectOne(slow.icalUrl);
+      httpMock.expectOne(fast.icalUrl).flush(MOCK_ICAL_DATA_2);
+      tick(0);
+
+      expect(visible.length).toBeGreaterThan(0);
+      expect(visible.every((ev) => ev.calProviderId === 'fast')).toBe(true);
+      expect(localStorage.getItem('SUP_CAL_EVENTS_CACHE')).toContain('"fast"');
+
+      pending.flush(MOCK_ICAL_DATA);
+      tick(0);
+      expect(new Set(visible.map((ev) => ev.calProviderId))).toEqual(
+        new Set(['slow', 'fast']),
+      );
+      discardPeriodicTasks();
+    }));
+
+    it('polls each feed on its own interval without reloading the archive', fakeAsync(() => {
       const provider1 = createMockProvider({
         id: 'slow-provider',
         icalUrl: 'https://slow.com/calendar.ics',
@@ -2296,6 +2268,7 @@ END:VCALENDAR`;
       store.overrideSelector(selectCalendarProviders, [provider1, provider2]);
       store.refreshState();
 
+      mockTaskArchiveService.load.calls.reset();
       const sub = service.calendarEvents$.subscribe(() => {});
       subscriptions.push(sub);
 
@@ -2304,13 +2277,20 @@ END:VCALENDAR`;
       httpMock.expectOne(provider1.icalUrl).flush(MOCK_ICAL_DATA);
       httpMock.expectOne(provider2.icalUrl).flush(MOCK_ICAL_DATA_2);
 
-      // Wait for shortest interval (1 minute)
       tick(60000);
+      httpMock.expectNone(provider1.icalUrl);
+      httpMock.expectOne(provider2.icalUrl).flush(MOCK_ICAL_DATA_2);
 
-      // Both should refresh at the shortest interval
+      tick(60000);
       httpMock.expectOne(provider1.icalUrl).flush(MOCK_ICAL_DATA);
       httpMock.expectOne(provider2.icalUrl).flush(MOCK_ICAL_DATA_2);
 
+      expect(mockTaskArchiveService.load).toHaveBeenCalledTimes(1);
+      service.triggerRefresh();
+      httpMock.expectOne(provider1.icalUrl).flush(MOCK_ICAL_DATA);
+      httpMock.expectOne(provider2.icalUrl).flush(MOCK_ICAL_DATA_2);
+      tick(0);
+      expect(mockTaskArchiveService.load).toHaveBeenCalledTimes(2);
       discardPeriodicTasks();
     }));
 
@@ -2483,24 +2463,6 @@ END:VCALENDAR`;
   });
 
   describe('edge cases', () => {
-    it('should handle provider with undefined icalUrl', () => {
-      const provider = createMockProvider({
-        icalUrl: undefined as unknown as string,
-      });
-
-      const interval = (service as any)._getCombinedRefreshInterval([provider], []);
-      expect(interval).toBe(2 * 60 * 60 * 1000); // Default interval
-    });
-
-    it('should handle provider with null icalUrl', () => {
-      const provider = createMockProvider({
-        icalUrl: null as unknown as string,
-      });
-
-      const interval = (service as any)._getCombinedRefreshInterval([provider], []);
-      expect(interval).toBe(2 * 60 * 60 * 1000); // Default interval
-    });
-
     it('should handle very short check interval', fakeAsync(() => {
       const mockProvider = createMockProvider({
         checkUpdatesEvery: 1000, // 1 second
@@ -2837,8 +2799,10 @@ END:VCALENDAR`;
       tick(100);
       flushMicrotasks();
 
-      expect(getNewIssuesForBacklog).toHaveBeenCalled();
+      expect(getNewIssuesForBacklog).toHaveBeenCalledTimes(1);
       expect(emissions[emissions.length - 1]).toContain('gcal-evt-1');
+      tick(60000);
+      expect(getNewIssuesForBacklog).toHaveBeenCalledTimes(2);
 
       sub.unsubscribe();
       discardPeriodicTasks();
