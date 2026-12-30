@@ -680,6 +680,8 @@ The lead session thinks that field sync should replace today's sync one day with
 
 If it doesn't get there, the lead session says so, and advises to stop without an attack.
 
+What the lead session checks with, and a quick trial of some repairs, is in [its own folder](lead-tools/README.md).
+
 **The two lines of the attack** are the same as in [the third one](#the-third-attack):
 
 | What           | Good enough when                                                                                                                               |
@@ -688,7 +690,7 @@ If it doesn't get there, the lead session says so, and advises to stop without a
 | 14 unseen days | At most 1 is wrong                                                                                                                             |
 
 - **The reader is fresh.** It gets the same brief as the one before, except for the commit, and not the lists of earlier faults. The referee picks the 13 scenes by its rules from before, and writes down what is right before it plays them, each one twice.
-- **Today's sync is the same build as in the attacks before,** so that the line doesn't move. The scenes are also played with `master` of that day, and the report says where that differs.
+- **Today's sync is the same build as in the attacks before,** so that the line doesn't move. [A script](lead-tools/today-for-comparison.sh) makes it again. The scenes are also played with `master` of that day, and the report says where that differs.
 - **A fault that is known and not repaired by then counts** like any other. A scene or a day only gets changed if it has a mistake itself. Then it's played again with both.
 - **Both met:** the maintainer's own 30 days start, with the repaired version in the app that is [ready for them](#field-sync-in-practice).
 - **One missed:** field sync stays on its branch for good, and today's sync stays. The connector doesn't depend on it.

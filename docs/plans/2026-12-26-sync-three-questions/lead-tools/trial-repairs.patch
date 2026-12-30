@@ -1,0 +1,133 @@
+diff --git a/src/app/field-sync/core/capture.ts b/src/app/field-sync/core/capture.ts
+index 36f0611def..0d308b4db8 100644
+--- a/src/app/field-sync/core/capture.ts
++++ b/src/app/field-sync/core/capture.ts
+@@ -128,6 +128,14 @@ export const capture = (
+     if (isOnly && DEFECT.is !== 'allMeant') only.add(entity);
+     if (number) numbers.set(entity, number);
+   }
++  const subsOf = (flat: Flat, id: string): number =>
++    flat.lists.get(`sub:${nameOf(id)}`)?.ids.length ?? 0;
++  const isTurning = (id: string): boolean =>
++    !force &&
++    typeOf(id) === 'task' &&
++    was.has(id) &&
++    now.has(id) &&
++    !subsOf(was, id) !== !subsOf(now, id);
+   let ofThisIntent: string | undefined;
+   let written = 0;
+   const writeAutomatic = (id: string, cells: Cells): void => {
+@@ -180,8 +188,10 @@ export const capture = (
+     const at = row && (read(row, 'at') as [number, string] | undefined);
+     // A time on another day is not read any more; clearing it could undo a time that
+     // another device has set meanwhile for the day this one plans.
+-    if (!cells['at']) {
+-      if (at && at[1] === cells['day']) changed['at'] = undefined;
++    if ('day' in changed || 'at' in changed) {
++      changed['day'] = cells['day'];
++      if (cells['at']) changed['at'] = cells['at'];
++      else if (at) changed['at'] = undefined;
+       else delete changed['at'];
+     }
+     // Where it is another day at that time, the row can name that one. A time is only read
+@@ -314,7 +324,7 @@ export const capture = (
+         changed['archived'] = undefined;
+     }
+     // Its last subtask is gone, so its own estimate counts again. Nobody typed that.
+-    if (before && !force && 'timeEstimate' in changed && !('timeEstimate' in before)) {
++    if (before && !force && 'timeEstimate' in changed && (!('timeEstimate' in before) || isTurning(id))) {
+       writeAutomatic(id, { timeEstimate: changed['timeEstimate'] });
+       delete changed['timeEstimate'];
+     }
+@@ -486,7 +496,7 @@ export const capture = (
+         const parent = store.rows.get(`task:${now.cells.get(id)?.['parentId']}`);
+         const isCutOff =
+           raw < 0 && raw < old && !(parent && readCounter(parent, name) > 0);
+-        const how = isCutOff
++        const how = isCutOff || isTurning(id)
+           ? 'set'
+           : (numbers.get(id) ?? (delta < 0 && typeOf(id) === 'task' ? 'set' : 'add'));
+         if (how === 'set' && DEFECT.is !== 'subtract') {
+@@ -503,7 +513,9 @@ export const capture = (
+     }
+     wrote.push([id, changed]);
+   }
+-  for (const [id, changed] of wrote) writeCounted(id, changed);
++  for (const [id, changed] of wrote)
++    if (isTurning(id)) writeAutomatic(id, changed);
++    else writeCounted(id, changed);
+   // Every device notes when it saw the day start and end; the earliest and the latest
+   // count. Only an edit by hand can move a start back or an end forward.
+   for (const [id, session] of now.sessions) {
+@@ -513,7 +525,7 @@ export const capture = (
+       const [old, value] = [before[edge], session[edge]];
+       if (value === undefined || (value === old && !force)) continue;
+       const isWider = old === undefined || (edge === 's' ? value < old : value > old);
+-      const isPlain = force || !isWider || DEFECT.is === 'newestSession';
++      const isPlain = force || !isWider || !!named.get(id)?.includes(edge) || DEFECT.is === 'newestSession';
+       changed[isPlain ? edge : `${edge}/${store.clock.device}`] = value;
+     }
+     writeCounted(id, changed);
+diff --git a/src/app/field-sync/core/project.ts b/src/app/field-sync/core/project.ts
+index 4d79e657de..f068d7cb7b 100644
+--- a/src/app/field-sync/core/project.ts
++++ b/src/app/field-sync/core/project.ts
+@@ -186,7 +186,7 @@ export const project = (
+       for (const name of ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'])
+         delete entity[name];
+       // One that was done already may have no date: old versions did not note it.
+-      if (read(row, 'archived') === true && !entity['isDone']) {
++      if (isArchived(row) && !parentOf(id) && !entity['isDone']) {
+         entity['isDone'] = true;
+         entity['doneOn'] = parseInt(row['archived'][0].slice(0, 9), 36);
+       }
+diff --git a/src/app/field-sync/meaning-of-actions.ts b/src/app/field-sync/meaning-of-actions.ts
+index c2e335937a..53d240495e 100644
+--- a/src/app/field-sync/meaning-of-actions.ts
++++ b/src/app/field-sync/meaning-of-actions.ts
+@@ -8,11 +8,14 @@ import {
+ import {
+   addSimpleCounter,
+   setSimpleCounterCounterForDate,
++  setSimpleCounterCounterToday,
+ } from '../features/simple-counter/store/simple-counter.actions';
+ import {
+   removeTimeSpent,
+   roundTimeSpentForDay,
+ } from '../features/tasks/store/task.actions';
++import { updateWorkContextData } from '../features/time-tracking/store/time-tracking.actions';
++import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
+ import { Meaning, NamedWrite } from './core/capture';
+ 
+ /**
+@@ -67,6 +70,16 @@ const namedWrites = (action: Action): NamedWrite[] => {
+       field: 'timeSpentOnDay',
+       number: 'set',
+     }));
++  if (type === setSimpleCounterCounterToday.type && a['newVal'] === 0)
++    return [{ entity: `habit:${id}`, field: 'countOnDay', number: 'set' }];
++  if (/applyShortSyntax/.test(type) && (a['taskChanges'] as object | undefined) && 'timeSpentOnDay' in (a['taskChanges'] as object))
++    return [{ entity: `task:${id}`, field: 'timeSpentOnDay', number: 'set' }];
++  if (type === updateWorkContextData.type) {
++    const { ctx, date, updates } = action as unknown as { ctx: { id: string; type: string }; date: string; updates: object };
++    const fields = Object.keys(updates);
++    if (fields.length === 1)
++      return [{ entity: `tt:${ctx.type.toLowerCase()}:${ctx.id}:${date}`, field: fields[0], number: 'set' }];
++  }
+   // A tap says by how much (#12927): only a typed number replaces what others did.
+   if (type === setSimpleCounterCounterForDate.type && !a['increaseBy'])
+     return [{ entity: `habit:${id}`, field: 'countOnDay', number: 'set' }];
+@@ -94,6 +107,13 @@ const namedWrites = (action: Action): NamedWrite[] => {
+   const due = (task: string): NamedWrite[] => [
+     { entity: `task:${task}`, field: 'dueDay' },
+   ];
++  // TRIAL: a snooze sends the old time once more. Only the reminder is meant.
++  const before = a['task'] as { dueWithTime?: number } | undefined;
++  if (
++    type === TaskSharedActions.reScheduleTaskWithTime.type &&
++    before?.dueWithTime === a['dueWithTime']
++  )
++    return [];
+   if (/planTasksForToday/i.test(type)) return (a['taskIds'] as string[]).flatMap(due);
+   if (/Schedule|Plan Task/i.test(type) && id) return due(id);
+   return [];
