@@ -102,19 +102,18 @@ export const getSnappedDragTopRow = (
  * @param startMinutes - Minute of the day the block starts at
  * @param draggedEndMinutes - Minute of the day under the dragged edge
  * @param snapMinutes - Step the end snaps to
- * @param isFixedStart - False for a block the app places by itself, such as the
- * first one of today, which starts now: its length snaps instead of its end
+ * @param originMinutes - Where the steps are counted from: midnight, or for a
+ * block without a fixed start the minute that makes its length snap instead
  */
 export const getSnappedResizeEndMinutes = (
   startMinutes: number,
   draggedEndMinutes: number,
   snapMinutes: number = SCHEDULE_SNAP_MINUTES,
-  isFixedStart: boolean = true,
+  originMinutes: number = 0,
 ): number => {
-  const origin = isFixedStart ? 0 : startMinutes;
   const toStep = (minutes: number, round: (steps: number) => number): number => {
-    const snappedLength = round((minutes - origin) / snapMinutes) * snapMinutes;
-    return origin + snappedLength;
+    const snappedLength = round((minutes - originMinutes) / snapMinutes) * snapMinutes;
+    return originMinutes + snappedLength;
   };
   const snappedEnd = toStep(draggedEndMinutes, Math.round);
   const minEnd = toStep(startMinutes + SCHEDULE_MIN_RESIZE_MINUTES, Math.ceil);

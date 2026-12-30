@@ -64,6 +64,17 @@ interface BlockMinutes {
   renderedEndMinutes: number;
 }
 
+interface GrabbedBlock extends BlockMinutes {
+  isFixedStart: boolean;
+  /**
+   * Time left after the block's end: what follows another block the task is split
+   * around, what is past midnight, or the minute that rounding takes off a timed
+   * block while it is tracked, which starts now.
+   */
+  restMinutes: number;
+  isCutAtMidnight: boolean;
+}
+
 const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   SVEType.RepeatProjection,
   SVEType.RepeatProjectionSplit,
@@ -637,7 +648,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   /** Minute of the day the dragged bottom edge snaps to; null when not resizing. */
   private readonly _resizeEndMinutes = signal<number | null>(null);
   /** The block as it was grabbed: one that starts now moves on with the clock. */
-  private readonly _resizedBlock = signal<BlockMinutes | null>(null);
+  private readonly _resizedBlock = signal<GrabbedBlock | null>(null);
   private _startY = 0;
   private _startHeight = 0;
   private _lastResizeClientY = 0;
@@ -650,12 +661,14 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (endMinutes === null || !block) {
       return null;
     }
-    const { startMinutes } = block;
+    const { startMinutes, isFixedStart, isCutAtMidnight, restMinutes } = block;
+    // The rest of a task split around another block stays part of its length.
+    const shownRest = isFixedStart || isCutAtMidnight ? 0 : restMinutes;
     // formatTime only reads the clock time; any date without a DST change works.
     const startTimestamp = new Date(2000, 0, 1, 0, startMinutes).getTime();
     return formatScheduleDragPreviewLabel({
       startTimestamp,
-      durationInHours: (endMinutes - startMinutes) / 60,
+      durationInHours: (endMinutes - startMinutes + shownRest) / 60,
       formatTime: (timestamp) => this._dateTimeFormatService.formatTime(timestamp),
       isWithDuration: true,
     });
@@ -706,7 +719,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     this._startY = event.clientY;
     this._lastResizeClientY = event.clientY;
     this._startHeight = this._elRef.nativeElement.offsetHeight;
-    const block = this._getBlockMinutes();
+    const block = this._getGrabbedBlock();
     this._resizedBlock.set(block);
     this._resizeEndMinutes.set(block.endMinutes);
 
@@ -754,18 +767,26 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     const pxPerMinute = gridContainer.getBoundingClientRect().height / (24 * 60);
     const { startMinutes, endMinutes, renderedEndMinutes } = block;
+    // A block without a fixed start snaps its length, with the rest it is split from.
+    const snapOrigin = block.isFixedStart
+      ? 0
+      : startMinutes - (block.isCutAtMidnight ? 0 : block.restMinutes);
     const draggedMinutes = (clientY - this._startY) / pxPerMinute;
     // A press that moves less than half a row is a click, which opens the task: on
     // a 5 minute block the handle is a good part of it. So the end stays put.
-    const newEndMinutes =
+    let newEndMinutes =
       Math.abs(draggedMinutes) < 60 / FH / 2
         ? endMinutes
         : getSnappedResizeEndMinutes(
             startMinutes,
             endMinutes + draggedMinutes,
             getScheduleSnapMinutes(isFineSnap),
-            this.se().type === SVEType.ScheduledTask,
+            snapOrigin,
           );
+    if (draggedMinutes < 0) {
+      // The shortest step can be longer than a short block already is.
+      newEndMinutes = Math.min(newEndMinutes, endMinutes);
+    }
 
     this._resizeEndMinutes.set(newEndMinutes);
     const heightDelta = (newEndMinutes - renderedEndMinutes) * pxPerMinute;
@@ -785,11 +806,12 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     // The block shows the time left, so the estimate changes by however much
     // its end moved; time already spent stays counted.
     let changeInMinutes = newEndMinutes - block.endMinutes;
-    const hiddenMinutes = changeInMinutes && this._getMinutesPastMidnight(t, block);
-    if (hiddenMinutes > 0) {
-      // Made shorter, a block cut off at midnight gets the length it was dropped
-      // at, so the time it doesn't show goes as well. It can't be made longer.
-      changeInMinutes = changeInMinutes < 0 ? changeInMinutes - hiddenMinutes : 0;
+    if (block.isCutAtMidnight && changeInMinutes > 0) {
+      changeInMinutes = 0;
+    } else if (changeInMinutes !== 0 && (block.isFixedStart || block.isCutAtMidnight)) {
+      // The task ends where the block was dropped: a block cut off at midnight and
+      // made shorter loses what it doesn't show as well.
+      changeInMinutes -= block.restMinutes;
     }
     const changeInMs = changeInMinutes * 60 * 1000;
     if (changeInMs !== 0) {
@@ -818,23 +840,33 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** How much of the time left is cut off the block because the day ends first. */
-  private _getMinutesPastMidnight(t: TaskCopy, block: BlockMinutes): number {
-    // A block that starts within a minute can end up to a minute before midnight.
-    if (block.endMinutes < MINUTES_PER_DAY - 1) {
-      return 0;
-    }
-    let timeLeft = getTimeLeftForTask(t);
-    if (this.se().type === SVEType.ScheduledTask && t.dueWithTime) {
+  /** The block as it is grabbed, with what its rows don't show of the task. */
+  private _getGrabbedBlock(): GrabbedBlock {
+    const block = this._getBlockMinutes();
+    const { startMinutes, endMinutes } = block;
+    const t = this.task();
+    const isFixedStart = this.se().type === SVEType.ScheduledTask;
+    let uncutEnd = endMinutes;
+    if (t && isFixedStart && t.dueWithTime) {
       const { start, end } = getScheduledTaskInterval(
         { ...t, dueWithTime: t.dueWithTime },
         this._taskService.currentTaskId(),
         Date.now(),
       );
-      timeLeft = end - start;
+      const startDate = new Date(start);
+      const startOfHour = startDate.getHours() * 60;
+      const minutesToEnd = (end - startDate.setMinutes(0, 0, 0)) / 60000;
+      uncutEnd = startOfHour + Math.round(minutesToEnd);
+    } else if (t && !isFixedStart) {
+      uncutEnd = startMinutes + Math.floor(getTimeLeftForTask(t) / 60000);
     }
-    const shownMinutes = block.endMinutes - block.startMinutes;
-    return Math.max(0, Math.floor(timeLeft / 60000) - shownMinutes);
+    return {
+      ...block,
+      isFixedStart,
+      restMinutes: Math.max(0, uncutEnd - endMinutes),
+      // A block that starts within a minute can end up to a minute before midnight.
+      isCutAtMidnight: endMinutes >= MINUTES_PER_DAY - 1 && uncutEnd > endMinutes,
+    };
   }
 
   /**

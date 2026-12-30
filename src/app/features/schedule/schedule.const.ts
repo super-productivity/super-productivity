@@ -59,8 +59,8 @@ export const FH = 12;
 
 /**
  * Creating a block on the schedule snaps both its edges to this step, moving
- * one snaps its start, and resizing one snaps its end; the grid itself has
- * 5-minute rows (FH).
+ * one snaps its start, and resizing one snaps its end, or its length when it
+ * has no fixed start; the grid itself has 5-minute rows (FH).
  */
 export const SCHEDULE_SNAP_MINUTES = 15;
 

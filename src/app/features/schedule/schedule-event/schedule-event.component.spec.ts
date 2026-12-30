@@ -56,7 +56,13 @@ const makeTaskScheduleEvent = (overlap?: ScheduleEvent['overlap']): ScheduleEven
   startHours: 10,
   timeLeftInHours: 1,
   overlap,
-  data: { id: 'task-1', title: 'Task', timeEstimate: 3600000 } as any,
+  data: {
+    id: 'task-1',
+    title: 'Task',
+    timeEstimate: 3600000,
+    timeSpent: 0,
+    subTaskIds: [],
+  } as any,
 });
 
 describe('ScheduleEventComponent – isReferenceCalendar', () => {
@@ -489,7 +495,13 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           type: SVEType.ScheduledTask,
           startHours: 613 / 60,
           timeLeftInHours: 0.5,
-          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
+          data: {
+            id: 'task-1',
+            title: 'Task',
+            timeEstimate: 30 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          },
         });
         fixture.detectChanges();
         handle.dispatchEvent(
@@ -531,7 +543,13 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         const event = {
           startHours: 607 / 60,
           timeLeftInHours: 0.5,
-          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 } as any,
+          data: {
+            id: 'task-1',
+            title: 'Task',
+            timeEstimate: 30 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          } as any,
         };
         const dispatchSpy = resizeTo(event, 126);
         expect(component.resizeLabel()).toContain('(45m)');
@@ -572,6 +590,72 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(30));
       });
 
+      it('should count the rest of a task that is split around another block', () => {
+        // 10:07 to a meeting at 10:30, and 37 of its 60 minutes after that
+        const dispatchSpy = resizeTo(
+          {
+            type: SVEType.SplitTaskPlannedForDay,
+            startHours: 607 / 60,
+            timeLeftInHours: 23 / 60,
+            data: {
+              ...taskPastMidnight.data,
+              dueWithTime: undefined,
+              timeEstimate: 3600000,
+            },
+          },
+          76,
+        );
+        expect(component.resizeLabel()).toContain('(45m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(45));
+      });
+
+      it('should end a tracked task where it is dropped', () => {
+        // booked from 9:00 to 10:00 and tracked at 9:37:10, which leaves 22 whole minutes
+        jasmine.clock().install();
+        try {
+          jasmine.clock().mockDate(new Date(2026, 0, 5, 9, 37, 10));
+          (TestBed.inject(TaskService).currentTaskId as any).set('task-1');
+          const dispatchSpy = resizeTo(
+            {
+              type: SVEType.ScheduledTask,
+              startHours: 577 / 60,
+              timeLeftInHours: 22 / 60,
+              data: {
+                ...taskPastMidnight.data,
+                dueWithTime: new Date(2026, 0, 5, 9).getTime(),
+                timeEstimate: 3600000,
+              },
+            },
+            132,
+          );
+          expect(component.resizeLabel()).toContain('(38m)');
+          document.dispatchEvent(new MouseEvent('mouseup'));
+
+          expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(75));
+        } finally {
+          jasmine.clock().uninstall();
+        }
+      });
+
+      it('should not make a short block longer when its end is dragged up', () => {
+        const dispatchSpy = resizeTo(
+          {
+            timeLeftInHours: 10 / 60,
+            data: {
+              ...taskPastMidnight.data,
+              dueWithTime: undefined,
+              timeEstimate: 600000,
+            },
+          },
+          88,
+        );
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
       it('should keep the time past midnight when the end stays there', () => {
         const dispatchSpy = resizeTo(taskPastMidnight, 200);
         document.dispatchEvent(new MouseEvent('mouseup'));
@@ -589,7 +673,13 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           ...makeTaskScheduleEvent(),
           startHours: 1436 / 60,
           timeLeftInHours: 4 / 60,
-          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
+          data: {
+            id: 'task-1',
+            title: 'Task',
+            timeEstimate: 30 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          },
         });
         fixture.detectChanges();
         handle.dispatchEvent(
