@@ -540,17 +540,23 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
           }));
         }
 
-        it('deletes the block when a rename directly follows the clear', fakeAsync(() => {
-          for (const changes of [{ dueWithTime: null }, { title: 'Renamed' }]) {
-            store.dispatch(
-              TaskSharedActions.updateTask({ task: { id: timed.id, changes } }),
-            );
-          }
-          tick(10000);
+        for (const clear of [
+          { dueWithTime: null },
+          { dueWithTime: null, dueDay: null },
+        ]) {
+          const fields = Object.keys(clear).join(' and ');
+          it(`deletes the block when a rename directly follows clearing ${fields}`, fakeAsync(() => {
+            for (const changes of [clear, { title: 'Renamed' }]) {
+              store.dispatch(
+                TaskSharedActions.updateTask({ task: { id: timed.id, changes } }),
+              );
+            }
+            tick(10000);
 
-          expect(deletedIds()).toEqual([timed.id]);
-          expect(upsertEvent).not.toHaveBeenCalled();
-        }));
+            expect(deletedIds()).toEqual([timed.id]);
+            expect(upsertEvent).not.toHaveBeenCalled();
+          }));
+        }
 
         // Only while that option is on does the day have a block to replace.
         const count = isAutoTimeBlockAllDay ? 1 : 0;
@@ -594,6 +600,16 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
       expect(upsertAllDayEvent.calls.mostRecent().args[1].dueDay).toBe('2026-05-16');
       expect(deleteEvent).not.toHaveBeenCalled();
       expect(upsertEvent).not.toHaveBeenCalled();
+    }));
+
+    // A script that sends all fields also sends the empty time.
+    it('keeps the all-day block of an overdue task renamed with an empty time', fakeAsync(() => {
+      const overdue = createMockTask({ id: 'overdue', dueDay: '2026-05-13' });
+      setup([overdue], { isAutoTimeBlockAllDay: true });
+      update(overdue.id, { title: 'Renamed', dueWithTime: null });
+
+      expect(upsertAllDayEvent).toHaveBeenCalledTimes(1);
+      expect(deleteEvent).not.toHaveBeenCalled();
     }));
 
     it('deletes the block when a day replaces the time while all-day blocks are off', fakeAsync(() => {

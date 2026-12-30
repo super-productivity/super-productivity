@@ -14,7 +14,6 @@ import {
   map,
   mergeMap,
   pairwise,
-  scan,
   withLatestFrom,
 } from 'rxjs/operators';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -49,10 +48,9 @@ import { shouldScopePluginOAuth } from '../../../plugins/oauth/plugin-oauth-toke
  * - `upsert` / `upsertIfScheduled`: write the task's current block, if it has one.
  * - `upsertIfTimed` (a poll changed the task): write its timed block only, so a
  *   poll never creates an all-day block.
- * - `resync` (a task's day changed, or `updateTask` changed its time): like
- *   `upsertIfScheduled`, and while all-day blocks are on (`isAutoTimeBlockAllDay`)
- *   it deletes the block of a task left with neither a time nor a day, or moved to
- *   a past day.
+ * - `resync` (a task's day changed): like `upsertIfScheduled`, and while all-day
+ *   blocks are on (`isAutoTimeBlockAllDay`) it deletes the block of a task left
+ *   with neither a time nor a day, or moved to a past day.
  * - `delete`: remove the block (while all-day blocks are on, a task left with a
  *   day gets its all-day block instead).
  */
@@ -178,17 +176,7 @@ export class TimeBlockSyncEffects {
         groupBy(({ taskId, operation }) => `${operation === 'upsertIfTimed'}:${taskId}`, {
           duration: (g) => g.pipe(debounceTime(COALESCE_MS * 5)),
         }),
-        mergeMap((request$) =>
-          request$.pipe(
-            // A rename right after must not replace the delete a cleared time needs.
-            scan((prev, next) =>
-              prev.operation === 'resync' && next.operation === 'upsertIfScheduled'
-                ? prev
-                : next,
-            ),
-            debounceTime(COALESCE_MS),
-          ),
-        ),
+        mergeMap((request$) => request$.pipe(debounceTime(COALESCE_MS))),
         mergeMap(
           ({ taskId, operation }) =>
             this._queueTimeBlockOperation(taskId, { type: operation }),
@@ -259,7 +247,9 @@ export class TimeBlockSyncEffects {
           if (!clearedTasks.length) return EMPTY;
           // `upsertOnTaskChange$` handles the other actions while all-day blocks are on.
           const isAllDayHandled =
-            action.type !== TaskSharedActions.convertToMainTask.type;
+            action.type === TaskSharedActions.updateTask.type
+              ? !!action.task.changes.dueDay
+              : action.type !== TaskSharedActions.convertToMainTask.type;
           return this._queueDeleteOfClearedTasks$(clearedTasks, isAllDayHandled);
         }),
       ),
@@ -403,11 +393,15 @@ export class TimeBlockSyncEffects {
       const changes = a.task.changes;
       // An issue or calendar poll, not the user (see base-issue-provider.service).
       const isPoll = changes.issueWasUpdated === true;
-      if (('dueDay' in changes || 'dueWithTime' in changes) && !isPoll) {
+      if ('dueDay' in changes && !isPoll) {
         return { taskId: a.task.id as string, operation: 'resync' };
       }
       const isRelevant =
-        'title' in changes || 'timeEstimate' in changes || 'isDone' in changes;
+        'title' in changes ||
+        'timeEstimate' in changes ||
+        'isDone' in changes ||
+        // deleteOnTimeCleared$ handles a cleared time.
+        (!!changes.dueWithTime && !isPoll);
       return isRelevant
         ? {
             taskId: a.task.id as string,
