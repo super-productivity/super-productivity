@@ -206,6 +206,10 @@ export class FieldSyncEngineService implements Observer {
       await this._openNotebook();
       return;
     }
+    // Asked before all rows are read: behind them, it would wait for most of a second.
+    const { replayedUpTo } = this._rows;
+    const oldLogEnd =
+      replayedUpTo === undefined ? 0 : await this._oldLog().lastOfOldLog();
     let state = saved;
     if (state) this._rowsReady = this._rows.readLive();
     else {
@@ -241,9 +245,9 @@ export class FieldSyncEngineService implements Observer {
       await this._openNotebook();
     });
     this._rowsReady.catch((e) => OpLog.err('FieldSync: Could not read the rows', e));
-    const { replayedUpTo } = this._rows;
     // At every start: somebody may have used the version before the move for a while.
-    if (replayedUpTo !== undefined) await this._replay(replayedUpTo);
+    if (replayedUpTo !== undefined && oldLogEnd > replayedUpTo)
+      await this._replay(replayedUpTo, oldLogEnd);
   }
 
   /**
@@ -251,13 +255,11 @@ export class FieldSyncEngineService implements Observer {
    * sent. That is done once more, as something of its own time: what somebody else changed
    * later stays. Each change is on disk together with the note that it is done.
    */
-  private async _replay(replayedUpTo: number): Promise<void> {
-    const log = this._injector.get(
-      OperationLogStoreService,
-    ) as unknown as FieldSyncOpLogStoreService;
-    const last = await log.lastOfOldLog();
-    if (last <= replayedUpTo) return;
-    const entries = await log.notMoved(replayedUpTo, this._rows.isReplayingSent);
+  private async _replay(replayedUpTo: number, last: number): Promise<void> {
+    const entries = await this._oldLog().notMoved(
+      replayedUpTo,
+      this._rows.isReplayingSent,
+    );
     await this._rowsReady;
     if (!entries.length) {
       this._rows.replayedUpTo = last;
@@ -296,6 +298,12 @@ export class FieldSyncEngineService implements Observer {
     OpLog.normal('FieldSync: Did again what had not been sent', {
       count: entries.length,
     });
+  }
+
+  private _oldLog(): FieldSyncOpLogStoreService {
+    return this._injector.get(
+      OperationLogStoreService,
+    ) as unknown as FieldSyncOpLogStoreService;
   }
 
   /** Undefined except in the self-test. */
