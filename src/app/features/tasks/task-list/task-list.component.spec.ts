@@ -634,12 +634,35 @@ describe('TaskListComponent', () => {
         expect(component.enterPredicate(drag, drop)).toBe(true);
       });
 
-      it('should block subtask from dropping into a section drop-list', () => {
-        const subtask = { id: 'sub1', parentId: 'parent1' };
-        const drag = createMockDrag(subtask);
-        // Section drop-lists render with listId='PARENT' and a section id.
+      // Section drop-lists render with listId='PARENT' and a section id.
+      it('should let a subtask leave its parent into a section', () => {
+        const drop = createMockDrop('section-abc');
+        expect(component.enterPredicate(subtaskDragFrom('parent1'), drop)).toBe(true);
+      });
+
+      it('should block a subtask shown as its own row from dropping into a section', () => {
+        const drag = createMockDrag({ id: 'sub1', parentId: 'parent1' });
+        Object.assign(drag, {
+          dropContainer: { data: { listId: 'PARENT', listModelId: 'UNDONE' } },
+        });
         const drop = createMockDrop('section-abc');
         expect(component.enterPredicate(drag, drop)).toBe(false);
+      });
+
+      it('should block a section while the pointer is over the source subtask list', () => {
+        withPointerOverSubListWrapper({ listModelId: 'parent1' }, () => {
+          const drop = createMockDrop('section-abc');
+          expect(component.enterPredicate(subtaskDragFrom('parent1'), drop)).toBe(false);
+        });
+      });
+
+      it('should still block a dragged-out subtask from reserved lists other than the main ones', () => {
+        const drag = subtaskDragFrom('parent1');
+        for (const id of ['BACKLOG', 'OVERDUE', 'LATER_TODAY', 'ADD_TASK_PANEL']) {
+          expect(component.enterPredicate(drag, createMockDrop(id)))
+            .withContext(id)
+            .toBe(false);
+        }
       });
     });
 
@@ -994,6 +1017,47 @@ describe('TaskListComponent', () => {
       expect(dispatchedAction.afterTaskId).toBe('before');
       expect(dispatchedAction.isDone).toBe(false);
       expect(dispatchedAction.isPlanForToday).toBe(false);
+    });
+
+    it('converts a subtask dropped into a section, then adds it there', () => {
+      const calls: string[] = [];
+      (store.dispatch as jasmine.Spy).and.callFake((action: { type: string }) => {
+        calls.push(action.type);
+      });
+      sectionServiceMock.addTaskToSection.and.callFake(() => {
+        calls.push('addTaskToSection');
+      });
+
+      callMove('sub1', 'parentA', 'section-abc', 'SUB', 'PARENT', ['before', 'sub1']);
+
+      expect(calls).toEqual([
+        TaskSharedActions.convertToMainTask.type,
+        'addTaskToSection',
+      ]);
+      const dispatchedAction = (store.dispatch as jasmine.Spy).calls.mostRecent()
+        .args[0] as ReturnType<typeof TaskSharedActions.convertToMainTask>;
+      expect(dispatchedAction.task.id).toBe('sub1');
+      expect(dispatchedAction.afterTaskId).toBe('before');
+      expect(dispatchedAction.isDone).toBe(false);
+      expect(sectionServiceMock.addTaskToSection.calls.mostRecent().args).toEqual([
+        'section-abc',
+        'sub1',
+        'before',
+        null,
+      ]);
+    });
+
+    it('appends a subtask dropped on a collapsed section', () => {
+      fixture.componentRef.setInput('appendAfterTaskId', 'already-there');
+      callMove('sub1', 'parentA', 'section-abc', 'SUB', 'PARENT', ['sub1']);
+
+      expect(sectionServiceMock.addTaskToSection.calls.mostRecent().args).toEqual([
+        'section-abc',
+        'sub1',
+        'already-there',
+        null,
+      ]);
+      fixture.componentRef.setInput('appendAfterTaskId', undefined);
     });
 
     it('plans a subtask dropped into a parent list for today only on the Today list', () => {
