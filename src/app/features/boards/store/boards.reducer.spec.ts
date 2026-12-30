@@ -388,6 +388,7 @@ describe('Boards Reducer - loadAllData with malformed payload (#7666)', () => {
     { id: 'broken' },
     { id: 'broken', panels: [] },
     { id: 'broken', title: 'Renamed again' },
+    { id: 'broken', panels: [{ id: 'p1', title: 'Section', taskIds: [] }] },
   ]) {
     it(`drops a board that came back as ${JSON.stringify(broken)} (#12899)`, () => {
       const intact: BoardCfg = { id: 'b1', title: '', cols: 2, panels: [] };
