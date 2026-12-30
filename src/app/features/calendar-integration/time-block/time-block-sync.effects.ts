@@ -38,6 +38,7 @@ import {
   selectAllUndoneTasksWithDueDay,
   selectTaskEntities,
 } from '../../tasks/store/task.selectors';
+import { addSubTask } from '../../tasks/store/task.actions';
 import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { T } from '../../../t.const';
@@ -134,6 +135,7 @@ export class TimeBlockSyncEffects {
           PlannerActions.transferTask,
           TaskSharedActions.planTasksForToday,
           TaskSharedActions.addTask,
+          addSubTask,
         ),
         mergeMap((action): TimeBlockQueueRequest[] => {
           // Only the user's own actions write to the calendar. Add to Today and
@@ -146,8 +148,13 @@ export class TimeBlockSyncEffects {
             const a = action as ReturnType<typeof TaskSharedActions.planTasksForToday>;
             return a.taskIds.map((taskId) => ({ taskId, operation: 'resync' }));
           }
-          if (action.type === TaskSharedActions.addTask.type) {
-            const a = action as ReturnType<typeof TaskSharedActions.addTask>;
+          if (
+            action.type === TaskSharedActions.addTask.type ||
+            action.type === addSubTask.type
+          ) {
+            const a = action as ReturnType<
+              typeof TaskSharedActions.addTask | typeof addSubTask
+            >;
             // A new task with a time or a day gets its block. The write reads both from
             // the task: the reducer may set the day itself (a deadline today). Repeat
             // instances (repeatCfgId) and tasks created from an issue or a calendar

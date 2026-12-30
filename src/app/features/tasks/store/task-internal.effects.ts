@@ -91,19 +91,19 @@ export class TaskInternalEffects {
         action,
       })),
       filter(({ timeEstimate }) => timeEstimate > 0),
-      map(({ action, timeEstimate }) => {
-        const update = TaskSharedActions.updateTask({
-          task: {
-            id: action.task.id,
-            changes: {
-              timeEstimate,
+      map(({ action, timeEstimate }) =>
+        // Time blocking decides on creation whether a new task gets an event.
+        markAutomaticAction(
+          TaskSharedActions.updateTask({
+            task: {
+              id: action.task.id,
+              changes: {
+                timeEstimate,
+              },
             },
-          },
-        });
-        // Time blocking decides on `addTask` whether a new task gets an event. It
-        // ignores `addSubTask`, so a timed subtask gets its event from this update.
-        return action.type === addSubTask.type ? update : markAutomaticAction(update);
-      }),
+          }),
+        ),
+      ),
     ),
   );
 
