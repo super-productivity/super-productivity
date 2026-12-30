@@ -2,6 +2,7 @@
 // of the simulation (src/app/op-log/testing/integration/sync-fuzz/pairs-*.ts). Needs the
 // bench builds and the server, see README.md.
 //   node tools/field-sync/pairs-in-app.mjs out.jsonl "sTimeToday:sSnooze< aCompress:mArchive>"
+// FIRST="dAutoToday": these are done before, and both devices know of them.
 // `<`: the first device sends first, `>`: the second one, nothing: both.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,6 +11,7 @@ import { createAccount, Device, launch, ROOT, serveApp } from './lib/bench.mjs';
 
 process.env.TZ = 'Europe/Berlin';
 const [out, list, engines = 'today,field'] = process.argv.slice(2);
+const first = process.env.FIRST?.split(' ') ?? [];
 const esbuild = createRequire(import.meta.url)('esbuild');
 const bundle = async () => {
   const { outputFiles } = await esbuild.build({
@@ -72,6 +74,7 @@ const alone = async (pair, isOtherWay = false) => {
   const d = await open('today', 'A', true);
   try {
     await act(d, 'world', 'a');
+    for (const name of first) await act(d, name, 'a');
     await at(d, 12 * H);
     const did = [true, true];
     const go = async (i) => {
@@ -103,6 +106,7 @@ const together = async (engine, pair, sent, one, other) => {
     devices.push(A);
     await A.connect(account);
     await act(A, 'world', 'a');
+    for (const name of first) await act(A, name, 'a');
     await A.sync();
     const B = await open(engine, 'B');
     devices.push(B);
