@@ -70,6 +70,11 @@ const parseDurationMs = (strValue: string): number => {
   let s: number | undefined;
   let previousLastChar: string | undefined;
 
+  // Supported words have already been normalized to single-letter units.
+  if (/[a-z]{2}/i.test(strValue)) {
+    return 0;
+  }
+
   // Add spaces after letters to ease further splitting.
   strValue = strValue.replace(/([a-zA-Z]+)\s*/g, '$1 ');
 
