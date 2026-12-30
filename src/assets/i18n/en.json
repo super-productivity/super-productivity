@@ -2276,7 +2276,7 @@
       "D_CONFIRM_UPDATE_INSTANCES": {
         "CANCEL": "Only future tasks",
         "MSG": "There are {{tasksNr}} instances of this recurring task. Do you want to update all of them with the new defaults or only update future tasks?",
-        "MSG_NOTES": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks? Notes change only on open instances that still have the old default notes.",
+        "MSG_NOTES": "There are {{tasksNr}} instances of this recurring task. Do you want to update all of them with the new defaults or only update future tasks? Notes change only on open instances that still have the old default notes.",
         "OK": "Update all instances"
       },
       "D_SKIP_INSTANCE": {
@@ -3451,7 +3451,7 @@
     "ROUND_30M": "Round all tasks to 30 minutes",
     "ROUND_TIME_SPENT": "Round Time Spent",
     "ROUND_TIME_SPENT_TITLE": "Round time spent on all tasks. Be careful! You cannot undo this!",
-    "ROUND_TIME_WARNING": "WARNING: Be careful! This cannot be undone!",
+    "ROUND_TIME_WARNING": "WARNING: This cannot be undone!",
     "ROUND_UP_5M": "Round up all tasks to 5 minutes",
     "ROUND_UP_15M": "Round up all tasks to 15 minutes",
     "ROUND_UP_30M": "Round up all tasks to 30 minutes",
