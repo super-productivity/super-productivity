@@ -745,7 +745,20 @@ PluginAPI.registerIssueProvider({
         patch.end = { date: tmrwStr, dateTime: null };
       } else {
         patch.start = { dateTime: changes.start_dateTime, date: null };
-        const durationMs = (changes.duration_ms as number) || 30 * 60 * 1000;
+        let durationMs = (changes.duration_ms as number) || 30 * 60 * 1000;
+        // A start-only move has no estimate in the patch. Preserve the remote
+        // duration, including edits made since the task was last refreshed.
+        if (changes.duration_ms === undefined && !changes.start_date) {
+          const current = await http.get<GoogleCalendarEvent>(
+            eventUrl(calendarId, eventId),
+          );
+          if (current.start?.dateTime && current.end?.dateTime) {
+            durationMs =
+              Date.parse(current.end.dateTime) - Date.parse(current.start.dateTime);
+          } else if (!current.start?.date) {
+            throw new Error('Cannot determine calendar event duration');
+          }
+        }
         const endMs = new Date(changes.start_dateTime as string).getTime() + durationMs;
         patch.end = { dateTime: toUTCISO(endMs), date: null };
       }

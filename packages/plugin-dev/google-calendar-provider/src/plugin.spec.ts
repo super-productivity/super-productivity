@@ -246,17 +246,19 @@ describe('Google Calendar Plugin', () => {
   });
 
   describe('updateIssue', () => {
-    let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
     const cfg = { calendarId: 'test-cal' };
+    const createHttp = () => ({
+      get: vi.fn(),
+      post: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+      request: vi.fn(),
+    });
+    let mockHttp: ReturnType<typeof createHttp>;
 
     beforeEach(() => {
-      mockHttp = {
-        get: vi.fn(),
-        post: vi.fn(),
-        put: vi.fn(),
-        patch: vi.fn(),
-        delete: vi.fn(),
-      };
+      mockHttp = createHttp();
     });
 
     it('should patch summary when title changes', async () => {
@@ -285,6 +287,53 @@ describe('Google Calendar Plugin', () => {
       expect(body.description).toBe('New notes');
     });
 
+    it('preserves the current duration when only the start changes', async () => {
+      mockHttp.get.mockResolvedValue({
+        start: { dateTime: '2026-03-20T09:00:00+01:00' },
+        end: { dateTime: '2026-03-20T10:30:00+01:00' },
+      });
+      await definition.updateIssue!(
+        'other::event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      expect(mockHttp.get).toHaveBeenCalledTimes(1);
+      expect(mockHttp.get.mock.calls[0][0]).toBe(mockHttp.patch.mock.calls[0][0]);
+      expect(mockHttp.patch.mock.calls[0][1].end.dateTime).toBe(
+        '2026-03-20T14:30:00.000Z',
+      );
+    });
+
+    it('does not patch a timed event when the current end is unavailable', async () => {
+      mockHttp.get.mockResolvedValue({ start: { dateTime: '2026-03-20T09:00:00Z' } });
+      await expect(
+        definition.updateIssue!(
+          'event-1',
+          { start_dateTime: '2026-03-20T13:00:00Z' },
+          cfg,
+          mockHttp,
+        ),
+      ).rejects.toThrow('Cannot determine calendar event duration');
+      expect(mockHttp.patch).not.toHaveBeenCalled();
+    });
+
+    it('uses the default duration when converting an all-day event', async () => {
+      mockHttp.get.mockResolvedValue({
+        start: { date: '2026-03-20' },
+        end: { date: '2026-03-21' },
+      });
+      await definition.updateIssue!(
+        'event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      expect(mockHttp.patch.mock.calls[0][1].end.dateTime).toBe(
+        '2026-03-20T13:30:00.000Z',
+      );
+    });
+
     it('should set start/end dateTime and null out date for timed events', async () => {
       const startIso = '2026-03-20T10:00:00+00:00';
       await definition.updateIssue!(
@@ -296,6 +345,7 @@ describe('Google Calendar Plugin', () => {
 
       expect(mockHttp.patch).toHaveBeenCalledTimes(1);
       const [, body] = mockHttp.patch.mock.calls[0];
+      expect(mockHttp.get).not.toHaveBeenCalled();
       expect(body.start.dateTime).toBeDefined();
       expect(body.start.date).toBeNull();
       expect(body.end.dateTime).toBeDefined();
