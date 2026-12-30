@@ -99,17 +99,20 @@ const wipeSyncDataViaSql = (userId: number): void => {
  * Run the change-counter step of backup-and-recovery.md for ONE user: the
  * documented statement covers every account, and other tests share this database.
  */
-const raiseChangeCounter = (userId: number): void => {
+const raiseChangeCounter = (userId: number, lastSeq: number): void => {
   const doc = readFileSync(
     join(__dirname, '../../../packages/super-sync-server/docs/backup-and-recovery.md'),
     'utf-8',
   );
-  const documentedSql = /INSERT INTO user_sync_state[^"]*/.exec(doc)?.[0] ?? '';
-  const sql = documentedSql.replace('FROM users', `FROM users WHERE id = ${userId}`);
-  if (sql === documentedSql) {
-    throw new Error('backup-and-recovery.md has no change-counter step');
+  const documentedSql = /INSERT INTO user_sync_state[^;]*;/.exec(doc)?.[0] ?? '';
+  if (!documentedSql.includes('FROM users')) {
+    throw new Error('Cannot scope the documented counter step to the test account');
   }
-  runSql(sql);
+  runSql(
+    documentedSql
+      .replace(":'last_seq'", String(lastSeq))
+      .replace('FROM users', `FROM users WHERE id = ${userId}`),
+  );
 };
 
 /**
@@ -646,7 +649,7 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
 
       // 4. Simulate disaster: restore this user's data from the snapshot
       restoreUserData(dumpPath);
-      raiseChangeCounter(user.userId);
+      raiseChangeCounter(user.userId, seqWithTask2);
       console.log('[FullRestore] User data restored from snapshot');
 
       // The restore must really have reverted the server: every op written
@@ -819,13 +822,14 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
         await clientB.sync.syncAndWait();
         await waitForTask(clientB.page, oldTask, 30000);
 
-        // 2. Restore, then the documented counter step
+        // 2. Capture the counter before restoring, then run the documented step.
+        const lastSeq = await getLatestServerSeq(user.userId);
         if (dumpPath) {
           restoreUserData(dumpPath);
         } else {
           wipeSyncDataViaSql(user.userId);
         }
-        raiseChangeCounter(user.userId);
+        raiseChangeCounter(user.userId, lastSeq);
 
         // 3. A makes more changes than B has seen
         await clientA.sync.syncAndWait();

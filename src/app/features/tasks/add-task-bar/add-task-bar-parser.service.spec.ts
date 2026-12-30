@@ -2605,11 +2605,20 @@ describe('AddTaskBarParserService', () => {
         });
       });
 
-      // 00:00 reads as "no time", but the day must still be the future one
-      it('should put "@midnight" on the future day', async () => {
+      it('keeps midnight on the future day', async () => {
         await parseAtWedAfternoon('Call @midnight', '2026-06-14');
 
         expect(realState.state().date).toBe('2026-06-14');
+        expect(realState.state().time).toBe('00:00');
+      });
+
+      it('distinguishes a selected midnight from a day without a time', async () => {
+        await parseAtWedAfternoon('Call @tomorrow 00:00', '2026-06-14');
+        expect(realState.state().date).toBe('2026-06-11');
+        expect(realState.state().time).toBe('00:00');
+
+        await parseAtWedAfternoon('Call @tomorrow', '2026-06-14');
+        expect(realState.state().date).toBe('2026-06-11');
         expect(realState.state().time).toBeNull();
       });
 

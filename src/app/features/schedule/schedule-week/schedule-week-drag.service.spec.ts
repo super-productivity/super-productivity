@@ -537,6 +537,21 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    it('stays at 23:55 when dragged by the top edge to the bottom of the grid', () => {
+      const height = 24 * FH * 9;
+      grid.style.height = `${height}px`;
+      block.style.top = '1080px';
+      block.style.height = '54px';
+      grabAndDropAt(height - 3, 1081);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: new Date(2026, 0, 5, 23, 55).getTime(),
+        }),
+      );
+    });
+
     it('snaps its top to a row, not the point it was grabbed at', () => {
       // rows of 9px, so y = 1080 is 10:00
       grid.style.height = `${24 * FH * 9}px`;

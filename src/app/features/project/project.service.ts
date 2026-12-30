@@ -617,6 +617,7 @@ export class ProjectService {
           workContextType: WorkContextType.PROJECT,
           isAddToBacklog: isBacklog,
           isAddToBottom: true,
+          isIgnoreShortSyntax: true,
           ...getDeadlineAutoPlanFields(
             this._dateService,
             newParentTask.deadlineDay,

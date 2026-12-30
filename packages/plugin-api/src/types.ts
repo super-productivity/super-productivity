@@ -924,11 +924,11 @@ export interface PluginAPI {
   getProjectTree(): Promise<ProjectTreeNode[]>;
 
   /**
-   * Moves projects into folders (or to the root with `folderId: null`) in a
-   * single write, so a batch cannot drop a concurrent reorder from another
-   * device. A moved project is appended to its target folder; one already in
-   * that folder keeps its position. Unknown project or folder ids reject the
-   * whole batch.
+   * Moves projects into folders (or to the root with `folderId: null`) in one
+   * local write. Sync replaces the whole project tree, so concurrent reorders
+   * on another device can be lost. A moved project is appended to its target
+   * folder. One already in that folder keeps its position. Unknown project
+   * or folder ids reject the whole batch.
    */
   moveProjectsToFolders(moves: ProjectFolderMove[]): Promise<void>;
 

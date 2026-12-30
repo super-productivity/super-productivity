@@ -24,6 +24,7 @@ import {
   aggregateEntityConflict,
   fieldPatchGroups,
   isFieldPatchEligible,
+  promotionSnapshotGroups,
   buildSurvivingFieldPatches,
   MERGED_SNAPSHOT_TYPES,
   mergedSnapshotState,
@@ -118,8 +119,19 @@ export class ConflictLocalWinOpsService {
     // NOTE (#9426): `isFieldPatchEligible` refuses multi-entity ops, which is
     // load-bearing: a patched conflict bypasses `resolutions` and would starve
     // `_preservePartiallyRejectedLocalBulkPlanOps` while rejecting the bulk row.
-    const groups = fieldPatchGroups(sides);
-    const asSnapshot = MERGED_SNAPSHOT_TYPES.has(entityType);
+    const patches = fieldPatchGroups(sides);
+    // A replacement must not overwrite a delta or another same-task op
+    // outside the conflict.
+    const promotion =
+      !patches &&
+      entityType === 'TASK' &&
+      !nonConflictingOps.some(
+        (op) => op.entityType === entityType && getOpEntityIds(op).includes(entityId),
+      )
+        ? promotionSnapshotGroups(sides)
+        : undefined;
+    const groups = patches ?? promotion;
+    const asSnapshot = !!promotion || MERGED_SNAPSHOT_TYPES.has(entityType);
     if ([...entityPlans, plan].some((p) => this._isWholeEntityWinPlan(p))) {
       return undefined;
     }

@@ -21,7 +21,9 @@ import {
   createMockTask,
 } from '../../../root-store/meta/task-shared-meta-reducers/test-utils';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { ISSUE_PROVIDER_DEFAULT_COMMON_CFG } from '../../issue/issue.const';
+import { IssueProviderActions } from '../../issue/store/issue-provider.actions';
 import { issueProviderReducer } from '../../issue/store/issue-provider.reducer';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { TASK_FEATURE_NAME, taskReducer } from '../../tasks/store/task.reducer';
@@ -303,6 +305,57 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
 
     expect(getTask(timed.id).dueWithTime).toBe(timed.dueWithTime);
     expect(deleteEvent).not.toHaveBeenCalled();
+  }));
+
+  for (const move of ['transfer', 'plan']) {
+    it(`deletes a timed mirror from another calendar on a Planner ${move}`, fakeAsync(() => {
+      const imported: Task = {
+        ...timed,
+        issueId: 'event-1',
+        issueProviderId: 'other-provider',
+        issueType: PROVIDER_KEY,
+      };
+      setup([imported], { isAutoTimeBlockAllDay: true });
+      run(
+        move === 'transfer'
+          ? PlannerActions.transferTask({
+              task: imported,
+              prevDay: '2026-05-15',
+              newDay: '2026-05-16',
+              targetIndex: 0,
+              today: TODAY,
+            })
+          : PlannerActions.planTaskForDay({ task: imported, day: '2026-05-16' }),
+      );
+
+      expect(getTask(imported.id).dueDay).toBe('2026-05-16');
+      expect(deletedIds()).toEqual([imported.id]);
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    }));
+  }
+
+  it('backfills on every enable and skips unrelated provider edits', fakeAsync(() => {
+    setup([{ ...planned, dueDay: getDbDateStr() }], { isAutoTimeBlockAllDay: true });
+    const save = (enabled: boolean): void =>
+      run(
+        IssueProviderActions.updateIssueProvider({
+          issueProvider: {
+            id: PROVIDER_ID,
+            changes: {
+              pluginConfig: { isAutoTimeBlock: true, isAutoTimeBlockAllDay: enabled },
+            },
+          },
+        }),
+      );
+
+    save(true);
+    expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    save(false);
+    save(true);
+    expect(upsertAllDayEvent).toHaveBeenCalledTimes(1);
+    save(false);
+    save(true);
+    expect(upsertAllDayEvent).toHaveBeenCalledTimes(2);
   }));
 
   it('sends nothing for a task imported from the block calendar', fakeAsync(() => {

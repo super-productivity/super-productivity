@@ -360,6 +360,29 @@ describe('a note that is open in Obsidian', () => {
 });
 
 describe('finishing the day', () => {
+  it.each(['Work', 'Backup'])(
+    'ignores a two-way connection only tested for %s',
+    async (folder) => {
+      app.config.vaultPath = `${vault.root}/Work`;
+      app.config.twoWaySync = { isDone: 'pullOnly' };
+      const note = '- [ ] Draft proposal %%sp-abcd1234%% #sp\n';
+      vault.write('Work/Plan.md', note);
+      vault.write('Backup/Plan.md', note);
+      await app.poll();
+      await app.change('Draft proposal', { isDone: true, timeSpent: 10 * MINUTE });
+
+      await app.testConnection({
+        vaultPath: `${vault.root}/${folder}`,
+        twoWaySync: { isDone: 'both' },
+      });
+      await app.finishDay();
+
+      expect(vault.read('Work/Plan.md')).toBe(note);
+      expect(vault.read('Backup/Plan.md')).toBe(note);
+      expect(access).not.toContain('write');
+    },
+  );
+
   it('brings the last minutes into the note', async () => {
     await start('- [ ] Draft proposal #sp\n');
     await app.change('Draft proposal', { isDone: true, timeSpent: 30 * MINUTE });

@@ -115,7 +115,7 @@ class SyncFileReminderReaderTest {
 
     @Test
     fun `reads repeat configs and leaves them out when the key is absent`() {
-        val cfg = """{"cfg1":{"id":"cfg1","title":"Standup","repeatCycle":"DAILY","startTime":"09:00","remindAt":"AtStart","repeatEvery":1,"monday":true,"notes":"secret","subTaskTemplates":[{"title":"x"}]}}"""
+        val cfg = """{"cfg1":{"id":"cfg1","title":"Standup","repeatCycle":"DAILY","startTime":"09:00","remindAt":"AtStart","repeatEvery":1,"monday":true,"isPaused":true,"resumeOnDay":"2026-06-20","notes":"secret","subTaskTemplates":[{"title":"x"}]}}"""
         val withCfg = read("pf_2__" + file("{}", repeatCfgs = cfg)) as SyncFileReadResult.Reminders
         val parsed = withCfg.repeatCfgs?.single()
         assertEquals("cfg1", parsed?.id)
@@ -125,6 +125,7 @@ class SyncFileReminderReaderTest {
         assertEquals("AtStart", parsed?.remindAt)
         assertEquals(true, parsed?.isComplete)
         assertEquals(true, parsed?.monday)
+        assertEquals("2026-06-20", parsed?.resumeOnDay)
         val without = read("pf_2__" + file("{}")) as SyncFileReadResult.Reminders
         assertEquals(null, without.repeatCfgs)
         val empty = read("pf_2__" + file("{}", repeatCfgs = "{}")) as SyncFileReadResult.Reminders

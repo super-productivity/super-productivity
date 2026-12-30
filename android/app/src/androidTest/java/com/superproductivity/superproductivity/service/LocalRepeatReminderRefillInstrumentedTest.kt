@@ -105,16 +105,49 @@ class LocalRepeatReminderRefillInstrumentedTest {
     }
 
     @Test
-    fun pausingASeriesKeepsTheAlarmsAfterItsResumeDay() {
+    fun pausingASeriesIndefinitelyCancelsWorkerOnlyAlarms() {
+        RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg()))
+        LocalRepeatReminderRefill.run(context)
+        assertTrue(armedIds().isNotEmpty())
+
+        RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg().put("isPaused", true)))
+        LocalRepeatReminderRefill.run(context)
+
+        assertEquals(emptySet<String>(), armedIds())
+    }
+
+    @Test
+    fun pausingASeriesArmsFromItsResumeDayUntilThePauseIsExtended() {
         RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg()))
         LocalRepeatReminderRefill.run(context)
         val armed = armedIds()
 
-        // "Paused until a day" reaches native as paused; the app cancels up to that day
-        RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg().put("isPaused", true)))
+        val resumeId = armed.sorted()[3]
+        val cfg = dailyCfg().put("isPaused", true).put("resumeOnDay", resumeId.substringAfterLast('_'))
+        RepeatReminderCache.replaceFromApp(context, snapshot(cfg))
         LocalRepeatReminderRefill.run(context)
 
-        assertEquals(armed, armedIds())
+        assertEquals(armed.filter { it >= resumeId }.toSet(), armedIds())
+
+        cfg.remove("resumeOnDay")
+        RepeatReminderCache.replaceFromApp(context, snapshot(cfg))
+        LocalRepeatReminderRefill.run(context)
+        assertEquals(emptySet<String>(), armedIds())
+    }
+
+    @Test
+    fun pausingASeriesThatWaitsForCompletionCancelsItsAlarms() {
+        RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg()))
+        LocalRepeatReminderRefill.run(context)
+        val waiting = dailyCfg().put("waitForCompletion", true)
+        RepeatReminderCache.replaceFromApp(context, snapshot(waiting))
+        LocalRepeatReminderRefill.run(context)
+        assertTrue(armedIds().isNotEmpty())
+
+        RepeatReminderCache.replaceFromApp(context, snapshot(waiting.put("isPaused", true)))
+        LocalRepeatReminderRefill.run(context)
+
+        assertEquals(emptySet<String>(), armedIds())
     }
 
     @Test
