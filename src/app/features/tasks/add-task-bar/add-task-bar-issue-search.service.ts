@@ -19,7 +19,7 @@ import { Project } from '../../project/project.model';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { Task } from '../task.model';
 import { AddTaskSuggestion } from './add-task-suggestions.model';
-import { AddedIssueTask } from '../../issue/issue.model';
+import { AddedIssueTask, getIssueImportKey } from '../../issue/issue.model';
 import { IssueService } from '../../issue/issue.service';
 import { assertTruthy } from '../../../util/assert-truthy';
 import { TaskLog } from '../../../core/log';
@@ -104,23 +104,17 @@ export class AddTaskBarIssueSearchService {
       tap(() => {
         isLoading.set(false);
       }),
-      // don't show issues twice
-      // NOTE: this only works because backlog items come first
-      map((items: AddTaskSuggestion[]) =>
-        items.reduce((unique: AddTaskSuggestion[], item: AddTaskSuggestion) => {
-          return item.issueData &&
-            unique.find(
-              // NOTE: we check defined because we don't want to run into
-              // false == false or similar
-              (u) =>
-                !!u.taskIssueId &&
-                !!item.issueData &&
-                u.taskIssueId === item.issueData.id,
-            )
-            ? unique
-            : [...unique, item];
-        }, []),
-      ),
+      // Local tasks precede provider results. Keep the task when both match.
+      map((items: AddTaskSuggestion[]) => {
+        const imported = new Set<string>();
+        return items.filter(({ issueProviderId, taskIssueId, issueData }) => {
+          if (!issueProviderId) return true;
+          if (taskIssueId) imported.add(getIssueImportKey(issueProviderId, taskIssueId));
+          return (
+            !issueData || !imported.has(getIssueImportKey(issueProviderId, issueData.id))
+          );
+        });
+      }),
     );
   }
 
@@ -153,6 +147,7 @@ export class AddTaskBarIssueSearchService {
               taskId: task.id,
               projectId,
               taskIssueId: task.issueId || undefined,
+              issueProviderId: task.issueProviderId,
               issueType: task.issueType || undefined,
             })),
         ),
@@ -196,6 +191,7 @@ export class AddTaskBarIssueSearchService {
             title: task.title,
             taskId: task.id,
             taskIssueId: task.issueId || undefined,
+            issueProviderId: task.issueProviderId,
             issueType: task.issueType || undefined,
             projectId: task.projectId,
             isFromOtherContextAndTagOnlySearch: true,
