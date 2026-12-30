@@ -26,11 +26,15 @@ export const startFocusSession = createAction(
 
 export const navigateToMainScreen = createAction('[FocusMode] Navigate To Main Screen');
 
+// A queued Android notification tap can predate the WebView waking up.
 export const pauseFocusSession = createAction(
   '[FocusMode] Pause Session',
-  props<{ pausedTaskId?: string | null }>(),
+  props<{ pausedTaskId?: string | null; at?: number }>(),
 );
-export const unPauseFocusSession = createAction('[FocusMode] Resume Session');
+export const unPauseFocusSession = createAction(
+  '[FocusMode] Resume Session',
+  (payload: { at?: number } = {}) => payload,
+);
 export const clearResumingBreakFlag = createAction(
   '[FocusMode] Clear Resuming Break Flag',
 );

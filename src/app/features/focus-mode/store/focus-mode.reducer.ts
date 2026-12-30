@@ -54,12 +54,11 @@ const createBreakTimer = (duration: number, isLong = false): TimerState => ({
   isLongBreak: isLong,
 });
 
-const updateTimer = (timer: TimerState): TimerState => {
+const updateTimer = (timer: TimerState, now = Date.now()): TimerState => {
   if (!timer.isRunning || !timer.startedAt) {
     return timer;
   }
 
-  const now = Date.now();
   const elapsed = now - timer.startedAt;
   return { ...timer, elapsed };
 };
@@ -137,10 +136,10 @@ export const focusModeReducer = createReducer(
     };
   }),
 
-  on(a.pauseFocusSession, (state, { pausedTaskId }) => {
+  on(a.pauseFocusSession, (state, { pausedTaskId, at }) => {
     // Allow pausing both work sessions and breaks
     if (state.timer.purpose === null) return state;
-    const timer = updateTimer(state.timer);
+    const timer = updateTimer(state.timer, at);
 
     return {
       ...state,
@@ -153,7 +152,7 @@ export const focusModeReducer = createReducer(
     };
   }),
 
-  on(a.unPauseFocusSession, (state) => {
+  on(a.unPauseFocusSession, (state, { at }) => {
     // Allow resuming both work sessions and breaks
     if (state.timer.purpose === null) return state;
 
@@ -162,7 +161,7 @@ export const focusModeReducer = createReducer(
       timer: {
         ...state.timer,
         isRunning: true,
-        startedAt: Date.now() - state.timer.elapsed,
+        startedAt: (at ?? Date.now()) - state.timer.elapsed,
       },
       // Restore InProgress state (fixes UI showing preparation instead of active session)
       mainState: FocusMainUIState.InProgress,

@@ -122,12 +122,13 @@ export class GlobalTrackingIntervalService {
   }
 
   /**
-   * Reset the tracking start time to now.
+   * Reset the tracking start time to now, or to an earlier `at` (e.g. when a
+   * notification action was tapped while the app was backgrounded).
    * This is used after syncing time from external sources (like Android foreground service)
    * to prevent double-counting the time that was already synced.
    */
-  resetTrackingStart(): void {
-    this._currentTrackingStart = Date.now();
+  resetTrackingStart(at = Date.now()): void {
+    this._currentTrackingStart = at;
   }
 
   consumeCurrentTick(): Tick {

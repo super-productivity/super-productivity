@@ -225,6 +225,25 @@ describe('FocusModeReducer', () => {
       expect(result.timer.elapsed).toBe(8 * 60 * 1000);
     });
 
+    it('excludes the paused interval when notification taps are processed later', () => {
+      const minute = 60_000;
+      const clock = spyOn(Date, 'now').and.returnValue(10 * minute);
+      const running = focusModeReducer(
+        initialState,
+        a.startFocusSession({ duration: 25 * minute }),
+      );
+
+      clock.and.returnValue(22 * minute);
+      const paused = focusModeReducer(running, a.pauseFocusSession({ at: 15 * minute }));
+      expect(paused.timer.elapsed).toBe(5 * minute);
+
+      const resumed = focusModeReducer(
+        paused,
+        a.unPauseFocusSession({ at: 18 * minute }),
+      );
+      expect(focusModeReducer(resumed, a.tick()).timer.elapsed).toBe(9 * minute);
+    });
+
     it('should pause break sessions', () => {
       const breakState = {
         ...initialState,
