@@ -34,6 +34,7 @@ import { getIsQuiting } from './shared-state';
 import { initPowerMonitorHandlers } from './power-monitor-handlers';
 import { evaluateGpuStartupGuard } from './gpu-startup-guard';
 import { START_MINIMIZED_ARG } from './start-minimized';
+import { resolveLinuxDesktopName } from './linux-desktop-name';
 import * as fs from 'fs';
 
 const ICONS_FOLDER = __dirname + '/assets/icons/';
@@ -131,7 +132,9 @@ export const startApp = (): void => {
     // moment a `productName` is added to package.json, detaching every window
     // from `superproductivity.desktop`. Must run before the first window is
     // created. #9674, #9450.
-    app.setDesktopName(LINUX_DESKTOP_NAME);
+    // Under Flatpak the exported desktop entry is `${FLATPAK_ID}.desktop`, so
+    // honor `FLATPAK_ID` instead of overwriting the Flatpak desktop identity.
+    app.setDesktopName(resolveLinuxDesktopName(LINUX_DESKTOP_NAME));
 
     // Preserve the historical userData path based on package.json `name`, while
     // exposing a human-readable app name to Linux desktop environments (#8640).
