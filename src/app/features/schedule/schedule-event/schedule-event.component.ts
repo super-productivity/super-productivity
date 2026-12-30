@@ -786,6 +786,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (draggedMinutes < 0) {
       // The shortest step can be longer than a short block already is.
       newEndMinutes = Math.min(newEndMinutes, endMinutes);
+    } else {
+      // The closest step can be the one just before the end.
+      newEndMinutes = Math.max(newEndMinutes, endMinutes);
     }
 
     this._resizeEndMinutes.set(newEndMinutes);
@@ -855,17 +858,21 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       );
       const startDate = new Date(start);
       const startOfHour = startDate.getHours() * 60;
-      const minutesToEnd = (end - startDate.setMinutes(0, 0, 0)) / 60000;
-      uncutEnd = startOfHour + Math.round(minutesToEnd);
+      // The block starts on the full minute, so its end leaves out the seconds too.
+      const endWithoutSeconds = end - (t.dueWithTime % 60000);
+      const minutesToEnd = (endWithoutSeconds - startDate.setMinutes(0, 0, 0)) / 60000;
+      uncutEnd = startOfHour + Math.floor(minutesToEnd);
     } else if (t && !isFixedStart) {
       uncutEnd = startMinutes + Math.floor(getTimeLeftForTask(t) / 60000);
     }
+    const restMinutes = Math.max(0, uncutEnd - endMinutes);
     return {
       ...block,
       isFixedStart,
-      restMinutes: Math.max(0, uncutEnd - endMinutes),
-      // A block that starts within a minute can end up to a minute before midnight.
-      isCutAtMidnight: endMinutes >= MINUTES_PER_DAY - 1 && uncutEnd > endMinutes,
+      restMinutes,
+      // Without work hours a day ends at 23:59, and a block that starts within a
+      // minute ends up to a minute earlier. A rest of one minute is only rounding.
+      isCutAtMidnight: endMinutes >= MINUTES_PER_DAY - 2 && restMinutes > 1,
     };
   }
 

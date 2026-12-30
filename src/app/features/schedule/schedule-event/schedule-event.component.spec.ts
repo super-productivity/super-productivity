@@ -663,6 +663,61 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(dispatchSpy).not.toHaveBeenCalled();
       });
 
+      // Without work hours the day ends at 23:59, which cuts off a task of 4 hours
+      const placedUntilEndOfDay = (visibleMinutes: number): Partial<ScheduleEvent> => ({
+        startHours: 1331 / 60,
+        timeLeftInHours: visibleMinutes / 60,
+        data: {
+          ...taskPastMidnight.data,
+          dueWithTime: undefined,
+          timeEstimate: 240 * 60000,
+        },
+      });
+
+      it('should save the shown length of a block cut off at 23:59', () => {
+        // placed at 22:11:18, so 107 whole minutes fit
+        const dispatchSpy = resizeTo(placedUntilEndOfDay(107), 40);
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(75));
+      });
+
+      it('should keep the estimate of a block cut off at 23:59 when dragged down', () => {
+        const dispatchSpy = resizeTo(placedUntilEndOfDay(107), 120);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not make a block shorter when its end is dragged down', () => {
+        // 3.5 minutes past 108 are closest to a length of 105 minutes
+        const dispatchSpy = resizeTo(placedUntilEndOfDay(108), 107);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('should save the shown length of a task whose start has seconds', () => {
+        const dispatchSpy = resizeTo(
+          {
+            type: SVEType.ScheduledTask,
+            startHours: 10,
+            timeLeftInHours: 45 / 60,
+            data: {
+              ...taskPastMidnight.data,
+              dueWithTime: new Date(2100, 0, 1, 10, 0, 40).getTime(),
+              timeEstimate: 45 * 60000,
+            },
+          },
+          130,
+        );
+        expect(component.resizeLabel()).toContain('(1h)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(60));
+      });
+
       it('should leave the estimate of a block cut off at midnight when shrunk', () => {
         placeOnGrid();
         const store = TestBed.inject(MockStore);
