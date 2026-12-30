@@ -14,6 +14,12 @@ describe('parseDownloadedFilePayload', () => {
     });
   });
 
+  it('keeps the Windows directory for the open-folder action', () => {
+    expect(
+      parseDownloadedFilePayload([{ path: 'C:\\Users\\U\\Downloads\\report.pdf' }]),
+    ).toEqual({ fileName: 'report.pdf', dir: 'C:\\Users\\U\\Downloads\\' });
+  });
+
   it('does not match the pre-strip [event, file] shape (file must be at index 0)', () => {
     const eventFirst = [{ sender: {} }, { path: '/home/u/Downloads/report.pdf' }];
     expect(parseDownloadedFilePayload(eventFirst)).toBeNull();

@@ -21,9 +21,10 @@ export const parseDownloadedFilePayload = (
   if (!path) {
     return null;
   }
+  const fileStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
   return {
-    fileName: path.replace(/^.*[\\\/]/, ''),
-    dir: path.replace(/[^\/]*$/, ''),
+    fileName: path.slice(fileStart),
+    dir: path.slice(0, fileStart),
   };
 };
 
