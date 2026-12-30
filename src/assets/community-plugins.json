@@ -465,5 +465,18 @@
       "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
       "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
     }
+  },
+  {
+    "name": "Hours Grid",
+    "shortDescription": "Task × day grid of tracked hours, grouped by project, with 15/30/60-min rounding, tag filter and copy/CSV export for reporting.",
+    "url": "https://github.com/No-No-Space/SP-Hours-Grid",
+    "author": "Aksel Alvarez Jurgueson",
+    "authorUrl": "https://github.com/No-No-Space",
+    "id": "hours-grid",
+    "release": {
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/No-No-Space/SP-Hours-Grid/releases/download/v0.4.1/hours-grid-0.4.1.zip",
+      "sha256": "3f199e0b4af9f7dec279f27564c06fa6f16995a3c5c0e187d1e7de0978edcd1e"
+    }
   }
 ]
