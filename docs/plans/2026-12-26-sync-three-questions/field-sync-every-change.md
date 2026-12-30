@@ -28,7 +28,7 @@
 
 **Open to argument, not counted:**
 
-- **Deadline (12 pairs).** Moving it on one device is lost if the other snoozes or dismisses its reminder. In the simulation, today's sync gets the same pairs wrong. In the app, it got seven of these runs right, but only because the app planned the task by itself in between. Without that, it's wrong there, too.
+- **Deadline (12 pairs).** Moving it on one device is lost if the other snoozes or dismisses its reminder. In the simulation, today's sync gets the same pairs wrong. In the app, it got seven of these runs right, but only because the app planned the task by itself in between. With the task planned beforehand, all 32 runs were wrong, 16 with each sync.
 - **An undo brings more back (2 pairs).** One deletes a project or a task, the other deletes a subtask of it and undoes that. With field sync the subtask is back, with its parent. With today's sync it's gone.
 
 The other 7 of the 59 aren't worse than today's sync, or harmless: an attachment after an undo, a task taken out of the archive while its project is deleted, "tomorrow" beside "tomorrow at 10", and rounding a subtask that moves.
@@ -37,7 +37,8 @@ The other 7 of the 59 aren't worse than today's sync, or harmless: an attachment
 
 - **It counts causes by reading the code.** "Typed numbers" is one function with three missing cases. Whoever calls that three causes gets seven.
 - **The judge was wrong at first, in both directions.** Taking back every change once showed five blind spots. Switching off rules of field sync showed two more. After the run, I made it milder where it was unfair, and played the 2,190 pairs that were red with either sync again, with both. I read every red pair of field sync, but only 40 of today's. About four of those are debatable.
-- **The app agrees.** All 61 pairs that were red with field sync before the last correction ran there with both syncs, plus 12 of today's. The verdict was the same in 249 of 268 runs. Most others come from what the app does by itself.
+- **The app agrees.** All 61 pairs that were still red with field sync ran there with both syncs, plus 12 of today's. The verdict was the same in 249 of 268 runs. Of the other 19, eight come from what the app does by itself, seven are the deadline, and in four field sync had the same wrong time, which the judge let pass there.
+- **One pair more** belongs to the last subtask, but isn't in the 59: the time ends up on the wrong task, and the sum of the day is right.
 - **Three old entries were corrected,** because the app sends something else today.
 
 **What it can't see:** anything with three steps, an update, a lost connection, and whether anybody is told. The order of lists and the tracked start and end of work are noted, but don't count as wrong. "Stop all habits" isn't there, because it doesn't sync.

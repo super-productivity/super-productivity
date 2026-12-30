@@ -1,0 +1,314 @@
+first change,second change,sent first,sync,done before,result,what
+round,shortSpent,first,today,,right,
+wSubToMain,wSubUndo,first,today,,wrong,"wrong: Task w1.parentId: w, not nothing (first wSubToMain)"
+shortSpent,timeByHand,first,today,,wrong,invalid: total time: Task t
+round,shortSpent,second,today,,right,
+wSubToMain,wSubUndo,second,today,,wrong,"wrong: Task w1.parentId: w, not nothing (first wSubToMain)"
+shortSpent,timeByHand,second,today,,wrong,"wrong: Task t.title: t, not t a (first shortSpent) / wrong: Task t.timeEstimate: 1800000, not 3600000 (first shortSpent) / devices differ: Task t.title / devices differ: Task t.timeEstimate"
+round,shortSpent,first,field,,wrong,"typed in: Task t@2026-12-29: 2100000, not 1500000 or 1500000"
+wSubToMain,wSubUndo,first,field,,wrong,"wrong: Task w.timeEstimate: 1200000, not nothing (first wSubToMain)"
+shortSpent,timeByHand,first,field,,wrong,"typed in: Task t@2026-12-29: 1440000, not 540000 or 540000"
+round,shortSpent,second,field,,wrong,"typed in: Task t@2026-12-29: 2100000, not 1500000 or 1500000"
+wSubToMain,wSubUndo,second,field,,right,
+shortSpent,timeByHand,second,field,,wrong,"typed in: Task t@2026-12-29: 1440000, not 540000 or 540000"
+aTomorrow,aSnooze,first,today,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aTomorrow) / wrong: Task a.dueDay: nothing, not 2026-12-30 (first aTomorrow)"
+dMoveDay,dSnooze,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+rOTitle,rCleanup,first,today,,right,
+aTomorrow,aSnooze,second,today,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aTomorrow) / wrong: Task a.dueDay: nothing, not 2026-12-30 (first aTomorrow)"
+rOTitle,rCleanup,second,today,,right,
+dMoveDay,dSnooze,second,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+aTomorrow,aSnooze,first,field,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aTomorrow) / wrong: Task a.dueDay: nothing, not 2026-12-30 (first aTomorrow)"
+rOTitle,rCleanup,first,field,,right,
+dMoveDay,dSnooze,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+aTomorrow,aSnooze,second,field,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aTomorrow) / wrong: Task a.dueDay: nothing, not 2026-12-30 (first aTomorrow)"
+dMoveDay,dSnooze,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+rOTitle,rCleanup,second,field,,right,
+dMoveDay,dDismiss,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sLater,sSnooze,first,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sLater) / wrong: Task s.dueDay: nothing, not 2027-01-01 (first sLater)"
+aCompress,aCompress,first,today,,right,
+dMoveDay,dDismiss,second,today,,right,
+sLater,sSnooze,second,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sLater) / wrong: Task s.dueDay: nothing, not 2027-01-01 (first sLater)"
+aCompress,aCompress,second,today,,right,
+dMoveDay,dDismiss,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sLater,sSnooze,first,field,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sLater) / wrong: Task s.dueDay: nothing, not 2027-01-01 (first sLater)"
+aCompress,aCompress,first,field,,wrong,"changed by nobody: Task o@2026-12-29: 1200000, not 600000 (nobody) / changed by nobody: Task y@2026-12-29: 600000, not 300000 (nobody)"
+dMoveDay,dDismiss,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sLater,sSnooze,second,field,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sLater) / wrong: Task s.dueDay: nothing, not 2027-01-01 (first sLater)"
+aCompress,aCompress,second,field,,wrong,"changed by nobody: Task o@2026-12-29: 1200000, not 600000 (nobody) / changed by nobody: Task y@2026-12-29: 600000, not 300000 (nobody)"
+hSetToday,hReset,first,today,,right,
+dMoveDay,dTomorrow,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sToday,sSnooze,first,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sToday) / wrong: Task s.dueDay: nothing, not 2026-12-29 (first sToday)"
+hSetToday,hReset,second,today,,right,
+sToday,sSnooze,second,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sToday) / wrong: Task s.dueDay: nothing, not 2026-12-29 (first sToday)"
+dMoveDay,dTomorrow,second,today,,right,
+hSetToday,hReset,first,field,,wrong,"typed in: Habit h1@2026-12-29: 5, not 0 or nothing"
+dMoveDay,dTomorrow,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sToday,sSnooze,first,field,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sToday) / wrong: Task s.dueDay: nothing, not 2026-12-29 (first sToday)"
+hSetToday,hReset,second,field,,wrong,"typed in: Habit h1@2026-12-29: 5, not 0 or nothing"
+dMoveDay,dTomorrow,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sToday,sSnooze,second,field,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sToday) / wrong: Task s.dueDay: nothing, not 2026-12-29 (first sToday)"
+wBreaks,wBreaks,first,today,,right,
+ySubTime,aCompress,first,today,,wrong,devices differ: Task y@2026-12-29
+round,subToE,first,today,,wrong,"typed in: Task m1@2026-12-29: 300000, not 900000 or 900000"
+wBreaks,wBreaks,second,today,,right,
+round,subToE,second,today,,wrong,"typed in: Task t@2026-12-29: 300000, not 900000 or 900000 / typed in: Task m1@2026-12-29: 300000, not 900000 or 900000 / devices differ: Task t@2026-12-29 / devices differ: Task m@2026-12-29 / devices differ: Task m1.parentId / devices differ: Task m1@2026-12-29 / devices differ: Task e.timeEstimate"
+ySubTime,aCompress,second,today,,wrong,"wrong: Task y@2026-12-29: 300000, not 1800000 (first ySubTime) / devices differ: Task y@2026-12-29"
+wBreaks,wBreaks,first,field,,wrong,"wrong: Work tag TODAY 2026-12-29.b: 5, not 2 (second wBreaks)"
+round,subToE,first,field,,wrong,"typed in: Task m1@2026-12-29: 300000, not 900000 or 900000"
+ySubTime,aCompress,first,field,,wrong,"wrong: Task y@2026-12-29: 300000, not 1800000 (first ySubTime)"
+wBreaks,wBreaks,second,field,,wrong,"wrong: Work tag TODAY 2026-12-29.b: 5, not 2 (second wBreaks)"
+round,subToE,second,field,,wrong,"typed in: Task m1@2026-12-29: 300000, not 900000 or 900000"
+ySubTime,aCompress,second,field,,wrong,"wrong: Task y@2026-12-29: 300000, not 1800000 (first ySubTime)"
+aUnplan,aSnooze,first,today,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aUnplan)"
+dMoveDay,dDone,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sMoveDay,sSnooze,first,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not 1798880400000 (first sMoveDay)"
+aUnplan,aSnooze,second,today,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aUnplan)"
+dMoveDay,dDone,second,today,,right,
+sMoveDay,sSnooze,second,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not 1798880400000 (first sMoveDay)"
+aUnplan,aSnooze,first,field,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aUnplan)"
+dMoveDay,dDone,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sMoveDay,sSnooze,first,field,,wrong,"wrong: Task s.dueWithTime: nothing, not 1798880400000 (first sMoveDay) / wrong: Task s.remindAt: nothing, not 1798545600000 (second sSnooze) / changed by nobody: Task s.dueDay: 2026-12-30, not nothing (nobody)"
+aUnplan,aSnooze,second,field,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not nothing (first aUnplan)"
+dMoveDay,dDone,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+sMoveDay,sSnooze,second,field,,wrong,"wrong: Task s.dueWithTime: nothing, not 1798880400000 (first sMoveDay) / wrong: Task s.remindAt: nothing, not 1798545600000 (second sSnooze) / changed by nobody: Task s.dueDay: 2026-12-30, not nothing (nobody)"
+zRestore,pBDelete,first,today,,wrong,devices differ: Task z / devices differ: Task z.title / devices differ: Task z.created / devices differ: Task z.projectId / devices differ: Task z@2026-12-29 / devices differ: Task z#g1 / devices differ: taskIds of INBOX_PROJECT / devices differ: tasks of tag g1
+attachDelete,undoDelete,first,today,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not nothing (first attachDelete) / devices differ: tasks of section c1"
+timeByHand,shortSpent,first,today,,right,
+zRestore,pBDelete,second,today,,wrong,"deleted, but back: Task z (second pBDelete) / devices differ: Task z / devices differ: Task z.title / devices differ: Task z.created / devices differ: Task z.projectId / devices differ: Task z@2026-12-29 / devices differ: Task z#g1 / devices differ: taskIds of INBOX_PROJECT / devices differ: tasks o"
+attachDelete,undoDelete,second,today,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not nothing (first attachDelete)"
+timeByHand,shortSpent,second,today,,right,
+zRestore,pBDelete,first,field,,wrong,"deleted, but back: Task z (second pBDelete)"
+attachDelete,undoDelete,first,field,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not nothing (first attachDelete)"
+timeByHand,shortSpent,first,field,,wrong,"typed in: Task t@2026-12-29: 1620000, not 1500000 or 1500000"
+zRestore,pBDelete,second,field,,wrong,"deleted, but back: Task z (second pBDelete)"
+attachDelete,undoDelete,second,field,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not nothing (first attachDelete)"
+timeByHand,shortSpent,second,field,,wrong,"typed in: Task t@2026-12-29: 1620000, not 1500000 or 1500000"
+pDelete,wSubUndo,first,today,,wrong,"deleted, but back: Task rpt_r1_2026-12-29 (first pDelete)"
+rOTrack,rCleanup,first,today,,right,
+hReset,hReset,first,today,,right,
+pDelete,wSubUndo,second,today,,wrong,"deleted, but back: Task rpt_r1_2026-12-29 (first pDelete)"
+rOTrack,rCleanup,second,today,,right,
+pDelete,wSubUndo,first,field,,wrong,"later change lost: Task d (second wSubUndo: .dueDay) / deleted, but back: Task rA (first pDelete) / deleted, but back: Task w (first pDelete) / deleted, but back: Task rpt_r1_2026-12-29 (first pDelete)"
+hReset,hReset,second,today,,right,
+rOTrack,rCleanup,first,field,,right,
+pDelete,wSubUndo,second,field,,wrong,"deleted, but back: Task rA (first pDelete) / deleted, but back: Task w (first pDelete) / deleted, but back: Task rpt_r1_2026-12-29 (first pDelete)"
+hReset,hReset,first,field,,wrong,"typed in: Habit h1@2026-12-29: -2, not 0 or nothing"
+rOTrack,rCleanup,second,field,,wrong,"deleted, but back: Task rO (second rCleanup)"
+hReset,hReset,second,field,,wrong,"typed in: Habit h1@2026-12-29: -2, not 0 or nothing"
+dNone,dSnooze,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dNone)"
+dNone,dDismiss,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dNone)"
+wSubDelete,wSubTitle,first,today,,right,
+dNone,dSnooze,second,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dNone)"
+dNone,dDismiss,second,today,,right,
+dNone,dSnooze,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+wSubDelete,wSubTitle,second,today,,right,
+dNone,dDismiss,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+dNone,dSnooze,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+wSubDelete,wSubTitle,first,field,,wrong,"wrong: Task w1@2026-12-29: 600000, not 300000 or nothing (first wSubDelete)"
+dNone,dDismiss,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+wSubDelete,wSubTitle,second,field,,wrong,"wrong: Task w1@2026-12-29: 600000, not 300000 or nothing (first wSubDelete)"
+hReset,hSetToday,first,today,,right,
+hPlugin,hReset,first,today,,right,
+hReset,hSetToday,second,today,,right,
+hReset,hPlugin,first,today,,right,
+hPlugin,hReset,second,today,,right,
+hReset,hSetToday,first,field,,wrong,"typed in: Habit h1@2026-12-29: 6, not 8 or 8"
+hReset,hPlugin,second,today,,right,
+hPlugin,hReset,first,field,,wrong,"typed in: Habit h1@2026-12-29: 5, not 0 or nothing"
+hReset,hSetToday,second,field,,wrong,"typed in: Habit h1@2026-12-29: 6, not 8 or 8"
+hReset,hPlugin,first,field,,wrong,"typed in: Habit h1@2026-12-29: 6, not 8 or 8"
+hPlugin,hReset,second,field,,wrong,"typed in: Habit h1@2026-12-29: 5, not 0 or nothing"
+hReset,hPlugin,second,field,,wrong,"typed in: Habit h1@2026-12-29: 6, not 8 or 8"
+pDelete,ySubTime,first,today,,wrong,"later change lost: Task d (second ySubTime: .dueDay) / deleted, but back: Task rpt_r1_2026-12-29 (first pDelete)"
+wSubDelete,wSubTrack,first,today,,right,
+pDelete,ySubTime,second,today,,wrong,"later change lost: Task d (second ySubTime: .dueDay) / deleted, but back: Task rpt_r1_2026-12-29 (first pDelete)"
+yRestore,pDelete,first,today,,wrong,devices differ: Task y / devices differ: Task y.title / devices differ: Task y.created / devices differ: Task y.projectId / devices differ: Task y.dueDay / devices differ: Task y.timeEstimate / devices differ: Task y@2026-12-29 / devices differ: Task y1 / devices differ: Task y1.title / devices diff
+pDelete,ySubTime,first,field,,wrong,"deleted, but back: Task rpt_r1_2026-12-29 (first pDelete) / invalid: archived but not done: y1"
+wSubDelete,wSubTrack,second,today,,right,
+yRestore,pDelete,second,today,,wrong,"deleted, but back: Task y (second pDelete) / deleted, but back: Task y1 (second pDelete) / devices differ: Task y / devices differ: Task y.title / devices differ: Task y.created / devices differ: Task y.projectId / devices differ: Task y.dueDay / devices differ: Task y.timeEstimate / devices differ:"
+pDelete,ySubTime,second,field,,wrong,"deleted, but back: Task rA (first pDelete) / deleted, but back: Task rpt_r1_2026-12-29 (first pDelete) / invalid: archived but not done: y1"
+wSubDelete,wSubTrack,first,field,,wrong,"wrong: Task w1@2026-12-29: 1200000, not 900000 or nothing (second wSubTrack)"
+yRestore,pDelete,first,field,,wrong,"deleted, but back: Task y (second pDelete) / deleted, but back: Task y1 (second pDelete)"
+wSubDelete,wSubTrack,second,field,,wrong,"wrong: Task w1@2026-12-29: 1200000, not 900000 or nothing (second wSubTrack)"
+yRestore,pDelete,second,field,,wrong,"deleted, but back: Task y (second pDelete) / deleted, but back: Task y1 (second pDelete)"
+wBefore,wBefore,first,today,,right,
+wSubUndo,wSubDelete,first,today,,wrong,"wrong: Task w.timeEstimate: nothing, not 1200000 (second wSubDelete) / changed by nobody: Task w@2026-12-29: nothing, not 300000 (nobody) / devices differ: Task w.timeEstimate / devices differ: Task w@2026-12-29"
+wBefore,wBefore,second,today,,right,
+wSubDelete,wSubEstimate,first,today,,right,
+wBefore,wBefore,first,field,,wrong,"wrong: Work tag TODAY 2026-12-28.s: 1798444800000, not 1798448400000 (second wBefore)"
+wSubUndo,wSubDelete,second,today,,right,
+wSubDelete,wSubEstimate,second,today,,right,
+wBefore,wBefore,second,field,,wrong,"wrong: Work tag TODAY 2026-12-28.s: 1798444800000, not 1798448400000 (second wBefore)"
+wSubUndo,wSubDelete,first,field,,wrong,"changed by nobody: Task w@2026-12-29: 600000, not 300000 (nobody)"
+wSubDelete,wSubEstimate,first,field,,wrong,"wrong: Task w1@2026-12-29: 600000, not 300000 or nothing (first wSubDelete)"
+wSubUndo,wSubDelete,second,field,,wrong,"changed by nobody: Task w@2026-12-29: 600000, not 300000 (nobody)"
+wSubDelete,wSubEstimate,second,field,,wrong,"wrong: Task w1@2026-12-29: 600000, not 300000 or nothing (first wSubDelete)"
+wBreakTime,wBreakTime,first,today,,right,
+wSubDelete,wSubDelete,first,today,,wrong,"wrong: Task w.timeEstimate: nothing, not 1200000 (second wSubDelete) / changed by nobody: Task w@2026-12-29: nothing, not 300000 (nobody) / devices differ: Task w.timeEstimate / devices differ: Task w@2026-12-29"
+wBreakTime,wBreakTime,second,today,,right,
+sUnplan,sSnooze,first,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sUnplan)"
+wSubDelete,wSubDelete,second,today,,wrong,devices differ: Task w.timeEstimate / devices differ: Task w@2026-12-29
+wBreakTime,wBreakTime,first,field,,wrong,"wrong: Work tag TODAY 2026-12-29.bt: 3000000, not 1200000 (second wBreakTime)"
+sUnplan,sSnooze,second,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sUnplan)"
+wSubDelete,wSubDelete,first,field,,wrong,"changed by nobody: Task w@2026-12-29: 600000, not 300000 (nobody)"
+wBreakTime,wBreakTime,second,field,,wrong,"wrong: Work tag TODAY 2026-12-29.bt: 3000000, not 1200000 (second wBreakTime)"
+sUnplan,sSnooze,first,field,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sUnplan)"
+wSubDelete,wSubDelete,second,field,,right,
+sUnplan,sSnooze,second,field,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not nothing (first sUnplan)"
+wDeleteMany,wSubUndo,first,today,,right,
+wSubDelete,wSubToMain,first,today,,wrong,"wrong: Task w.timeEstimate: 1200000, not nothing or 1200000 (second wSubToMain) / wrong: Task w@2026-12-29: 300000, not 0 or 300000 (second wSubToMain) / devices differ: Task w.timeEstimate / devices differ: Task w@2026-12-29"
+wDeleteMany,wSubUndo,second,today,,right,
+dNone,dTomorrow,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+wSubDelete,wSubToMain,second,today,,wrong,devices differ: Task w.timeEstimate / devices differ: Task w@2026-12-29 / devices differ: Task w1.parentId / devices differ: subtasks of w / devices differ: taskIds of pA
+wDeleteMany,wSubUndo,first,field,,wrong,"deleted, but back: Task w (first wDeleteMany)"
+dNone,dTomorrow,second,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / devices differ: Task d.deadlineWithTime"
+wSubDelete,wSubToMain,first,field,,wrong,"wrong: Task w.timeEstimate: 1200000, not nothing or 1200000 (second wSubToMain) / wrong: Task w@2026-12-29: 300000, not 0 or 300000 (second wSubToMain)"
+wDeleteMany,wSubUndo,second,field,,wrong,"deleted, but back: Task w (first wDeleteMany)"
+dNone,dTomorrow,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+wSubDelete,wSubToMain,second,field,,wrong,"wrong: Task w.timeEstimate: 1200000, not nothing or 1200000 (second wSubToMain) / wrong: Task w@2026-12-29: 300000, not 0 or 300000 (second wSubToMain)"
+dNone,dTomorrow,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+sTimeToday,sSnooze,first,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not 1798552800000 (first sTimeToday)"
+shortSpent,round,first,today,,wrong,"wrong: Task t.title: t, not t a (first shortSpent) / wrong: Task t.timeEstimate: 1800000, not 3600000 (first shortSpent)"
+sTimeToday,sSnooze,second,today,,wrong,"wrong: Task s.dueWithTime: 1798621200000, not 1798552800000 (first sTimeToday)"
+wSubUndo,wSubUndo,first,today,,right,
+shortSpent,round,second,today,,wrong,"wrong: Task t.title: t, not t a (first shortSpent) / wrong: Task t.timeEstimate: 1800000, not 3600000 (first shortSpent) / devices differ: Task t.title / devices differ: Task t.timeEstimate"
+sTimeToday,sSnooze,first,field,,wrong,"wrong: Task s.dueWithTime: nothing, not 1798552800000 (first sTimeToday) / wrong: Task s.remindAt: nothing, not 1798545600000 (second sSnooze) / changed by nobody: Task s.dueDay: 2026-12-30, not nothing (nobody)"
+wSubUndo,wSubUndo,second,today,,right,
+shortSpent,round,first,field,,wrong,"typed in: Task t@2026-12-29: 2700000, not 1800000 or 1800000"
+sTimeToday,sSnooze,second,field,,wrong,"wrong: Task s.dueWithTime: nothing, not 1798552800000 (first sTimeToday) / wrong: Task s.remindAt: nothing, not 1798545600000 (second sSnooze) / changed by nobody: Task s.dueDay: 2026-12-30, not nothing (nobody)"
+wSubUndo,wSubUndo,first,field,,right,
+shortSpent,round,second,field,,wrong,"typed in: Task t@2026-12-29: 2700000, not 1800000 or 1800000"
+wSubUndo,wSubUndo,second,field,,wrong,"changed by nobody: Task w1@2026-12-29: 600000, not 300000 (nobody)"
+wSubDelete,wSubUndo,first,today,,right,
+aCompress,ySubTime,first,today,,wrong,devices differ: Task y@2026-12-29
+wSubDelete,wSubUndo,second,today,,right,
+aMoveDay,aSnooze,first,today,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not 1798621200000 (first aMoveDay)"
+aCompress,ySubTime,second,today,,wrong,devices differ: Task y@2026-12-29
+wSubDelete,wSubUndo,first,field,,right,
+aMoveDay,aSnooze,second,today,,wrong,"wrong: Task a.dueWithTime: 1798542000000, not 1798621200000 (first aMoveDay)"
+aCompress,ySubTime,first,field,,wrong,"typed in: Task y1@2026-12-29: 3000000, not 2700000 or nothing"
+wSubDelete,wSubUndo,second,field,,wrong,"wrong: Task w1@2026-12-29: 600000, not 300000 or nothing (first wSubDelete)"
+aMoveDay,aSnooze,first,field,,wrong,"wrong: Task a.dueWithTime: nothing, not 1798621200000 (first aMoveDay) / wrong: Task a.remindAt: nothing, not 1798545600000 (second aSnooze) / changed by nobody: Task a.dueDay: 2026-12-29, not nothing (nobody)"
+aCompress,ySubTime,second,field,,wrong,"typed in: Task y1@2026-12-29: 3000000, not 2700000 or nothing"
+aMoveDay,aSnooze,second,field,,wrong,"wrong: Task a.dueWithTime: nothing, not 1798621200000 (first aMoveDay) / wrong: Task a.remindAt: nothing, not 1798545600000 (second aSnooze) / changed by nobody: Task a.dueDay: 2026-12-29, not nothing (nobody)"
+dNone,dDone,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dNone)"
+subToE,round,first,today,,wrong,"wrong: Task m1.parentId: m, not e (first subToE) / devices differ: Task e.timeEstimate / devices differ: Task e@2026-12-29"
+dNone,dDone,second,today,,right,
+dMove,dSnooze,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dMove)"
+subToE,round,second,today,,wrong,"wrong: Task m1.parentId: m, not e (first subToE) / devices differ: Task m1.parentId / devices differ: Task e.timeEstimate / devices differ: Task e@2026-12-29 / devices differ: Task m@2026-12-29 / devices differ: subtasks of m / devices differ: subtasks of e / devices differ: today"
+dNone,dDone,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dMove,dSnooze,second,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dMove)"
+subToE,round,first,field,,wrong,"typed in: Task m1@2026-12-29: 2100000, not 1800000 or 1800000"
+dNone,dDone,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dMove,dSnooze,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+subToE,round,second,field,,wrong,"typed in: Task m1@2026-12-29: 2100000, not 1800000 or 1800000"
+dMove,dSnooze,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+aMoveDay,aTomorrow,first,today,,right,
+dMove,dDismiss,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+aMoveDay,aTomorrow,second,today,,right,
+attachEdit,undoDelete,first,today,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti (first attachEdit) / devices differ: tasks of section c1"
+dMove,dDismiss,second,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / devices differ: Task d.deadlineWithTime / devices differ: Task d.dueDay / devices differ: today"
+aMoveDay,aTomorrow,first,field,,wrong,"wrong: Task a.dueWithTime: 1798621200000, not nothing (second aTomorrow) / wrong: Task a.dueDay: nothing, not 2026-12-30 (second aTomorrow)"
+attachEdit,undoDelete,second,today,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti (first attachEdit)"
+dMove,dDismiss,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+aMoveDay,aTomorrow,second,field,,wrong,"wrong: Task a.dueWithTime: 1798621200000, not nothing (second aTomorrow) / wrong: Task a.dueDay: nothing, not 2026-12-30 (second aTomorrow)"
+attachEdit,undoDelete,first,field,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti (first attachEdit)"
+dMove,dDismiss,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / changed by nobody: Task d.dueDay: 2026-12-29, not nothing (nobody)"
+attachEdit,undoDelete,second,field,,wrong,"wrong: Task t.attachment a1: {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti, not {""id"":""a1"",""type"":""LINK"",""path"":""a1"",""ti (first attachEdit)"
+shortSpent,shortSpent,first,today,,right,
+wBreak,wBreaks,first,today,,wrong,"wrong: Work tag TODAY 2026-12-29.bt: nothing, not 600000 (first wBreak)"
+shortSpent,shortSpent,second,today,,right,
+wBreak,wBreakTime,first,today,,wrong,"wrong: Work tag TODAY 2026-12-29.b: nothing, not 1 (first wBreak)"
+wBreak,wBreaks,second,today,,wrong,"wrong: Work tag TODAY 2026-12-29.bt: nothing, not 600000 (first wBreak) / devices differ: Work tag TODAY 2026-12-29.bt"
+shortSpent,shortSpent,first,field,,wrong,"typed in: Task t@2026-12-29: 2400000, not 1500000 or 1500000"
+wBreak,wBreakTime,second,today,,wrong,"wrong: Work tag TODAY 2026-12-29.b: nothing, not 1 (first wBreak) / devices differ: Work tag TODAY 2026-12-29.b"
+wBreak,wBreaks,first,field,,wrong,"wrong: Work tag TODAY 2026-12-29.b: 3, not 2 (second wBreaks)"
+shortSpent,shortSpent,second,field,,wrong,"typed in: Task t@2026-12-29: 2400000, not 1500000 or 1500000"
+wBreak,wBreakTime,first,field,,wrong,"wrong: Work tag TODAY 2026-12-29.bt: 1800000, not 1200000 (second wBreakTime)"
+wBreak,wBreaks,second,field,,wrong,"wrong: Work tag TODAY 2026-12-29.b: 3, not 2 (second wBreaks)"
+wBreak,wBreakTime,second,field,,wrong,"wrong: Work tag TODAY 2026-12-29.bt: 1800000, not 1200000 (second wBreakTime)"
+dMove,dTomorrow,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+wSubTrack,wSubDelete,first,today,,wrong,"wrong: Task w@2026-12-29: 300000, not 900000 (first wSubTrack) / invalid: total time: Task w"
+dMove,dTomorrow,second,today,,right,
+dMove,dDone,first,today,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / wrong: Task d.dueDay: 2026-12-29, not nothing (first dMove)"
+wSubTrack,wSubDelete,second,today,,wrong,"wrong: Task w@2026-12-29: 300000, not 900000 (first wSubTrack)"
+dMove,dTomorrow,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dMove,dDone,second,today,,right,
+wSubTrack,wSubDelete,first,field,,wrong,"wrong: Task w@2026-12-29: 300000, not 900000 (first wSubTrack)"
+dMove,dTomorrow,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dMove,dDone,first,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+wSubTrack,wSubDelete,second,field,,wrong,"wrong: Task w@2026-12-29: 300000, not 900000 (first wSubTrack)"
+dMove,dDone,second,field,,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+wEnd,wEnd,first,today,,right,
+wEnd,wEnd,second,today,,right,
+wEnd,wEnd,first,field,,wrong,"wrong: Work tag TODAY 2026-12-29.e: 1798563600000, not 1798560000000 (second wEnd)"
+wEnd,wEnd,second,field,,wrong,"wrong: Work tag TODAY 2026-12-29.e: 1798563600000, not 1798560000000 (second wEnd)"
+hSet,hTitle,first,today,,wrong,"typed in: Habit h1@2026-12-28: nothing, not 5 or 5"
+oKeys,oKeys2,first,today,,wrong,"wrong: Setting keyboard.addNewTask: Shift+A, not Ctrl+a (first oKeys)"
+estimate,round,first,today,,wrong,"wrong: Task t.timeEstimate: 1800000, not 1 (first estimate)"
+hSet,hTitle,first,field,,right,
+oKeys,oKeys2,first,field,,right,
+estimate,round,first,field,,right,
+tag,round,first,today,,wrong,"wrong: Task t#g2: nothing, not true (first tag)"
+batchNew,pHide,first,today,,wrong,devices differ: Task t_a / devices differ: Task t_a.title / devices differ: Task t_a.created / devices differ: Task t_a.projectId / devices differ: Task t_a.parentId / devices differ: subtasks of m
+notes,timeLess,first,today,,wrong,"wrong: Task t.notes: first line, not first line
+a (first notes)"
+tag,round,first,field,,right,
+notes,timeLess,first,field,,right,
+batchNew,pHide,first,field,,right,
+sectionOut,archive,first,today,,wrong,"wrong: Task t: open, not archive (second archive) / invalid: not in tag g1: t"
+dArchive,pDelete,first,today,,wrong,devices differ: Task d / devices differ: Task d.isDone / devices differ: Task d.title / devices differ: Task d.created / devices differ: Task d.projectId / devices differ: Task d.deadlineWithTime / devices differ: Task d.doneOn
+toBacklog,orderProject,first,today,,wrong,invalid: 2 times in its project: t / devices differ: taskIds of pA
+sectionOut,archive,first,field,,right,
+toBacklog,orderProject,first,field,,right,
+dArchive,pDelete,first,field,,right,
+sDone,sTimeTomorrow,first,today,,wrong,"wrong: Task s.isDone: nothing, not true (first sDone) / wrong: Task s.doneOn: nothing, not 29975700 (first sDone)"
+fOut,fIn,first,today,,wrong,"wrong: Menu pA: f1, not top (first fOut)"
+gExport,gExport,first,today,,wrong,"wrong: Tag g1.advancedCfg.worklogExportSettings.separateTasksBy:  | , not ;  (first gExport)"
+sDone,sTimeTomorrow,first,field,,right,
+fOut,fIn,first,field,,right,
+gExport,gExport,first,field,,right,
+dMoveDay,dTomorrow,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDismiss,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dSnooze,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dTomorrow,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay) / devices differ: Task d.deadlineDay / devices differ: Task d.deadlineWithTime"
+dMoveDay,dDismiss,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay) / devices differ: Task d.deadlineDay / devices differ: Task d.deadlineWithTime"
+dMoveDay,dSnooze,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDone,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dTomorrow,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDismiss,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dSnooze,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDone,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay) / devices differ: Task d.deadlineDay / devices differ: Task d.deadlineWithTime"
+dMoveDay,dTomorrow,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDismiss,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dSnooze,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDone,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dMoveDay,dDone,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dMoveDay) / wrong: Task d.deadlineDay: nothing, not 2027-01-02 (first dMoveDay)"
+dNone,dDismiss,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dNone,dDone,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dMove,dTomorrow,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dMove,dDone,first,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dNone,dDismiss,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / devices differ: Task d.deadlineWithTime"
+dNone,dDone,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone) / devices differ: Task d.deadlineWithTime"
+dMove,dTomorrow,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / devices differ: Task d.deadlineWithTime"
+dMove,dDone,second,today,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove) / devices differ: Task d.deadlineWithTime"
+dNone,dDismiss,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dNone,dDone,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dMove,dTomorrow,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dMove,dDone,first,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dNone,dDismiss,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dNone,dDone,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not nothing (first dNone)"
+dMove,dTomorrow,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+dMove,dDone,second,field,dAutoToday,wrong,"wrong: Task d.deadlineWithTime: 1798563600000, not 1798736400000 (first dMove)"
+wSubDelete,wSubDelete,first,field,,wrong,"changed by nobody: Task w@2026-12-29: 600000, not 300000 (nobody)"
+wSubToMain,wSubUndo,first,field,,right,
+wSubUndo,wSubUndo,first,field,,wrong,"changed by nobody: Task w1@2026-12-29: 600000, not 300000 (nobody)"
+wSubDelete,wSubUndo,first,field,,right,
+wSubDelete,wSubDelete,second,field,,wrong,"changed by nobody: Task w@2026-12-29: 600000, not 300000 (nobody)"
+wSubToMain,wSubUndo,second,field,,wrong,"wrong: Task w.timeEstimate: 1200000, not nothing (first wSubToMain)"
+wSubUndo,wSubUndo,second,field,,right,
+wSubDelete,wSubUndo,second,field,,right,
+wSubDelete,wSubDelete,second,field,,wrong,"changed by nobody: Task w@2026-12-29: 600000, not 300000 (nobody)"
+wSubToMain,wSubUndo,second,field,,right,
+wSubDelete,wSubUndo,first,field,,wrong,"wrong: Task w1@2026-12-29: 600000, not 300000 or nothing (first wSubDelete)"
+wSubUndo,wSubUndo,first,field,,wrong,"changed by nobody: Task w1@2026-12-29: 600000, not 300000 (nobody)"
