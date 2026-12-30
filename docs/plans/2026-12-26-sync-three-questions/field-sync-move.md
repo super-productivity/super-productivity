@@ -1,6 +1,6 @@
 # Moving people to field sync (P18)
 
-**People would move by updating the app, and SuperSync does the rest by itself.** Nobody is asked anything, and nothing was lost in the last round. For us it's one app release, one server update and a few server settings. **One line is clearly missed: the move takes 1,217 lines instead of 800.** SuperSync can go first and doesn't wait for files.
+**People would move by updating the app, and SuperSync does the rest by itself.** Nobody is asked anything, and nothing was lost in the last round. For us it's one app release, one server update and a few server settings. **One line is clearly missed: the move takes 1,247 lines instead of 800.** SuperSync can go first and doesn't wait for files.
 
 How sure? Good for what was played: invented accounts, browsers, my own server. Real phones, Dropbox and OneDrive are untested. My last three rounds each still found a way to lose something. All are repaired, but more are likely. I'd start with a handful of accounts.
 
@@ -21,8 +21,8 @@ How sure? Good for what was played: invented accounts, browsers, my own server. 
 | **Few questions**   | **Met**                                           | SuperSync none. Files: one button, then one tap per device                                                                                                                                                                                                                                                                                                                   |
 | **Old files stay**  | **Met**                                           | An old version went on with them, and the new one warned the next day, in 6 of 6                                                                                                                                                                                                                                                                                             |
 | **A way back**      | **Met**                                           | Three devices there and back, one with unsent changes: nothing missing. v20.4.0 has the same afterwards. The 30 days weren't waited for                                                                                                                                                                                                                                      |
-| **Small**           | **Missed**                                        | 1,217 lines. About 250 are for files, 180 for the way back (by file). The normal build stays as it is                                                                                                                                                                                                                                                                        |
-| **Starts as fast**  | **Met after the move, narrowly missed before it** | Median of 20 starts with 1,000 open and 5,000 archived tasks: today 1,147 ms, both engines before a move 1,112, after it 966. But in five other runs, both engines before the move took 30 to 160 ms longer                                                                                                                                                                  |
+| **Small**           | **Missed**                                        | 1,247 lines. About 250 are for files, 180 for the way back (by file). The normal build stays as it is                                                                                                                                                                                                                                                                        |
+| **Starts as fast**  | **Met after the move, narrowly missed before it** | Median of 20 starts with 1,000 open and 5,000 archived tasks: today 975 ms, both engines before a move 962, after it 889. In seven of nine runs, both engines before the move took longer, by 30 to 160 ms                                                                                                                                                                   |
 
 **Why not simpler?** I played that: the app sees two filled accounts and asks which one to keep, on two of three devices, and never-sent changes are gone. A hard cut has the same problem, for everybody on one day.
 
@@ -42,30 +42,33 @@ As long as files use today's sync, or anybody may come back with unsent changes.
 
 **Of 1,588 commits on `master` in three months, 11 would have needed something in field sync,** and 7 of these work in both engines. Nine were a line in a table (such as `isWontDo`), two real code (such as adding up habit counts). Three more, such as "Recently deleted", needed code outside the data. No new kind of data came up. The larger part is elsewhere: 89 commits repaired only today's sync, and that goes on as long as it lives. This was counted by reading.
 
-**After today's engine is gone,** a late device still has its old log. I'd be strict: it takes the account and loses only what it never sent. If the last versions with both engines save the whole state at every start, a later app can offer it as a backup. I estimate a few dozen lines instead of 3,900. Asking people for a backup file isn't enough, because the update comes by itself. Data from version 16 moved without a loss, but that way also ends with today's engine.
+**After today's engine is gone,** a late device still has its old log. I'd be strict: it takes the account and loses only what it never sent. If the last versions with both engines save the whole state at every start, a later app can offer it as a backup: a few dozen lines instead of 3,900 (estimate). Asking for a backup file isn't enough, because the update comes by itself. Data from version 16 moved without a loss, but only while today's engine is there.
 
 **What gets easier without…** the deprecated folder: hardly anything, it shares its code with WebDAV. All files: about 250 lines, and today's sync could go completely. The way back: about 180 lines, but I'd keep it for the first month.
 
 ## What I found, and what stays open
 
-- **A fault in the shared engine, repaired in 11 lines:** with a large archive, a device could end up with an empty one. 2 of 3 devices lacked all 20,008 archived tasks, though the server had them. To see it, take the change in `_rest()` out and move the shared account `large`.
-  Without this repair, the lead session played what could follow: "Compress the archive" on such a device deletes the tasks everywhere. It also found that the archive stays empty if the app is closed just before it is written. `claude/field-sync-self-test` repairs that.
-- **Two devices at once, after a restored backup:** the move writes the row that replaces an account in two cases: for a backup that hadn't been sent before the move, and if a person taps "Replace my account". If both devices had restored a backup and sent it, nothing was lost or asked in 4 of 4. If neither had sent it, today's sync asked on both in 4 of 4, and only what the person gave up was gone.
-- **Also repaired:** six ways to lose something that a fresh attacker found, and old work sessions that vanished if a backup had been restored just before the move.
+All repaired:
+
+- **A fault in the shared engine:** with a large archive, a device could end up with an empty one. 2 of 3 devices lacked all 20,008 archived tasks, though the server had them. The lead session played what could follow without the repair: "Compress the archive" on such a device deletes the tasks everywhere. To see it, take the change in `_rest()` out and move the shared account `large`.
+- **Back to an older version for a while:** who installed the version before again, worked with it and then updated, lost all of that (found by the lead session). Now it comes along, also twice in a row, and nothing is done twice.
+- **A backup restored just before the move** lost its old work sessions. Two devices that move at once after restored backups lose nothing unasked, 8 of 8.
+- **Six more ways** that a fresh attacker found, most around the way back and lost answers.
 
 **Open:**
 
-- If the new rows don't say the same as the app, an account stays where it is, and only the log says so. The person should be told before the last day.
+- If the new rows don't say the same as the app, an account stays on today's sync. The app says so once, with a button to report it. No account that I know does that. Look at such reports before the last day.
+- After a way back, a device that stayed on the old version all the time and has unsent changes gets today's question which side to keep (played by the lead session).
 - With the largest account, the other devices need 10 seconds at the first start after the move, once.
 - Android's reminders in the background only read the old log.
 - Two devices that go back within the same seconds, and "change password" on a device that hasn't moved yet, weren't played.
 - A new install still starts with today's engine and then moves. "Weeks" were a changed date on the server.
-- Four texts for files are only in English.
+- Five texts are only in English: four for files, and the one above.
 
 ## How to repeat it
 
 Commands, settings and queries are in [the tools' README](../../../tools/field-sync/README.md). Released versions run beside the new one, against a server and a WebDAV folder on one computer. A planted fault turned each kind of check red, except for files and the single scenes, which have none. **Files need the production build:** a development build uses another folder, so old and new versions never meet, and everything looks fine.
 
-Raw results: `field-sync-move-*.csv` beside this page. `final` is the last round, played on the app of `cb3a4362`. The attack scenes, the shared accounts `old` and `everything`, and the planted faults ran just before the engine's repair.
+Raw results: `field-sync-move-*.csv` beside this page. `final` is the round on the app of `cb3a4362`, before any later engine repair. `after the last change` repeats what that change touches. The attack scenes, the shared accounts `old` and `everything`, and the planted faults ran just before the engine's repair.
 
 **Changed in the shared engine:** about 240 lines, most in `field-sync-engine.service.ts`, the rest in `kernel.ts`, `field-sync-rows.ts`, `field-sync-transport.ts`, `field-sync-op-log-store.service.ts`, `field-sync.db.ts` and `archive-of-actions.ts`. They do old changes again at their own time, and prepare the way back.

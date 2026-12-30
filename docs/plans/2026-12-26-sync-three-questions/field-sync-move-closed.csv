@@ -28,6 +28,35 @@ final,B,new:db-3-after,ok,,,none,none
 final,B,new:post-1-before,ok,,,none,none
 final,B,new:post-1-after,ok,,,none,none
 final,B,new:post-2-after,ok,,,none,none
+after the last change,nobody,,ok,"Shared 1, renamed by B | A-K1-1798590104841-Shared 2 | B-K1-1798590104841-Never sent by B",none,,
+after the last change,nobody,,ok,"B-K0-1798590104800-Never sent by B | A-K0-1798590104800-Shared 2 | Shared 1, renamed by B",none,,
+after the last change,A,old:post-1-before,ok,,,none,none
+after the last change,A,old:ask-after,ok,,,none,none
+after the last change,A,old:post-2-after,ok,,,none,none
+after the last change,A,old:post-1-after,ok,,,none,none
+after the last change,A,old:post-3-after,ok,,,none,none
+after the last change,A,old:post-3-before,ok,,,none,none
+after the last change,A,old:db-1-before,ok,,,none,none
+after the last change,A,old:post-4-after,ok,,,none,none
+after the last change,A,old:flag-after,ok,,,none,none
+after the last change,A,old:db-1-after,ok,,,none,none
+after the last change,A,new:post-1-after,ok,,,none,none
+after the last change,A,new:db-1-before,ok,,,none,none
+after the last change,B,old:post-1-after,ok,,,none,none
+after the last change,B,old:ask-after,ok,,,none,none
+after the last change,B,old:db-1-before,ok,,,none,none
+after the last change,B,old:post-3-after,ok,,,none,none
+after the last change,B,old:flag-after,ok,,,none,none
+after the last change,B,old:db-1-after,ok,,,none,none
+after the last change,B,new:db-1-after,ok,,,none,none
+after the last change,B,new:db-1-before,ok,,,none,none
+after the last change,B,new:db-2-after,ok,,,none,none
+after the last change,B,new:db-2-before,ok,,,none,none
+after the last change,B,new:db-3-after,ok,,,none,none
+after the last change,B,new:db-3-before,ok,,,none,none
+after the last change,B,new:post-1-after,ok,,,none,none
+after the last change,B,new:post-1-before,ok,,,none,none
+after the last change,B,new:post-2-after,ok,,,none,none
 planted noReplay,nobody,,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",A-K1-1798569797658-Shared 4 | A-K1-1798569797658-Shared 1 | A-K1-1798569797658-Shared 2 | A-K1-1798569797658-Shared 3,"task open-57.dueDay: ""2027-01-15"" -> undefined | planner.2027-01-15: lost [""open-57""] new []",,
 planted noReplay,nobody,,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",A-K0-1798569797711-Shared 3 | A-K0-1798569797711-Shared 4 | A-K0-1798569797711-Shared 2 | A-K0-1798569797711-Shared 1,"task open-57.dueDay: ""2027-01-15"" -> undefined | planner.2027-01-15: lost [""open-57""] new []",,
 planted noReplay,A,old:ask-after,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
