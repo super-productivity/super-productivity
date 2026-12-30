@@ -14,7 +14,6 @@ import {
   map,
   mergeMap,
   pairwise,
-  tap,
   withLatestFrom,
 } from 'rxjs/operators';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -52,7 +51,7 @@ import { shouldScopePluginOAuth } from '../../../plugins/oauth/plugin-oauth-toke
  *   poll never creates an all-day block.
  * - `resync` (a task's day changed): like `upsertIfScheduled`, and while all-day
  *   blocks are on (`isAutoTimeBlockAllDay`) it deletes the block of a task left
- *   with neither a time nor a day.
+ *   with neither a time nor a day, or moved to a past day.
  * - `delete`: remove the block (while all-day blocks are on, a task left with a
  *   day gets its all-day block instead).
  */
@@ -92,9 +91,9 @@ export const COALESCE_MS = 1000;
 
 /**
  * Cap on parallel HTTP writes across tasks. Each task's queue is already
- * serialized internally; this limits cross-task fan-out (bulk delete, backfill)
- * to stay under Google Calendar's per-user QPS while still being faster than
- * strictly sequential.
+ * serialized internally; this limits cross-task fan-out (bulk delete, backfill,
+ * task import) to stay under Google Calendar's per-user QPS while still being
+ * faster than strictly sequential.
  */
 const MAX_PARALLEL_TIME_BLOCK_HTTP = 3;
 
@@ -110,7 +109,6 @@ export class TimeBlockSyncEffects {
   private readonly _snackService = inject(SnackService);
   private readonly _deletesSidecar = inject(TimeBlockDeleteSidecarService);
   private readonly _dateService = inject(DateService);
-  private readonly _backfilledProviderIds = new Set<string>();
   private readonly _taskWriteQueues = new Map<string, TimeBlockTaskQueue>();
 
   /**
@@ -165,6 +163,13 @@ export class TimeBlockSyncEffects {
           const request = this._toQueueRequest(action);
           return request ? [request] : [];
         }),
+        // The state around the action, see deleteOnTimeCleared$.
+        withLatestFrom(this._store.pipe(pairwise())),
+        filter(
+          ([{ taskId }, [before, after]]) =>
+            !this._isFirstPlannedWithoutBlock(taskId, before, after),
+        ),
+        map(([request]) => request),
         concatMap((request) =>
           this._hasTimeBlockContext$().pipe(
             filter(Boolean),
@@ -176,14 +181,11 @@ export class TimeBlockSyncEffects {
         groupBy(({ taskId, operation }) => `${operation === 'upsertIfTimed'}:${taskId}`, {
           duration: (g) => g.pipe(debounceTime(COALESCE_MS * 5)),
         }),
-        mergeMap((request$) =>
-          request$.pipe(
-            debounceTime(COALESCE_MS),
-            tap(
-              ({ taskId, operation }) =>
-                void this._queueTimeBlockOperation(taskId, { type: operation }),
-            ),
-          ),
+        mergeMap((request$) => request$.pipe(debounceTime(COALESCE_MS))),
+        mergeMap(
+          ({ taskId, operation }) =>
+            this._queueTimeBlockOperation(taskId, { type: operation }),
+          MAX_PARALLEL_TIME_BLOCK_HTTP,
         ),
       ),
     { dispatch: false },
@@ -287,23 +289,32 @@ export class TimeBlockSyncEffects {
   );
 
   /**
-   * When a provider config is updated and isAutoTimeBlock is now enabled,
-   * backfill all existing tasks with dueWithTime within the sync range.
-   * This ensures existing scheduled tasks appear as calendar events immediately.
+   * Backfill only the kinds of blocks that this local edit switched on.
    */
   backfillOnAutoTimeBlockEnabled$: Observable<unknown> = createEffect(
     () =>
       this._actions$.pipe(
-        ofType(IssueProviderActions.updateIssueProvider),
-        filter((action) => 'pluginConfig' in (action.issueProvider.changes ?? {})),
-        concatMap((action) =>
+        ofType(
+          IssueProviderActions.addIssueProvider,
+          IssueProviderActions.updateIssueProvider,
+        ),
+        filter(
+          (action) =>
+            action.type === IssueProviderActions.addIssueProvider.type ||
+            'pluginConfig' in action.issueProvider.changes,
+        ),
+        withLatestFrom(this._store.select(selectEnabledIssueProviders).pipe(pairwise())),
+        concatMap(([action, [before]]) =>
           this._withTimeBlockContext$((ctx) => {
-            const allDayBackfillKey = `${ctx.providerId}:allDay`;
-            const isTimedDone = this._backfilledProviderIds.has(ctx.providerId);
+            // Only backfill the calendar that later edits and deletes maintain.
+            if (ctx.providerId !== action.issueProvider.id) return EMPTY;
+            const previous = before.find((p) => p.id === ctx.providerId);
+            const config =
+              previous && 'pluginConfig' in previous ? previous.pluginConfig : undefined;
+            const wasTimed = !!config?.['isAutoTimeBlock'];
             const isAllDayDue =
-              this._isAllDayEnabled(ctx) &&
-              !this._backfilledProviderIds.has(allDayBackfillKey);
-            if (isTimedDone && !isAllDayDue) return EMPTY;
+              this._isAllDayEnabled(ctx) && (!wasTimed || !config?.[ALL_DAY_CONFIG_KEY]);
+            if (wasTimed && !isAllDayDue) return EMPTY;
 
             const syncRangeWeeks =
               parseInt(
@@ -322,12 +333,8 @@ export class TimeBlockSyncEffects {
             ]).pipe(
               first(),
               concatMap(([timedTasks, dayTasks]) => {
-                const markDone = (): void => {
-                  this._backfilledProviderIds.add(ctx.providerId);
-                  if (isAllDayDue) this._backfilledProviderIds.add(allDayBackfillKey);
-                };
                 const tasksInRange: { id: string }[] = [
-                  ...(isTimedDone
+                  ...(wasTimed
                     ? []
                     : timedTasks.filter(
                         (t) => t.dueWithTime >= now && t.dueWithTime <= rangeEnd,
@@ -341,10 +348,7 @@ export class TimeBlockSyncEffects {
                       )
                     : []),
                 ];
-                if (!tasksInRange.length) {
-                  markDone();
-                  return EMPTY;
-                }
+                if (!tasksInRange.length) return EMPTY;
                 Log.log(
                   `[TimeBlock] Backfilling ${tasksInRange.length} existing scheduled tasks`,
                 );
@@ -359,12 +363,10 @@ export class TimeBlockSyncEffects {
                       ),
                     MAX_PARALLEL_TIME_BLOCK_HTTP,
                   ),
-                  // Mark as backfilled only after all upserts complete successfully
-                  tap({ complete: markDone }),
                 );
               }),
             );
-          }, action.issueProvider.id as string),
+          }),
         ),
       ),
     { dispatch: false },
@@ -414,13 +416,33 @@ export class TimeBlockSyncEffects {
     return { taskId: a.task.id, operation: 'upsert' };
   }
 
-  private _hasTimeBlockContext$(filterProviderId?: string): Observable<boolean> {
+  /**
+   * Whether the change gave a task its first day, and that day gets no block: it is
+   * past or the task is finished (e.g. a task import). A task that already had a day
+   * or a time may have a block to update or delete, so it is not skipped.
+   */
+  private _isFirstPlannedWithoutBlock(
+    taskId: string,
+    before: object,
+    after: object,
+  ): boolean {
+    const taskBefore = selectTaskEntities(before)[taskId];
+    const task = selectTaskEntities(after)[taskId];
+    if (!task?.dueDay || task.dueWithTime) return false;
+    if (taskBefore?.dueDay || taskBefore?.dueWithTime) return false;
+    return task.isDone || this._isPastDay(task.dueDay);
+  }
+
+  private _isPastDay(day: string): boolean {
+    return day < this._dateService.todayStr();
+  }
+
+  private _hasTimeBlockContext$(): Observable<boolean> {
     return this._store.select(selectEnabledIssueProviders).pipe(
       first(),
       map((providers) =>
         providers.some(
           (p): p is IssueProviderPluginType =>
-            (!filterProviderId || p.id === filterProviderId) &&
             isPluginIssueProvider(p.issueProviderKey) &&
             !!(p as IssueProviderPluginType).pluginConfig?.['isAutoTimeBlock'] &&
             !!this._pluginRegistry.getProvider(p.issueProviderKey)?.definition.timeBlock,
@@ -514,7 +536,13 @@ export class TimeBlockSyncEffects {
             );
           }
           if (type === 'upsertIfTimed') return EMPTY;
-          if (isAllDay && task?.dueDay) {
+          // Setting a past day deletes the block, also when the day is unchanged: making
+          // an overdue task repeatable sets its day again, and an import does that too.
+          // Completing or renaming an overdue task still writes its block (or creates
+          // it: the providers insert a missing event).
+          const isMovedToPast =
+            type === 'resync' && !!task?.dueDay && this._isPastDay(task.dueDay);
+          if (isAllDay && task?.dueDay && !isMovedToPast) {
             return from(this._upsertAllDayEvent(ctx, task, task.dueDay)).pipe(
               catchError((err) => this._handleError(err, ctx)),
             );
@@ -535,17 +563,19 @@ export class TimeBlockSyncEffects {
       this._isAllDayEnabled(ctx)
         ? // Unscheduling can leave the task on a day (e.g. kept in Today) and a
           // planner transfer moves it to one: write the all-day block instead.
-          this._taskService
-            .getByIdOnce$(taskId)
-            .pipe(
-              concatMap((task) =>
-                task && !task.dueWithTime && task.dueDay
-                  ? from(this._upsertAllDayEvent(ctx, task, task.dueDay)).pipe(
-                      catchError((err) => this._handleError(err, ctx)),
-                    )
-                  : this._deleteEvent$(taskId, ctx),
-              ),
-            )
+          this._taskService.getByIdOnce$(taskId).pipe(
+            concatMap((task) => {
+              if (task?.issueId && task.issueProviderId === ctx.providerId) return EMPTY;
+              return task &&
+                !task.dueWithTime &&
+                task.dueDay &&
+                !this._isCalendarEventTask(task, ctx)
+                ? from(this._upsertAllDayEvent(ctx, task, task.dueDay)).pipe(
+                    catchError((err) => this._handleError(err, ctx)),
+                  )
+                : this._deleteEvent$(taskId, ctx);
+            }),
+          )
         : this._deleteEvent$(taskId, ctx);
 
     return queuedCtx ? runWithCtx(queuedCtx) : this._withTimeBlockContext$(runWithCtx);
@@ -582,10 +612,12 @@ export class TimeBlockSyncEffects {
     isAllDayHandled: boolean,
   ): Observable<unknown> {
     return this._withTimeBlockContext$((ctx) => {
-      if (isAllDayHandled && this._isAllDayEnabled(ctx)) return EMPTY;
+      const replacesTimedBlock = isAllDayHandled && this._isAllDayEnabled(ctx);
       tasks
         // A task imported from this calendar has no block of its own.
         .filter((task) => !(task.issueId && task.issueProviderId === ctx.providerId))
+        // Imports from other calendars can have a timed mirror but never an all-day one.
+        .filter((task) => !replacesTimedBlock || this._isCalendarEventTask(task, ctx))
         .forEach(
           (task) => void this._queueTimeBlockOperation(task.id, { type: 'delete', ctx }),
         );
@@ -618,12 +650,10 @@ export class TimeBlockSyncEffects {
   /**
    * Find an enabled plugin provider with timeBlock support and
    * isAutoTimeBlock config, create an authenticated HTTP helper, and run the callback.
-   * When filterProviderId is given, only that provider is considered.
    * Returns EMPTY if no matching provider is configured.
    */
   private _withTimeBlockContext$<T>(
     fn: (ctx: TimeBlockContext) => Observable<T>,
-    filterProviderId?: string,
   ): Observable<T> {
     return this._store.select(selectEnabledIssueProviders).pipe(
       first(),
@@ -633,7 +663,6 @@ export class TimeBlockSyncEffects {
           configKey: 'isAutoTimeBlock',
           registry: this._pluginRegistry,
           httpService: this._pluginHttpService,
-          filterProviderId,
         });
         return ctx ? fn(ctx) : EMPTY;
       }),

@@ -132,7 +132,12 @@ describe('copy-task', () => {
     it('keeps the estimate of the copy and sets its tags afterwards', () => {
       const copy = task('copy', { tagIds: ['tag'] });
       expect(getAddSubTaskCopyActions(copy, 'parent')).toEqual([
-        addSubTask({ task: copy, parentId: 'parent', isIgnoreParentTimes: true }),
+        addSubTask({
+          task: copy,
+          parentId: 'parent',
+          isIgnoreParentTimes: true,
+          isIgnoreShortSyntax: true,
+        }),
         TaskSharedActions.updateTask({
           task: { id: 'copy', changes: { tagIds: ['tag'] } },
         }),

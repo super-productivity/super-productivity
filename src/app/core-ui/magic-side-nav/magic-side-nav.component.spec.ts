@@ -258,6 +258,8 @@ describe('MagicSideNavComponent', () => {
     expect(drawer).not.toBeNull();
     expect(drawer.getAttribute('aria-hidden')).toBe('true');
     expect(fixture.componentInstance.showMobileMenuOverlay()).toBe(false);
+    // Safari paints it over the right screen edge otherwise.
+    expect(getComputedStyle(drawer).boxShadow).toBe('none');
     expect(
       fixture.debugElement.query(By.directive(CdkTrapFocus)).injector.get(CdkTrapFocus)
         .enabled,

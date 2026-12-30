@@ -214,8 +214,11 @@ data class ReminderChangeResult(
         // (always "TASK"). An instance the config already created keeps its own
         // reminder and deadline under the same occurrence id.
         if (reminderType != "TASK") return FiredAlarmCheck.Ring
-        val repeatCfgId = parseRepeatOccurrenceId(taskId)?.cfgId ?: return FiredAlarmCheck.Ring
+        val occurrence = parseRepeatOccurrenceId(taskId) ?: return FiredAlarmCheck.Ring
+        val repeatCfgId = occurrence.cfgId
         if (repeatCfgId !in repeatCfgIdsRemoved) return FiredAlarmCheck.Ring
+        // A pause until a day removes only the occurrences before that day.
+        if (nextRepeatState.isArmedOn(repeatCfgId, occurrence.day)) return FiredAlarmCheck.Ring
         // A deleted config detaches its instances; judge them by its last known state.
         val state = if (nextRepeatState.byId(repeatCfgId) == null) detachedSeries else nextRepeatState
         return if (isLiveRepeatInstance(taskId, state, TimeZone.getDefault())) FiredAlarmCheck.Ring else FiredAlarmCheck.Drop

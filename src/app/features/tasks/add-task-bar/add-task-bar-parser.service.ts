@@ -135,6 +135,12 @@ export class AddTaskBarParserService implements OnDestroy {
     const parseRunId = ++this._parseRunId;
 
     if (!text) {
+      if (this._previousParseResult?.tagIds.length) {
+        this._stateService.updateTagIdsFromTxt([]);
+      }
+      if (this._previousParseResult?.newTagTitles.length) {
+        this._stateService.updateNewTagTitles([]);
+      }
       if (this._previousParseResult?.isDeadlineFromSyntax) {
         this._stateService.updateDeadline(null, null);
         this._stateService.updateDeadlineRemindOption(null);
@@ -142,7 +148,10 @@ export class AddTaskBarParserService implements OnDestroy {
       if (this._previousParseResult?.isRepeatFromSyntax) {
         this._stateService.clearRepeatSetting();
       }
-      // A recorded priority always came from the text: picks record null
+      // A recorded estimate or priority always came from the text: picks record null
+      if (this._previousParseResult?.timeEstimate) {
+        this._stateService.updateEstimate(null);
+      }
       if (this._previousParseResult?.priority) {
         this._stateService.updatePriority(null);
       }
@@ -276,19 +285,15 @@ export class AddTaskBarParserService implements OnDestroy {
           // Prefer the typed wall-clock time: when the resolved day is a DST
           // spring-forward day the timestamp reads back an hour shifted, and
           // this string becomes the repeat config's startTime.
-          const timeStr = parseResult.taskChanges.dueTimeStr ?? `${hours}:${minutes}`;
-
-          if (timeStr !== '00:00') {
-            dueTime = timeStr;
-            if (!isTimeForDefaultDay) {
-              // The bar holds logical days: a time before a custom day start
-              // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
-              dueDate = getLogicalDayForClockTime(
-                timeStr,
-                dueDateObj,
-                this._dateService.getStartOfNextDayDiffMs(),
-              );
-            }
+          dueTime = parseResult.taskChanges.dueTimeStr ?? `${hours}:${minutes}`;
+          if (!isTimeForDefaultDay) {
+            // The bar holds logical days: a time before a custom day start
+            // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
+            dueDate = getLogicalDayForClockTime(
+              dueTime,
+              dueDateObj,
+              this._dateService.getStartOfNextDayDiffMs(),
+            );
           }
         }
       } else if (defaultDueDate) {
@@ -598,6 +603,8 @@ export class AddTaskBarParserService implements OnDestroy {
           ),
       };
     }
+    // A parse in flight still holds the deleted part; the changed text queues another
+    this._parseRunId++;
     this._stateService.updateInputTxt(cleanedInput);
   }
 
@@ -630,11 +637,19 @@ export class AddTaskBarParserService implements OnDestroy {
    * fridays"), which is worse than not clearing at all — the leftover words
    * stay in the task title.
    */
-  private _removeParsedRanges(text: string, type: ShortSyntaxTokenType): string | null {
+  private _removeParsedRanges(
+    text: string,
+    type: ShortSyntaxTokenType,
+    token?: string,
+  ): string | null {
     if (!this._lastParsedRanges || this._lastParsedRanges.forText !== text) {
       return null;
     }
-    const ranges = this._lastParsedRanges.ranges.filter((r) => r.type === type);
+    const ranges = this._lastParsedRanges.ranges.filter(
+      (r) =>
+        r.type === type &&
+        (!token || text.slice(r.start, r.end).toLowerCase() === token.toLowerCase()),
+    );
     if (!ranges.length) {
       return text;
     }
@@ -689,13 +704,14 @@ export class AddTaskBarParserService implements OnDestroy {
 
       case 'tags':
         if (specificTag) {
-          // Remove specific tag (e.g., #tagname). Stays token-based: the ranges
-          // record which characters were tags, not which tag they named.
+          // A leading issue number can look identical to a later tag.
           const tagRegex = new RegExp(
             `(^|\\s+)#${escapeRegExp(specificTag)}(?=[\\s#@+!]|$)`,
             'gi',
           );
-          cleanedInput = cleanedInput.replace(tagRegex, '');
+          cleanedInput =
+            this._removeParsedRanges(cleanedInput, 'tag', `#${specificTag}`) ??
+            cleanedInput.replace(tagRegex, '');
         } else {
           // Remove all tags (e.g., #tag1 #tag2)
           cleanedInput =
@@ -740,6 +756,13 @@ export class AddTaskBarParserService implements OnDestroy {
           cleanedInput.replace(new RegExp(SHORT_SYNTAX_PRIORITY_REG_EX.source, 'g'), ' ');
         break;
     }
+
+    // Nothing was cut out, here or by `removeFromInput` just before, so leave the
+    // spaces alone: one at the end separates the word the user types next
+    const isJustCut =
+      this._lastParsedRanges?.forText === currentInput &&
+      this._lastParsedRanges.isCarriedOver;
+    if (cleanedInput === currentInput && !isJustCut) return currentInput;
 
     // Clean up extra whitespace
     return cleanedInput.replace(/\s+/g, ' ').trim();

@@ -219,8 +219,8 @@ object SyncFileReminderReader {
 
     private val repeatCfgKeys = setOf(
         "id", "title", "projectId", "tagIds", "lastTaskCreation", "lastTaskCreationDay",
-        "startTime", "remindAt", "isPaused", "repeatCycle", "startDate", "repeatUntilDay",
-        "repeatEvery", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
+        "startTime", "remindAt", "isPaused", "resumeOnDay", "repeatCycle", "startDate",
+        "repeatUntilDay", "repeatEvery", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
         "saturday", "monthlyWeekOfMonth", "monthlyWeekday", "monthlyLastDay",
         "repeatFromCompletionDate", "waitForCompletion", "deletedInstanceDates",
     )

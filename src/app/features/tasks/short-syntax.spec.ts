@@ -858,6 +858,34 @@ describe('shortSyntax', () => {
       });
     });
 
+    it('only consumes a standalone tag when the same text also occurs inside a word', async () => {
+      for (const [title, start] of [
+        ['Fix ref#blu #blu', 12],
+        ['#blu Fix ref#blu', 0],
+      ] as const) {
+        const result = await shortSyntax({ ...TASK, title }, CONFIG, ALL_TAGS);
+        expect(result?.taskChanges).toEqual({ title: 'Fix ref#blu', tagIds: ['blu_id'] });
+        expect(result?.parsedRanges).toEqual([{ type: 'tag', start, end: start + 4 }]);
+      }
+    });
+
+    it('should name a tag only once when it is typed repeatedly', async () => {
+      const known = await shortSyntax(
+        { ...TASK, title: 'Fun title #blu #Blu' },
+        CONFIG,
+        ALL_TAGS,
+      );
+      expect(known?.taskChanges).toEqual({ title: 'Fun title', tagIds: ['blu_id'] });
+
+      const added = await shortSyntax(
+        { ...TASK, title: 'Fun title #foo #Foo' },
+        CONFIG,
+        ALL_TAGS,
+      );
+      expect(added?.taskChanges.title).toBe('Fun title');
+      expect(added?.newTagTitles).toEqual(['foo']);
+    });
+
     describe('multi word tags (#10735)', () => {
       const DEEP_TAGS: Tag[] = [
         ...ALL_TAGS,
@@ -1454,13 +1482,24 @@ describe('shortSyntax', () => {
       expect(r).toEqual(undefined);
     });
 
-    it('should not parse without missing whitespace before', async () => {
-      const t = {
-        ...TASK,
-        title: 'Fun title+ProjectEasyShort',
-      };
-      const r = await shortSyntax(t, CONFIG, [], projects);
-      expect(r).toEqual(undefined);
+    it('should not parse a project inside a word even when more text follows', async () => {
+      for (const title of ['Fun title+ProjectEasyShort', 'Fix sum+Project issue']) {
+        expect(
+          await shortSyntax({ ...TASK, title }, CONFIG, [], projects),
+        ).toBeUndefined();
+      }
+    });
+
+    it('only consumes the standalone project token after an embedded plus', async () => {
+      for (const prefix of ['Use C++', 'Fix sum+Project']) {
+        const title = prefix + ' +Project';
+        const result = await shortSyntax({ ...TASK, title }, CONFIG, [], projects);
+        expect(result?.taskChanges.title).toBe(prefix);
+        expect(result?.projectId).toBe('ProjectEasyShortID');
+        expect(result?.parsedRanges).toEqual([
+          { type: 'project', start: prefix.length + 1, end: title.length },
+        ]);
+      }
     });
 
     it('should work together with time estimates', async () => {

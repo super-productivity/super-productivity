@@ -1,4 +1,4 @@
-import typia from 'typia';
+import typia, { tags } from 'typia';
 import {
   DialogCfg,
   Hooks,
@@ -18,6 +18,14 @@ import { ProjectCopy } from '../features/project/project.model';
 import { TagCopy } from '../features/tag/tag.model';
 
 /**
+ * The ID ends up in sync operations, whose IDs the server caps at 255 characters,
+ * and in calendar file names. Loosening the rule later is safe, tightening is not.
+ */
+interface CreateTaskData extends PluginCreateTaskData {
+  id?: string & tags.MaxLength<100> & tags.Pattern<'^[A-Za-z0-9_-]+$'>;
+}
+
+/**
  * Input validators for PluginBridgeService. typia inlines a full validator at
  * every `typia.assert<T>()` call site, and some (e.g. Partial<ProjectCopy>) are
  * large, so each type gets one shared instance instead of a copy per call site.
@@ -31,7 +39,7 @@ export const pluginAssert = {
   notifyCfg: typia.createAssert<NotifyCfg>(),
   dialogCfg: typia.createAssert<DialogCfg>(),
   partialTask: typia.createAssert<Partial<TaskCopy>>(),
-  createTaskData: typia.createAssert<PluginCreateTaskData>(),
+  createTaskData: typia.createAssert<CreateTaskData>(),
   updateTaskOptions: typia.createAssert<PluginUpdateTaskOptions | undefined>(),
   partialProject: typia.createAssert<Partial<ProjectCopy>>(),
   projectFolderMoves: typia.createAssert<ProjectFolderMove[]>(),

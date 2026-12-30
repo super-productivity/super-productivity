@@ -15,6 +15,7 @@ import { Worklog } from '../worklog/worklog.model';
 import { HistoryComponent } from './history.component';
 import { WorklogService } from '../worklog/worklog.service';
 import { WorkContextService } from '../work-context/work-context.service';
+import { WorkContextType } from '../work-context/work-context.model';
 import { SimpleCounterService } from '../simple-counter/simple-counter.service';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { TaskService } from '../tasks/task.service';
@@ -22,6 +23,7 @@ import { Task } from '../tasks/task.model';
 import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { mapArchiveToWorklog } from '../worklog/util/map-archive-to-worklog';
+import { getCompleteStateForWorkContext } from '../worklog/util/get-complete-state-for-work-context.util';
 import { DateService } from '../../core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/dialog-worklog-export.component';
@@ -445,6 +447,52 @@ describe('HistoryComponent', () => {
         .querySelector('.task-summary-table td.worked .value-wrapper')
         ?.textContent?.trim(),
     ).toBe('1h 30m');
+  });
+
+  it('counts time tracked before undo alongside a restored child', () => {
+    const day = '2026-01-05';
+    const parent = { ...createTaskForDate(day, 900000), subTaskIds: ['child'] };
+    const child = {
+      ...createTaskForDate(day, 600000, false, 'child'),
+      parentId: parent.id,
+    };
+    showTasks([parent, child]);
+
+    expect(fixture.nativeElement.querySelector('.day-worked').textContent.trim()).toBe(
+      '15m',
+    );
+    expect(worklogData$.value.totalTimeSpent).toBe(900000);
+  });
+
+  it('counts parent-only time in tag history and opens the complete task', () => {
+    // Undo restores the 10m child after 5m were tracked directly on the parent.
+    const day = '2026-01-05';
+    const parent = {
+      ...createTaskForDate(day, 15 * 60000, false, 'parent'),
+      subTaskIds: ['child'],
+      tagIds: ['a'],
+    };
+    const child = {
+      ...createTaskForDate(day, 10 * 60000, false, 'child'),
+      parentId: parent.id,
+      tagIds: ['b'],
+    };
+    const { completeStateForWorkContext } = getCompleteStateForWorkContext(
+      { type: WorkContextType.TAG, id: 'a' },
+      { ids: [], entities: {} },
+      { ids: [parent.id, child.id], entities: { parent, child } },
+    );
+    showTasks([completeStateForWorkContext.entities[parent.id]!]);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.day-toggle')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.day-worked')?.textContent?.trim()).toBe('5m');
+    expect(el.querySelector('td.worked span')?.textContent?.trim()).toBe('∑ 5m');
+    expect(el.querySelector('td.worked inline-input')).toBeNull();
+    const view = spyOn(fixture.componentInstance, 'viewTaskDetails');
+    el.querySelector<HTMLButtonElement>('td.title button')?.click();
+    expect(view).toHaveBeenCalledOnceWith(parent);
   });
 
   it('does not open an export for an empty worklog', () => {

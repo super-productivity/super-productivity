@@ -77,6 +77,7 @@ describe('NavigateToTaskService', () => {
   const setNavigatedTask = (task: Task, projects: Project[] = [INBOX_PROJECT]): void => {
     setStoreState([task], projects);
     taskArchiveOrchestrator.getByIdFromEverywhere.and.resolveTo(task);
+    taskArchiveOrchestrator.getArchivedTasks.and.resolveTo([task]);
   };
 
   beforeEach(() => {
@@ -318,6 +319,82 @@ describe('NavigateToTaskService', () => {
       expect(snackService.open).not.toHaveBeenCalled();
     });
 
+    describe('archived family', () => {
+      const setArchive = (tasks: Task[]): void => {
+        taskArchiveOrchestrator.getArchivedTasks.and.resolveTo(tasks);
+        taskArchiveOrchestrator.getByIdFromEverywhere.and.callFake(
+          async (id) => tasks.find((task) => task.id === id)!,
+        );
+      };
+      // The parent's time on the 10th was all tracked on the child.
+      const createFamily = (
+        projectId: string,
+        childPartial: Partial<Task>,
+      ): [Task, Task] => [
+        createTask({
+          id: 'parent',
+          projectId,
+          tagIds: ['tag-a'],
+          subTaskIds: ['child'],
+          timeSpentOnDay: { ['2026-02-10']: 1000, ['2026-02-11']: 2000 },
+        }),
+        createTask({
+          id: 'child',
+          parentId: 'parent',
+          projectId,
+          subTaskIds: [],
+          timeSpentOnDay: { ['2026-02-10']: 1000 },
+          ...childPartial,
+        }),
+      ];
+      const expectJump = async (
+        taskId: string,
+        location: string,
+        dateStr: string,
+      ): Promise<void> => {
+        expect(await service.navigate(taskId, true, { isFromSearch: true })).toBeTrue();
+        expect(router.navigate).toHaveBeenCalledOnceWith([location], {
+          queryParams: { focusItem: taskId, isFromSearch: true, dateStr },
+          replaceUrl: false,
+        });
+      };
+
+      it('skips a day tag History hides because its time belongs to another tag', async () => {
+        setArchive(createFamily('', { tagIds: ['tag-b'] }));
+        await expectJump('parent', '/tag/tag-a/history', '2026-02-11');
+      });
+
+      it('keeps the first tracked day when the subtask inherits the tag', async () => {
+        setArchive(createFamily('', { tagIds: [] }));
+        await expectJump('parent', '/tag/tag-a/history', '2026-02-10');
+      });
+
+      it('keeps the first tracked day in project History', async () => {
+        setArchive(createFamily('p1', { tagIds: ['tag-b'] }));
+        await expectJump('parent', '/project/p1/history', '2026-02-10');
+      });
+
+      it("opens a subtask's own tag, on its own done day when untracked", async () => {
+        const doneOn = new Date(2026, 1, 13, 12).getTime();
+        setArchive(createFamily('', { tagIds: ['tag-b'], timeSpentOnDay: {}, doneOn }));
+        await expectJump('child', '/tag/tag-b/history', '2026-02-13');
+      });
+
+      it('keeps the calendar day of a subtask done before the next logical day starts', async () => {
+        const dateService = TestBed.inject(DateService) as jasmine.SpyObj<DateService>;
+        dateService.todayStr.and.returnValue('2026-02-12');
+        const doneOn = new Date(2026, 1, 13, 1).getTime();
+        setArchive(createFamily('', { tagIds: ['tag-b'], timeSpentOnDay: {}, doneOn }));
+        await expectJump('child', '/tag/tag-b/history', '2026-02-13');
+      });
+
+      it('skips a subtask day whose time was set to zero', async () => {
+        const timeSpentOnDay = { ['2026-02-10']: 0, ['2026-02-11']: 500 };
+        setArchive(createFamily('p1', { timeSpentOnDay }));
+        await expectJump('child', '/project/p1/history', '2026-02-11');
+      });
+    });
+
     // The worklog lists an untracked task under the day it was done, a subtask
     // under its parent's.
     it('sends the done day of an archived task without tracked time', async () => {
@@ -352,8 +429,10 @@ describe('NavigateToTaskService', () => {
         parentId: parent.id,
         doneOn: new Date(2026, 1, 11, 12).getTime(),
       });
+      taskArchiveOrchestrator.getByIdFromEverywhere.and.callFake(async (id) =>
+        id === child.id ? child : parent,
+      );
       taskArchiveOrchestrator.getArchivedTasks.and.resolveTo([parent, child]);
-      setNavigatedTask(child, [createProject('p1')]);
 
       await service.navigate(child.id, true);
 

@@ -151,6 +151,36 @@ describe('Changes in the app and in the file', () => {
       expect(app.file).toContain('New');
     });
 
+    it.each(['- [ ] A', '- [ ] <!--altid--> A'])(
+      'keeps a subtask deleted when its parent %s is matched by title',
+      async (parent) => {
+        await startWith('- [ ] A', '  - [ ] Sub', '    note', '- [ ] B');
+        app.removeTask(app.find('Sub')!.id);
+
+        await syncFile((file) => file.replace(row('A'), parent));
+
+        expect(app.file).not.toContain('Sub');
+        expect(app.getTasks().map((task) => task.title)).toEqual(['A', 'B']);
+        expect(app.find('Sub')).toBeUndefined();
+      },
+    );
+
+    it.each([
+      ['under another parent', '  '],
+      ['to the top level', ''],
+    ])('keeps a row moved %s when its old parent was deleted', async (_move, indent) => {
+      await startWith('- [ ] A', '  - [ ] Sub', '    note', '- [ ] B');
+      const moved = lines(`${indent}${row('Sub')}`, `${indent}  note`);
+      const file = lines(row('A'), row('B'), moved);
+      app.removeTask(app.find('A')!.id);
+
+      await syncFile(() => file);
+
+      expect(app.find('Sub')?.notes).toBe('note');
+      expect(app.find('Sub')?.parentId ?? null).toBe(indent ? app.find('B')!.id : null);
+      expect(rowsOf(app.file)).toBe(rowsOf(lines(row('B'), moved)));
+    });
+
     it('writes them into the file on their own', async () => {
       await startWith('- [ ] A', '- [ ] B');
       app.addTask({ id: 'id901', title: 'Remote' });
@@ -372,6 +402,64 @@ describe('Changes in the app and in the file', () => {
 
       expect(app.find('A')!.notes).toBe('one\n\ntwo');
       expect(app.file).toBe(lines('- [ ] <!--id903--> A', '  one', '', '  two'));
+    });
+
+    it('leaves the text between the tasks of the file alone', async () => {
+      const file = lines(
+        '# House',
+        '',
+        '- [ ] A',
+        '',
+        '## Kitchen',
+        'Blue.',
+        '',
+        '- [ ] B',
+      );
+      app.addTask({ id: 'id901', title: 'In the app', notes: 'text' });
+
+      await startWith(file);
+      expect(rowsOf(app.file)).toBe(lines(file, '- [ ] In the app', '  text'));
+
+      app.setTask(app.find('A')!.id, { isDone: true });
+      await syncApp();
+      await syncFile((content) =>
+        content.replace('Blue.', 'Green.').replace('> B', '> C'),
+      );
+
+      expect(rowsOf(app.file)).toBe(
+        lines(
+          '# House',
+          '',
+          '- [x] A',
+          '',
+          '## Kitchen',
+          'Green.',
+          '',
+          '- [ ] C',
+          '- [ ] In the app',
+          '  text',
+        ),
+      );
+      expect(app.getTasks().map(({ title, notes }) => [title, notes || ''])).toEqual([
+        ['In the app', 'text'],
+        ['A', ''],
+        ['C', ''],
+      ]);
+    });
+
+    it('lets the user move text back that an older version made a note', async () => {
+      app.addTask({ id: 'id901', title: 'A', notes: '## Kitchen\nBlue.' });
+      app.addTask({ id: 'id902', title: 'B' });
+      const indented = lines('  ## Kitchen', '  Blue.');
+      const file = lines('- [ ] <!--id901--> A', indented, '- [ ] <!--id902--> B');
+      await startWith(file);
+      expect(app.file).toBe(file);
+      const text = lines('', '## Kitchen', 'Blue.', '');
+
+      await syncFile((content) => content.replace(indented, text));
+
+      expect(app.file).toBe(file.replace(indented, text));
+      expect(app.find('A')!.notes).toBe('');
     });
 
     it('starts over when another file is connected', async () => {
@@ -834,6 +922,117 @@ describe('Changes in the app and in the file', () => {
 
       expect(app.getTasks()).toHaveLength(2);
       expect(rowsOf(app.file)).toBe(lines('- [ ] A', '- [ ] N'));
+    });
+  });
+
+  describe('an older version took text between the tasks for notes', () => {
+    const TEXT = ['', '## Kitchen', '', 'We chose blue.', '', '- [ ] B'];
+    // As these versions read the files. 20.4 also cuts off the indentation of notes there.
+    const oldNotes: Array<[string, string, string[], string]> = [
+      ['20.4', 'A', ['- [ ] A', ...TEXT], ' Kitchen\n chose blue.'],
+      ['20.4', 'A', ['- [ ] A', '  an oak', ...TEXT], 'an oak\n Kitchen\n chose blue.'],
+      ['20.4', 'A1', ['- [ ] A', '  - [ ] A1', ...TEXT], 'itchen\nhose blue.'],
+      [
+        '20.4',
+        'A',
+        [' - [ ] A', ...TEXT, '  - [ ] B1', '  - [ ] B2'],
+        ' Kitchen\n chose blue.',
+      ],
+      ['#12826', 'A', ['- [ ] A', ...TEXT], '## Kitchen\n\nWe chose blue.'],
+      ['#12826', 'A', ['- [ ] A', '', 'Line  ', 'break', '- [ ] B'], 'Line  \nbreak'],
+    ];
+
+    it.each(oldNotes)(
+      'and is still used for the file on another device (%s, %s)',
+      async (_version, title, rows, notes) => {
+        await startWith(...rows);
+        // The app would write this row differently
+        await syncFile((text) => text.replace(/\[ \](.* B)$/m, '[X]$1'));
+        const { file } = app;
+
+        app.setTask(app.find(title)!.id, { notes });
+        await syncApp();
+
+        // Such a version would take a copy of the text for even more notes, and so on
+        expect(app.file).toBe(file);
+        expect(app.find(title)!.notes).toBe(notes);
+      },
+    );
+
+    it.each(oldNotes)('before it was updated (%s, %s)', async (_, title, rows, notes) => {
+      await startWith(...rows);
+      const { file } = app;
+      app.setTask(app.find(title)!.id, { notes });
+      localStorage.clear();
+
+      await start();
+
+      expect(app.file).toBe(file);
+    });
+
+    it('and has not written the IDs of the tasks yet', async () => {
+      const file = lines('- [ ] A', ...TEXT);
+      app.addTask({ id: 'id901', title: 'A', notes: ' Kitchen\n chose blue.' });
+      app.addTask({ id: 'id902', title: 'B' });
+
+      await startWith(file);
+
+      expect(rowsOf(app.file)).toBe(file);
+    });
+
+    it('in a file with Windows line breaks', async () => {
+      await startWith(lines('- [ ] A', ...TEXT).replace(/\n/g, '\r\n'));
+      const { file } = app;
+
+      app.setTask(app.find('A')!.id, { notes: '## Kitchen\n\nWe chose blue.' });
+      await syncApp();
+
+      expect(app.file).toBe(file);
+    });
+
+    const otherNotes = [
+      'Kitch',
+      'Kitchen',
+      'Kitchen\nblue.',
+      'We chose blue.',
+      '## Kitchen\nWe chose blue.\nB',
+    ];
+    it.each(otherNotes)(
+      'but still writes a note that only occurs somewhere in the text (%j)',
+      async (notes) => {
+        await startWith('- [ ] A', ...TEXT);
+
+        app.setTask(app.find('A')!.id, { notes });
+        await syncApp();
+
+        const noteLines = notes.split('\n').map((line) => `  ${line}`);
+        expect(rowsOf(app.file)).toBe(lines('- [ ] A', ...noteLines, ...TEXT));
+      },
+    );
+
+    it('and the user changes these notes in the app', async () => {
+      await startWith('- [ ] A', ...TEXT);
+      app.setTask(app.find('A')!.id, { notes: ' Kitchen\n chose blue.' });
+      await syncApp();
+
+      app.setTask(app.find('A')!.id, { notes: ' Kitchen\n chose red.' });
+      await syncApp();
+
+      const notes = ['   Kitchen', '   chose red.'];
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A', ...notes, ...TEXT));
+    });
+
+    it('and the user deletes these notes in the app', async () => {
+      await startWith('- [ ] A', ...TEXT);
+      const { file } = app;
+      app.setTask(app.find('A')!.id, { notes: ' Kitchen\n chose blue.' });
+      await syncApp();
+
+      app.setTask(app.find('A')!.id, { notes: '' });
+      await syncApp();
+
+      expect(app.file).toBe(file);
+      expect(app.find('A')!.notes).toBe('');
     });
   });
 
