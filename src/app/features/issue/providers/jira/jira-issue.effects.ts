@@ -6,6 +6,7 @@ import {
   concatMap,
   filter,
   map,
+  pairwise,
   switchMap,
   take,
   tap,
@@ -15,15 +16,18 @@ import {
 import { JiraApiService } from './jira-api.service';
 import { JiraOriginalTransition } from './jira-api-responses';
 import { JiraIssueReduced } from './jira-issue.model';
+import { JiraCfg } from './jira.model';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { Task, TaskCopy } from '../../../tasks/task.model';
 import { isWontDoTask } from '../../../tasks/util/is-wont-do-task';
 import { TaskService } from '../../../tasks/task.service';
-import { EMPTY, from, Observable, of, throwError } from 'rxjs';
+import { EMPTY, from, merge, Observable, of, throwError } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { IssueLocalState, IssueProviderJira } from '../../issue.model';
 import { IssueService } from '../../issue.service';
 import { JIRA_TYPE } from '../../issue.const';
+import { IssueProviderActions } from '../../store/issue-provider.actions';
+import { selectAll as selectAllIssueProviders } from '../../store/issue-provider.selectors';
 import { T } from '../../../../t.const';
 import {
   createDoneIssueTransitionStream$,
@@ -240,6 +244,34 @@ export class JiraIssueEffects {
 
   // POLLING & UPDATES
 
+  unblockAccessOnCredentialsChange$ = createEffect(
+    () =>
+      merge(
+        this._actions$.pipe(
+          ofType(IssueProviderActions.addIssueProvider),
+          filter(({ issueProvider }) => issueProvider.issueProviderKey === JIRA_TYPE),
+        ),
+        this._store$.pipe(
+          select(selectAllIssueProviders),
+          map((providers) =>
+            providers.filter(
+              (provider): provider is IssueProviderJira =>
+                provider.issueProviderKey === JIRA_TYPE,
+            ),
+          ),
+          pairwise(),
+          filter(([prevProviders, currProviders]) => {
+            const prevById = new Map(prevProviders.map((p) => [p.id, p]));
+            return currProviders.some((curr) => {
+              const prev = prevById.get(curr.id);
+              return !!prev && haveJiraAuthSettingsChanged(prev, curr);
+            });
+          }),
+        ),
+      ).pipe(tap(() => this._jiraApiService.unblockAccess())),
+    { dispatch: false },
+  );
+
   checkForStartTransition$ = createEffect(
     () => createStartIssueTransitionStream$(this._getTransitionAdapter()),
     { dispatch: false },
@@ -352,6 +384,18 @@ export class JiraIssueEffects {
     return this._issueProviderService.getCfgOnce$(issueProviderId, 'JIRA');
   }
 }
+
+/**
+ * Checks whether any Jira authentication or connection setting changed.
+ * Optional flags are normalized so `undefined` and `false` compare equal.
+ */
+export const haveJiraAuthSettingsChanged = (prev: JiraCfg, curr: JiraCfg): boolean =>
+  (prev.host ?? null) !== (curr.host ?? null) ||
+  (prev.userName ?? null) !== (curr.userName ?? null) ||
+  (prev.password ?? null) !== (curr.password ?? null) ||
+  !!prev.usePAT !== !!curr.usePAT ||
+  !!prev.allowFetchFallback !== !!curr.allowFetchFallback ||
+  !!prev.isAllowSelfSignedCertificate !== !!curr.isAllowSelfSignedCertificate;
 
 /**
  * Jira's `duedate` is a date without a time, so a deadline with a time is reduced to its local day.

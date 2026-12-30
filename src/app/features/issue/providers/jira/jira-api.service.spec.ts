@@ -6,6 +6,7 @@ import { ChromeExtensionInterfaceService } from '../../../../core/chrome-extensi
 import { SnackService } from '../../../../core/snack/snack.service';
 import { GlobalProgressBarService } from '../../../../core-ui/global-progress-bar/global-progress-bar.service';
 import { BannerService } from '../../../../core/banner/banner.service';
+import { BannerId } from '../../../../core/banner/banner.model';
 import { MatDialog } from '@angular/material/dialog';
 import { DEFAULT_JIRA_CFG, JIRA_MAX_AUTO_IMPORT_PAGES } from './jira.const';
 import { JiraCfg } from './jira.model';
@@ -43,7 +44,7 @@ const setupService = (
       },
       {
         provide: BannerService,
-        useValue: jasmine.createSpyObj('BannerService', ['open']),
+        useValue: jasmine.createSpyObj('BannerService', ['open', 'dismiss']),
       },
       { provide: MatDialog, useValue: {} },
     ],
@@ -532,6 +533,226 @@ describe('JiraApiService', () => {
           done();
         },
         error: done.fail,
+      });
+    });
+  });
+
+  describe('access blocking and unblocking', () => {
+    const BLOCK_ACCESS_KEY = 'SUP_BLOCK_JIRA_ACCESS';
+    let service: JiraApiService;
+    let bannerService: jasmine.SpyObj<BannerService>;
+    let fetchSpy: jasmine.Spy;
+    const cfg: JiraCfg = {
+      ...baseCfg,
+      allowFetchFallback: true,
+    };
+
+    beforeEach(() => {
+      sessionStorage.removeItem(BLOCK_ACCESS_KEY);
+      service = setupService(new Subject<boolean>());
+      bannerService = TestBed.inject(BannerService) as jasmine.SpyObj<BannerService>;
+      fetchSpy = spyOn(window, 'fetch');
+      spyOnProperty(navigator, 'onLine').and.returnValue(true);
+    });
+
+    afterEach(() => {
+      sessionStorage.removeItem(BLOCK_ACCESS_KEY);
+    });
+
+    it('does not block subsequent requests after a 403 on fetch', (done) => {
+      fetchSpy.and.returnValues(
+        jsonResponse({ errorMessages: ['Forbidden'] }, 403),
+        jsonResponse({ sections: [] }, 200),
+      );
+
+      service.getIssueById$('TEST-1', cfg).subscribe({
+        next: () => done.fail('expected 403 error'),
+        error: () => {
+          expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBeNull();
+          expect(bannerService.open).not.toHaveBeenCalled();
+
+          service.issuePicker$('TEST', cfg).subscribe({
+            next: (res) => {
+              expect(res).toEqual([]);
+              expect(fetchSpy).toHaveBeenCalledTimes(2);
+              done();
+            },
+            error: done.fail,
+          });
+        },
+      });
+    });
+
+    it('does not block subsequent requests after a 403 or Forbidden callback error', async () => {
+      const registerCallbackError = async (error: {
+        status?: number;
+        statusCode?: number;
+        message?: string;
+      }): Promise<unknown> => {
+        let capturedErr: unknown;
+        const promise = new Promise<unknown>((resolve, reject) => {
+          (service as any)._requestsLog['req-1'] = {
+            resolve,
+            reject,
+            timeoutId: window.setTimeout(() => {}, 1000),
+            jiraCfg: cfg,
+            requestInit: { method: 'GET', headers: {} },
+          };
+        });
+        (service as any)._handleResponse({ requestId: 'req-1', error });
+        try {
+          await promise;
+        } catch (err) {
+          capturedErr = err;
+        }
+        return capturedErr;
+      };
+
+      const err403 = await registerCallbackError({ status: 403, message: 'HTTP 403' });
+      expect((err403 as { jiraBlocked?: boolean }).jiraBlocked).toBeUndefined();
+      expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBeNull();
+
+      const errForbidden = await registerCallbackError({ message: 'Forbidden' });
+      expect((errForbidden as { jiraBlocked?: boolean }).jiraBlocked).toBeUndefined();
+      expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBeNull();
+    });
+
+    it('blocks subsequent non-forced requests after a 401 on fetch and opens the unblock banner', (done) => {
+      fetchSpy.and.returnValue(jsonResponse({ errorMessages: ['Unauthorized'] }, 401));
+
+      service.getIssueById$('TEST-1', cfg).subscribe({
+        next: () => done.fail('expected 401 error'),
+        error: () => {
+          expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBe('true');
+
+          service.issuePicker$('TEST', cfg).subscribe({
+            next: () => done.fail('expected blocked error'),
+            error: () => {
+              expect(fetchSpy).toHaveBeenCalledTimes(1);
+              expect(bannerService.open).toHaveBeenCalledWith(
+                jasmine.objectContaining({ id: BannerId.JiraUnblock }),
+              );
+              done();
+            },
+          });
+        },
+      });
+    });
+
+    it('blocks subsequent requests on 401 or Unauthorized callback error without status', async () => {
+      const invokeCallbackError = async (error: {
+        status?: number;
+        statusCode?: number;
+        message?: string;
+      }): Promise<unknown> => {
+        let capturedErr: unknown;
+        const promise = new Promise<unknown>((resolve, reject) => {
+          (service as any)._requestsLog['req-auth'] = {
+            resolve,
+            reject,
+            timeoutId: window.setTimeout(() => {}, 1000),
+            jiraCfg: cfg,
+            requestInit: { method: 'GET', headers: {} },
+          };
+        });
+        (service as any)._handleResponse({ requestId: 'req-auth', error });
+        try {
+          await promise;
+        } catch (err) {
+          capturedErr = err;
+        }
+        return capturedErr;
+      };
+
+      const err401 = await invokeCallbackError({ status: 401, message: 'HTTP 401' });
+      expect((err401 as { jiraBlocked?: boolean }).jiraBlocked).toBeTrue();
+      expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBe('true');
+
+      service.unblockAccess();
+      const errUnauthorized = await invokeCallbackError({ message: 'Unauthorized' });
+      expect((errUnauthorized as { jiraBlocked?: boolean }).jiraBlocked).toBeTrue();
+      expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBe('true');
+    });
+
+    it('does not block when a non-401 status accompanies an Unauthorized message', async () => {
+      let capturedErr: unknown;
+      const promise = new Promise<unknown>((resolve, reject) => {
+        (service as any)._requestsLog['req-status-wins'] = {
+          resolve,
+          reject,
+          timeoutId: window.setTimeout(() => {}, 1000),
+          jiraCfg: cfg,
+          requestInit: { method: 'GET', headers: {} },
+        };
+      });
+      (service as any)._handleResponse({
+        requestId: 'req-status-wins',
+        error: { status: 403, message: 'Unauthorized' },
+      });
+      try {
+        await promise;
+      } catch (err) {
+        capturedErr = err;
+      }
+      expect((capturedErr as { jiraBlocked?: boolean }).jiraBlocked).toBeUndefined();
+      expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBeNull();
+    });
+
+    it('allows forced issuePicker$ calls while blocked', (done) => {
+      fetchSpy.and.returnValues(
+        jsonResponse({ errorMessages: ['Unauthorized'] }, 401),
+        jsonResponse({ sections: [] }, 200),
+      );
+
+      service.getIssueById$('TEST-1', cfg).subscribe({
+        next: () => done.fail('expected 401 error'),
+        error: () => {
+          expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBe('true');
+
+          service.issuePicker$('', cfg).subscribe({
+            next: () => done.fail('expected default issuePicker$ to be blocked'),
+            error: () => {
+              expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+              service.issuePicker$('', cfg, true).subscribe({
+                next: (res) => {
+                  expect(res).toEqual([]);
+                  expect(fetchSpy).toHaveBeenCalledTimes(2);
+                  done();
+                },
+                error: done.fail,
+              });
+            },
+          });
+        },
+      });
+    });
+
+    it('unblockAccess clears the block, removes sessionStorage key, and dismisses the banner', (done) => {
+      fetchSpy.and.returnValues(
+        jsonResponse({ errorMessages: ['Unauthorized'] }, 401),
+        jsonResponse({ sections: [] }, 200),
+      );
+
+      service.getIssueById$('TEST-1', cfg).subscribe({
+        next: () => done.fail('expected 401 error'),
+        error: () => {
+          expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBe('true');
+
+          service.unblockAccess();
+
+          expect(sessionStorage.getItem(BLOCK_ACCESS_KEY)).toBeNull();
+          expect(bannerService.dismiss).toHaveBeenCalledWith(BannerId.JiraUnblock);
+
+          service.issuePicker$('', cfg).subscribe({
+            next: (res) => {
+              expect(res).toEqual([]);
+              expect(fetchSpy).toHaveBeenCalledTimes(2);
+              done();
+            },
+            error: done.fail,
+          });
+        },
       });
     });
   });

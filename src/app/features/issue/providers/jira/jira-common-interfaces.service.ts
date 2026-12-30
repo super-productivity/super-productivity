@@ -30,8 +30,13 @@ export class JiraCommonInterfacesService extends BaseIssueProviderService<JiraCf
 
   testConnection(cfg: JiraCfg): Promise<boolean> {
     return firstValueFrom(
-      this._jiraApiService.issuePicker$('', cfg).pipe(
+      this._jiraApiService.issuePicker$('', cfg, true).pipe(
         map((res) => Array.isArray(res)),
+        tap((isSuccess) => {
+          if (isSuccess) {
+            this._jiraApiService.unblockAccess();
+          }
+        }),
         first(),
       ),
     ).then((result) => result ?? false);
