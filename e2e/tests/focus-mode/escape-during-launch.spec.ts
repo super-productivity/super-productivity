@@ -45,10 +45,9 @@ test('Escape during the start launch keeps the focus session', async ({
   await workViewPage.addTask('EscapeLaunch');
 
   await page.locator('focus-button button').click();
-  await overlay.locator('.select-task-cta').click();
-  await page.locator('focus-mode-task-selector input').fill('EscapeLaunch');
-  await page.locator('mat-option').filter({ hasText: 'EscapeLaunch' }).first().click();
-  await expect(page.locator('focus-mode-task-selector')).toHaveCount(0);
+  // Setup auto-stages the app's next task (the only one here); no manual pick
+  // CTA anymore. Start enabling is ready proof that the task is staged.
+  await expect(overlay.locator('.play-button')).toBeEnabled();
 
   await overlay.locator('.play-button').click();
   // The hovered button's tooltip swallows Escape until the launch disables the
