@@ -14,7 +14,7 @@ import { DateService } from '../../core/date/date.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { selectTodayTaskIdsForDay } from '../work-context/store/work-context.selectors';
 import { TaskLog } from '../../core/log';
-import { markAutomaticDayPlanAction } from '../calendar-integration/time-block/automatic-day-plan-actions';
+import { markAutomaticAction } from '../calendar-integration/time-block/automatic-actions';
 import { isTodayWithOffset } from '../../util/is-today.util';
 
 @Injectable({
@@ -137,7 +137,7 @@ export class AddTasksForTomorrowService {
   ): void {
     if (plannedTasks.length) {
       this._store.dispatch(
-        markAutomaticDayPlanAction(
+        markAutomaticAction(
           TaskSharedActions.planTasksForToday({
             taskIds: plannedTasks.map((t) => t.id),
             today,

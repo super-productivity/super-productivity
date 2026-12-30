@@ -12,7 +12,7 @@ import { TaskService } from '../../tasks/task.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { SnackService } from '../../../core/snack/snack.service';
-import { markAutomaticDayPlanAction } from './automatic-day-plan-actions';
+import { markAutomaticAction } from './automatic-actions';
 import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
@@ -834,7 +834,7 @@ describe('TimeBlockSyncEffects', () => {
       flush();
     }));
 
-    it('writes an all-day block for a new task created on a day, not one with a time', fakeAsync(() => {
+    it('writes an all-day block for a new task on a day and a timed one for a new task with a time', fakeAsync(() => {
       const dayTask = createDayTask('day-task', dayStr(0));
       const timedTask = createTask('timed-task');
       getByIdOnce$Spy.and.callFake((id: string) =>
@@ -857,7 +857,8 @@ describe('TimeBlockSyncEffects', () => {
 
       expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
       expect(upsertAllDayEventSpy.calls.mostRecent().args[0]).toBe('day-task');
-      expect(upsertEventSpy).not.toHaveBeenCalled();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('timed-task');
       flush();
     }));
 
@@ -907,7 +908,7 @@ describe('TimeBlockSyncEffects', () => {
         getByIdOnce$Spy.and.callFake((id: string) => of(createDayTask(id, dayStr(0))));
 
         actions$.next(
-          markAutomaticDayPlanAction(
+          markAutomaticAction(
             TaskSharedActions.planTasksForToday({
               taskIds: ['task-1', 'task-2'],
               today: dayStr(0),

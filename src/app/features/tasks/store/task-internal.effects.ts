@@ -25,6 +25,7 @@ import {
   moveProjectTaskToBacklogListAuto,
 } from '../../project/store/project.actions';
 import { DateService } from '../../../core/date/date.service';
+import { markAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { filterOutTodayTag } from '../../../root-store/meta/task-shared-meta-reducers/task-shared-helpers';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
 import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
@@ -87,19 +88,22 @@ export class TaskInternalEffects {
           (action.task.parentId || (action.type === addSubTask.type && action.parentId)
             ? cfg.timeTracking.defaultEstimateSubTasks
             : cfg.timeTracking.defaultEstimate) || 0,
-        task: action.task,
+        action,
       })),
       filter(({ timeEstimate }) => timeEstimate > 0),
-      map(({ task, timeEstimate }) =>
-        TaskSharedActions.updateTask({
+      map(({ action, timeEstimate }) => {
+        const update = TaskSharedActions.updateTask({
           task: {
-            id: task.id,
+            id: action.task.id,
             changes: {
               timeEstimate,
             },
           },
-        }),
-      ),
+        });
+        // Time blocking decides on `addTask` whether a new task gets an event. It
+        // ignores `addSubTask`, so a timed subtask gets its event from this update.
+        return action.type === addSubTask.type ? update : markAutomaticAction(update);
+      }),
     ),
   );
 

@@ -18,7 +18,7 @@ import { selectTodayTaskIds } from '../../work-context/store/work-context.select
 import { DEFAULT_TASK, Task, TaskWithDueDay } from '../task.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { isAutomaticDayPlanAction } from '../../calendar-integration/time-block/automatic-day-plan-actions';
+import { isAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import {
   initialTagState,
@@ -593,7 +593,7 @@ describe('TaskDueEffects', () => {
         }),
       );
       expect(emittedAction?.type).toBe(TaskSharedActions.planTasksForToday.type);
-      expect(isAutomaticDayPlanAction(emittedAction!)).toBe(true);
+      expect(isAutomaticAction(emittedAction!)).toBe(true);
       subscription.unsubscribe();
     }));
 
