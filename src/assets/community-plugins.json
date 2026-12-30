@@ -243,11 +243,6 @@
     "id": "bulk-add-tasks"
   },
   {
-    "name": "Study Courses & Timetable",
-    "shortDescription": "A semester-aware student timetable and planning plugin for Super Productivity, with course imports, assignments, task sync, and calendar export.",
-    "url": "https://github.com/Khk-NL/sp-study-courses",
-    "author": "Khk-NL",
-    "authorUrl": "https://github.com/Khk-NL",
     "name": "Caffeine Tracker",
     "shortDescription": "Track caffeine intake and correlate it with task completions, focus, and habits in Super Productivity.",
     "url": "https://github.com/BigWebstas/sp-caffiene-tracker",
@@ -483,5 +478,13 @@
       "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
       "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
     }
+  },
+  {
+    "name": "Study Courses & Timetable",
+    "shortDescription": "A semester-aware student timetable and planning plugin for Super Productivity, with course imports, assignments, task sync, and calendar export.",
+    "url": "https://github.com/Khk-NL/sp-study-courses",
+    "author": "Khk-NL",
+    "authorUrl": "https://github.com/Khk-NL",
+    "id": "study-courses"
   }
 ]
