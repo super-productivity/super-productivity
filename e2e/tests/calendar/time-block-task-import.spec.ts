@@ -15,6 +15,7 @@ const TODOIST_TASKS = [
   { content: 'Overdue daily at 10', date: '2026-06-12T10:00:00', rule: 'every day' },
   { content: 'Today daily', date: '2026-06-15', rule: 'every day' },
   { content: 'Wednesday', date: '2026-06-17' },
+  { content: 'Thursday at 10', date: '2026-06-18T10:00:00' },
 ];
 
 /** Todoist's sync API: all tasks at first, then no changes. */
@@ -93,6 +94,7 @@ test('importing tasks adds calendar events only from today on', async ({
       '20260615 Overdue daily at 10',
       '20260615 Today daily',
       '20260617 Wednesday',
+      '20260618 Thursday at 10',
     ].sort(),
   );
 });
