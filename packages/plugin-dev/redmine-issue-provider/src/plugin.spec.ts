@@ -132,4 +132,28 @@ describe('Redmine Plugin - timeTracking', () => {
     const ms = await definition.timeTracking!.getTimeLogged!('42', cfg, http);
     expect(ms).toBe(5400000);
   });
+
+  it('sums all pages when the issue has more time entries than one page', async () => {
+    const entries = Array.from({ length: 250 }, () => ({ hours: 0.5 }));
+    const http = createHttp((_url, params) => {
+      const offset = Number(params?.offset ?? 0);
+      return {
+        time_entries: entries.slice(offset, offset + Number(params?.limit)),
+        total_count: entries.length,
+      };
+    });
+    const ms = await definition.timeTracking!.getTimeLogged!('42', cfg, http);
+    expect(ms).toBe(125 * 3600000);
+    expect(http.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops at an empty page when entries were deleted between two requests', async () => {
+    const http = createHttp((_url, params) => ({
+      time_entries: Number(params?.offset ?? 0) === 0 ? [{ hours: 1 }] : [],
+      total_count: 5,
+    }));
+    const ms = await definition.timeTracking!.getTimeLogged!('42', cfg, http);
+    expect(ms).toBe(3600000);
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
 });
