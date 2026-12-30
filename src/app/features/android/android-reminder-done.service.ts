@@ -9,6 +9,7 @@ import { OperationCaptureService } from '../../op-log/capture/operation-capture.
 import { getPhantomChangeRisk } from '../../op-log/capture/phantom-change-guard.util';
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
+import { TaskArchiveService } from '../archive/task-archive.service';
 import type { AndroidInterface } from './android-interface';
 
 type ReminderDoneQueue = Pick<
@@ -31,6 +32,7 @@ export type ReminderDoneResult = 'completed' | 'already-done' | 'missing';
 
 @Injectable({ providedIn: 'root' })
 export class AndroidReminderDoneService {
+  private readonly _archive = inject(TaskArchiveService);
   private readonly _sync = inject(SyncWrapperService);
   private readonly _busy = inject(SyncBusyService);
   private readonly _flush = inject(OperationWriteFlushService);
@@ -83,7 +85,13 @@ export class AndroidReminderDoneService {
           hasCompletion = true;
         } else {
           const result = await completeTask(entry.taskId, entry.id);
-          if (result === 'missing' && config.isEnabled) {
+          // An archived task has already left the live store. Keeping the tap
+          // would complete it again if a later restore reopens the same ID.
+          if (
+            result === 'missing' &&
+            config.isEnabled &&
+            !(await this._archive.hasTask(entry.taskId))
+          ) {
             // Even a completed sync may predate this particular tap.
             needsDownload ||= !synced;
             continue;

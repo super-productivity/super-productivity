@@ -3,6 +3,8 @@ import { uuidv7 } from 'uuidv7';
 import { test, expect } from '../../fixtures/supersync.fixture';
 import { getLocalOpIds } from '../../utils/audit-import-encryption-helpers';
 import {
+  archiveDoneTasks,
+  markTaskDoneByKey,
   closeClient,
   createSimulatedClient,
   createTestUser,
@@ -10,6 +12,11 @@ import {
   getTaskElement,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
+import {
+  expectArchivedNotLive,
+  getTaskIdByTitle,
+} from '../../utils/audit-archive-helpers';
+import { restoreFromArchive } from '../../utils/history-helpers';
 import { installAndroidTimerBridge } from '../focus-mode/android-timer-bridge';
 
 interface ReminderTap {
@@ -60,6 +67,63 @@ const tapReminders = (page: Page, taps: ReminderTap[]): Promise<void> =>
   }, taps);
 
 test.describe('@supersync Android reminder Done', () => {
+  test('a late Done tap for an archived task cannot undo a later restore', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    const config = getSuperSyncConfig(await createTestUser(testRunId));
+    const phone = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+    let desktop: SimulatedE2EClient | undefined;
+    try {
+      await phone.page.addInitScript({
+        content: `(${installAndroidTimerBridge.toString()})();(${installReminderQueue.toString()})();`,
+      });
+      await phone.page.reload();
+      await phone.workView.waitForTaskList();
+      await phone.sync.setupSuperSync(config);
+      const name = `Archived-reminder-${testRunId}`;
+      await phone.workView.addTask(name);
+      const taskId = await getTaskIdByTitle(phone, name);
+      await phone.sync.syncAndWait();
+      desktop = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      await desktop.sync.setupSuperSync(config);
+      await desktop.sync.syncAndWait();
+      await markTaskDoneByKey(desktop, name);
+      await archiveDoneTasks(desktop);
+      await desktop.sync.syncAndWait();
+      await phone.sync.syncAndWait();
+      await expectArchivedNotLive(phone, [taskId], 'phone');
+
+      // Android can deliver the queued action after sync has archived its task.
+      const tap = { id: uuidv7(), taskId, requestId: uuidv7() };
+      await tapReminders(phone.page, [tap]);
+      await expect
+        .poll(() =>
+          phone.page.evaluate(() =>
+            sessionStorage.getItem('test-completed-reminder-drains'),
+          ),
+        )
+        .toBe(JSON.stringify([tap.requestId]));
+
+      await restoreFromArchive(desktop.page, name);
+      await desktop.sync.syncAndWait();
+      await phone.sync.syncAndWait();
+      await phone.sync.syncAndWait();
+      await expect(getTaskElement(phone, name)).toBeVisible();
+      expect(await getLocalOpIds(phone.page)).not.toContain(tap.id);
+      await expect(getTaskElement(phone, name)).not.toHaveClass(/isDone/);
+      expect(
+        await phone.page.evaluate(() =>
+          sessionStorage.getItem('test-native-reminder-done'),
+        ),
+      ).toBe('[]');
+    } finally {
+      if (desktop) await closeClient(desktop);
+      await closeClient(phone);
+    }
+  });
+
   test('syncs quick and spaced Done taps without resuming the app', async ({
     browser,
     baseURL,

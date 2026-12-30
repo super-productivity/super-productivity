@@ -7,6 +7,7 @@ import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { OperationCaptureService } from '../../op-log/capture/operation-capture.service';
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
+import { TaskArchiveService } from '../archive/task-archive.service';
 import {
   AndroidReminderDoneService,
   REMINDER_DRAIN_BUDGET_MS,
@@ -54,6 +55,7 @@ describe('AndroidReminderDoneService', () => {
             syncCfg$: of({ isEnabled: true }),
           },
         },
+        { provide: TaskArchiveService, useValue: { hasTask: async () => false } },
         { provide: SyncBusyService, useValue: { isBusy$ } },
         { provide: OperationWriteFlushService, useValue: { flushPendingWrites: flush } },
         {
