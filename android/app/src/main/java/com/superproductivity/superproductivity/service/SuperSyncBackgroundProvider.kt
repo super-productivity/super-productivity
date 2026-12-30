@@ -408,21 +408,23 @@ class SuperSyncBackgroundProvider(
                 if (id.isEmpty()) return emptyList()
                 // Copy so merging schedulingInfo never mutates the parsed payload
                 val changes = JSONObject(actionPayload.optJSONObject("taskChanges")?.toString() ?: "{}")
-                // Mirrors short-syntax-shared.reducer.ts: with a time, remindAt is
-                // applied only as a value (`remindAt ?? undefined`), so null keeps the
-                // task's reminder; a day alone takes the time and its reminder away.
-                // The due date is the scheduled one, whatever taskChanges says.
+                // Mirrors short-syntax-shared.reducer.ts: a typed time brings its own
+                // reminder or none, a day alone none; either way the old one goes.
                 val schedulingInfo = actionPayload.optJSONObject("schedulingInfo")
                 if (schedulingInfo != null) {
-                    if (hasTimestamp(schedulingInfo, "dueWithTime")) {
-                        changes.put("dueWithTime", schedulingInfo.optLong("dueWithTime"))
-                        if (hasTimestamp(schedulingInfo, "remindAt")) {
-                            changes.put("remindAt", schedulingInfo.optLong("remindAt"))
-                        }
-                    } else if (schedulingInfo.optString("day", "").isNotEmpty()) {
+                    val hasTime = hasTimestamp(schedulingInfo, "dueWithTime")
+                    val day = schedulingInfo.optString("day", "")
+                    if (hasTime && hasTimestamp(schedulingInfo, "remindAt")) {
+                        changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                    } else if (hasTime || day.isNotEmpty()) {
                         changes.put("remindAt", JSONObject.NULL)
+                    }
+                    // The due date is the scheduled one, whatever taskChanges says
+                    if (hasTime) {
+                        changes.put("dueWithTime", schedulingInfo.optLong("dueWithTime"))
+                    } else if (day.isNotEmpty()) {
                         changes.remove("dueWithTime")
-                        changes.put("dueDay", schedulingInfo.getString("day"))
+                        changes.put("dueDay", day)
                     }
                 }
                 val targetProjectId = actionPayload.optString("targetProjectId", "")

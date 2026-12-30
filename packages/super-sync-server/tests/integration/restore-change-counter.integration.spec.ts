@@ -4,7 +4,7 @@
  *
  * A restore sets `user_sync_state.last_seq` back, so new changes would get
  * numbers that a returning device already counts as seen. The suite runs the
- * SQL exactly as the document gives it, then checks what that device receives.
+ * documented SQL for one test account, then checks what that device receives.
  *
  * Prerequisites:
  *   `npm run supersync:db` — the db has no fixed host port, so this publishes
@@ -27,14 +27,18 @@ const describeWithDb = process.env.DATABASE_URL ? describe : describe.skip;
 const USER_ID = 99979;
 const CLIENT_A = 'restore-client-a';
 
-const readDocumentedCounterSql = (): string => {
+const readDocumentedCounterSql = (lastSeq: number): string => {
   const doc = readFileSync(
     resolve(__dirname, '../../docs/backup-and-recovery.md'),
     'utf8',
   );
-  const sql = /INSERT INTO user_sync_state[^"]*/.exec(doc)?.[0];
-  if (!sql) throw new Error('backup-and-recovery.md has no change-counter SQL');
-  return sql;
+  const sql = /INSERT INTO user_sync_state[^;]*;/.exec(doc)?.[0];
+  if (!sql?.includes('FROM users')) {
+    throw new Error('Cannot scope the documented counter step to the test account');
+  }
+  return sql
+    .replace(":'last_seq'", String(lastSeq))
+    .replace('FROM users', `FROM users WHERE id = ${USER_ID}`);
 };
 
 const makeOp = (id: string, overrides: Partial<Operation> = {}): Operation => ({
@@ -103,12 +107,15 @@ describeWithDb('Change counter after a server restore (PostgreSQL)', () => {
   });
 
   it('accounts-only restore: a device that returns later gets every new change', async () => {
-    await upload([makeImport('import-before'), ...makeOps('before', 4)]);
+    // A previous restore raised the counter. Uploads can outpace the clock
+    // before another restore, even when both use the same old backup.
+    await prisma.$executeRawUnsafe(readDocumentedCounterSql(98_000_000));
+    await upload([makeImport('import-before'), ...makeOps('before', 9)]);
     const seenByB = await latestSeq();
 
     await prisma.operation.deleteMany({ where: { userId: USER_ID } });
     await prisma.userSyncState.deleteMany({ where: { userId: USER_ID } });
-    await prisma.$executeRawUnsafe(readDocumentedCounterSql());
+    await prisma.$executeRawUnsafe(readDocumentedCounterSql(seenByB));
 
     // The first device finds an empty server and uploads its full state again.
     expect(await new SyncService().getOpsSinceWithSeq(USER_ID, seenByB)).toMatchObject({
@@ -134,7 +141,7 @@ describeWithDb('Change counter after a server restore (PostgreSQL)', () => {
       where: { userId: USER_ID },
       data: { lastSeq: seqAtDump },
     });
-    await prisma.$executeRawUnsafe(readDocumentedCounterSql());
+    await prisma.$executeRawUnsafe(readDocumentedCounterSql(seenByB));
     const newOps = makeOps('after', 12);
     await upload(newOps);
 
@@ -144,14 +151,14 @@ describeWithDb('Change counter after a server restore (PostgreSQL)', () => {
   });
 
   it('never moves a counter back', async () => {
-    const aheadOfClock = 2_000_000_000;
+    const higherCounter = 2_000_000_000;
     await prisma.userSyncState.create({
-      data: { userId: USER_ID, lastSeq: aheadOfClock },
+      data: { userId: USER_ID, lastSeq: higherCounter },
     });
 
-    await prisma.$executeRawUnsafe(readDocumentedCounterSql());
+    await prisma.$executeRawUnsafe(readDocumentedCounterSql(98_000_000));
 
-    expect(await latestSeq()).toBe(aheadOfClock);
+    expect(await latestSeq()).toBe(higherCounter);
   });
 
   it('Restore from History still works for an account with a raised counter', async () => {

@@ -124,7 +124,7 @@ const addIds = ({
   tasks,
   lastRows,
   lastTasks,
-}: MergeInput): { file: Rows; last: Rows } => {
+}: MergeInput): { file: Rows; last: Rows; fileMatches: Map<ParsedTask, TaskState> } => {
   const file = { rows: fileRows, parents: findParentRows(fileRows) };
   const last = { rows: lastRows, parents: findParentRows(lastRows) };
   const appIds = new Set<string | null>(tasks.map((task) => task.id));
@@ -134,6 +134,7 @@ const addIds = ({
     [...lastMatches].filter(([row, { id }]) => row.id !== id).map(([, { id }]) => id),
   );
   return {
+    fileMatches,
     last: replaceRows(last, (row) => ({
       ...row,
       id: lastMatches.get(row)?.id ?? row.id,
@@ -189,7 +190,7 @@ const checkTasksWithoutRow = (
 /** Merge the fields, drop the rows of removed tasks and add rows for new ones. */
 const mergeRows = (input: MergeInput): MergeContext => {
   const { tasks, lastTasks } = input;
-  const { file, last } = addIds(input);
+  const { file, last, fileMatches } = addIds(input);
   const taskById = new Map(tasks.map((task) => [task.id, task]));
   const lastTaskById = new Map(lastTasks.map((task) => [task.id, task]));
   const lastRowById = new Map(
@@ -200,7 +201,16 @@ const mergeRows = (input: MergeInput): MergeContext => {
   const isRemoved = (row: ParsedTask): boolean => {
     const lastRow = lastRowById.get(row.id);
     const isGone = !!row.id && !taskById.has(row.id) && lastTaskById.has(row.id);
-    return isGone && !!lastRow && isSameRow(row, lastRow);
+    if (!isGone || !lastRow || !isSameRow(row, lastRow)) return false;
+    const parent = file.parents.get(row);
+    const lastParent = last.parents.get(lastRow);
+    if (!parent || !lastParent) return parent === lastParent;
+    // Missing or foreign ID comments leave the parent linked by title.
+    const parentId =
+      parent.id && taskById.has(parent.id)
+        ? parent.id
+        : (fileMatches.get(parent)?.id ?? parent.id);
+    return parentId === lastParent.id;
   };
   const keptRows = file.rows.filter((row) => !isRemoved(row));
   const matches = matchRowsToTasks(keptRows, file.parents, tasks);

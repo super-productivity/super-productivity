@@ -840,7 +840,7 @@ export class TaskRepeatCfgEffects {
 
                   const archiveUpdates: Update<TaskCopy>[] = archiveTasks.map((task) => {
                     const changesForArchiveTask: Partial<TaskCopy> = {};
-                    // NOTE: projects can't be updated from the dialog
+                    // NOTE: project changes from the dialog go through TaskMoveToProjectService
                     // if (
                     //   typeof changes.projectId === 'string' &&
                     //   task.projectId !== changes.projectId
@@ -890,7 +890,7 @@ export class TaskRepeatCfgEffects {
     changes: Partial<TaskRepeatCfgCopy>,
     completeCfg: TaskRepeatCfgCopy,
   ): void {
-    // NOTE: projects can't be updated from the dialog,
+    // NOTE: project changes from the dialog go through TaskMoveToProjectService
     // if (
     //   typeof changes.projectId === 'string' &&
     //   task.projectId !== changes.projectId

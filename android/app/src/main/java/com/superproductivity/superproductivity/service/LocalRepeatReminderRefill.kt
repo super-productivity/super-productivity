@@ -59,6 +59,7 @@ internal object LocalRepeatReminderRefill {
             state,
             settings.useAlarmStyle,
             protectedIds = appOwnedRepeatSlots(slots.orEmpty().keys, state),
+            retainProtectedSlots = true,
         )
         return state.cfgs.isNotEmpty()
     }
@@ -88,11 +89,11 @@ internal object LocalRepeatReminderRefill {
 /**
  * Slots of configs the refill derives nothing for, but whose alarms the app
  * still sets under the same ids: the next occurrence of a config that waits for
- * completion, and those after the resume day of one paused until then (the
- * snapshot only says that it is paused today). The app cancels the others.
+ * completion. Days on which such a config is paused have no alarm to keep.
  */
 internal fun appOwnedRepeatSlots(slotIds: Set<String>, state: RepeatCfgSyncState): Set<String> =
     slotIds.filterTo(HashSet()) { id ->
-        val cfg = parseRepeatOccurrenceId(id)?.let { state.byId(it.cfgId) }
-        cfg != null && (cfg.waitForCompletion || cfg.isPaused)
+        val occurrence = parseRepeatOccurrenceId(id) ?: return@filterTo false
+        val cfg = state.byId(occurrence.cfgId) ?: return@filterTo false
+        cfg.waitForCompletion && !cfg.isPausedOn(occurrence.day)
     }

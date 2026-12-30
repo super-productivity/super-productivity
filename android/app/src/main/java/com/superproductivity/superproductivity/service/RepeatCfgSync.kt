@@ -213,7 +213,7 @@ internal object RepeatCfgSync {
         explicitOff: Boolean,
         removed: MutableSet<String>,
     ) {
-        if (after.isArmable()) {
+        if (after.isArmable() && !after.isPaused) {
             removed.remove(id)
         } else if (before?.isArmable() == true || explicitOff) {
             removed.add(id)

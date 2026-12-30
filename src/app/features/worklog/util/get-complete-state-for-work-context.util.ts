@@ -9,7 +9,7 @@ import { WorklogContextTask } from '../worklog.model';
 import { getTimeWithoutSubtasks } from './get-time-without-subtasks';
 
 export const getCompleteStateForWorkContext = (
-  workContext: WorkContext,
+  workContext: Pick<WorkContext, 'id' | 'type'>,
   taskState: EntityState<Task>,
   archive: EntityState<Task>,
 ): {

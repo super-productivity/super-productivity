@@ -285,19 +285,15 @@ export class AddTaskBarParserService implements OnDestroy {
           // Prefer the typed wall-clock time: when the resolved day is a DST
           // spring-forward day the timestamp reads back an hour shifted, and
           // this string becomes the repeat config's startTime.
-          const timeStr = parseResult.taskChanges.dueTimeStr ?? `${hours}:${minutes}`;
-
-          if (timeStr !== '00:00') {
-            dueTime = timeStr;
-            if (!isTimeForDefaultDay) {
-              // The bar holds logical days: a time before a custom day start
-              // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
-              dueDate = getLogicalDayForClockTime(
-                timeStr,
-                dueDateObj,
-                this._dateService.getStartOfNextDayDiffMs(),
-              );
-            }
+          dueTime = parseResult.taskChanges.dueTimeStr ?? `${hours}:${minutes}`;
+          if (!isTimeForDefaultDay) {
+            // The bar holds logical days: a time before a custom day start
+            // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
+            dueDate = getLogicalDayForClockTime(
+              dueTime,
+              dueDateObj,
+              this._dateService.getStartOfNextDayDiffMs(),
+            );
           }
         }
       } else if (defaultDueDate) {
