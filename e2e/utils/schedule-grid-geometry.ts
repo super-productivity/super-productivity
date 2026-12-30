@@ -21,17 +21,3 @@ export const visibleBottomY = (grid: Locator): Promise<number> =>
     const bottom = scroller!.getBoundingClientRect().bottom;
     return Math.min(bottom, window.innerHeight);
   });
-
-/** Viewport y where the grid starts to show, below its sticky header. */
-export const visibleTopY = (grid: Locator): Promise<number> =>
-  grid.evaluate((el) => {
-    let scroller = el.parentElement;
-    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) {
-      scroller = scroller.parentElement;
-    }
-    const header = el.closest('schedule-week')!.querySelector('.week-header');
-    return Math.max(
-      scroller!.getBoundingClientRect().top,
-      header?.getBoundingClientRect().bottom ?? 0,
-    );
-  });

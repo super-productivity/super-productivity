@@ -153,6 +153,22 @@ test.describe('Schedule day panel: overdue tasks', () => {
       dayPanel.locator('schedule-event').filter({ hasText: TITLE }),
     ).toHaveCount(0);
   });
+
+  test('places a task that is held just below the list', async ({
+    page,
+    workViewPage,
+  }) => {
+    const { dayPanel } = await openDesktopPanel(page, workViewPage);
+    const card = await expandOverdue(dayPanel);
+    const start = await dragOntoGrid(page, dayPanel, card);
+    const listBox = (await dayPanel.locator(OVERDUE).boundingBox())!;
+    // On the grid, but the card is held at its middle, so its top is still over
+    // the list.
+    await page.mouse.move(start.x, listBox.y + listBox.height + 4, { steps: 25 });
+    await page.mouse.up();
+
+    await expectPlacedToday(dayPanel);
+  });
 });
 
 test.describe('Schedule day panel on a touch phone: overdue tasks', () => {
