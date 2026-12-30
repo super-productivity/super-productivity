@@ -3,6 +3,14 @@ import { Store } from '@ngrx/store';
 import { BehaviorSubject, EMPTY, of } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideTranslateService } from '@ngx-translate/core';
+import { DateService } from '../../../core/date/date.service';
+import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
+
+// Deterministic clock for the next-task order's Later-Today window.
+const dateServiceMock = {
+  todayStr: () => '2026-01-05',
+  getStartOfNextDayDiffMs: () => 0,
+};
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { FocusModeMainComponent } from './focus-mode-main.component';
@@ -13,7 +21,9 @@ import { IssueService } from '../../issue/issue.service';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
 import { FocusModeService } from '../focus-mode.service';
 import { FocusMainUIState, FocusModeMode } from '../focus-mode.model';
-import { TaskCopy } from '../../tasks/task.model';
+import { TaskCopy, TaskState } from '../../tasks/task.model';
+import { selectTaskFeatureState } from '../../tasks/store/task.selectors';
+import { selectActiveWorkContext } from '../../work-context/store/work-context.selectors';
 import { SimpleCounter } from '../../simple-counter/simple-counter.model';
 import * as actions from '../store/focus-mode.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -156,6 +166,7 @@ describe('FocusModeMainComponent', () => {
         { provide: IssueService, useValue: issueServiceSpy },
         { provide: SimpleCounterService, useValue: simpleCounterServiceSpy },
         { provide: FocusModeService, useValue: focusModeServiceSpy },
+        { provide: DateService, useValue: dateServiceMock },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: LayoutService, useValue: { isXs: signal(false) } },
@@ -929,6 +940,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
         { provide: IssueService, useValue: mockIssueService },
         { provide: SimpleCounterService, useValue: simpleCounterServiceSpy },
         { provide: FocusModeService, useValue: focusModeServiceMock },
+        { provide: DateService, useValue: dateServiceMock },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: LayoutService, useValue: { isXs: isXsSignal } },
@@ -1206,6 +1218,11 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
   let focusModeConfigSignal: WritableSignal<any>;
   let mainStateSignal: WritableSignal<FocusMainUIState>;
   let isSessionPausedSignal: WritableSignal<boolean>;
+  let taskStateSubject$: BehaviorSubject<TaskState>;
+  let activeContextSignal: WritableSignal<{ taskIds: string[] } | undefined>;
+  let globalConfigSignal: WritableSignal<{
+    timeTracking: { isAutoStartNextTask: boolean };
+  }>;
 
   const mockTask: TaskCopy = {
     id: 'task-1',
@@ -1241,8 +1258,26 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       'select',
       'selectSignal',
     ]);
-    storeSpy.select.and.returnValue(of([]));
-    storeSpy.selectSignal.and.returnValue(signal(null));
+    // The next-task picker reads task state at construction: the subject must
+    // exist (and emit synchronously) before component creation.
+    taskStateSubject$ = new BehaviorSubject<TaskState>({
+      ids: [],
+      entities: {},
+      currentTaskId: null,
+      lastCurrentTaskId: null,
+    } as unknown as TaskState);
+    activeContextSignal = signal(undefined);
+    globalConfigSignal = signal({ timeTracking: { isAutoStartNextTask: false } });
+    storeSpy.select.and.callFake((selector: unknown) =>
+      selector === selectTaskFeatureState ? taskStateSubject$ : of(null),
+    );
+    storeSpy.selectSignal.and.callFake((selector: unknown) =>
+      selector === selectActiveWorkContext
+        ? activeContextSignal
+        : selector === selectConfigFeatureState
+          ? globalConfigSignal
+          : signal(null),
+    );
 
     const globalConfigServiceSpy = jasmine.createSpyObj('GlobalConfigService', [], {
       // Formatting off keeps these specs on the plain-textarea notes path; the
@@ -1318,6 +1353,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
         { provide: IssueService, useValue: issueServiceSpy },
         { provide: SimpleCounterService, useValue: simpleCounterServiceSpy },
         { provide: FocusModeService, useValue: focusModeServiceMock },
+        { provide: DateService, useValue: dateServiceMock },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: LayoutService, useValue: { isXs: signal(false) } },
@@ -1600,6 +1636,88 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(
         jasmine.objectContaining({ type: actions.startFocusSession.type }),
       );
+      expect(component.isTaskSelectorOpen()).toBe(true);
+    });
+  });
+
+  describe('auto-select next task', () => {
+    const dueTask: TaskCopy = { ...mockTask, id: 'due-task', title: 'Due Task' };
+
+    const setTaskState = (
+      tasks: TaskCopy[],
+      currentTaskId: string | null = null,
+    ): void => {
+      taskStateSubject$.next({
+        ids: tasks.map((t) => t.id),
+        entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+        currentTaskId,
+        lastCurrentTaskId: null,
+      } as unknown as TaskState);
+    };
+
+    it('stages the next task without starting a session or tracking', () => {
+      currentTaskSubject.next(null);
+      mockTaskService.getByIdLive$.and.returnValue(of(dueTask));
+      setTaskState([dueTask]);
+      activeContextSignal.set({ taskIds: ['due-task'] });
+      fixture.detectChanges();
+      // The auto-pick stages the id in one effect pass; its live task resolves
+      // in the next pass.
+      fixture.detectChanges();
+
+      expect(component.displayedTask()).toBe(dueTask);
+      expect(component.isPlayButtonDisabled()).toBe(false);
+      expect(mockTaskService.setCurrentId).not.toHaveBeenCalled();
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: actions.startFocusSession.type }),
+      );
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+        actions.startFocusPreparation(),
+      );
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(actions.selectFocusTask());
+      expect(component.isTaskSelectorOpen()).toBe(false);
+    });
+
+    it('hands a still-running session to the next task when the tracking setting is on', () => {
+      mainStateSignal.set(FocusMainUIState.InProgress);
+      currentTaskSubject.next(mockTask);
+      setTaskState([mockTask, dueTask]);
+      activeContextSignal.set({ taskIds: ['task-1', 'due-task'] });
+      fixture.detectChanges();
+      globalConfigSignal.set({ timeTracking: { isAutoStartNextTask: true } });
+      mockStore.dispatch.calls.reset();
+
+      component.finishCurrentTask();
+
+      expect(mockTaskService.setCurrentId).toHaveBeenCalledOnceWith('due-task');
+      expect(component.isTaskSelectorOpen()).toBe(false);
+    });
+
+    it('opens the task selector after completing when the tracking setting is off', () => {
+      mainStateSignal.set(FocusMainUIState.InProgress);
+      currentTaskSubject.next(mockTask);
+      setTaskState([mockTask, dueTask]);
+      activeContextSignal.set({ taskIds: ['task-1', 'due-task'] });
+      fixture.detectChanges();
+      mockStore.dispatch.calls.reset();
+
+      component.finishCurrentTask();
+
+      expect(mockTaskService.setCurrentId).not.toHaveBeenCalled();
+      expect(component.isTaskSelectorOpen()).toBe(true);
+    });
+
+    it('opens the task selector when nothing else in the list qualifies', () => {
+      mainStateSignal.set(FocusMainUIState.InProgress);
+      currentTaskSubject.next(mockTask);
+      activeContextSignal.set({ taskIds: ['task-1'] });
+      fixture.detectChanges();
+      globalConfigSignal.set({ timeTracking: { isAutoStartNextTask: true } });
+      mockStore.dispatch.calls.reset();
+
+      component.finishCurrentTask();
+
+      expect(mockTaskService.setCurrentId).not.toHaveBeenCalled();
       expect(component.isTaskSelectorOpen()).toBe(true);
     });
   });

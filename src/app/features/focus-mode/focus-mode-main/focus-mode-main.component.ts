@@ -53,6 +53,13 @@ import { SimpleCounterButtonComponent } from '../../simple-counter/simple-counte
 import { TaskAttachmentListComponent } from '../../tasks/task-attachment/task-attachment-list/task-attachment-list.component';
 import { slideInOutFromBottomAni } from '../../../ui/animations/slide-in-out-from-bottom.ani';
 import { FocusModeService } from '../focus-mode.service';
+import { getNextTaskIdNowFirst } from '../../tasks/util/get-next-task-id';
+import { getEndOfTodayTime } from '../../tasks/util/later-today-window';
+import { TODAY_TAG } from '../../tag/tag.const';
+import { DateService } from '../../../core/date/date.service';
+import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
+import { selectTaskFeatureState } from '../../tasks/store/task.selectors';
+import { selectActiveWorkContext } from '../../work-context/store/work-context.selectors';
 import { FocusModeLayoutComponent } from '../focus-mode-layout/focus-mode-layout.component';
 import { FocusClockFaceComponent } from '../focus-clock-face/focus-clock-face.component';
 import { FocusModeTaskRowComponent } from '../focus-mode-task-row/focus-mode-task-row.component';
@@ -151,6 +158,7 @@ export class FocusModeMainComponent {
   readonly simpleCounterService = inject(SimpleCounterService);
   readonly taskService = inject(TaskService);
   readonly focusModeService = inject(FocusModeService);
+  private readonly _dateService = inject(DateService);
   readonly isXs = inject(LayoutService).isXs;
   readonly focusModeConfig = this.focusModeService.focusModeConfig;
 
@@ -172,6 +180,16 @@ export class FocusModeMainComponent {
     toObservable(this._pausedTaskId).pipe(
       switchMap((id) => (id ? this.taskService.getByIdLive$(id) : of(null))),
     ),
+  );
+
+  // The app-wide next-task order (see getNextTaskId): task entities plus the
+  // active context's list order. Only read while the overlay is open; the
+  // store does the subscription work.
+  private readonly _taskState = toSignal(this._store.select(selectTaskFeatureState), {
+    initialValue: null,
+  });
+  private readonly _todaysTaskIds = computed(
+    () => this._store.selectSignal(selectActiveWorkContext)()?.taskIds ?? [],
   );
 
   // Picking a task during preparation only stages it for the upcoming Focus
@@ -229,6 +247,14 @@ export class FocusModeMainComponent {
 
   displayDuration = signal(25 * 60 * 1000); // Default 25 minutes
   isTaskSelectorOpen = signal(false);
+
+  // The visible "Start tracking next task..." setting drives task handoff on
+  // completion. Staging a next task during setup is only a suggestion.
+  private readonly _isAutoStartNextTask = computed(
+    () =>
+      !!this._store.selectSignal(selectConfigFeatureState)()?.timeTracking
+        .isAutoStartNextTask,
+  );
 
   // Pomodoro's work duration lives in synced global config. Persisting on every
   // keystroke emits one sync op per character, so coalesce rapid edits and write
@@ -377,6 +403,25 @@ export class FocusModeMainComponent {
       .pipe(debounceTime(400), takeUntilDestroyed())
       .subscribe((duration) => this._persistPomodoroDuration(duration));
 
+    // Prepare the app's next task without starting tracking or the session.
+    // The pending-id guard also preserves a manual selection while its live
+    // task resolves, and prevents a deleted selection from being retargeted.
+    effect(() => {
+      if (!this._isPreparation()) return;
+      if (this.isTaskSelectorOpen()) return;
+      if (this._pendingTaskId() || this.displayedTask()) return;
+      if (
+        this.focusModeService.isSessionRunning() ||
+        this.focusModeService.isBreakActive()
+      ) {
+        return;
+      }
+      const nextId = this._nextAutoSelectTaskId();
+      if (nextId) {
+        this._pendingTaskId.set(nextId);
+      }
+    });
+
     // Closing the overlay (Escape, close button, Android back) destroys this
     // component. If that happens mid-launch, the user has already pressed
     // Start, so start the session now instead of silently dropping it.
@@ -455,13 +500,46 @@ export class FocusModeMainComponent {
       );
     }
 
+    const nextTaskId = this._nextAutoSelectTaskId(id);
+
     if (isSessionInProgress) {
-      this.openTaskSelector();
+      // Hand off to the global setting like ordinary task tracking. The
+      // existing task effect advances when enabled; otherwise open the selector.
+      if (this._isAutoStartNextTask() && nextTaskId) {
+        this.switchToTask(nextTaskId);
+      } else {
+        this.openTaskSelector();
+      }
     } else {
-      this._pendingTaskId.set(null);
+      this._pendingTaskId.set(nextTaskId);
       this._store.dispatch(selectFocusTask());
-      this.openTaskSelector();
+      if (!nextTaskId) {
+        this.openTaskSelector();
+      }
     }
+  }
+
+  /**
+   * The next task in the app-wide next-task order (getNextTaskId) — the same
+   * call tracking makes when starting without a selection and when the global
+   * "Start tracking next task..." setting hands a completed task's slot onward.
+   * Null when nothing qualifies or there is no task data yet.
+   */
+  private _nextAutoSelectTaskId(oldCurrentId?: string): string | null {
+    const taskState = this._taskState();
+    if (!taskState?.entities || !taskState.ids) {
+      return null;
+    }
+    const context = this._store.selectSignal(selectActiveWorkContext)();
+    return getNextTaskIdNowFirst(taskState, this._todaysTaskIds(), {
+      isTodayContext: context?.id === TODAY_TAG.id,
+      now: Date.now(),
+      endOfTodayTime: getEndOfTodayTime(
+        this._dateService.todayStr(),
+        this._dateService.getStartOfNextDayDiffMs(),
+      ),
+      oldCurrentId,
+    });
   }
 
   trackById(_i: number, item: SimpleCounter): string {

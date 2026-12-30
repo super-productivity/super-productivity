@@ -1146,6 +1146,7 @@ describe('TaskInternalEffects', () => {
         mainListIds: string[],
         action: Action = toggleStart(),
         currentTaskId: string | null = null,
+        lastCurrentTaskId: string | null = null,
       ): string | undefined => {
         const config = createConfigState({
           timeTracking: {
@@ -1155,7 +1156,7 @@ describe('TaskInternalEffects', () => {
         });
         store.overrideSelector(
           selectTaskFeatureState,
-          createTaskState(tasks, currentTaskId),
+          createTaskState(tasks, currentTaskId, lastCurrentTaskId),
         );
         store.overrideSelector(selectConfigFeatureState, config);
         mainListTaskIds$.next(mainListIds);
@@ -1200,6 +1201,19 @@ describe('TaskInternalEffects', () => {
       it('should start the appointment when nothing else is left', () => {
         const done = createTask('done', { isDone: true });
         expect(getNextId([later, done], ['later', 'done'])).toBe('later');
+      });
+
+      it('should demote a last tracked upcoming appointment when other work is available', () => {
+        expect(
+          getNextId([later, task1], ['later', 'task1'], toggleStart(), null, 'later'),
+        ).toBe('task1');
+      });
+
+      it('should fall back to a last tracked upcoming appointment when nothing else is left', () => {
+        const done = createTask('done', { isDone: true });
+        expect(
+          getNextId([later, done], ['later', 'done'], toggleStart(), null, 'later'),
+        ).toBe('later');
       });
 
       it('should still prefer an appointment tagged as in progress', () => {
