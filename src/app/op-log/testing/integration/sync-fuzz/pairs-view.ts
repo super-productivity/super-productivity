@@ -331,7 +331,7 @@ export const factsOf = (snapshot: AppStateSnapshot, today: string): Facts => {
 
 const thingOf = (name: string): string => /^(\w+ [^.#@ ]+)/.exec(name)?.[1] ?? name;
 /** These have no fact that says they exist, so none of them can be gone as a whole. */
-const ALWAYS_THERE = /^(Setting|Evaluation|Dismissed|Work) /;
+export const ALWAYS_THERE = /^(Setting|Evaluation|Dismissed|Work) /;
 
 export type Finding = [kind: string, what: string];
 
@@ -345,6 +345,8 @@ export interface Step {
   touched?: string[];
   /** Whose numbers were typed in and not counted up. */
   typed?: string[];
+  /** What it deleted and brought back, by undoing. */
+  undone?: string[];
 }
 
 /** Not a loss, but worth a look. */
@@ -356,7 +358,7 @@ const CONSEQUENCE =
   /^(itself|@.*|\.(issue\w*|repeatCfgId|projectId|parentId|defaultProjectId|timeEstimate|isExpanded|_hideSubTasksMode))$/;
 
 /** Lists whose members do not follow from a fact about the member. */
-const OWN_LIST = /^(backlogTaskIds of|tasks of section|cards of) /;
+export const OWN_LIST = /^(backlogTaskIds of|tasks of section|cards of) /;
 
 /**
  * Whether a list shows this member. A section lists tasks that it does not show: done ones,
@@ -366,7 +368,9 @@ const isShown = (f: Facts, list: string, id: string): boolean => {
   if (!list.startsWith('tasks of section ')) return true;
   if (f.values.get(`Task ${id}.isDone`) === true) return false;
   const context = f.values.get(`Section ${list.split(' ').pop()}.contextId`);
-  return context !== 'TODAY' || !!f.lists.get('today')?.includes(id);
+  // It left the project that this section is in.
+  if (context !== 'TODAY') return f.values.get(`Task ${id}.projectId`) === context;
+  return !!f.lists.get('today')?.includes(id);
 };
 
 /** What a thing is in, by its own facts. */
@@ -674,6 +678,7 @@ export const judge = (
     if (
       name.endsWith('.remindAt') &&
       !w &&
+      final.values.has(when) &&
       !same(final.values.get(when), base.values.get(when))
     )
       continue;
@@ -689,11 +694,13 @@ export const judge = (
     // Becoming a subtask also drops the plan. What somebody else had planned holds.
     if (/\.(dueDay|dueWithTime|remindAt)$/.test(name) && by.has(name)) {
       const values = history.get(name)!;
-      if (stepOf(parentFact) === stepOf(name) && same(v, values.at(-2)?.to)) continue;
+      const isSub = history.get(parentFact)?.at(-1)?.to !== undefined;
+      if (isSub && stepOf(parentFact) === stepOf(name) && same(v, values.at(-2)?.to))
+        continue;
     }
     if (/\.(projectId|parentId|repeatCfgId|defaultProjectId)$/.test(name)) {
       // It pointed to something that is gone, or that went to the archive without it.
-      if (!isThere(w)) continue;
+      if (w !== undefined && !isThere(w)) continue;
       const parent = final.values.get(`Task ${w}`);
       if (name.endsWith('.parentId') && !v && parent !== final.values.get(thing))
         continue;
@@ -701,7 +708,9 @@ export const judge = (
       const above = final.values.get(`Task ${w}.parentId`);
       if (name.endsWith('.parentId') && above && (!v || v === above)) continue;
     }
-    if (/#/.test(name) && v === undefined && !isThere(name.split('#')[1])) continue;
+    // The tag is gone. A skipped day or a dismissed event is no such thing.
+    if (/^\w+ [^.#]+#/.test(name) && !name.startsWith('Dismissed '))
+      if (v === undefined && !isThere(name.split('#')[1])) continue;
     // Taken out of its parent on one device while another archived that parent.
     if (name === thing && v === 'open' && w === 'archive' && by.has(`${thing}.parentId`))
       continue;
@@ -714,7 +723,11 @@ export const judge = (
       if (isRevived(target) && same(v, base.values.get(name))) continue;
     }
     // The provider of the issue is gone.
-    if (/\.issue/.test(name) && !v && !final.values.has(`${thing}.issueProviderId`))
+    if (
+      /^Task .*\.issue/.test(name) &&
+      !v &&
+      !final.values.has(`${thing}.issueProviderId`)
+    )
       continue;
     // The start, end and breaks of a day are noted while tracking, and can be typed in.
     const typedWork = steps.filter((x) => x.typed?.includes(name)).at(-1);
@@ -723,7 +736,8 @@ export const judge = (
     const isElsewhere =
       name.startsWith('Task ') &&
       isNumber &&
-      (timeNow.get(day) ?? 0) >= Math.min(time.get(day) ?? 0, allTime(one).get(day) ?? 0);
+      // More than anybody spent is as wrong as less.
+      [time.get(day) ?? 0, allTime(one).get(day) ?? 0].includes(timeNow.get(day) ?? 0);
     out.push([
       isElsewhere
         ? 'time on another task'
@@ -755,6 +769,13 @@ export const judge = (
       const isIn = mine.includes(id);
       if (!isShown(final, name, id)) return false;
       if (isIn === !!members.get(name)?.has(id) || isIn === l1.includes(id)) return false;
+      // Undone: it may be back in all its places, also those that the app forgets.
+      if (
+        isIn &&
+        base.lists.get(name)?.includes(id) &&
+        steps.some((x) => x.undone?.includes(`Task ${id}`))
+      )
+        return false;
       // It came back with what was in it.
       if (isBack && isIn === !!base.lists.get(name)?.includes(id)) return false;
       if (other && isIn === !!other.lists.get(name)?.includes(id)) return false;

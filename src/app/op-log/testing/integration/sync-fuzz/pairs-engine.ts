@@ -9,13 +9,23 @@ import {
 import { ValidateStateService } from '../../../validation/validate-state.service';
 import { meaningOf } from '../../../../field-sync/meaning-of-actions';
 import { compressArchive } from '../../../../features/archive/store/archive.actions';
+import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { Meaning } from '../../../../field-sync/core/capture';
 import { CellCore, CellWrite } from './cells-bridge';
 import { EngineName, Player, playerHost, withSimDate } from './days-engine';
 import { ACTS as FIRST_ACTS, makeWorld, PairCtx, PairRoot } from './pairs-acts';
 import { MORE_ACTS } from './pairs-acts-more';
 import { typedIn } from './pairs-typed';
-import { differences, Facts, factsOf, Finding, judge, SOFT } from './pairs-view';
+import {
+  ALWAYS_THERE,
+  differences,
+  Facts,
+  factsOf,
+  Finding,
+  judge,
+  OWN_LIST,
+  SOFT,
+} from './pairs-view';
 import { RecordServer } from './cells-transports';
 import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 
@@ -36,6 +46,8 @@ export interface PairResult {
   problems: string[];
   /** The act could not be done, so there is nothing to judge. */
   isIdle?: boolean;
+  /** How many facts each of the two changed on its own device, places in lists included. */
+  changed?: [number, number];
   ms: number;
 }
 
@@ -49,6 +61,8 @@ export interface Side {
   touched: string[];
   /** What it typed a number into. */
   typed: string[];
+  /** What it deleted and brought back. */
+  undone: string[];
 }
 
 export const world = async (engine: EngineName): Promise<Side> => {
@@ -75,6 +89,7 @@ export const world = async (engine: EngineName): Promise<Side> => {
     dayStart,
     touched: [],
     typed: [],
+    undone: [],
   };
 };
 
@@ -88,6 +103,7 @@ export const act = async (
   const { player, harness, cells, today, dayStart } = side;
   side.touched = [];
   side.typed = [];
+  side.undone = [];
   let isIdle = true;
   await player.as(device, async () => {
     const root = async (): Promise<PairRoot> =>
@@ -125,6 +141,14 @@ export const act = async (
             const thing = `${type[0].toUpperCase()}${type.slice(1)} ${id}`;
             side.touched.push(thing);
             if (number === 'set') side.typed.push(thing);
+          }
+          if (action.type === TaskSharedActions.restoreDeletedTask.type) {
+            const { deletedTaskEntities } = action as unknown as {
+              deletedTaskEntities: object;
+            };
+            side.undone.push(
+              ...Object.keys(deletedTaskEntities).map((id) => `Task ${id}`),
+            );
           }
           side.typed.push(...typedIn(action, (await root()) as PairRoot));
           await harness.dispatch(action);
@@ -183,6 +207,7 @@ const play = async (
     b: Facts;
     touched: [string[], string[]];
     typed: [string[], string[]];
+    undone: [string[], string[]];
     ends: Facts[];
     side: Side;
   }
@@ -216,11 +241,13 @@ const play = async (
   harness.events.length = 0;
   const touched: [string[], string[]] = [[], []];
   const typed: [string[], string[]] = [[], []];
+  const undone: [string[], string[]] = [[], []];
   const first = async (): Promise<[boolean, Facts]> => {
     harness.setTime(dayStart + NOON, 0);
     const isIdle = await act(side, A, 'a', ACTS[pair[0]].run);
     touched[0] = side.touched;
     typed[0] = side.typed;
+    undone[0] = side.undone;
     return [isIdle, (await view(A))[1]];
   };
   const second = async (): Promise<[boolean, Facts]> => {
@@ -228,6 +255,7 @@ const play = async (
     const isIdle = pair[1] ? await act(side, B, 'b', ACTS[pair[1]].run) : false;
     touched[1] = side.touched;
     typed[1] = side.typed;
+    undone[1] = side.undone;
     return [isIdle, (await view(B))[1]];
   };
   const later = isOtherWay ? await second() : undefined;
@@ -277,12 +305,73 @@ const play = async (
     b,
     touched,
     typed,
+    undone,
     ends,
     side,
     isIdle: isIdleA || isIdleB,
     isValid,
     problems,
     events: harness.events.map((e) => `${e.device} ${e.kind}: ${e.detail.slice(0, 160)}`),
+  };
+};
+
+/**
+ * Whether the judge can fail: takes back each thing that an action changed, as if the sync
+ * had lost it, and returns what the judge says nothing about. The engine `lost`, with `--solo`.
+ */
+const unnoticed = (
+  e: string,
+  pair: [string, string],
+  { before, a, ends, touched, typed, undone }: Awaited<ReturnType<typeof play>>,
+): PairResult => {
+  const step = {
+    who: 'first',
+    name: pair[0],
+    before,
+    after: a,
+    touched: touched[0],
+    typed: typed[0],
+    undone: undone[0],
+  };
+  const [one] = ends;
+  // A field of something that is gone says nothing, and other lists follow from the facts.
+  const isTold = (name: string): boolean => {
+    const thing = /^(\w+ [^.#@ ]+)[.#@]/.exec(name)?.[1];
+    if (before.lists.has(name) || one.lists.has(name)) return OWN_LIST.test(name);
+    return !thing || one.values.has(thing) || ALWAYS_THERE.test(thing);
+  };
+  const names = differences(before, a)
+    .map((x) => x.replace(/^order: /, ''))
+    .filter(isTold);
+  const findings: Finding[] = [];
+  for (const name of names) {
+    const lost: Facts = {
+      values: new Map(one.values),
+      lists: new Map(one.lists),
+      odd: one.odd,
+    };
+    for (const [now, was] of [
+      [lost.values, before.values],
+      [lost.lists, before.lists],
+    ] as [Map<string, unknown>, Map<string, unknown>][]) {
+      if (was.has(name)) now.set(name, was.get(name));
+      else now.delete(name);
+    }
+    const found = judge(lost, before, [step], one).map(([kind]) => kind);
+    if (!found.length) findings.push(['not noticed', name]);
+    else if (found.every((kind) => SOFT.test(kind)))
+      findings.push(['only soft', `${name}: ${found[0]}`]);
+  }
+  return {
+    e,
+    pair,
+    sent: 'first',
+    findings,
+    split: [],
+    events: [],
+    isValid: true,
+    problems: [],
+    ms: names.length,
   };
 };
 
@@ -297,6 +386,10 @@ export const runPair = (
     let other: Awaited<ReturnType<typeof play>> | undefined;
     await SyncFuzzHarness.dispose();
     for (const name of engines) {
+      if (name === 'lost') {
+        out.push(unnoticed(name, pair, one));
+        continue;
+      }
       const [spec, defect] = name.split('!');
       const [engine, order] = spec.split('@') as [string, 'first' | 'second' | undefined];
       for (const sent of order ? [order] : (['first', 'second'] as const)) {
@@ -317,6 +410,7 @@ export const runPair = (
                   after: r.a,
                   touched: r.touched[0],
                   typed: r.typed[0],
+                  undone: r.undone[0],
                 },
                 {
                   who: 'second',
@@ -325,6 +419,7 @@ export const runPair = (
                   after: r.b,
                   touched: r.touched[1],
                   typed: r.typed[1],
+                  undone: r.undone[1],
                 },
               ],
               one.ends[0],
@@ -348,6 +443,10 @@ export const runPair = (
             isValid: r.isValid,
             problems: r.problems.slice(0, 8),
             isIdle: r.isIdle,
+            changed: [
+              differences(r.before, r.a).length,
+              differences(r.before, r.b).length,
+            ],
             ms: Math.round(performance.now() - started),
           });
         } catch (e) {

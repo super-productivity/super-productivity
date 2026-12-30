@@ -87,6 +87,7 @@ import {
   deletePluginMetadata,
   deletePluginUserData,
 } from '../../../../plugins/store/plugin.actions';
+import { OpType } from '../../../core/operation.types';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { getLastDeletePayload } from '../../../../root-store/meta/undo-task-delete.meta-reducer';
 import { markAutomatic } from '../../../../util/automatic-action';
@@ -622,7 +623,7 @@ export const MORE_ACTS: Record<string, PairAct> = {
         ? [
             moveTaskInTodayList({
               taskId: 't',
-              afterTaskId: c.who === 'a' ? null : 'x',
+              afterTaskId: c.who === 'a' ? 'x' : null,
               src: 'UNDONE',
               target: 'UNDONE',
               workContextId: 'g1',
@@ -1271,7 +1272,18 @@ export const MORE_ACTS: Record<string, PairAct> = {
           project: { ...DEFAULT_PROJECT, id: projectId, title: 'pA (copy)' },
         }),
         add(newTask(c, id, { title: r.title, projectId })),
-        upsertTaskRepeatCfg({ taskRepeatCfg: { ...cfg, id: repeatCfgId, projectId } }),
+        {
+          ...upsertTaskRepeatCfg({
+            taskRepeatCfg: { ...cfg, id: repeatCfgId, projectId },
+          }),
+          // As ProjectService says it.
+          meta: {
+            isPersistent: true,
+            entityType: 'TASK_REPEAT_CFG',
+            entityId: repeatCfgId,
+            opType: OpType.Create,
+          },
+        } as Action,
         TaskSharedActions.updateTask({
           task: { id, changes: { repeatCfgId, created: r.created } },
         }),

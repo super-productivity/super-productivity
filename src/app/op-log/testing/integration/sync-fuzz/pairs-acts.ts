@@ -346,6 +346,7 @@ export const makeWorld = async (c: PairCtx): Promise<void> => {
           contextType: contextId === TODAY ? TAG : PROJECT,
           title: id,
           taskIds: [],
+          isExpanded: true,
         },
       }),
     ),
