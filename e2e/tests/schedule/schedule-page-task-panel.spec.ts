@@ -330,7 +330,12 @@ test.describe('Schedule page: task panel', () => {
     await expect(details).toContainText('Open me from the panel');
     await expect(panel).toHaveCount(0);
 
-    await details.getByRole('button', { name: 'Back to the task list' }).click();
+    // The month has no list to go back to; the way back returns with the week.
+    const back = details.getByRole('button', { name: 'Back to the task list' });
+    await page.getByRole('button', { name: 'View Month' }).click();
+    await expect(back).toHaveCount(0);
+    await page.getByRole('button', { name: 'View Week' }).click();
+    await back.click();
     await expect(panel).toBeVisible();
     await expect(details).toHaveCount(0);
     await expect(panel.getByRole('searchbox')).toHaveValue('open me');

@@ -44,7 +44,7 @@
         [@.disabled]="isDisableTaskPanelAni()"
         [task]="task"
         [backLabel]="
-          isTaskOpenedFromScheduleTaskList()
+          isTaskOpenedFromScheduleTaskList() && isShowScheduleTaskList()
             ? (T.F.SCHEDULE.TASK_PANEL_BACK | translate)
             : null
         "
