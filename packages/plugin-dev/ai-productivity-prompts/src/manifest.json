@@ -16,9 +16,33 @@
   "dataSharing": [
     {
       "recipient": "ChatGPT (opens in your browser)",
-      "hosts": ["chat.openai.com"],
-      "data": ["taskTitles"],
+      "hosts": ["chatgpt.com"],
+      "data": ["taskTitles", "userText"],
       "privacyPolicyUrl": "https://openai.com/policies/privacy-policy"
+    },
+    {
+      "recipient": "Claude (opens in your browser)",
+      "hosts": ["claude.ai"],
+      "data": ["taskTitles", "userText"],
+      "privacyPolicyUrl": "https://www.anthropic.com/legal/privacy"
+    },
+    {
+      "recipient": "Gemini (opens in your browser)",
+      "hosts": ["gemini.google.com"],
+      "data": ["taskTitles", "userText"],
+      "privacyPolicyUrl": "https://policies.google.com/privacy"
+    },
+    {
+      "recipient": "Perplexity (opens in your browser)",
+      "hosts": ["www.perplexity.ai"],
+      "data": ["taskTitles", "userText"],
+      "privacyPolicyUrl": "https://www.perplexity.ai/hub/legal/privacy-policy"
+    },
+    {
+      "recipient": "Mistral (Le Chat, opens in your browser)",
+      "hosts": ["chat.mistral.ai"],
+      "data": ["taskTitles", "userText"],
+      "privacyPolicyUrl": "https://legal.mistral.ai/terms/privacy-policy"
     }
   ],
   "iFrame": true,

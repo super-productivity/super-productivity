@@ -4,7 +4,9 @@ import {
   renderPrompt,
   formatTasksAsMarkdown,
   copyToClipboard,
-  createChatGPTUrl,
+  AI_PROVIDERS,
+  AIProviderId,
+  createAIProviderUrl,
   isValidProjectSelection,
 } from '../utils';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -31,6 +33,8 @@ const PromptView: Component<PromptViewProps> = (props) => {
   const [projects, setProjects] = createSignal<Array<{ id: string; title: string }>>([]);
   const [generatedPrompt, setGeneratedPrompt] = createSignal<string>('');
   const [copyButtonText, setCopyButtonText] = createSignal('📋 Copy to clipboard');
+  const [selectedProviderId, setSelectedProviderId] =
+    createSignal<AIProviderId>('chatgpt');
 
   const { isLoading, loadTaskCounts, getTasksForSelection } = useTaskData();
 
@@ -78,6 +82,37 @@ const PromptView: Component<PromptViewProps> = (props) => {
     if (success) {
       setCopyButtonText('Copied!');
       setTimeout(() => setCopyButtonText('📋 Copy to clipboard'), 1500);
+    }
+  };
+
+  const selectedProvider = () =>
+    AI_PROVIDERS.find((provider) => provider.id === selectedProviderId()) ??
+    AI_PROVIDERS[0];
+
+  const getProviderNotice = () => {
+    switch (selectedProvider().id) {
+      case 'chatgpt':
+        return 'ChatGPT may send the prompt immediately if you’re signed out.';
+      case 'gemini':
+        return 'Gemini doesn’t support prompt links. The prompt is copied when you open it; paste it in Gemini.';
+      case 'perplexity':
+      case 'mistral':
+        return 'This provider sends the prompt immediately when opened.';
+      default:
+        return '';
+    }
+  };
+
+  const handleOpenInProvider = () => {
+    const provider = selectedProvider();
+    window.open(
+      createAIProviderUrl(provider.id, generatedPrompt()),
+      '_blank',
+      'noopener,noreferrer',
+    );
+
+    if (provider.id === 'gemini') {
+      void handleCopyToClipboard();
     }
   };
 
@@ -161,19 +196,31 @@ const PromptView: Component<PromptViewProps> = (props) => {
         rows="15"
       />
 
+      <div class="field">
+        <label for="ai-provider">AI provider:</label>
+        <select
+          id="ai-provider"
+          value={selectedProviderId()}
+          onChange={(event) =>
+            setSelectedProviderId(event.currentTarget.value as AIProviderId)
+          }
+        >
+          <For each={AI_PROVIDERS}>
+            {(provider) => <option value={provider.id}>{provider.label}</option>}
+          </For>
+        </select>
+        <Show when={getProviderNotice()}>
+          {(notice) => <span class="text-muted text-sm">{notice()}</span>}
+        </Show>
+      </div>
+
       <div class="actions">
         <Button onClick={handleCopyToClipboard}>{copyButtonText()}</Button>
         <button
           class="btn-outline"
-          onClick={() =>
-            window.open(
-              createChatGPTUrl(generatedPrompt()),
-              '_blank',
-              'noopener,noreferrer',
-            )
-          }
+          onClick={handleOpenInProvider}
         >
-          🤖 Open in ChatGPT
+          🤖 Open in {selectedProvider().label}
         </button>
       </div>
     </div>
