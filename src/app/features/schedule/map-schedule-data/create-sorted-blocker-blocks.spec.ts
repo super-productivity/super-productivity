@@ -446,6 +446,41 @@ describe('createBlockerBlocks()', () => {
   });
 
   describe('workStartEnd', () => {
+    const DAY = new Date(2026, 0, 5);
+    const NEXT_DAY = new Date(2026, 0, 6);
+
+    it('should block the first morning until work starts', () => {
+      const r = createSortedBlockerBlocks(
+        [],
+        [],
+        [],
+        { startTime: '9:00', endTime: '17:00' },
+        undefined,
+        getDateTimeFromClockString('7:00', DAY),
+        1,
+      );
+      expect(r.map(({ start, end }) => [start, end])).toEqual([
+        [DAY.getTime(), getDateTimeFromClockString('9:00', DAY)],
+        [
+          getDateTimeFromClockString('17:00', DAY),
+          getDateTimeFromClockString('9:00', NEXT_DAY),
+        ],
+      ]);
+    });
+
+    it('should keep the running part of a night shift free', () => {
+      const r = createSortedBlockerBlocks(
+        [],
+        [],
+        [],
+        { startTime: '22:00', endTime: '6:00' },
+        undefined,
+        getDateTimeFromClockString('1:00', DAY),
+        1,
+      );
+      expect(r[0].start).toBe(getDateTimeFromClockString('6:00', DAY));
+    });
+
     it('should merge complicated blocks', () => {
       const fakeTasks = [
         {

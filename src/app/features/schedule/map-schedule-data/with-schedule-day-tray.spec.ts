@@ -3,6 +3,7 @@ import { mapToScheduleDays } from './map-to-schedule-days';
 import { ScheduleDay } from '../schedule.model';
 import { TaskCopy, TaskWithDueTime } from '../../tasks/task.model';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 
 const H = 60 * 60 * 1000;
 const MON = '2026-01-05';
@@ -132,6 +133,7 @@ describe('mapToScheduleDays() in tray mode', () => {
     isTray: boolean,
     now = at(14),
     dayDates = [MON, TUE],
+    realNow = at(14),
   ): ScheduleDay[] =>
     mapToScheduleDays(
       now,
@@ -145,7 +147,7 @@ describe('mapToScheduleDays() in tray mode', () => {
       {},
       { startTime: '9:00', endTime: '17:00' },
       undefined,
-      at(14),
+      realNow,
       0,
       [],
       isTray ? { isCapacityLimited: true } : undefined,
@@ -155,6 +157,33 @@ describe('mapToScheduleDays() in tray mode', () => {
     dueWithTime: at(15),
     timeEstimate: H,
   }) as TaskWithDueTime;
+
+  it('starts the first column at work start, including when viewing a future day', () => {
+    const tasks = [fakeTask('A', { timeEstimate: 9 * H })];
+    expect(map(tasks, [], true, at(7), [MON], at(7))[0].tray?.freeMs).toBe(-H);
+    expect(map(tasks, [], true, at(0), [MON], at(-12))[0].tray?.freeMs).toBe(-H);
+  });
+
+  it('deducts only the part of a timed task that overlaps working hours', () => {
+    const early = { ...timed, dueWithTime: at(8), timeEstimate: 2 * H };
+    const days = map([fakeTask('A')], [early], true, at(7), [MON], at(7));
+    expect(days[0].tray?.freeMs).toBe(6 * H);
+  });
+
+  for (const day of ['2026-03-29', '2026-10-25']) {
+    it(`keeps work hours on ${day} when viewed today and in advance`, () => {
+      const tasks = [fakeTask('A', { dueDay: day })];
+      const afternoon = new Date(day + 'T14:00').getTime();
+      const yesterday = new Date(afternoon);
+      yesterday.setDate(yesterday.getDate() - 1);
+      const now = yesterday.getTime();
+      expect(map(tasks, [], true, afternoon, [day], afternoon)[0].tray?.freeMs).toBe(
+        2 * H,
+      );
+      const days = map(tasks, [], true, now, [getDbDateStr(yesterday), day], now);
+      expect(days[1].tray?.freeMs).toBe(7 * H);
+    });
+  }
 
   it('keeps untimed tasks out of the grid and measures them against the work time left', () => {
     const r = map([fakeTask('A'), fakeTask('B', { dueDay: TUE })], [timed], true);

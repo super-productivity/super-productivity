@@ -10,7 +10,7 @@ import {
 } from '../schedule.model';
 import { createScheduleDays, getBudgetLeftForDay } from './create-schedule-days';
 import { ScheduleTrayCfg, withScheduleDayTray } from './with-schedule-day-tray';
-import { getDbDateStr } from '../../../util/get-db-date-str';
+import { anchorContextNow } from '../anchor-context-now';
 import { createBlockedBlocksByDayMap } from './create-blocked-blocks-by-day-map';
 
 export const mapToScheduleDays = (
@@ -107,7 +107,6 @@ export const mapToScheduleDays = (
     const untimedTasks = tasks.filter((task) => typeof task.dueWithTime !== 'number');
     // Today is not always the first column (calendar week), so find it by date.
     const actualNow = realNow ?? now;
-    const todayStr = getDbDateStr(actualNow);
     // No flow tasks, untimed repeats or planner days: the grid gets the blocker
     // blocks only (timed tasks, calendar events, lunch, work hours).
     return createScheduleDays(
@@ -127,7 +126,7 @@ export const mapToScheduleDays = (
         repeatCfgs: unScheduledTaskRepeatCfgs,
         budgetMs: getBudgetLeftForDay(
           blockerBlocksDayMap[day.dayDate] || [],
-          day.dayDate === todayStr ? actualNow : undefined,
+          anchorContextNow(day.dayDate, actualNow),
         ),
         isCapacityLimited: trayCfg.isCapacityLimited,
       }),
