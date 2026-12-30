@@ -646,7 +646,7 @@
         "IN_PROGRESS": "Status for starting task",
         "LOAD_SUGGESTIONS": "Load Suggestions",
         "MAP_CUSTOM_FIELDS": "Load Story Points",
-        "MAP_CUSTOM_FIELDS_INFO": "Unfortunately some of Jira's data is saved under custom fields which are different for every installation. To include this data, you need to select the proper custom field for it. Currently there is only the story points field that needs to be mapped.",
+        "MAP_CUSTOM_FIELDS_INFO": "Unfortunately some of Jira's data is saved using custom fields that are different for every installation. To include this data, you need to select the proper custom field for it. Currently there is only the story points field that needs to be mapped.",
         "OPEN": "Status for pausing task",
         "SELECT_ISSUE_FOR_TRANSITIONS": "Select issue to load available transitions",
         "STORY_POINTS": "Story Points Field Name",
@@ -753,7 +753,7 @@
       "CONFIRM_ADD_TO_SUB_TASK_NOTES": "Add the pasted Markdown list to the notes of subtask \"{{parentTaskTitle}}\"?",
       "CONFIRM_PARENT_TASKS": "Create <strong>{{tasksCount}} new tasks</strong> from the pasted Markdown list?",
       "CONFIRM_PARENT_TASKS_WITH_SUBS": "Create <strong>{{tasksCount}} new tasks and {{subTasksCount}} subtasks</strong> from the pasted Markdown list?",
-      "CONFIRM_SUB_TASKS": "Create {{tasksCount}} new subtasks from the pasted Markdown list?",
+      "CONFIRM_SUB_TASKS": "Create <strong>{{tasksCount}} new subtasks</strong> from the pasted Markdown list?",
       "CONFIRM_SUB_TASKS_WITH_PARENT": "Create <strong>{{tasksCount}} new subtasks under \"{{parentTaskTitle}}\"</strong> from the pasted Markdown list?",
       "DIALOG_TITLE": "Pasted Markdown list detected!"
     },
@@ -775,7 +775,7 @@
         "HEATMAP_SHARE_TAGLINE": "{{title}} – With the Super Productivity App",
         "HEATMAP_SHARED_TO_DEVICE": "Heatmap saved to device storage",
         "HEATMAP_SHARED_TO_PATH": "Heatmap saved to {{path}}",
-        "NO_ADDITIONAL_DATA_YET": "No additional data collected yet. Use the form on the daily summary \"Evaluation\" panel to do so.",
+        "NO_ADDITIONAL_DATA_YET": "No additional data collected yet. Please use the form on the daily summary \"Evaluation\" panel to do so.",
         "NO_EVALUATION_DATA_YET": "Rate how your day went in the daily summary to see impact and energy over time here.",
         "OPEN_DAILY_SUMMARY": "Open daily summary",
         "SHARE_HEATMAP": "Share heatmap",
@@ -936,7 +936,7 @@
           "MSG": "still has {{nr}} unfinished tasks. What should happen to them?",
           "MSG_ONE": "still has {{nr}} unfinished task. What should happen to it?",
           "MOVE_TO_INBOX": "Move to Inbox",
-          "MARK_DONE": "Mark as done"
+          "MARK_DONE": "Mark as completed"
         },
         "CONFIRM": {
           "TITLE": "Complete project?",
@@ -1131,7 +1131,7 @@
       "COUNTDOWN_FINISHED": "<i>{{title}}</i> is finished!",
       "COUNT_UP_AND_RESTART": "Count up and restart",
       "D_CONFIRM_REMOVE": {
-        "MSG": "Deleting a simple counter, will also delete all past data tracked on it. Are you sure you want to proceed?",
+        "MSG": "Deleting a simple counter will also delete all past data tracked on it. Are you sure you want to proceed?",
         "OK": "Do it!"
       },
       "D_EDIT": {
@@ -1224,8 +1224,8 @@
         "LOCAL": "Local",
         "LOCAL_REMOTE": "Local -> Remote",
         "NEVER": "Never",
-        "OVERWRITE_WARNING": "WARNING: The {{targetName}} data contains approximately {{targetChanges}} changes while the {{sourceName}} data only has {{sourceChanges}} changes. Are you sure you want to overwrite the {{targetName}} data with the {{sourceName}} version?",
-        "OVERWRITE_WARNING_UNKNOWN": "WARNING: The number of unsynced changes is unknown. This will replace the entire {{targetName}} dataset with the {{sourceName}} version. Changes present only in the {{targetName}} data will be lost. Are you sure?",
+        "OVERWRITE_WARNING": "<strong>WARNING:</strong> The {{targetName}} data contains approximately {{targetChanges}} changes while the {{sourceName}} data only has {{sourceChanges}} changes. Are you sure you want to overwrite the {{targetName}} data with the {{sourceName}} version?",
+        "OVERWRITE_WARNING_UNKNOWN": "<strong>WARNING:</strong> The number of unsynced changes is unknown. This will replace the entire {{targetName}} dataset with the {{sourceName}} version. Changes present only in the {{targetName}} data will be lost. Are you sure?",
         "OWN_UPLOADS_MISSING": "Changes this device already synced are missing from the synced data. Another device may have saved over an older copy, or the sync folder lost an update. Keep local restores them; Keep remote discards them.",
         "REMOTE": "Remote",
         "RESULT": "Result",
@@ -1262,7 +1262,7 @@
       "D_DEVICES": {
         "BTN_SIGN_OUT_OTHERS": "Sign out other devices",
         "ERROR_LOADING": "Couldn't load your connected devices from the sync server. Close this window and try again. If it keeps failing, check your connection and sign-in.",
-        "ERROR_SIGN_OUT": "Signing out other devices failed. If the connection dropped mid-request it may still have taken effect — then this device also needs a newly issued token.",
+        "ERROR_SIGN_OUT": "Signing out other devices failed. If the connection dropped mid-request, it may still have taken effect — then this device also needs a newly issued token.",
         "LAST_SEEN": "Last sync: {{date}}",
         "NO_DEVICES": "No devices have synced with this account yet.",
         "PLATFORM_ANDROID": "Android",
@@ -1331,7 +1331,7 @@
       },
       "D_RESTORE": {
         "BTN_RESTORE": "Restore",
-        "CONFIRM_MSG": "Are you absolutely sure you want to restore to <strong>{{timestamp}}</strong>?<br><br>This will <strong>completely replace</strong> all your current data and <strong>cannot be undone</strong>.",
+        "CONFIRM_MSG": "<strong>WARNING:</strong> Are you absolutely sure you want to restore to <strong>{{timestamp}}</strong>?<br><br>This will <strong>completely replace</strong> all your current data and <strong>cannot be undone</strong>.",
         "CONFIRM_TITLE": "Confirm Restore",
         "ERROR_LOADING": "Couldn't load restore points from the sync server. Close this window and try again. If it keeps failing, check your connection and sign-in.",
         "ERROR_RESTORE": "Failed to restore data",
@@ -1342,7 +1342,7 @@
         "TYPE_BACKUP_IMPORT": "Backup restore",
         "TYPE_REPAIR": "Auto-repair",
         "TYPE_SYNC_IMPORT": "Full sync import",
-        "WARNING": "This will replace ALL your current data with the selected backup. This action cannot be undone!"
+        "WARNING": "WARNING: This will replace ALL your current data with the selected backup. This action cannot be undone!"
       },
       "D_SERVER_MIGRATION_CONFIRM": {
         "CONFIRM": "Replace Server Data",
@@ -1412,7 +1412,7 @@
         },
         "FILTERED_CHANGES": "Affected changes",
         "FIRST_SYNC_USE_LOCAL_CONFIRM": "This device has never synced before. \"Use My Data\" will permanently replace the data on the server with this device's local data. This cannot be undone. Continue?",
-        "FIRST_SYNC_WARNING": "This device hasn't synced before, so \"Use My Data\" would overwrite the server's existing data with this device's data.",
+        "FIRST_SYNC_WARNING": "WARNING: This device hasn't synced before, so \"Use My Data\" would overwrite the server's existing data with this device's data.",
         "IMPORT_DATE": "Import date",
         "LOCAL_CHANGES_TITLE": "Your changes on this device",
         "MSG_INCOMING": "Your data was fully replaced on another device. You have {{filteredOpCount}} local changes that may not carry over.",
@@ -1429,7 +1429,7 @@
         "TITLE": "Sync Conflict Detected",
         "USE_LOCAL": "Use My Data",
         "USE_REMOTE": "Use Server Data",
-        "USE_REMOTE_CONFIRM": "This replaces this device's data with the server's and discards {{count}} local change(s). Continue?"
+        "USE_REMOTE_CONFIRM": "WARNING: This replaces this device's data with the server's and discards {{count}} local change(s). Continue?"
       },
       "D_UNDECRYPTABLE_REMOTE": {
         "MESSAGE": "Your sync server holds at least {{count}} change(s) that this device has not applied because it could not decrypt them. They may be your work from another device, saved under a different or older encryption password.\n\nOverwriting the server deletes them permanently, and this device cannot bring them back.\n\nBefore you overwrite, sync again and try your older encryption passwords when this device asks you to unlock your tasks. Only continue if you are sure you no longer need these changes.",
@@ -1486,9 +1486,9 @@
           "L_REMOVE_ENCRYPTION": "Or Remove Encryption",
           "PASSWORD_MIN_LENGTH": "Password must be at least 8 characters",
           "PASSWORDS_DONT_MATCH": "Passwords do not match",
-          "REMOVE_ENCRYPTION_WARNING": "Removing encryption will re-upload your data without encryption. All devices will need to reconfigure.",
+          "REMOVE_ENCRYPTION_WARNING": "WARNING: Removing encryption will re-upload your data without encryption. All devices will need to reconfigure.",
           "SETUP_ENCRYPTION_BTN": "Encrypt & Continue",
-          "SETUP_ENCRYPTION_PASSWORD_WARNING": "Use the same password on all devices. If you forget it, encrypted data cannot be recovered.",
+          "SETUP_ENCRYPTION_PASSWORD_WARNING": "IMPORTANT: Use the same password on all devices. If you forget it, encrypted data cannot be recovered.",
           "SETUP_ENCRYPTION_TITLE": "Encrypt before first upload?",
           "SETUP_SKIP_ENCRYPTION_BTN": "Skip"
         },
@@ -1505,16 +1505,16 @@
           "ITEM_2": "Your imported data will be uploaded with the new encryption settings",
           "ITEM_3": "All other devices must sync and update their encryption settings to match",
           "NOTE": "If you continue, the imported data will replace your local data.",
-          "NOTE_DISABLING": "Important: Without encryption, anyone with access to your sync server can read your data.",
-          "NOTE_ENABLING": "Important: Encryption requires a password. If you forget this password, your data CANNOT be recovered!",
+          "NOTE_DISABLING": "IMPORTANT: Without encryption, anyone with access to your sync server can read your data.",
+          "NOTE_ENABLING": "IMPORTANT: Encryption requires a password. If you forget this password, your data CANNOT be recovered!",
           "TITLE": "Encryption Settings Will Change",
-          "WARNING_TEXT": "This backup uses encryption, while this account's current synced data does not. SuperSync requires encryption; continuing will replace this account's synced state on the server and permanently delete its existing sync history.",
+          "WARNING_TEXT": "WARNING: This backup uses encryption, while this account's current synced data does not. SuperSync requires encryption. Continuing will replace this account's synced state on the server and permanently delete its existing sync history.",
           "WHAT_HAPPENS": "What will happen:"
         },
         "L_ENABLE_COMPRESSION": "Enable compression (faster data transfer)",
         "L_ENABLE_ENCRYPTION": "Enable end-to-end encryption (experimental) – Keep your data private from your sync provider",
         "L_ENABLE_SYNCING": "Enable syncing",
-        "L_ENCRYPTION_NOTES": "IMPORTANT NOTES: You will need to set the same password on your other devices <strong>BEFORE</strong> the next sync for everything to work. Please select a password that is secure. Please note that <strong>you will NOT be able to access your data, if you forget this password! There is NO recovery possible</strong>, since only you have the key. The encryption will probably be good enough to thwart most attacks, but <strong>there is no guarantee.</strong>",
+        "L_ENCRYPTION_NOTES": "<strong>IMPORTANT:</strong> You will need to set the same password on your other devices <strong>BEFORE</strong> the next sync for everything to work. Please select a password that is secure. Please note that <strong>you will NOT be able to access your data, if you forget this password! There is NO recovery possible</strong>, since only you have the key. The encryption will probably be good enough to thwart most attacks, but <strong>there is no guarantee.</strong>",
         "L_ENCRYPTION_PASSWORD": "Encryption Password (DO NOT FORGET IT!)",
         "L_MANUAL_SYNC_ONLY": "Only sync manually (disable automatic sync)",
         "MANUAL_SYNC_ONLY_DESCRIPTION": "No sync runs at startup. Press sync before editing to pull changes from other devices first.",
@@ -1522,7 +1522,7 @@
         "L_SYNC_PROVIDER": "Sync provider",
         "L_USE_SPLIT_SYNC_FILES": "Surgical sync – Faster syncing using a split ops/snapshot file layout. Turning it on upgrades this sync folder permanently. Other devices may need to turn it on too; versions before 18.14 cannot sync an upgraded folder.",
         "LOCAL_FILE": {
-          "INFO_TEXT": "<strong>Warning:</strong> Do <strong>not</strong> use file syncing tools like Syncthing, Resilio, or similar to sync this folder between devices — they <strong>will</strong> cause data corruption and conflicts. For multi-device sync, use SuperSync, Nextcloud, or Dropbox instead.",
+          "INFO_TEXT": "<strong>WARNING:</strong> Do <strong>not</strong> use file syncing tools like Syncthing, Resilio, or similar to sync this folder between devices — they <strong>will</strong> cause data corruption and conflicts. For multi-device sync, use SuperSync, Nextcloud, or Dropbox instead.",
           "L_SYNC_FILE_PATH_PERMISSION_VALIDATION": "Needs file access permission",
           "L_SYNC_FOLDER_PATH": "Sync folder path",
           "S_COMMIT_FOLDER_ERROR": "Could not save the selected sync folder. It may have been moved or deleted — please pick it again."
@@ -1539,9 +1539,9 @@
           "CAPTURE_A_COPY_URL": "Copy server URL",
           "CAPTURE_A_REVOKE": "Revoke {{name}}",
           "CAPTURE_A_REVOKE_DISCARD": "Revoke {{name}} and delete its waiting tasks",
-          "CAPTURE_OAUTH_HINT": "For Claude web: add this URL as a connector, choose Sign in now and Use Claude’s published identity, then enter a connection code. New tasks arrive after your next sync.",
+          "CAPTURE_OAUTH_HINT": "For Claude web: add this URL as a connector, choose Sign in now and Use Claude's published identity, then enter a connection code. New tasks arrive after your next sync.",
           "CAPTURE_BTN_CONNECT_CODE": "Create connection code",
-          "CAPTURE_CONNECT_CODE_WARNING": "Enter it only on a page you opened from your assistant. Works once and replaces any previous code.",
+          "CAPTURE_CONNECT_CODE_WARNING": "IMPORTANT: Enter it only on a page you opened from your assistant. Works once and replaces any previous code.",
           "CAPTURE_L_CONNECT_CODE": "Connection code",
           "CAPTURE_L_CODE_EXPIRES": "Expires at",
           "CAPTURE_BTN_REFRESH_CONNECTIONS": "Refresh connections",
@@ -1605,7 +1605,7 @@
           "ENABLE_ENCRYPTION_WHAT_HAPPENS": "What will happen:",
           "ENCRYPTION_ENCOURAGED": "Encryption is required for SuperSync. Please enable encryption to protect your data.",
           "ENCRYPTION_SETUP_INTRO": "<strong>Your tasks are encrypted on this device before they are uploaded</strong>, so the server can't read them. Only technical details like IDs and timestamps stay unencrypted.",
-          "ENCRYPTION_WARNING": "WARNING: If you forget your encryption password, your data cannot be recovered. This password is separate from your login password. You must use the same password on all devices.",
+          "ENCRYPTION_WARNING": "IMPORTANT: If you forget your encryption password, your data cannot be recovered. This password is separate from your login password. You must use the same password on all devices.",
           "FORCE_OVERWRITE_CONFIRM": "This will <strong>delete all data on the server</strong> and upload your local data with the new password. Unsynced local changes may be lost. Are you sure you want to continue?",
           "FORCE_OVERWRITE_INFO": "If you can't sync because you don't know the current encryption password, you can overwrite the server with your local data and a new password.",
           "FORCE_OVERWRITE_TITLE": "Overwrite Server Data?",
@@ -1623,7 +1623,7 @@
           "L_SERVER_URL": "Server URL",
           "PASSWORD_MIN_LENGTH": "Password must be at least 8 characters",
           "PASSWORDS_DONT_MATCH": "Passwords do not match",
-          "REMOVE_ENCRYPTION_WARNING": "Removing encryption will delete all server data and re-upload your data without encryption. All devices will need to reconfigure.",
+          "REMOVE_ENCRYPTION_WARNING": "WARNING: Removing encryption will delete all server data and re-upload your data without encryption. All devices will need to reconfigure.",
           "SERVER_URL_DESCRIPTION": "Leave as-is for the official server, or enter a custom server URL",
           "SETUP_DISABLE_SUPERSYNC_BTN": "Disable SuperSync",
           "SETUP_ENCRYPTION_BTN": "Set Password",
@@ -1640,7 +1640,7 @@
           "L_APP_PASSWORD": "App Password",
           "APP_PASSWORD_DESCRIPTION": "Go to Nextcloud → Settings → Security → App passwords to generate one",
           "L_DETECT_USER_ID": "Detect user ID",
-          "S_DETECT_USER_ID_NEED_LOGIN": "Enter your Server URL, your login (Username or Login name / email), and your App Password first.",
+          "S_DETECT_USER_ID_NEED_LOGIN": "Enter your server URL, your login (username or login name / email), and your app password first.",
           "S_DETECT_USER_ID_SUCCESS": "Found your Nextcloud user ID: {{userId}}. It has been filled into the Username field.",
           "S_DETECT_USER_ID_FAIL": "Could not detect your user ID: {{error}}",
           "S_TEST_FAIL_USER_NOT_FOUND": "Connection test failed: user folder not found (404). Your login works, but \"Username\" must be your Nextcloud user ID — not your email or display name. To find it, open Files in Nextcloud, click the settings gear (bottom-left corner), and copy the <user-id> from the WebDAV URL shown there (.../remote.php/dav/files/<user-id>/). Target URL: {{url}}"
@@ -1662,7 +1662,7 @@
         "WEB_DAV": {
           "CORS_INFO": "<strong>Making it work in a web browser:</strong> You need to allow Super Productivity to make CORS requests to your server. For Nextcloud, one approach is allowing \"https://app.super-productivity.com\" via the <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a> app. Refer to <a href='https://github.com/nextcloud/server/issues/3131'>this GitHub thread</a> for more information.",
           "D_SYNC_FOLDER_PATH": "Path relative to the WebDAV server root where sync files will be stored (e.g. '/super-productivity' or '/'). This is NOT your server's internal directory path.",
-          "INFO": "<strong>Warning:</strong> Generic WebDAV sync is <strong>experimental and provided as-is, without support</strong>. WebDAV implementations differ enormously between servers, and the vast majority of sync problems are caused by your provider's setup or quirks (CORS, authentication, non-standard behavior, file locking, etc.) — <strong>not by Super Productivity</strong>. We cannot debug individual WebDAV servers, so please troubleshoot such issues with your provider and do not report them to us as bugs. If you are using Nextcloud, use the dedicated Nextcloud option instead. For reliable, fully supported sync consider Dropbox or SuperSync.",
+          "INFO": "<strong>WARNING:</strong> Generic WebDAV sync is <strong>experimental and provided as-is, without support</strong>. WebDAV implementations differ enormously between servers, and the vast majority of sync problems are caused by your provider's setup or quirks (CORS, authentication, non-standard behavior, file locking, etc.) — <strong>not by Super Productivity</strong>. We cannot debug individual WebDAV servers, so please troubleshoot such issues with your provider and do not report them to us as bugs. If you are using Nextcloud, use the dedicated Nextcloud option instead. For reliable, fully supported sync consider Dropbox or SuperSync.",
           "L_BASE_URL": "Base URL",
           "L_PASSWORD": "Password",
           "L_SYNC_FOLDER_PATH": "Sync Folder Path",
@@ -1685,7 +1685,7 @@
         "BTN_FREE_UP_SPACE": "Free up space",
         "BTN_RESOLVE_CONFLICT": "Resolve…",
         "CHANGE_PASSWORD_FAILED": "Failed to change password: {{message}}",
-        "CLOCK_DRIFT_WARNING": "Your device clock appears to be off by {{minutes}} minutes. This may cause sync issues. Turn on automatic date and time in your device settings.",
+        "CLOCK_DRIFT_WARNING": "<strong>WARNING:</strong> Your device clock appears to be off by {{minutes}} minutes. This may cause sync issues. Turn on automatic date and time in your device settings.",
         "COMPACTION_FAILED": "Database cleanup failed. App may slow down.",
         "CONFLICT_DIALOG_TIMEOUT": "Sync conflict dialog timed out and was cancelled. Sync will retry on next trigger.",
         "CONFLICT_RESOLUTION_FAILED": "Sync conflict resolution failed. Please reload.",
@@ -1897,8 +1897,8 @@
         "ADD_SUB_TASK": "Add subtask",
         "ATTACHMENTS": "Links & Files ({{nr}})",
         "CHECKLIST": "Checklist",
-        "COMPLETED_ON": "Completed on",
-        "CREATED_ON": "Created on",
+        "COMPLETED_ON": "Completed",
+        "CREATED_ON": "Created",
         "DEADLINE": "Deadline",
         "DEADLINE_DUE_BY": "Deadline",
         "DEADLINE_OVERDUE": "Past deadline!",
@@ -1983,7 +1983,7 @@
       },
       "D_CONFIRM_DELETE": {
         "MSG": "Are you sure you want to delete the task \"{{title}}\"?",
-        "MSG_PLAINSPACE": "Delete the task \"{{title}}\"? It is also deleted in Plainspace for everyone in the Space.",
+        "MSG_PLAINSPACE": "Delete the task \"{{title}}\"? It will also be deleted in Plainspace for everyone in the Space.",
         "MSG_REPEAT_INSTANCE": "Delete only this copy of the recurring task \"{{title}}\"? The recurring task itself is kept. To pause or stop it, open the task's schedule and select Repeat.",
         "OK": "Delete"
       },
@@ -2032,7 +2032,7 @@
         "CLEAR_ALL_REMINDERS": "Clear all reminders",
         "CLEAR_REMINDER": "Clear reminder",
         "COMPLETE": "Complete",
-        "MARK_AS_DONE": "Mark as done",
+        "MARK_AS_DONE": "Mark as completed",
         "MORE_ACTIONS": "More actions",
         "OR_DIRECTLY_FOR_ALL": "Or directly for all:",
         "SCHEDULE_FOR_TODAY": "Schedule for today",
@@ -2109,12 +2109,12 @@
         "CLEAR": "Clear selection",
         "D_CONFIRM_DELETE": {
           "MSG": {
-            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks will be deleted too.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks will be deleted too."
           },
           "MSG_PLAINSPACE": {
-            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks will be deleted too. It will also be deleted in Plainspace for everyone in the Space.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks will be deleted too. Plainspace tasks among them will also be deleted for everyone in their Space."
           },
           "OK": "Delete"
         },
@@ -2128,8 +2128,8 @@
             "OTHER": "Set the deadline of {{count}} tasks to {{date}}"
           },
           "DONE": {
-            "ONE": "Marked {{count}} task as done",
-            "OTHER": "Marked {{count}} tasks as done"
+            "ONE": "Marked {{count}} task as completed",
+            "OTHER": "Marked {{count}} tasks as completed"
           },
           "ESTIMATE_CLEARED": {
             "ONE": "Cleared the estimate of {{count}} task",
@@ -2168,8 +2168,8 @@
             "OTHER": "Scheduled {{count}} tasks for {{date}}"
           },
           "UNDONE": {
-            "ONE": "Marked {{count}} task as not done",
-            "OTHER": "Marked {{count}} tasks as not done"
+            "ONE": "Marked {{count}} task as not completed",
+            "OTHER": "Marked {{count}} tasks as not completed"
           },
           "UNSCHEDULED": {
             "ONE": "Unscheduled {{count}} task",
@@ -2210,7 +2210,7 @@
         "MOVED_TO_PROJECT": "Moved task \"{{taskTitle}}\" to project \"{{projectTitle}}\"",
         "NOT_FOUND_VIA_APP_URI": "No matching task found for \"{{title}}\"",
         "OUTDENT_NOT_NESTED": "This task isn't nested under another subtask",
-        "PROJECT_NOT_FOUND_VIA_APP_URI": "Project not found — task \"{{title}}\" was not added",
+        "PROJECT_NOT_FOUND_VIA_APP_URI": "Project not found. Task \"{{title}}\" was not added",
         "REMINDER_ADDED": "Scheduled <strong>\"{{title}}\"</strong> at <strong>{{date}}</strong>",
         "REMINDER_DELETED": "Deleted reminder for task",
         "REMINDER_UPDATED": "Updated reminder for task \"{{title}}\"",
@@ -2266,17 +2266,17 @@
         "YEARLY_CURRENT_DATE_AND_TIME": "Yearly {{dayAndMonthStr}}, {{timeStr}}"
       },
       "D_CONFIRM_MOVE_TO_PROJECT": {
-        "MSG": "There are {{tasksNr}} instances created for this recurring task. Do you want to move all of them to the project \"{{projectName}}\"?",
+        "MSG": "There are {{tasksNr}} instances of this recurring task. Do you want to move all of them to the project \"{{projectName}}\"?",
         "OK": "Update all instances"
       },
       "D_CONFIRM_REMOVE": {
-        "MSG": "Removing the recurring config will convert all previous instances of this task to just regular tasks. Are you sure you want to proceed?",
+        "MSG": "Removing the recurring config will convert all previous instances of this task to regular tasks. Are you sure you want to proceed?",
         "OK": "Remove completely"
       },
       "D_CONFIRM_UPDATE_INSTANCES": {
         "CANCEL": "Only future tasks",
-        "MSG": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks?",
-        "MSG_NOTES": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks? Notes change only on open instances that still have the old default notes.",
+        "MSG": "There are {{tasksNr}} instances of this recurring task. Do you want to update all of them with the new defaults or only update future tasks?",
+        "MSG_NOTES": "There are {{tasksNr}} instances of this recurring task. Do you want to update all of them with the new defaults or only update future tasks? Notes change only on open instances that still have the old default notes.",
         "OK": "Update all instances"
       },
       "D_SKIP_INSTANCE": {
@@ -2290,10 +2290,10 @@
         "HEATMAP_LABEL": "Activity",
         "INHERITED_SUBTASKS": "New copies get these subtasks:",
         "NEXT_OCCURRENCE": "Next new copy: {{date}}",
-        "NEXT_OCCURRENCE_AFTER_COMPLETION": "A new copy is added as soon as the current one is done",
+        "NEXT_OCCURRENCE_AFTER_COMPLETION": "A new copy is added as soon as the current one is completed",
         "NEXT_OCCURRENCE_FROM_COMPLETION": "Next new copy: {{date}}, later if the current one is completed late",
         "NEXT_OCCURRENCE_UNSAVED": "The date of the next new copy updates after saving",
-        "NEXT_OCCURRENCE_WAIT_FOR_COMPLETION": "Next new copy: {{date}}, if the current one is done by then",
+        "NEXT_OCCURRENCE_WAIT_FOR_COMPLETION": "Next new copy: {{date}}, if the current one is completed by then",
         "RULE_EVERY_X_MONTHS_DAY": "Every {{x}} months on day {{dateDayStr}}",
         "RULE_EVERY_X_MONTHS_LAST_DAY": "Every {{x}} months on the last day",
         "RULE_EVERY_X_MONTHS_NTH_WEEKDAY": "Every {{x}} months on the {{ordinalStr}} {{weekdayStr}}",
@@ -2495,7 +2495,7 @@
         "NOTES_TO_CLEAR": "Task notes to clear (older than 1 year)",
         "SUBTASKS_TO_DELETE": "Subtasks to delete (time merged to parent)",
         "TITLE": "Compress Archive",
-        "WARNING": "This operation cannot be undone. Make sure you have a backup before proceeding!"
+        "WARNING": "WARNING: This operation cannot be undone. Make sure you have a backup before proceeding!"
       },
       "D_IDLE": {
         "ADD_ENTRY": "Add entry",
@@ -2671,7 +2671,7 @@
       "SOURCE_URL_DOMAIN": "Source Domain",
       "TITLE": "Confirm Data Import from URL",
       "WARNING_MSG": "Proceeding will overwrite your current application data and configuration with the content from the specified URL. This action cannot be undone!",
-      "WARNING_TITLE": "Warning"
+      "WARNING_TITLE": "WARNING"
     },
     "EXPORT_DATA": "Export Data",
     "GROUP_BACKUP_RESTORE": "Backup & restore",
@@ -2826,7 +2826,7 @@
     },
     "CALENDARS": {
       "AUTO_IMPORT_FOR_CURRENT_DAY": "Auto import events as tasks for current day",
-      "BROWSER_WARNING": "Due to cross-origin and WebView restrictions <b>this will likely NOT work with the web browser or Android app versions of Super Productivity.<br /> Please <a href=\"https://super-productivity.com/download/\">download the desktop version</a> to use this feature!</b>",
+      "BROWSER_WARNING": "<strong>WARNING:</strong> Due to cross-origin and WebView restrictions <b>this will likely NOT work with the web browser or Android app versions of Super Productivity.<br /> Please <a href=\"https://super-productivity.com/download/\">download the desktop version</a> to use this feature!</b>",
       "CAL_COLOR": "Calendar color",
       "CAL_PATH": "URL of the iCal source",
       "CAL_NAME": "Displayed name (optional)",
@@ -3125,7 +3125,7 @@
       "DEFAULT_TASK_REMIND_OPTION": "Default remind option selected when creating tasks",
       "DISABLE_REMINDERS": "Disable all reminders",
       "DUE_DATE_NOTIFICATION_HOUR": "Hour to show planned-task notifications (0-23)",
-      "HELP": "<p><strong>Important:</strong> Reminders use <strong>local notifications</strong>, not push notifications. This means the app needs to have been opened at least once on your device for reminders to be scheduled. Reminders set on another device will only appear after the app syncs on the target device.</p><p>On <strong>iOS</strong>, make sure notifications are enabled for Super Productivity in your device settings under 'Settings' > 'Notifications'.</p>",
+      "HELP": "<p><strong>IMPORTANT:</strong> Reminders use <strong>local notifications</strong>, not push notifications. This means the app needs to have been opened at least once on your device for reminders to be scheduled. Reminders set on another device will only appear after the app syncs on the target device.</p><p>On <strong>iOS</strong>, make sure notifications are enabled for Super Productivity in your device settings under 'Settings' > 'Notifications'.</p>",
       "IS_COUNTDOWN_BANNER_ENABLED": "Show countdown banner before reminders are due",
       "IS_FOCUS_WINDOW": "Focus application window when reminder is triggered",
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
@@ -3383,7 +3383,7 @@
   },
   "NOTIFICATION": {
     "TASK_ALREADY_COMPLETED": "Task already completed",
-    "TASK_MARKED_DONE": "Task marked as done"
+    "TASK_MARKED_DONE": "Task marked as completed"
   },
   "ONBOARDING": {
     "HINTS": {
@@ -3451,10 +3451,10 @@
     "ROUND_30M": "Round all tasks to 30 minutes",
     "ROUND_TIME_SPENT": "Round Time Spent",
     "ROUND_TIME_SPENT_TITLE": "Round time spent on all tasks. Be careful! You cannot undo this!",
-    "ROUND_TIME_WARNING": "!!! Be careful! This cannot be undone !!!",
-    "ROUND_UP_5M": "Round UP all tasks to 5 minutes",
-    "ROUND_UP_15M": "Round UP all tasks to 15 minutes",
-    "ROUND_UP_30M": "Round UP all tasks to 30 minutes",
+    "ROUND_TIME_WARNING": "WARNING: This cannot be undone!",
+    "ROUND_UP_5M": "Round up all tasks to 5 minutes",
+    "ROUND_UP_15M": "Round up all tasks to 15 minutes",
+    "ROUND_UP_30M": "Round up all tasks to 30 minutes",
     "SAVE_AND_GO_HOME": "Finish the day",
     "SAVE_AND_GO_HOME_TOOLTIP": "Move all completed tasks to the archive (you can find them again in History) and optionally sync all data and close the app.",
     "SEE_WEEK_IN_HISTORY": "See this week in History",
@@ -3615,7 +3615,7 @@
     "ELECTRON_API_NOT_AVAILABLE": "Electron API is not available",
     "ERROR": "Error",
     "ERROR_LOADING_PLUGIN": "Error loading plugin",
-    "EXPERIMENTAL_WARNING": "The plugin system is in an experimental stage and should be used with extreme caution!",
+    "EXPERIMENTAL_WARNING": "WARNING: The plugin system is in an experimental stage and should be used with extreme caution!",
     "FAILED_TO_EXECUTE_SCRIPT": "Failed to execute Node.js script",
     "FAILED_TO_EXTRACT_ZIP": "Failed to extract plugin ZIP file",
     "FAILED_TO_INSTALL": "Failed to install plugin",
@@ -3678,7 +3678,7 @@
     "RISK_MALICIOUS_CODE": "Malicious plugins could steal sensitive information or corrupt your data",
     "RISK_PERFORMANCE": "Poorly written plugins may cause performance issues or crashes",
     "RISK_SYSTEM_ACCESS": "Desktop plugins with Node.js permissions can execute system commands",
-    "SECURITY_WARNING": "Plugins have significant access to your data and system. Installing untrusted plugins poses serious security risks:",
+    "SECURITY_WARNING": "WARNING: Plugins have significant access to your data and system. Installing untrusted plugins poses serious security risks:",
     "SETUP_ISSUE_PROVIDER": "Set up in Issue Provider Panel",
     "SIDE_PANEL_LABEL_REQUIRED": "Side panel button label is required",
     "SIDE_PANEL_ONCLICK_REQUIRED": "Side panel button onClick handler is required",

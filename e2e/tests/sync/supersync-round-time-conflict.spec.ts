@@ -126,7 +126,7 @@ test.describe('@supersync Round Time Spent Conflict Resolution', () => {
         .first();
       await roundMenuBtn.click();
       await clientA.page
-        .getByRole('menuitem', { name: 'Round UP all tasks to 5 minutes' })
+        .getByRole('menuitem', { name: 'Round up all tasks to 5 minutes' })
         .click();
       // T1 rounding on A is the PREMISE of the conflict below: without it, B's
       // rename would not race a rounded task and every later assertion would
@@ -237,7 +237,7 @@ test.describe('@supersync Round Time Spent Conflict Resolution', () => {
         .first()
         .click();
       await clientA.page
-        .getByRole('menuitem', { name: 'Round UP all tasks to 5 minutes' })
+        .getByRole('menuitem', { name: 'Round up all tasks to 5 minutes' })
         .click();
       await expectExactTaskTime(clientA, subName, 300_000);
       await navigateToWorkView(clientA);
@@ -318,7 +318,7 @@ test.describe('@supersync Round Time Spent Conflict Resolution', () => {
         .first()
         .click();
       await clientA.page
-        .getByRole('menuitem', { name: 'Round UP all tasks to 5 minutes' })
+        .getByRole('menuitem', { name: 'Round up all tasks to 5 minutes' })
         .click();
       await expectExactTaskTime(clientA, task1Name, roundedTime);
       await expectExactTaskTime(clientA, task2Name, roundedTime);
