@@ -139,6 +139,12 @@ export interface SearchResultItemWithProviderId extends SearchResultItem {
   issueProviderId: string;
 }
 
+// Issue numbers are local to a provider, and some providers return numeric IDs.
+export const getIssueImportKey = (
+  issueProviderId: string,
+  issueId: string | number,
+): string => JSON.stringify([issueProviderId, String(issueId)]);
+
 // ISSUE PROVIDER MODEL
 // --------------------
 

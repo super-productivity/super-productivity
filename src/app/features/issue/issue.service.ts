@@ -5,6 +5,7 @@ import { generatePlainspaceTaskId } from './providers/plainspace/generate-plains
 import {
   AddedIssueTask,
   BuiltInIssueProviderKey,
+  getIssueImportKey,
   IssueData,
   IssueDataReduced,
   IssueIntegrationCfg,
@@ -97,6 +98,7 @@ interface AddTaskFromIssueOptions {
   // calendar auto-import. Such imports fire regardless of what the user is
   // viewing, so they must not inherit the active context's tag (#8673).
   isAutoImport?: boolean;
+  loadBatchIssueIds?: () => Promise<ReadonlySet<string>>;
 }
 
 // Bounds for a plugin's own poll interval: setInterval overflows above 2^31-1 ms
@@ -305,7 +307,7 @@ export class IssueService {
       });
     }
 
-    const allExistingIssueIds: string[] | number[] =
+    const allExistingIssueIds =
       await this._taskArchiveOrchestrator.getAllIssueIdsForProviderEverywhere(
         issueProviderId,
       );
@@ -325,11 +327,9 @@ export class IssueService {
     // Compare as strings: task.issueId is stored as a string, but some providers
     // (formerly the built-in OpenProject) return numeric ids, which never matched and were re-imported
     // on every poll (#11223).
-    const existingIssueIds = new Set<string>(
-      (allExistingIssueIds as (string | number)[]).map(String),
-    );
-    const issuesToAdd: IssueDataReduced[] = potentialIssuesToAdd.filter(
-      (issue: IssueDataReduced): boolean => !existingIssueIds.has(String(issue.id)),
+    const existingIssueIds = new Set(allExistingIssueIds.map(String));
+    const issuesToAdd = potentialIssuesToAdd.filter(
+      (issue) => !existingIssueIds.has(String(issue.id)),
     );
 
     // Already-imported recurring issues whose task may sit in the archive: those
@@ -349,24 +349,36 @@ export class IssueService {
       );
     }
 
-    issuesToAdd.forEach((issue: IssueDataReduced) => {
-      // TODO add correct project id
-      // Every import here is an automatic backlog poll targeting the provider's
-      // default project, so the currently-viewed context is incidental and must
-      // not leak its tag onto the task (#8673). Flagging it here (rather than in
-      // the effect) also covers the classic poll's mid-fetch context-switch race
-      // — getTaskDefaults reads the *live* context after several awaits.
-      this.addTaskFromIssue({
-        issueDataReduced: issue,
-        issueProviderId,
-        issueProviderKey: providerKey,
-        isAddToBacklog: true,
-        isAutoImport: true,
-      });
-    });
+    // Another import may have completed during the provider request. Share
+    // one fresh lookup across this poll while keeping per-issue pending claims.
+    let batchIds: Promise<Set<string>> | undefined;
+    const loadBatchIssueIds = (): Promise<Set<string>> =>
+      (batchIds ??= this._taskArchiveOrchestrator
+        .getAllIssueIdsForProviderEverywhere(issueProviderId)
+        .then((ids) => new Set(ids.map(String))));
+    // Let every pending import finish before the poller reports a failure.
+    const results = await Promise.allSettled(
+      issuesToAdd.map((issue) =>
+        this.addTaskFromIssue({
+          issueDataReduced: issue,
+          issueProviderId,
+          issueProviderKey: providerKey,
+          isAddToBacklog: true,
+          // Set here, not in the effect: the viewed context can change while
+          // the poll is fetching, and its tag must not leak in (#8673).
+          isAutoImport: true,
+          loadBatchIssueIds: issuesToAdd.length > 1 ? loadBatchIssueIds : undefined,
+        }),
+      ),
+    );
+    const imported: IssueDataReduced[] = [];
+    for (const [index, result] of results.entries()) {
+      if (result.status === 'rejected') throw result.reason;
+      if (result.value !== undefined) imported.push(issuesToAdd[index]);
+    }
 
-    if (issuesToAdd.length === 1) {
-      const issueTitle = this._getAddTaskData(providerKey, issuesToAdd[0]).title;
+    if (imported.length === 1) {
+      const issueTitle = this._getAddTaskData(providerKey, imported[0]).title;
       this._snackService.open({
         svgIco: this._getProviderIcon(providerKey),
         msg: T.F.ISSUE.S.IMPORTED_SINGLE_ISSUE,
@@ -378,7 +390,7 @@ export class IssueService {
           issueTitle,
         },
       });
-    } else if (issuesToAdd.length > 1) {
+    } else if (imported.length > 1) {
       this._snackService.open({
         svgIco: this._getProviderIcon(providerKey),
         msg: T.F.ISSUE.S.IMPORTED_MULTIPLE_ISSUES,
@@ -387,7 +399,7 @@ export class IssueService {
           issuesStr: this._translateService.instant(
             this._getIssueStrings(providerKey).ISSUES_STR,
           ),
-          nr: issuesToAdd.length,
+          nr: imported.length,
         },
       });
     }
@@ -529,7 +541,7 @@ export class IssueService {
     if (!issueDataReduced || !issueDataReduced.id || !issueProviderId) {
       throw new Error('No issueData');
     }
-    const key = this._getImportKey(issueProviderId, issueDataReduced.id);
+    const key = getIssueImportKey(issueProviderId, issueDataReduced.id);
     // Archive lookup is async: two clicks can both observe "not imported".
     const pending = this._pendingIssueImports.get(key);
     if (pending) {
@@ -561,6 +573,7 @@ export class IssueService {
     isAddToBacklog = false,
     isForceDefaultProject = false,
     isAutoImport = false,
+    loadBatchIssueIds,
   }: AddTaskFromIssueOptions): Promise<AddedIssueTask> {
     const issueIdCandidates = this._getIssueIdCandidates(
       issueProviderKey,
@@ -572,6 +585,7 @@ export class IssueService {
       issueProviderId,
       issueDataReduced.id.toString(),
       issueIdCandidates,
+      loadBatchIssueIds,
     );
     if (existingTaskId) {
       return { taskId: existingTaskId, isNewTask: false };
@@ -820,10 +834,6 @@ export class IssueService {
     }
   }
 
-  private _getImportKey(issueProviderId: string, issueId: string | number): string {
-    return JSON.stringify([issueProviderId, String(issueId)]);
-  }
-
   /**
    * Calls `add` for each issue without a task, active or archived. The issues
    * are marked as pending first: a poll imports in parallel, so the same issue
@@ -836,7 +846,7 @@ export class IssueService {
   ): Promise<void> {
     const claimed = new Map<string, IssueDataReduced>();
     for (const issue of issues) {
-      const key = this._getImportKey(issueProviderId, issue.id);
+      const key = getIssueImportKey(issueProviderId, issue.id);
       if (!this._pendingIssueImports.has(key)) {
         claimed.set(key, issue);
         this._pendingIssueImports.set(key, {
@@ -964,11 +974,17 @@ export class IssueService {
     issueProviderId: string,
     issueId: string,
     issueIdCandidates: string[] = [],
+    loadBatchIssueIds?: () => Promise<ReadonlySet<string>>,
   ): Promise<string | undefined> {
+    const candidates = unique([issueId, ...issueIdCandidates]);
+    if (loadBatchIssueIds) {
+      const ids = await loadBatchIssueIds();
+      if (!candidates.some((id) => ids.has(id))) return undefined;
+    }
     let res: Awaited<
       ReturnType<typeof this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere>
     > | null = null;
-    for (const candidateId of unique([issueId, ...issueIdCandidates])) {
+    for (const candidateId of candidates) {
       res = await this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere(
         candidateId,
         issueType,
@@ -1178,19 +1194,4 @@ export class IssueService {
     }
     return getCalendarEventIdCandidates(issueDataReduced as ICalIssueReduced);
   }
-
-  // TODO if we need to refresh data on after add, this is how we would do it
-  // try {
-  //   const freshIssueData = await this.ISSUE_SERVICE_MAP[issueProviderKey]
-  //     .getById$(issueDataReduced.issueData.id, issueProvider.id)
-  //     .toPromise();
-  //   // eslint-disable-next-line @typescript-eslint/no-shadow
-  //   const { title = null, ...additionalFields } =
-  //     this.ISSUE_SERVICE_MAP[issueProviderKey].getAddTaskData(freshIssueData);
-  //   this._taskService.update(taskId, {});
-  // } catch (e) {
-  //   IssueLog.err(e);
-  //   this._taskService.remove(taskId);
-  //   // TODO show error msg
-  // }
 }
