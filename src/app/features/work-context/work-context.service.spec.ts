@@ -919,6 +919,53 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     expect(moved[2]).toBe(b);
   });
 
+  it('updates project time remaining for timed tasks and subtasks as the logical day changes', () => {
+    const hour = 3600000;
+    const today = '2026-04-06';
+    const task = { ...DEFAULT_TASK, projectId: 'P', timeEstimate: hour };
+    const tasks: Task[] = [
+      { ...task, id: 'plain', dueDay: today },
+      {
+        ...task,
+        id: 'timed',
+        dueWithTime: new Date(2026, 3, 6, 15).getTime(),
+        timeEstimate: 2 * hour,
+      },
+      { ...task, id: 'parent', subTaskIds: ['child'] },
+      {
+        ...task,
+        id: 'child',
+        parentId: 'parent',
+        dueDay: today,
+        dueWithTime: new Date(2026, 3, 7, 1).getTime(),
+      },
+    ];
+    store.overrideSelector(selectActiveWorkContext, {
+      ...CTX1,
+      id: 'P',
+      type: WorkContextType.PROJECT,
+      taskIds: ['plain', 'timed', 'parent'],
+    } as WorkContext);
+    const state = {
+      workContext: { activeId: 'P', activeType: 'PROJECT' },
+      tag: { entities: {}, ids: [] },
+      project: { entities: {}, ids: [] },
+      [TASK_FEATURE_NAME]: {
+        ids: tasks.map((t) => t.id),
+        entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+      },
+    };
+    const setDay = (todayStr: string, startOfNextDayDiffMs: number): void =>
+      store.setState({ ...state, appState: { todayStr, startOfNextDayDiffMs } });
+    setDay(today, 0);
+    const remaining: number[] = [];
+    const sub = service.todayRemainingInProject$.subscribe((ms) => remaining.push(ms));
+    setDay(today, 2 * hour);
+    setDay('2026-04-07', 2 * hour);
+    sub.unsubscribe();
+    expect(remaining).toEqual([3 * hour, 4 * hour, 0]);
+  });
+
   describe('an appointment at 3 PM', () => {
     const TASKS: Task[] = [
       { ...DEFAULT_TASK, id: 'A', projectId: 'P', title: 'A', dueDay: '2026-04-06' },

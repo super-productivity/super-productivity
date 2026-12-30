@@ -454,6 +454,36 @@ describe('Task Selectors', () => {
     });
   });
 
+  describe('selectUnplannedDeadlineTasksForToday', () => {
+    const select = fromSelectors.selectUnplannedDeadlineTasksForToday.projector;
+    for (const day of ['2026-03-29', '2026-10-25', '2026-01-05']) {
+      it(`distinguishes late today from early tomorrow on ${day}`, () => {
+        const base = { ...mockTasks.task1, deadlineDay: day };
+        const midnight = new Date(day + 'T00:00').setHours(24);
+        const late = { ...base, id: 'late', dueWithTime: midnight - 1800000 };
+        const early = { ...base, id: 'early', dueWithTime: midnight + 1800000 };
+        expect(select([base, late, early], day, 0)).toEqual([base, early]);
+      });
+    }
+
+    it('falls back to the date-only plan for an invalid timestamp', () => {
+      const task = { ...mockTasks.task1, deadlineDay: today, dueWithTime: -1 };
+      expect(select([task, { ...task, dueDay: today }], today, 0)).toEqual([task]);
+    });
+
+    it('uses the timed plan over a stale dueDay and respects the day offset', () => {
+      const day = '2026-01-05';
+      const task = {
+        ...mockTasks.task1,
+        deadlineDay: day,
+        dueDay: day,
+        dueWithTime: new Date(2026, 0, 6, 1).getTime(),
+      };
+      expect(select([task], day, 0)).toEqual([task]);
+      expect(select([task], day, 2 * 3600000)).toEqual([]);
+    });
+  });
+
   // Overdue tasks selectors
   describe('Overdue tasks selectors', () => {
     it('should select overdue tasks', () => {

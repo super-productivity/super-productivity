@@ -43,6 +43,7 @@ import {
 } from './work-context.util';
 import {
   flattenTasks,
+  isTaskPlannedForToday,
   selectAllTasks,
   selectAllTasksWithSubTasks,
   selectCurrentTaskId,
@@ -88,6 +89,7 @@ import { selectProjectById } from '../project/store/project.selectors';
 import { Project } from '../project/project.model';
 import { Log } from '../../core/log';
 import { LOCAL_ACTIONS } from '../../util/local-actions.token';
+import { selectAppStateState } from '../../root-store/app-state/app-state.selectors';
 
 /**
  * Resolve the theme to apply for a work context.
@@ -353,23 +355,18 @@ export class WorkContextService {
     shareReplay(1),
   );
 
-  // Filter project tasks to show only those scheduled for today
-  // TODAY_TAG is a virtual tag - membership is determined by task.dueDay, not task.tagIds
-  // See: ARCHITECTURE-DECISIONS.md Decision #2
-  mainListTasksInProject$: Observable<TaskWithSubTasks[]> = this.mainListTasks$.pipe(
-    map((tasks) => {
-      const todayStr = this._dateService.todayStr();
+  // Only the project tasks planned for today. TODAY_TAG is a virtual tag, so that
+  // comes from the due fields, not task.tagIds (ARCHITECTURE-DECISIONS.md Decision #2).
+  mainListTasksInProject$: Observable<TaskWithSubTasks[]> = combineLatest([
+    this.mainListTasks$,
+    this._store$.select(selectAppStateState),
+  ]).pipe(
+    map(([tasks, { todayStr, startOfNextDayDiffMs }]) => {
+      const isPlannedToday = (task: Task): boolean =>
+        isTaskPlannedForToday(task, todayStr, startOfNextDayDiffMs);
       return tasks
-        .filter(
-          (task) =>
-            !!task &&
-            (task.dueDay === todayStr ||
-              task.subTasks?.some((subTask) => subTask.dueDay === todayStr)),
-        )
-        .map((task) => ({
-          ...task,
-          subTasks: task.subTasks.filter((subTask) => subTask.dueDay === todayStr),
-        }));
+        .filter((task) => isPlannedToday(task) || task.subTasks.some(isPlannedToday))
+        .map((task) => ({ ...task, subTasks: task.subTasks.filter(isPlannedToday) }));
     }),
   );
 
