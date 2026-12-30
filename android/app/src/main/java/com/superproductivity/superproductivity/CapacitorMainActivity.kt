@@ -24,9 +24,11 @@ import com.superproductivity.superproductivity.app.LaunchUrlReplayGuard
 import com.superproductivity.superproductivity.plugins.NavigationBarPlugin
 import com.superproductivity.superproductivity.plugins.SafBridgePlugin
 import com.superproductivity.superproductivity.receiver.NotificationActionReceiver
+import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
 import com.superproductivity.superproductivity.service.FocusModeForegroundService
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
+import com.superproductivity.superproductivity.service.ReminderDoneForegroundService
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
 import com.superproductivity.superproductivity.service.SyncReminderScheduler
 import com.superproductivity.superproductivity.util.printWebViewVersion
@@ -77,6 +79,8 @@ class CapacitorMainActivity : BridgeActivity() {
     private var isWidgetDoneDrainReceiverRegistered = false
     private var isNotificationActionDrainReceiverRegistered = false
     private var isWidgetProjectOpenDrainReceiverRegistered = false
+    private var reminderViewStopped = false
+    private var reminderViewDetached = false
 
     private val storageHelper =
         SimpleStorageHelper(this) // for scoped storage permission management on Android 10+
@@ -104,9 +108,25 @@ class CapacitorMainActivity : BridgeActivity() {
 
     private val notificationActionDrainReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == NotificationActionReceiver.ACTION_DRAIN) {
-                // Contentless: Angular pulls the queued actions itself.
-                callJSInterfaceFunctionIfExists("next", "onNotificationActionDrainRequest$")
+            when (intent?.action) {
+                NotificationActionReceiver.ACTION_DRAIN ->
+                    callJSInterfaceFunctionIfExists("next", "onNotificationActionDrainRequest$")
+                ReminderActionReceiver.ACTION_DONE_DRAIN -> if (::javaScriptInterface.isInitialized) {
+                    javaScriptInterface.requestReminderDoneDrain(
+                        intent.getStringExtra(ReminderDoneForegroundService.EXTRA_REQUEST),
+                    )
+                }
+                ReminderDoneForegroundService.ACTION_RECOVER -> {
+                    val request = intent.getStringExtra(ReminderDoneForegroundService.EXTRA_REQUEST)
+                    if (reminderViewStopped && request != null &&
+                        ReminderDoneForegroundService.shouldRecover(request) &&
+                        ::javaScriptInterface.isInitialized &&
+                        javaScriptInterface.prepareReminderWebViewRetirement()
+                    ) {
+                        Log.d("ReminderDoneSync", "Closing the stalled background app")
+                        finish()
+                    }
+                }
             }
         }
     }
@@ -158,6 +178,7 @@ class CapacitorMainActivity : BridgeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ReminderDoneForegroundService.appWebViewStarting(this)
         // Register plugins before calling super.onCreate()
         registerPlugin(SafBridgePlugin::class.java)
         registerPlugin(WebDavHttpPlugin::class.java)
@@ -301,7 +322,10 @@ class CapacitorMainActivity : BridgeActivity() {
         isWidgetDoneDrainReceiverRegistered = true
         LocalBroadcastManager.getInstance(this).registerReceiver(
             notificationActionDrainReceiver,
-            IntentFilter(NotificationActionReceiver.ACTION_DRAIN)
+            IntentFilter(NotificationActionReceiver.ACTION_DRAIN).apply {
+                addAction(ReminderActionReceiver.ACTION_DONE_DRAIN)
+                addAction(ReminderDoneForegroundService.ACTION_RECOVER)
+            }
         )
         isNotificationActionDrainReceiverRegistered = true
         LocalBroadcastManager.getInstance(this).registerReceiver(
@@ -566,6 +590,16 @@ class CapacitorMainActivity : BridgeActivity() {
         callJSInterfaceFunctionIfExists("next", "onPause$")
     }
 
+    override fun onStart() {
+        reminderViewStopped = false
+        super.onStart()
+    }
+
+    override fun onStop() {
+        reminderViewStopped = true
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         Log.v("TW", "CapacitorFullscreenActivity: onResume")
@@ -782,6 +816,18 @@ class CapacitorMainActivity : BridgeActivity() {
             isWidgetProjectOpenDrainReceiverRegistered = false
         }
         super.onDestroy()
+        if (reminderViewDetached || bridge == null) {
+            ReminderDoneForegroundService.appWebViewDestroyed(this)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        // Capacitor destroys its WebView here, after the window detaches.
+        super.onDetachedFromWindow()
+        reminderViewDetached = true
+        if (isDestroyed) {
+            ReminderDoneForegroundService.appWebViewDestroyed(this)
+        }
     }
 
     companion object {

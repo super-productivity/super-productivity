@@ -6,6 +6,7 @@ import {
 import { OperationCaptureService } from './operation-capture.service';
 import { OpLog } from '../../core/log';
 import { devError } from '../../util/dev-error';
+import { markReducerRejectedAction } from '../../root-store/meta/reducer-failure-guard.meta-reducer';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ARCHITECTURAL DEBT: Module-Level State for Meta-Reducer Service Injection
@@ -261,11 +262,19 @@ export const operationCaptureMetaReducer = <S, A extends Action = Action>(
   reducer: ActionReducer<S, A>,
 ): ActionReducer<S, A> => {
   return (state: S | undefined, action: A): S => {
+    const isLocalWrite =
+      isPersistentAction(action) && !(action as PersistentAction).meta.isRemote;
+    if (isLocalWrite && operationCaptureService?.allowLocalWrite?.() === false) {
+      // The stopped Android WebView is handing its database to a new page.
+      markReducerRejectedAction(action);
+      return state as S;
+    }
+
     // Call inner reducer first
     const afterState = reducer(state, action);
 
     // Only process persistent, non-remote actions
-    if (isPersistentAction(action) && !(action as PersistentAction).meta.isRemote) {
+    if (isLocalWrite) {
       // Buffer actions during sync replay - they'll be processed after sync completes
       // with fresh vector clocks that include the newly-applied remote operations.
       // This prevents superseded operations that would immediately conflict.

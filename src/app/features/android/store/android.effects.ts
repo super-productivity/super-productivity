@@ -95,7 +95,9 @@ export class AndroidEffects {
         androidInterface.onResume$.pipe(
           tap(() => {
             try {
-              const doneQueue = androidInterface.getReminderDoneQueue?.();
+              const doneQueue = androidInterface.peekReminderDoneQueue
+                ? null
+                : androidInterface.getReminderDoneQueue?.();
               if (doneQueue) {
                 const taskIds: string[] = JSON.parse(doneQueue);
                 DroidLog.log('Resume: found reminder done queue', taskIds);

@@ -5,6 +5,36 @@ import { PersistentAction } from '../core/persistent-action.interface';
 describe('OperationCaptureService', () => {
   let service: OperationCaptureService;
 
+  it('revokes the Android flush checkpoint before the next local write', () => {
+    const checkpoint = jasmine.createSpy('checkpoint').and.returnValue(true);
+    service.reminderWriteGuard = checkpoint;
+    service.reportFlushedForReminderRecovery();
+    expect(checkpoint).toHaveBeenCalledOnceWith(true);
+
+    expect(service.allowLocalWrite()).toBeTrue();
+    expect(checkpoint.calls.allArgs()).toEqual([[true], [false]]);
+
+    expect(service.allowLocalWrite()).toBeTrue();
+    expect(checkpoint.calls.allArgs()).toEqual([[true], [false], [false]]);
+  });
+
+  it('keeps writes blocked after the retiring WebView loses ownership', () => {
+    const checkpoint = jasmine
+      .createSpy('checkpoint')
+      .and.returnValues(true, false, false);
+    service.reminderWriteGuard = checkpoint;
+    service.reportFlushedForReminderRecovery();
+
+    expect(service.allowLocalWrite()).toBeFalse();
+    expect(service.allowLocalWrite()).toBeFalse();
+  });
+
+  it('keeps writes blocked if the final flush races with retirement', () => {
+    service.reminderWriteGuard = () => false;
+    service.reportFlushedForReminderRecovery();
+    expect(service.allowLocalWrite()).toBeFalse();
+  });
+
   const createPersistentAction = (
     type: string,
     entityType: EntityType,

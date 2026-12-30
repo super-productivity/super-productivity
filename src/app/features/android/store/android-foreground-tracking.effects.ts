@@ -644,7 +644,9 @@ export class AndroidForegroundTrackingEffects {
                 flushAccumulatedTimeSpent: () =>
                   this._taskService.flushAccumulatedTimeSpent(),
                 flushPendingOperations: () => this._flushPendingOperations(),
-                pushPendingOps: () => this._backgroundExitSync.flushAndPush(),
+                pushPendingOps: async () => {
+                  await this._backgroundExitSync.flushAndPush();
+                },
               },
               currentTask,
             ).then(

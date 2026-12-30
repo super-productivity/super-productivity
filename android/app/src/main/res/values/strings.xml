@@ -69,4 +69,6 @@
   <string name="shortcut_add_task">New task</string>
   <string name="shortcut_today">Today</string>
   <string name="shortcut_inbox">Inbox</string>
+  <string name="reminder_done_sync_channel">Task sync</string>
+  <string name="reminder_done_sync_title">Sync task changes</string>
 </resources>

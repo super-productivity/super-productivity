@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import com.superproductivity.superproductivity.service.ReminderDoneForegroundService
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
 import com.superproductivity.superproductivity.service.cancelRemindersForTask
 import com.superproductivity.superproductivity.widget.ReminderDoneQueue
@@ -24,6 +25,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
         const val ACTION_DONE = "com.superproductivity.REMINDER_DONE"
         /** Ring cap of an alarm-style reminder reached; carries only the notification id. */
         const val ACTION_SILENCE = "com.superproductivity.REMINDER_SILENCE"
+        const val ACTION_DONE_DRAIN = "com.superproductivity.superproductivity.REMINDER_DONE_DRAIN"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_REMINDER_ID = "reminder_id"
         const val EXTRA_RELATED_ID = "related_id"
@@ -79,7 +81,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
             }
 
             ACTION_DONE -> {
-                Log.d(TAG, "Done: notificationId=$notificationId, relatedId=$relatedId")
+                Log.d(TAG, "Done tap received")
+
+                // Leave the notification available for retry if persistence fails.
+                if (!ReminderDoneQueue.enqueue(context, relatedId)) return
 
                 // Dismiss the notification, then cancel all of the task's alarms and
                 // drop them from the alarm store: BootReceiver must not re-schedule
@@ -90,8 +95,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 }
                 cancelRemindersForTask(context, relatedId)
 
-                // Queue task ID for the frontend to pick up
-                ReminderDoneQueue.addTaskId(context, relatedId)
+                ReminderDoneForegroundService.start(context)
             }
         }
     }

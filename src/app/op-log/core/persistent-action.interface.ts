@@ -14,6 +14,8 @@ export interface PersistentActionMeta {
   entityId?: string; // Optional if entityIds is provided
   entityIds?: string[]; // For batch operations
   opType: OpType;
+  // A local operation can use a durable inbox event's UUID to deduplicate retries.
+  localOperationId?: string;
   isRemote?: boolean; // TRUE if from Sync (prevents re-logging)
   // TRUE only when the op being applied was authored by a DIFFERENT client
   // (set during bulk apply when op.clientId !== this device's clientId).

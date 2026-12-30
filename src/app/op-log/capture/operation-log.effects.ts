@@ -331,7 +331,7 @@ export class OperationLogEffects implements DeferredLocalActionsPort {
         const entityId = action.meta.entityId ?? entityIds?.[0];
 
         const op: Operation = {
-          id: uuidv7(),
+          id: action.meta.localOperationId ?? uuidv7(),
           // NgRx action.type is string, but it matches ActionType enum values
           actionType: action.type as ActionType,
           opType,

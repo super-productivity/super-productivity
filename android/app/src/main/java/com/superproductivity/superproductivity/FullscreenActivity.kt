@@ -28,7 +28,9 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.anggrayudi.storage.SimpleStorageHelper
 import com.superproductivity.superproductivity.app.LaunchDecider
 import com.superproductivity.superproductivity.receiver.NotificationActionReceiver
+import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
+import com.superproductivity.superproductivity.service.ReminderDoneForegroundService
 import com.superproductivity.superproductivity.util.printWebViewVersion
 import com.superproductivity.superproductivity.webview.JavaScriptInterface
 import com.superproductivity.superproductivity.webview.WebHelper
@@ -79,14 +81,21 @@ class FullscreenActivity : AppCompatActivity() {
     // not at the next resume: JS keeps ticking the task the tap paused (#10683).
     private val notificationActionDrainReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == NotificationActionReceiver.ACTION_DRAIN) {
-                callJSInterfaceFunctionIfExists("next", "onNotificationActionDrainRequest$")
+            when (intent?.action) {
+                NotificationActionReceiver.ACTION_DRAIN ->
+                    callJSInterfaceFunctionIfExists("next", "onNotificationActionDrainRequest$")
+                ReminderActionReceiver.ACTION_DONE_DRAIN -> if (::javaScriptInterface.isInitialized) {
+                    javaScriptInterface.requestReminderDoneDrain(
+                        intent.getStringExtra(ReminderDoneForegroundService.EXTRA_REQUEST),
+                    )
+                }
             }
         }
     }
 
     @Suppress("ReplaceCallWithBinaryOperator")
     override fun onCreate(savedInstanceState: Bundle?) {
+        ReminderDoneForegroundService.appWebViewStarting(this)
         Log.v("TW", "FullScreenActivity: onCreate")
         super.onCreate(savedInstanceState)
 
@@ -174,7 +183,9 @@ class FullscreenActivity : AppCompatActivity() {
         isForegroundServiceFailureReceiverRegistered = true
         LocalBroadcastManager.getInstance(this).registerReceiver(
             notificationActionDrainReceiver,
-            IntentFilter(NotificationActionReceiver.ACTION_DRAIN)
+            IntentFilter(NotificationActionReceiver.ACTION_DRAIN).apply {
+                addAction(ReminderActionReceiver.ACTION_DONE_DRAIN)
+            }
         )
         isNotificationActionDrainReceiverRegistered = true
 
@@ -437,6 +448,7 @@ class FullscreenActivity : AppCompatActivity() {
         // Ensure wvContainer is initialized before removing the view
         if (::wvContainer.isInitialized) {
             wvContainer.removeView(webView)
+            webView.destroy()
         }
         if (isForegroundServiceFailureReceiverRegistered) {
             LocalBroadcastManager.getInstance(this).unregisterReceiver(
@@ -451,6 +463,7 @@ class FullscreenActivity : AppCompatActivity() {
             isNotificationActionDrainReceiverRegistered = false
         }
         super.onDestroy()
+        ReminderDoneForegroundService.appWebViewDestroyed(this)
     }
 
     companion object {

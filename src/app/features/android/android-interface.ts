@@ -151,8 +151,11 @@ export interface AndroidInterface {
   // Reminder tap queue - get task ID from notification tap (cold start)
   getReminderTapQueue?(): string | null;
 
-  // Reminder done queue - get task IDs marked done from notifications
+  // Older online-mode APKs only have the destructive getter.
   getReminderDoneQueue?(): string | null;
+  // Peek at pending reminder actions. Remove a tap only after the task is saved.
+  peekReminderDoneQueue?(): string | null;
+  acknowledgeReminderDone?(id: string): boolean;
 
   // Tracking / focus-mode / remote-tracking notification actions, applied
   // natively at tap time and queued for the store (#10683). See
@@ -215,6 +218,11 @@ export interface AndroidInterface {
   // Reminder notification action callbacks
   onReminderTap$: ReplaySubject<AndroidReminderTap>;
   onReminderDone$: ReplaySubject<string>; // emits taskId
+  onReminderDoneDrainRequest$: Subject<string | undefined>;
+  getActiveReminderDoneRequest?(): string | null;
+  reminderDoneStorageReady?(request: string): void;
+  setReminderWritesFlushed?(flushed: boolean): boolean;
+  finishReminderDoneDrain?(request: string): void;
   onReminderSnooze$: ReplaySubject<AndroidReminderSnoozeEvent>;
   getReminderSnoozeQueue?(): string | null;
 
@@ -290,6 +298,7 @@ if (IS_ANDROID_WEB_VIEW) {
   androidInterface.onForegroundServiceStartFailed$ = new ReplaySubject(3);
   androidInterface.onReminderTap$ = new ReplaySubject(5);
   androidInterface.onReminderDone$ = new ReplaySubject(20);
+  androidInterface.onReminderDoneDrainRequest$ = new ReplaySubject(1);
   androidInterface.onReminderSnooze$ = new ReplaySubject(20);
   androidInterface.onWidgetDoneDrainRequest$ = new Subject();
   androidInterface.onNotificationActionDrainRequest$ = new Subject();
@@ -392,9 +401,11 @@ if (IS_ANDROID_WEB_VIEW) {
     DroidLog.err('Failed to process project-widget open queue', e);
   }
 
-  // Pull-based: retrieve queued "Done" task IDs from notification actions
+  // Older APKs still use the task ID queue. The current queue drains after hydration.
   try {
-    const doneQueue = androidInterface.getReminderDoneQueue?.();
+    const doneQueue = androidInterface.peekReminderDoneQueue
+      ? null
+      : androidInterface.getReminderDoneQueue?.();
     if (doneQueue) {
       const taskIds: string[] = JSON.parse(doneQueue);
       DroidLog.log('Pulled reminder done queue from SharedPreferences', taskIds);

@@ -24,6 +24,7 @@ import com.superproductivity.superproductivity.service.BackgroundSyncCredentialS
 import com.superproductivity.superproductivity.service.FocusModeForegroundService
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
 import com.superproductivity.superproductivity.service.LocalRepeatReminderRefill
+import com.superproductivity.superproductivity.service.ReminderDoneForegroundService
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
 import com.superproductivity.superproductivity.service.ReminderNotificationTextsStore
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
@@ -606,7 +607,7 @@ class JavaScriptInterface(
     @Suppress("unused")
     @JavascriptInterface
     fun getWidgetDoneQueue(): String? {
-        return WidgetDoneQueue.getAndClear(activity)
+        return consumeReminderRelatedQueue { WidgetDoneQueue.getAndClear(activity) }
     }
 
     /** Like getWidgetDoneQueue(), but the entries stay until ackWidgetDoneQueue(). */
@@ -643,19 +644,93 @@ class JavaScriptInterface(
     @Suppress("unused")
     @JavascriptInterface
     fun getReminderTapQueue(): String? {
-        return ReminderTapQueue.getAndClear(activity)
+        return consumeReminderRelatedQueue { ReminderTapQueue.getAndClear(activity) }
+    }
+
+    /** Legacy hosted JS expects a JSON array of task ID strings and clears on read. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun getReminderDoneQueue(): String? {
+        return consumeReminderRelatedQueue { ReminderDoneQueue.getAndClear(activity) }
+    }
+
+    /** Returns pending `{id, taskId}` entries as a JSON array, or null if empty. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun peekReminderDoneQueue(): String? {
+        val pending = ReminderDoneQueue.peek(activity)
+        if (pending != null) Log.d("ReminderDoneSync", "Read pending Done actions")
+        return pending
+    }
+
+    /** Removes one event by its native ID and reports whether that removal was committed. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun acknowledgeReminderDone(id: String): Boolean {
+        val saved = ReminderDoneQueue.acknowledge(activity, id)
+        if (saved) Log.d("ReminderDoneSync", "Acknowledged a Done action")
+        return saved
     }
 
     @Suppress("unused")
     @JavascriptInterface
-    fun getReminderDoneQueue(): String? {
-        return ReminderDoneQueue.getAndClear(activity)
+    fun finishReminderDoneDrain(request: String) {
+        ReminderDoneForegroundService.finish(activity, request)
+    }
+
+    @Suppress("unused")
+    @JavascriptInterface
+    fun getActiveReminderDoneRequest(): String? = ReminderDoneForegroundService.getActiveRequest()
+
+    @Suppress("unused")
+    @JavascriptInterface
+    fun reminderDoneStorageReady(request: String) {
+        ReminderDoneForegroundService.storageReady(request)
+    }
+
+    private val reminderWriteState = Any()
+    private var reminderWritesFlushed = false
+    private var reminderWebViewRetiring = false
+    private var hasConsumedNotificationBatch = false
+
+    @JavascriptInterface
+    fun setReminderWritesFlushed(flushed: Boolean): Boolean = synchronized(reminderWriteState) {
+        if (reminderWebViewRetiring) return@synchronized false
+        reminderWritesFlushed = flushed
+        if (flushed) Log.d("ReminderDoneSync", "Background writes are saved")
+        true
+    }
+
+    fun prepareReminderWebViewRetirement(): Boolean = synchronized(reminderWriteState) {
+        // The older queues clear on read. Their actions can still be awaiting
+        // a task lookup or sync even when the operation log has nothing to flush.
+        if (!reminderWritesFlushed || reminderWebViewRetiring || hasConsumedNotificationBatch) {
+            return@synchronized false
+        }
+        reminderWebViewRetiring = true
+        true
+    }
+
+    private fun consumeReminderRelatedQueue(read: () -> String?): String? =
+        synchronized(reminderWriteState) {
+            if (reminderWebViewRetiring) return@synchronized null
+            read()?.also { hasConsumedNotificationBatch = true }
+        }
+
+    /** Called on the main thread. A hidden view may delay callbacks posted to that view. */
+    fun requestReminderDoneDrain(request: String?) {
+        val argument = request?.let(JSONObject::quote) ?: "undefined"
+        val script = "(() => {const drain = window.$WINDOW_INTERFACE_PROPERTY?.onReminderDoneDrainRequest$;" +
+            "if (!drain) return false; drain.next($argument); return true;})()"
+        webView.evaluateJavascript(script) { reached ->
+            Log.d("ReminderDoneSync", "Reminder signal reached JS: ${reached == "true"}")
+        }
     }
 
     @Suppress("unused")
     @JavascriptInterface
     fun getReminderSnoozeQueue(): String? {
-        return ReminderSnoozeQueue.getAndClear(activity)
+        return consumeReminderRelatedQueue { ReminderSnoozeQueue.getAndClear(activity) }
     }
 
     /**
@@ -665,7 +740,7 @@ class JavaScriptInterface(
     @Suppress("unused")
     @JavascriptInterface
     fun getTrackingActionQueue(): String? {
-        return NotificationActionQueue.getAndClearTracking(activity)
+        return consumeReminderRelatedQueue { NotificationActionQueue.getAndClearTracking(activity) }
     }
 
     /**
@@ -675,14 +750,14 @@ class JavaScriptInterface(
     @Suppress("unused")
     @JavascriptInterface
     fun getFocusActionQueue(): String? {
-        return NotificationActionQueue.getAndClearFocus(activity)
+        return consumeReminderRelatedQueue { NotificationActionQueue.getAndClearFocus(activity) }
     }
 
     /** Epoch ms of the latest remote-tracking Stop tap, or null; clears it. */
     @Suppress("unused")
     @JavascriptInterface
     fun getRemoteTrackingStopQueue(): String? {
-        return NotificationActionQueue.getAndClearRemoteStop(activity)
+        return consumeReminderRelatedQueue { NotificationActionQueue.getAndClearRemoteStop(activity) }
     }
 
     @Suppress("unused")

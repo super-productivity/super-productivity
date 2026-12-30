@@ -139,6 +139,19 @@ describe('BackgroundExitSyncService', () => {
     expect(sync).toHaveBeenCalled();
   });
 
+  it('checks for a missing task when there are no pending operations', async () => {
+    unsyncedCount = 0;
+    await service.flushAndPush({ checkRemote: true });
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the remote check to the user in manual-only mode', async () => {
+    unsyncedCount = 0;
+    syncCfg$.next({ ...syncCfg$.getValue(), isManualSyncOnly: true });
+    await service.flushAndPush({ checkRemote: true });
+    expect(sync).not.toHaveBeenCalled();
+  });
+
   const skipCases: [string, () => void][] = [
     ['offline', () => isOnline$.next(false)],
     ['no provider is ready', () => isReady$.next(false)],
