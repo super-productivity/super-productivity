@@ -53,8 +53,8 @@ export class ScheduleExternalDropDirective {
       untracked(() => this._toggleTracking(isActive && this._isFromTaskPanel()));
     });
     // Fires before the source list ends its drag, while the task is still known.
-    const pointerUpSub = this._dragDropRegistry.pointerUp.subscribe(() =>
-      this._onPointerUp(),
+    const pointerUpSub = this._dragDropRegistry.pointerUp.subscribe((ev) =>
+      this._onPointerUp(ev),
     );
     inject(DestroyRef).onDestroy(() => {
       pointerUpSub.unsubscribe();
@@ -105,8 +105,14 @@ export class ScheduleExternalDropDirective {
     this._setListPreviewHidden(this._weekDragService.isExternalDragOverTarget());
   };
 
-  private _onPointerUp(): void {
+  private _onPointerUp(ev: MouseEvent | TouchEvent): void {
     if (!this._isTracking) {
+      return;
+    }
+    if (ev.type === 'touchcancel') {
+      // The system took the touch over (a call, a gesture): nothing was dropped.
+      this._weekDragService.cancelExternalDrag();
+      this._setListPreviewHidden(false);
       return;
     }
     const isHandled = this._weekDragService.handleExternalDrop();

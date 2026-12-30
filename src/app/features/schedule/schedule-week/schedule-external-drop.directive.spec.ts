@@ -1,6 +1,6 @@
 import { Component, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { DragRef } from '@angular/cdk/drag-drop';
+import { DragDropRegistry, DragRef } from '@angular/cdk/drag-drop';
 import { DEFAULT_TASK, TaskWithSubTasks } from '../../tasks/task.model';
 import { ScheduleExternalDragService } from './schedule-external-drag.service';
 import {
@@ -81,6 +81,15 @@ describe('ScheduleExternalDropDirective', () => {
     startDragFrom('schedule-day-panel');
 
     expect(weekDragService.handleExternalDragMove).not.toHaveBeenCalled();
+  });
+
+  it('places nothing when the system takes the touch over', () => {
+    startDragFrom('schedule-task-panel');
+
+    TestBed.inject(DragDropRegistry).pointerUp.next(new TouchEvent('touchcancel'));
+
+    expect(weekDragService.handleExternalDrop).not.toHaveBeenCalled();
+    expect(weekDragService.cancelExternalDrag).toHaveBeenCalled();
   });
 });
 
