@@ -1,5 +1,20 @@
 import { FH } from './schedule.const';
 
+/**
+ * The part of a schedule grid that shows the day. A block reaching past
+ * midnight adds rows below it, and measuring the whole grid would stretch
+ * every row by them: the block would then move back up, the grid shrink,
+ * and the two take turns on every scroll.
+ */
+export const getDayRect = (gridContainer: HTMLElement): DOMRect => {
+  const rect = gridContainer.getBoundingClientRect();
+  const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
+  const dayHeight = rowHeight * 24 * FH;
+  return Number.isFinite(dayHeight)
+    ? new DOMRect(rect.x, rect.y, rect.width, dayHeight)
+    : rect;
+};
+
 /** Snap the top of a dragged block to a single grid slot for preview and drop. */
 export const getScheduleGridPosition = (
   clientY: number,

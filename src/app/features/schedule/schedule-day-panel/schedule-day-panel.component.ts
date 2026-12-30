@@ -23,7 +23,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { selectTimelineWorkStartEndHours } from '../../config/store/global-config.reducer';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { FH, SVEType } from '../schedule.const';
-import { calculateTimeFromYPosition } from '../schedule-utils';
+import { calculateTimeFromYPosition, getDayRect } from '../schedule-utils';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
@@ -300,13 +300,13 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
 
   private _calculateTimeFromYPosition(clientY: number): number | null {
     const containerElement = this.scheduleWeekRef?.nativeElement;
-    const scheduleWeek = containerElement?.querySelector('.grid-container');
+    const scheduleWeek = containerElement?.querySelector<HTMLElement>('.grid-container');
 
     if (!scheduleWeek) {
       return null;
     }
 
-    const gridRect = scheduleWeek.getBoundingClientRect();
+    const gridRect = getDayRect(scheduleWeek);
     const targetDay = this._targetDay();
 
     if (!targetDay) {
@@ -457,7 +457,11 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
         ? this._isPointerHorizontallyAligned(pointer, dropZoneRect)
         : false;
 
-    return horizontalOverlap && topY >= dropZoneRect.top && topY <= dropZoneRect.bottom;
+    // Held near the top edge to scroll up, the card's top is above the visible
+    // day while the pointer is still on it, and the preview shows a time.
+    const isPointerInside = !!pointer && this._isPointerWithinDropZone(pointer);
+    const isTopInside = topY >= dropZoneRect.top && topY <= dropZoneRect.bottom;
+    return horizontalOverlap && (isTopInside || isPointerInside);
   }
 
   // The part of the shown day's schedule that is on screen. The schedule is as

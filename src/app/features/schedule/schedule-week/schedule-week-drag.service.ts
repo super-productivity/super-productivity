@@ -13,7 +13,7 @@ import { getRemindAtForDroppedTime } from '../../tasks/util/remind-option-to-mil
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { getScheduleGridPosition } from '../schedule-utils';
+import { getDayRect, getScheduleGridPosition } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
 import { getPointerPosition } from '../../../util/get-pointer-position';
 import type { DragPreviewContext } from './schedule-week-drag.types';
@@ -1086,19 +1086,4 @@ const getDragPreviewHours = (event: ScheduleEvent): number => {
   }
 
   return getDraggedEventHours(event);
-};
-
-/**
- * The part of a schedule grid that shows the day. A block reaching past
- * midnight adds rows below it, and measuring the whole grid would stretch
- * every row by them: the block would then move back up, the grid shrink,
- * and the two take turns on every scroll.
- */
-const getDayRect = (gridContainer: HTMLElement): DOMRect => {
-  const rect = gridContainer.getBoundingClientRect();
-  const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
-  const dayHeight = rowHeight * 24 * FH;
-  return Number.isFinite(dayHeight)
-    ? new DOMRect(rect.x, rect.y, rect.width, dayHeight)
-    : rect;
 };

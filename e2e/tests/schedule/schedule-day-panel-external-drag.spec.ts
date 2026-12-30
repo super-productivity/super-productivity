@@ -5,6 +5,7 @@ import {
   endMinuteOf,
   minuteAtY,
   visibleBottomY,
+  visibleTopY,
 } from '../../utils/schedule-grid-geometry';
 
 // The panel's own preview of a task dragged in from a list, at the time under
@@ -111,5 +112,35 @@ test.describe('Schedule day panel: dragging a task in from a list', () => {
     await expect
       .poll(() => endMinuteOf(grid, event))
       .toBeGreaterThan(lastVisibleMinute + 60);
+  });
+
+  test('places a task held at the top of the panel at the time its preview shows', async ({
+    page,
+    workViewPage,
+  }) => {
+    await page.goto('about:blank');
+    await page.clock.setSystemTime(new Date('2026-06-15T15:00:00'));
+    const { task, panel } = await openPanelWithTask(page, workViewPage);
+    const grid = page.locator('schedule-day-panel .grid-container');
+    const taskBox = (await task.boundingBox())!;
+    const x = centerOf((await panel.boundingBox())!).x;
+    await page.mouse.move(taskBox.x + 60, centerOf(taskBox).y);
+    await page.mouse.down();
+    await page.mouse.move(x, 400, { steps: 25 });
+    const preview = page.locator(PANEL_PREVIEW);
+    await expect(preview).toBeInViewport();
+    const topY = await visibleTopY(grid);
+    const firstVisibleMinute = await minuteAtY(grid, topY);
+
+    // The card is held at its middle, so its top is above the visible day.
+    await page.mouse.move(x, topY + 4, { steps: 10 });
+    await expect
+      .poll(() => endMinuteOf(grid, preview))
+      .toBeLessThan(firstVisibleMinute - 60);
+    await page.mouse.up();
+    const event = page
+      .locator('schedule-day-panel schedule-event')
+      .filter({ hasText: 'Drag into schedule' });
+    await expect.poll(() => endMinuteOf(grid, event)).toBeLessThan(firstVisibleMinute);
   });
 });
