@@ -4,6 +4,8 @@
 
 How sure? Good for what was played: invented accounts, browsers, my own server. Real phones, Dropbox and OneDrive are untested. My last three rounds each still found a way to lose something. All are repaired, but more are likely. I'd start with a handful of accounts.
 
+**Where it stands (30 December):** nobody moves yet, because field sync missed a line in its third attack. This branch doesn't have the engine's last repairs (`90ee1be6c7` and later). After that merge, the main moves, the way back, the closing steps, `takeRemote`, "somebody else replaced all data" and the first upload of a large account have to be played again. Everything in this report was played without them.
+
 ## What a person sees
 
 - **SuperSync:** update the app. Once all devices of the last 45 days can do it, the account moves with the next sync. The app starts again once, not while somebody types, and time tracking goes on.
