@@ -66,15 +66,17 @@ import { TrackingPresenceService } from '../tracking-presence.service';
           {{ T.F.TRACKING_PRESENCE.CHIP.STOP | translate: { device } }}
         </button>
       }
-      <button
-        mat-flat-button
-        color="primary"
-        type="button"
-        cdkFocusInitial
-        (click)="continueHere()"
-      >
-        {{ T.F.TRACKING_PRESENCE.D.CONTINUE_HERE | translate }}
-      </button>
+      @if (canContinueHere()) {
+        <button
+          mat-flat-button
+          color="primary"
+          type="button"
+          cdkFocusInitial
+          (click)="continueHere()"
+        >
+          {{ T.F.TRACKING_PRESENCE.D.CONTINUE_HERE | translate }}
+        </button>
+      }
     </mat-dialog-actions>
   `,
 })
@@ -98,6 +100,10 @@ export class DialogRemoteTrackingComponent {
     () => !!this._presenceService.remoteSessionView()?.showStop,
   );
 
+  readonly canContinueHere = computed(
+    () => this._presenceService.remoteSessionView()?.session.payload.reason !== 'idle',
+  );
+
   readonly taskTitle = computed(() => {
     const taskId =
       this._presenceService.remoteSessionView()?.session.payload.taskId ??
@@ -115,6 +121,9 @@ export class DialogRemoteTrackingComponent {
     const live = this._presenceService.remoteSessionView();
     if (!live) {
       this.close();
+      return;
+    }
+    if (live.session.payload.reason === 'idle') {
       return;
     }
     // Live, not the snapshot: the other device may have switched tasks meanwhile.
