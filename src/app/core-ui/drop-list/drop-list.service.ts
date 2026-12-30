@@ -2,11 +2,22 @@ import { Injectable } from '@angular/core';
 import { CdkDropList } from '@angular/cdk/drag-drop';
 import { BehaviorSubject, merge, of, Subject, timer } from 'rxjs';
 import { map, startWith, switchMap } from 'rxjs/operators';
+import { applyListPositionPatch } from './list-position-patch';
 import { applyMidpointSortPatch } from './midpoint-sort-patch';
 
 export interface DragPointer {
   x: number;
   y: number;
+}
+
+/** The subtask list under the drag pointer. */
+export interface PointerSubTaskList {
+  listModelId: string;
+  /** Over a row (or the pad above the first one), not the pad below the last. */
+  isOverRow: boolean;
+  isEmpty?: boolean;
+  /** For a nested list: the stored subtask list whose row contains it. */
+  enclosingListModelId?: string;
 }
 
 @Injectable({
@@ -29,11 +40,11 @@ export class DropListService {
   private _list: CdkDropList[] = [];
   private _flushScheduled = false;
   private _activeDragPointer: DragPointer | null = null;
-  private _isSubTaskDragStarting = false;
+  private _isMarkingDropTargets = false;
   private _pointerHit: {
     x: number;
     y: number;
-    result: { listModelId: string; isOverRow: boolean } | null;
+    result: PointerSubTaskList | null;
   } | null = null;
 
   activeDragPointer(): DragPointer | null {
@@ -51,16 +62,16 @@ export class DropListService {
    * Memoises a sub-task-list hit-test for one pointer position. During a drag
    * CDK consults several connected lists' `enterPredicate`s per pointer move,
    * each running the same `document.elementFromPoint` for the identical coords.
-   * A stationary pointer can't move the DOM (CDK only re-sorts on movement), so
-   * caching by exact coords is safe and collapses those to a single hit-test.
-   * The single-entry cache is keyed by coords (a moved pointer simply misses)
-   * and cleared when the drag ends (`setActiveDragPointer(null)`).
+   * The single-entry cache is keyed by coords (a moved pointer simply misses) and
+   * collapses those to a single hit-test. It is cleared before each of CDK's
+   * lookups, as auto-scroll moves the lists under a stationary pointer
+   * (`registerDropList()`), and when the drag ends (`setActiveDragPointer(null)`).
    */
   hitTestPointerSubTaskList(
     x: number,
     y: number,
-    compute: () => { listModelId: string; isOverRow: boolean } | null,
-  ): { listModelId: string; isOverRow: boolean } | null {
+    compute: () => PointerSubTaskList | null,
+  ): PointerSubTaskList | null {
     if (this._pointerHit && this._pointerHit.x === x && this._pointerHit.y === y) {
       return this._pointerHit.result;
     }
@@ -70,32 +81,29 @@ export class DropListService {
   }
 
   /**
-   * True only for the microtask in which a subtask drag begins.
+   * True only for the microtask in which CDK marks the drop targets of a drag.
    *
-   * CDK caches a sibling drop-list's geometry (`DropListRef._domRect`) lazily,
-   * and for a non-source list only when its `enterPredicate` passes at drag
-   * start (`_startReceiving`). An uncached list can never be entered, so it can
-   * never receive the item. The parent DONE/UNDONE list normally rejects a
-   * subtask drag while the pointer is over the source subtask list (so in-list
-   * sorting keeps working) — but at the *instant* a subtask drag starts the
-   * pointer is always over that subtask list, so that guard would block the
-   * parent list from ever being cached, and converting a subtask back to a main
-   * task would silently fail until some unrelated parent drag warmed the cache.
+   * CDK marks a connected drop-list as receiving (our dashed outline) only when
+   * its `enterPredicate` passes at drag start or right after the item changed
+   * lists (`_startReceiving`). The top-level DONE/UNDONE lists and the subtask
+   * lists accept a subtask only where the pointer is (so in-list sorting keeps
+   * working), and at both moments it is over a single list.
    *
-   * This flag opens a one-microtask window at drag start during which the
-   * top-level lists accept the drag (letting CDK cache their geometry); the
-   * pointer guard then resumes for the rest of the drag.
+   * This flag opens a one-microtask window at those moments during which all these
+   * lists accept the drag, so they show as drop targets; the pointer guard then
+   * resumes until the next one.
    */
-  isSubTaskDragStarting(): boolean {
-    return this._isSubTaskDragStarting;
+  isMarkingDropTargets(): boolean {
+    return this._isMarkingDropTargets;
   }
 
-  markSubTaskDragStarting(): void {
-    this._isSubTaskDragStarting = true;
-    // Clear after CDK's synchronous `_startReceiving` pass (which runs right
-    // after the `cdkDragStarted` output) but before the first pointer move.
+  startMarkingDropTargets(): void {
+    this._isMarkingDropTargets = true;
+    // Clear after CDK's synchronous `_startReceiving` pass (which runs right after
+    // the `cdkDragStarted` and `cdkDropListExited` outputs) but before the next
+    // pointer move.
     queueMicrotask(() => {
-      this._isSubTaskDragStarting = false;
+      this._isMarkingDropTargets = false;
     });
   }
 
@@ -104,6 +112,9 @@ export class DropListService {
     // strategy per drag, so the patch lives on the shared prototype but applies
     // only to registered task-list containers. See midpoint-sort-patch header.
     applyMidpointSortPatch(dropList);
+    applyListPositionPatch(dropList, () => {
+      this._pointerHit = null;
+    });
     if (isSubTaskList) {
       this._list.unshift(dropList);
     } else {

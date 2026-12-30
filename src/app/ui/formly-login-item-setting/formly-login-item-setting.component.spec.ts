@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyLoginItemSettingComponent } from './formly-login-item-setting.component';
 
 describe('FormlyLoginItemSettingComponent', () => {
@@ -27,11 +27,8 @@ describe('FormlyLoginItemSettingComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyLoginItemSettingComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
-      ],
+      imports: [FormlyLoginItemSettingComponent, FormlyModule.forRoot()],
+      providers: [provideTranslateService()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FormlyLoginItemSettingComponent);

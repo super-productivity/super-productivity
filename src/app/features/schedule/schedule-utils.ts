@@ -1,56 +1,36 @@
 import { FH } from './schedule.const';
 
-/**
- * Calculates a timestamp from a Y position relative to the schedule grid
- * @param clientY - The Y position (from mouse/touch event)
- * @param gridRect - The bounding rectangle of the grid container
- * @param targetDay - The target day in YYYY-MM-DD format (optional, defaults to today)
- * @returns Timestamp in milliseconds or null if calculation fails
- */
+/** Snap the top of a dragged block to a single grid slot for preview and drop. */
+export const getScheduleGridPosition = (
+  clientY: number,
+  gridRect: DOMRect,
+  targetDay?: string,
+  offsetRows = 0,
+): { row: number; timestamp: number } => {
+  const totalRows = 24 * FH;
+  const rowHeight = gridRect.height / totalRows;
+  const pointerRows = (clientY - gridRect.top) / rowHeight;
+  // Rounding near the bottom can otherwise wrap the minutes back to 23:00.
+  const slot = Math.min(totalRows - 1, Math.max(0, Math.round(pointerRows - offsetRows)));
+  const hours = Math.floor(slot / FH);
+  const minutes = Math.floor((slot % FH) * (60 / FH));
+
+  let date: Date;
+  if (targetDay) {
+    const [year, month, day] = targetDay.split('-').map(Number);
+    date = new Date(year, month - 1, day, hours, minutes);
+  } else {
+    date = new Date();
+    date.setHours(hours, minutes, 0, 0);
+  }
+  return { row: slot + 1, timestamp: date.getTime() };
+};
+
 export const calculateTimeFromYPosition = (
   clientY: number,
   gridRect: DOMRect,
   targetDay?: string,
-): number | null => {
-  const relativeY = clientY - gridRect.top;
-
-  // Calculate which row/time this corresponds to
-  const totalRows = 24 * FH; // Total rows = 24 hours * FH rows per hour
-  const rowHeight = gridRect.height / totalRows;
-
-  // Calculate row index (grid rows start at 1, not 0)
-  const rowIndex = Math.round(relativeY / rowHeight) + 1;
-
-  // Convert row to time
-  // The row needs to be adjusted by -1 because CSS grid rows are 1-indexed
-  const hours = Math.floor((rowIndex - 1) / FH);
-  const minutes = Math.floor(((rowIndex - 1) % FH) * (60 / FH));
-
-  // Clamp to valid time range (0-23 hours, 0-59 minutes)
-  const clampedHours = Math.max(0, Math.min(23, hours));
-  const clampedMinutes = Math.max(0, Math.min(59, minutes));
-
-  // Create date with the calculated time
-  let targetDate: Date;
-
-  if (targetDay) {
-    // Parse the target day if provided
-    const [year, month, day] = targetDay.split('-').map(Number);
-    targetDate = new Date(year, month - 1, day, clampedHours, clampedMinutes);
-  } else {
-    // Use today if no target day specified
-    const today = new Date();
-    targetDate = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate(),
-      clampedHours,
-      clampedMinutes,
-    );
-  }
-
-  return targetDate.getTime();
-};
+): number => getScheduleGridPosition(clientY, gridRect, targetDay).timestamp;
 
 /**
  * Calculates time from a drag event on the schedule grid

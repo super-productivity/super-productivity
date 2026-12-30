@@ -401,9 +401,10 @@ export class PluginHooksEffects {
   // local writes, remote incremental sync, and post-boot `loadAllData` paths
   // (SYNC_IMPORT / BACKUP_IMPORT / validation repair / recovery) alike.
   //
-  // Gated on `afterInitialSyncDoneAndDataLoadedInitially$` so the boot-time
-  // selector emission seeds `pairwise` as the baseline rather than producing
-  // a per-plugin flood at startup. House pattern, cf. `task-due.effects.ts`.
+  // Gated on the data load so the boot-time selector emission seeds `pairwise`
+  // as the baseline rather than producing a per-plugin flood at startup. Not
+  // the sync gate: plugins load and read their data without waiting for the
+  // startup sync, so they must hear about what it changes (#8729).
   //
   // No inner `waitForSyncWindow` / `skipDuringSyncWindow`: the effect is
   // `{ dispatch: false }` and creates no ops, so sync rule 2 does not apply.
@@ -412,8 +413,7 @@ export class PluginHooksEffects {
   // exists to fire on.
   firePersistedDataChanged$ = createEffect(
     () =>
-      this.syncTrigger.afterInitialSyncDoneAndDataLoadedInitially$.pipe(
-        filter((done) => done),
+      this._dataInitState.isAllDataLoadedInitially$.pipe(
         switchMap(() =>
           this.store.pipe(
             select(selectPluginUserDataFeatureState),
@@ -436,9 +436,9 @@ export class PluginHooksEffects {
 
   // Selector-based for the same reasons as firePersistedDataChanged$: remote
   // ops, planning, archiving and bulk actions change task, project and tag
-  // state without passing anyTaskUpdate$'s local action list. Same gate and
-  // the same reason for having no skipDuringSyncWindow: no ops are created,
-  // and the remote changes are the point.
+  // state without passing anyTaskUpdate$'s local action list. Same reason
+  // for having no skipDuringSyncWindow: no ops are created, and the remote
+  // changes are the point.
   dataChanged$ = createEffect(
     () =>
       this.syncTrigger.afterInitialSyncDoneAndDataLoadedInitially$.pipe(

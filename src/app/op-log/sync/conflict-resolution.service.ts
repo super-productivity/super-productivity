@@ -17,6 +17,7 @@ import {
   OperationLogStoreService,
 } from '../persistence/operation-log-store.service';
 import { OpLog } from '../../core/log';
+import { toLwwUpdateActionType } from '../core/lww-update-action-types';
 import { toEntityKey } from '../util/entity-key.util';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 import { SnackService } from '../../core/snack/snack.service';
@@ -38,6 +39,7 @@ import {
 import { keptCommutingReorders, rebaseKeptReorders } from './reorder-conflict.util';
 import {
   collectMultiEntityRemoteOpWinners,
+  orderReplacementDeletes,
   selectTaskReplacementCompensations,
 } from './lww-compensation-selection.util';
 import { ConflictResolutionPlannerService } from './conflict-resolution-planner.service';
@@ -248,10 +250,9 @@ export class ConflictResolutionService {
     ]);
     let localWinsRemoteOps = uniqueOpsById(lwwPartitions.localWinsRemoteOps);
     let remoteOpsToReject = [...new Set(lwwPartitions.remoteOpsToReject)];
-    const newLocalWinOps = uniqueOpsById([
-      ...lwwPartitions.newLocalWinOps,
-      ...additionalLocalIntentOps,
-    ]);
+    const newLocalWinOps = orderReplacementDeletes(
+      uniqueOpsById([...lwwPartitions.newLocalWinOps, ...additionalLocalIntentOps]),
+    );
     const { remoteWinnerAffectedEntityKeys } = lwwPartitions;
     // Keep deltas pending beside patched and time-preserving winners (#10378).
     const keptDeltas = keptLocalTimeDeltas([
@@ -280,10 +281,17 @@ export class ConflictResolutionService {
     const compensatedRemoteOps = new Map<string, Operation>();
     const compensationOpIdsToApply = new Set<string>();
 
-    // A remote UPDATE that wins over a local DELETE needs a durable recreate
-    // snapshot because the original update reducer cannot recreate a missing
-    // entity. For multi-entity operations this snapshot must be applied after
-    // the original atomic action, alongside any local-winner compensations.
+    // A remote UPDATE that wins over a local DELETE cannot recreate the missing
+    // entity through the original update reducer, and for a multi-entity row no
+    // recreate snapshot is built: `_convertToLWWUpdatesIfNeeded` refuses to
+    // rewrite multi-entity rows (#9426). Degrade like the single-entity path
+    // (onMissingBaseEntity) instead of throwing: throwing here aborts
+    // autoResolveConflictsLWW without advancing the cursor, so the same op
+    // re-downloads and wedges sync forever. The entity stays deleted on this
+    // client (logged below). Its local DELETE is rejected with the conflict's
+    // other local ops and never uploaded, so other clients keep the entity: the
+    // clients diverge on this one entity. The bulk row still applies to its
+    // other entities.
     for (const resolution of resolutions) {
       if (
         resolution.winner !== 'remote' ||
@@ -292,45 +300,18 @@ export class ConflictResolutionService {
         continue;
       }
       for (const remoteOp of resolution.conflict.remoteOps) {
-        if (getOpEntityIds(remoteOp).length <= 1 || remoteOp.opType !== OpType.Update) {
+        if (
+          getOpEntityIds(remoteOp).length <= 1 ||
+          remoteOp.opType !== OpType.Update ||
+          remoteOp.actionType === toLwwUpdateActionType(remoteOp.entityType)
+        ) {
           continue;
         }
-        const recreationOp = await this.recreationOps._createRemoteWinRecreationOp(
-          resolution.conflict,
-          remoteOp,
+        OpLog.err(
+          `ConflictResolutionService: Cannot recreate remote winner ${remoteOp.id} for ` +
+            `${resolution.conflict.entityType}:${resolution.conflict.entityId} — no base ` +
+            `entity or multi-entity conversion refused. Entity stays deleted on this client.`,
         );
-        if (recreationOp === undefined) {
-          // No recreation available: the local DELETE carries no
-          // reconstructable base entity (e.g. a legacy bulk deleteTasks op
-          // stores only taskIds), or the winner is a multi-entity row that
-          // `_convertToLWWUpdatesIfNeeded` refuses to rewrite (#9426). Degrade
-          // like the single-entity path (onMissingBaseEntity) instead of
-          // throwing: throwing here aborts autoResolveConflictsLWW without
-          // advancing the cursor, so the same op re-downloads and wedges sync
-          // forever. The entity stays locally deleted (a bounded divergence for
-          // this one entity, logged below) while the rest of the batch resolves.
-          OpLog.err(
-            `ConflictResolutionService: Cannot recreate remote winner ${remoteOp.id} for ` +
-              `${resolution.conflict.entityType}:${resolution.conflict.entityId} — no base ` +
-              `entity or multi-entity conversion refused. Entity stays deleted on this client.`,
-          );
-          continue;
-        }
-        if (recreationOp === null) {
-          continue;
-        }
-        newLocalWinOps.push(recreationOp);
-        const winners = multiEntityRemoteOpWinners.get(remoteOp.id);
-        winners?.remoteWinCompensationIds.add(recreationOp.id);
-        const subtaskOps =
-          await this.recreationOps._createSubtaskRecreationOpsFromLocalDelete(
-            resolution.conflict,
-            recreationOp,
-          );
-        for (const subtaskOp of subtaskOps) {
-          newLocalWinOps.push(subtaskOp);
-          winners?.remoteWinCompensationIds.add(subtaskOp.id);
-        }
       }
     }
 
@@ -424,8 +405,7 @@ export class ConflictResolutionService {
 
     for (const winners of multiEntityRemoteOpWinners.values()) {
       const hasMixedWinners = winners.hasLocalWinner && winners.hasRemoteWinner;
-      const needsRemoteRecreation = winners.remoteWinCompensationIds.size > 0;
-      if (!hasMixedWinners && !needsRemoteRecreation) {
+      if (!hasMixedWinners) {
         continue;
       }
       const { op: remoteOp } = winners;
@@ -439,29 +419,31 @@ export class ConflictResolutionService {
           compensatedEntityKeys.add(toEntityKey(localWinOp.entityType, entityId));
         }
       }
-      const uncoveredLocalWinnerKeys = hasMixedWinners
-        ? [...winners.localWinnerKeys].filter(
-            (entityKey) => !compensatedEntityKeys.has(entityKey),
-          )
-        : [];
+      const uncoveredLocalWinnerKeys = [...winners.localWinnerKeys].filter(
+        (entityKey) => !compensatedEntityKeys.has(entityKey),
+      );
       if (uncoveredLocalWinnerKeys.length > 0) {
-        if (!isResolvableTodayListAction(winners.op.actionType)) {
+        if (
+          !isResolvableTodayListAction(winners.op.actionType) &&
+          winners.op.actionType !== ActionType.TASK_ROUND_TIME_SPENT &&
+          winners.op.opType !== OpType.Delete
+        ) {
           throw new Error(
             `ConflictResolutionService: Cannot safely compensate mixed multi-entity winners for ${remoteOp.id}`,
           );
         }
-        // #9426: for the resolvable Today-list bulk types, a local winner
-        // without a covering snapshot means `_createLocalWinUpdateOp` found no
-        // live entity (e.g. archived meanwhile) — and the Today-list replays
-        // skip unknown task ids, so treating that entity as a plain remote win
-        // cannot overwrite live local state. Degrade (log, drop the winner
-        // key) instead of wedging the whole batch on the pre-#9426 throw, and
+        // #9426: a local winner without a covering snapshot has no live entity
+        // here (archived, or deleted with its parent or project), or a remote
+        // delete of it wins in this same batch (#10861). The replays of these
+        // bulk types skip unknown ids, so treating that entity as a plain
+        // remote win cannot overwrite live local state. Degrade (log, drop the
+        // winner key) instead of stopping this and every later sync, and
         // fall through: the compensated-remote-op flow below re-classifies the
         // row (partition booked it as a rejected loser) so its remote-win and
         // uncontested sibling entities still get it applied.
-        OpLog.err(
+        OpLog.warn(
           `ConflictResolutionService: ${uncoveredLocalWinnerKeys.length} local winner(s) of ` +
-            `Today-list op ${remoteOp.id} have no compensation snapshot; applying as remote win.`,
+            `bulk op ${remoteOp.id} have no compensation snapshot; applying as remote win.`,
         );
         for (const entityKey of uncoveredLocalWinnerKeys) {
           winners.localWinnerKeys.delete(entityKey);
@@ -506,19 +488,14 @@ export class ConflictResolutionService {
         }
       }
       compensatedRemoteOps.set(remoteOp.id, remoteOp);
-      for (const remoteWinCompensationId of winners.remoteWinCompensationIds) {
-        compensationOpIdsToApply.add(remoteWinCompensationId);
-      }
       remoteWinsOps = remoteWinsOps.filter((op) => op.id !== remoteOp.id);
       localWinsRemoteOps = uniqueOpsById([...localWinsRemoteOps, remoteOp]);
 
       for (const entityId of getOpEntityIds(remoteOp)) {
         remoteWinnerAffectedEntityKeys.add(toEntityKey(remoteOp.entityType, entityId));
       }
-      if (hasMixedWinners) {
-        for (const localWinnerKey of winners.localWinnerKeys) {
-          remoteWinnerAffectedEntityKeys.delete(localWinnerKey);
-        }
+      for (const localWinnerKey of winners.localWinnerKeys) {
+        remoteWinnerAffectedEntityKeys.delete(localWinnerKey);
       }
     }
 
@@ -1045,8 +1022,8 @@ export class ConflictResolutionService {
         new Set([...remainingLocalOpsToReject, ...keptDeltas.opIds]),
       )),
       // Plain local-win rows are not applied here, so every op applied in this
-      // batch (prefix, winners, nonconflicting) landed on top of them; applied
-      // rows (compensations, recreations) are skipped inside.
+      // batch (prefix, winners, nonconflicting) landed on top of them. Of a row
+      // that is applied (a compensation), only the ops after it did.
       ...(await this.localWinOps._reemitStaleLocalWinRows(
         writtenLocalWinOps,
         allOpsToApply,

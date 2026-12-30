@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (np.: https://www.openproject.org/)",
+    "TOKEN": "Token dostępu",
+    "HOW_TO_GET_TOKEN": "Jak zdobyć token?",
+    "PROJECT_ID": "Id projektu",
+    "PROJECT_ID_DESC": "Można znaleźć jako część adresu URL podczas przeglądania projektu w przeglądarce.",
+    "SCOPE": "Zakres",
+    "SCOPE_ALL": "Wszystkie",
+    "SCOPE_CREATED": "Utworzone przeze mnie",
+    "SCOPE_ASSIGNED": "Przypisane do mnie",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Wyświetlanie okna dialogowego śledzenia czasu w celu raportowania do OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Wymaga włączenia modułu śledzenia czasu dla projektu OpenProject.",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Wyświetlanie okna dialogowego śledzenia czasu po ukończeniu podzadań",
+    "DEFAULT_TIME": "Domyślna wartość czasu dla okna dialogowego",
+    "DEFAULT_TIME_ALL_TIME": "Wypełnij cały czas spędzony na wykonywaniu zadania",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Wypełnij cały czas spędzony minus czas zarejestrowany",
+    "DEFAULT_TIME_TODAY": "Wypełnij tylko czas spędzony dzisiaj",
+    "DEFAULT_TIME_YESTERDAY": "Wypełnij tylko czas spędzony wczoraj",
+    "TRANSITION_ON_START": "Status uruchamiania zadania",
+    "TRANSITION_ON_DONE": "Status ukończenia zadania",
+    "TRANSITION_DO_NOT": "Nie zmieniaj statusu",
+    "TRANSITION_ALWAYS_ASK": "Zawsze otwarte okno dialogowe"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Podsumowanie",
+    "TYPE": "Typ",
+    "STATUS": "Status",
+    "PRIORITY": "Priorytet",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Osoba przypisana",
+    "TIME_SPENT": "Czas spędzony",
+    "DESCRIPTION": "Opis",
+    "ATTACHMENTS": "Załączniki"
+  }
+}

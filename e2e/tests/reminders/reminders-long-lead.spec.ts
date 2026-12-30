@@ -1,6 +1,9 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { cssSelectors } from '../../constants/selectors';
-import { calendarNextMonthBtn } from '../../utils/element-helpers';
+import {
+  calendarNextMonthBtn,
+  expectCalendarDaySelected,
+} from '../../utils/element-helpers';
 import { fillTimeInput } from '../../utils/time-input-helper';
 
 const REMINDER_DIALOG = 'dialog-view-task-reminder';
@@ -41,6 +44,7 @@ test.describe('Task reminder lead times', () => {
       .filter({ hasText: new RegExp(`^\\s*${due.getDate()}\\s*$`) })
       .first()
       .click();
+    await expectCalendarDaySelected(scheduleDialog, due.getDate());
     await fillTimeInput(page, due);
 
     // refilling the time re-creates the select; wait out the old one's leave animation

@@ -5,5 +5,6 @@
   width: 100%;
   position: fixed;
   z-index: var(--z-backdrop);
-  background-color: var(--c-backdrop);
+  // Lighter than behind a dialog: the list shows the tasks that are added
+  background-color: color-mix(in srgb, var(--c-backdrop) 55%, transparent);
 }

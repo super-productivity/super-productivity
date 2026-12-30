@@ -1,24 +1,36 @@
 For all current downloads, package links, and platform-specific notes: [see the docs](https://super-productivity.com/docs/how-to/downloads-and-install/).
 
-### Tasks and planning
+## Super Productivity 20.4.0
 
-- Restore an archived task from its details, with its edits intact.
-- Search now tells you when only completed tasks match. In the schedule, you can open the full task list from the day panel.
-- Future repeats keep moved subtasks and leave out removed ones. Reminders make clear which occurrence they apply to, and dismissing a reminder keeps your task draft.
-- The add bar, calendar and time estimate dialog respect your custom day start. Editing a different day in the estimate dialog preserves time tracked while the dialog is open.
+### Tasks and time tracking
 
-### Android widgets
+- Pause recurring tasks until a date you choose. Recurring tasks also have their own context menu. (#12394, #12566)
+- Search opens in a panel over your current view. (#12393)
+- Task details now show the parent task directly below the title.
+- Track streaks for habits you want to avoid. (#12078)
+- The app asks before you take over a timer running on another device. (#12323)
+- History now uses a single column. Your daily summary links to the week in History. (#12463, #12458)
 
-- Choose a project for each widget. Tasks you add from a project widget go straight to that project. You can also show Inbox in a widget or use it as your start page.
-- The Today widget opens Today and updates when the day changes. Widget checkboxes have larger touch targets and screen reader labels, and taps to complete tasks are more reliable.
+### Mobile
 
-### Import and help
+- On Android, alarm-style reminders keep ringing until you respond. The widget can show overdue tasks or tasks with a specific tag. (#12547, #12443)
+- On iOS, tap the status bar to scroll to the top. The widget and launch screen now support dark mode. (#12345)
+- On phones, Search, Help and Settings stay pinned in the navigation drawer. (#12456)
 
-- Start an import from the first onboarding tip, then open the imported project from the summary. Import and export settings are now grouped by purpose.
-- Show or hide help text, follow links to the docs, or explore example setups in the new first-week guide.
+### Languages and integrations
 
-### Sync, privacy and integrations
+- Use Super Productivity in Hebrew with a right-to-left layout. (#11087)
+- Microsoft To Do imports now include upcoming reminders. GitLab issue descriptions appear in task notes. (#12386, #12397)
+- Find Daily Report and Vikunja in the community plugin catalog. (#12331, #10583)
 
-- When a task is marked done on one device and added to Today on another, sync keeps both changes.
-- Anonymized exports mask GitHub and CalDAV server URLs. Exported logs redact home folder paths under `/var/home`.
-- Azure DevOps issues now show acceptance criteria and system info. You can also add tags when creating tasks through MCP.
+### Self-hosting
+
+- Set up SuperSync with one Compose file and automatically generated secrets. SMTP is optional. (#12466, #12467)
+- You can use your own reverse proxy, serve the web app at `/app/` and host Plainspace alongside SuperSync. (#12473, #12470, #12567)
+
+### Fixes and performance
+
+- Fixed sync issues that could undo task completion or overwrite tracked time and note edits. (#12372, #12309)
+- Overnight calendar events now show the correct duration on each day. (#12388)
+- Fixed ISO 8601 formatting for compact task dates and device last-seen timestamps. (#11448, #11543)
+- The app starts faster. (#12334)

@@ -1,6 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { fillMarkdownEditor, markdownEditor } from '../utils/markdown-editor';
+import { waitForMenuSettled } from '../utils/waits';
 
 export const isProjectTasksRoute = (url: string): boolean =>
   /\/#\/project\/[^/]+\/tasks(?:[/?#]|$)/.test(url);
@@ -112,10 +113,17 @@ export class ProjectPage extends BasePage {
 
     // Wait for the submit button to be enabled (Angular form validation completes)
     await expect(this.submitBtn).toBeEnabled({ timeout: 5000 });
+    const urlBefore = this.page.url();
     await this.submitBtn.click();
 
     // Wait for dialog to close by waiting for input to be hidden
     await this.projectNameInput.waitFor({ state: 'hidden', timeout: 3000 }); // Increased for CI stability
+
+    // The app opens the new project only once the dialog has faded out. Wait for
+    // it, or the page changes in the middle of the caller's next steps.
+    await this.page.waitForURL(
+      ({ href }) => href !== urlBefore && isProjectTasksRoute(href),
+    );
   }
 
   async getProject(index: number): Promise<Locator> {
@@ -495,6 +503,8 @@ export class ProjectPage extends BasePage {
             try {
               await menuAddNote.waitFor({ state: 'visible', timeout: 2000 });
 
+              await waitForMenuSettled(this.page);
+
               await menuAddNote.click({ force: true });
 
               dialogOpened = true;
@@ -637,6 +647,7 @@ export class ProjectPage extends BasePage {
       .filter({ hasText: /delete/i })
       .first();
     await deleteBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
     await deleteBtn.click();
 
     // Handle confirmation dialog
@@ -678,6 +689,7 @@ export class ProjectPage extends BasePage {
     await this.page
       .locator('.mat-mdc-menu-content')
       .waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
   }
 
   /** The archived-projects row for a project, matched by its prefixed title. */

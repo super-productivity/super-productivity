@@ -1,6 +1,7 @@
-// Row of icon buttons with a short label under each ("Today · Tomorrow · …").
-// Shared by the datetime picker and the task context menu so the two rows look
-// and behave the same. Markup: `.quick-access` > `button` > `mat-icon` + label.
+// Icon buttons with a short label under each ("Today · Tomorrow · …"). The
+// datetime picker's row (`quickAccessRow`, separators between the buttons)
+// and the task context menu's captioned options (rounded, no separators)
+// share the button and label. Markup: `button` > `mat-icon` + label.
 @mixin quickAccessRow {
   display: flex;
   border-bottom: 1px solid var(--extra-border-color);
@@ -30,17 +31,23 @@
   // render the labels in Arial while the rest of the UI uses the theme font.
   font: inherit;
   color: var(--text-color);
-  // Straight edges: the hover fill meets the separators and row border
-  // instead of floating as a rounded blob inside a square grid.
+  // Straight edges, for the picker: the hover fill meets the separators and
+  // row border instead of floating as a rounded blob inside a square grid.
   border-radius: 0;
   cursor: pointer;
   transition: background-color var(--transition-duration-s) ease;
 
-  // Touch has no hover, so :active carries the tap feedback the Material
-  // ripple used to provide.
   -webkit-tap-highlight-color: transparent;
 
-  &:hover,
+  // Hover only where a pointer can hover: touch keeps `:hover` on the last
+  // tapped button, where the tint reads like a selection. `:active` gives the
+  // touch-down feedback (the pattern of `interactiveHighlight`).
+  @media (hover: hover) {
+    &:hover {
+      background-color: $hoverBg;
+    }
+  }
+
   &:active {
     background-color: $hoverBg;
   }

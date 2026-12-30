@@ -1,13 +1,16 @@
 # Survey 2026: open feature gaps from the first-week answers
 
-> **Status: Decided 2026-11-11.** Three small builds and one already-decided
-> piece go ahead; everything else is declined or handed to the clarity work.
-> Nothing in this note is built yet.
+> **Status: Implemented** (verified 2026-12-15 against `63f778da81`). All four
+> decided builds have merged on `master`: Gap 10 deadline card opens task
+> (`1a7c90966c`), Gap 8 overdue tasks in Schedule day panel (#11703), Gap 6
+> detach one future recurring occurrence (#11700), and Gaps 8 & 9 Schedule tray
+> mode for untimed tasks (#11712, follow-ups #11717, #12065). Everything else
+> remains declined or handed to the clarity work.
 >
 > **Owner / tracking:** #11694 (detach action), #10853 (deadline card),
 > #9402 / #6252 / #5614 (tray), #11695 (overlap report).
 >
-> **Last verified against the code:** 2026-11-11 (`7438162574`, v20.0.0)
+> **Last verified against the code:** 2026-12-15 (`63f778da81`)
 >
 > **Removal condition:** delete once each build below has an issue or a merged
 > PR that records its decision.

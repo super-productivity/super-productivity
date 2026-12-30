@@ -13,7 +13,6 @@ import { OperationLogSnapshotService } from './operation-log-snapshot.service';
 import { TabSeqFrontierService } from './tab-seq-frontier.service';
 import { OperationLogCompactionService } from './operation-log-compaction.service';
 import { OperationLogRecoveryService } from './operation-log-recovery.service';
-import { SyncHydrationService } from './sync-hydration.service';
 import { ArchiveMigrationService } from './archive-migration.service';
 import { OpLog } from '../../core/log';
 import { withoutReducerRejected } from './without-reducer-rejected.util';
@@ -86,7 +85,6 @@ export class OperationLogHydratorService {
   private snapshotService = inject(OperationLogSnapshotService);
   private compactionService = inject(OperationLogCompactionService);
   private recoveryService = inject(OperationLogRecoveryService);
-  private syncHydrationService = inject(SyncHydrationService);
   private archiveMigrationService = inject(ArchiveMigrationService);
 
   // Track if schema migration ran during this hydration (requires validation)

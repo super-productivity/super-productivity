@@ -120,6 +120,7 @@
       (click)="panel.scheduleTask(task, $event)"
       [title]="T.F.TASK.CMP.EDIT_SCHEDULED | translate"
       class="ico-btn schedule-btn"
+      [class.has-year-badge]="task.dueWithTime | dateHasOtherYear: todayDateStr()"
       [attr.data-scheduled-date-color]="scheduledDateColor(task)"
       color=""
       mat-icon-button
@@ -127,7 +128,7 @@
       <mat-icon>alarm</mat-icon>
       <div
         class="time-badge"
-        [innerHTML]="task.dueWithTime | shortPlannedAt"
+        [innerHTML]="task.dueWithTime | shortPlannedAt: false : todayDateStr()"
       ></div>
     </button>
   }
@@ -136,12 +137,13 @@
       (click)="panel.scheduleTask(task, $event)"
       [title]="T.F.TASK.CMP.SCHEDULE | translate"
       class="ico-btn schedule-btn"
+      [class.has-year-badge]="task.dueDay | dateHasOtherYear: todayDateStr()"
       [attr.data-scheduled-date-color]="scheduledDateColor(task)"
       color=""
       mat-icon-button
     >
       <mat-icon>today</mat-icon>
-      <div class="time-badge">{{ task.dueDay | localDateStr }}</div>
+      <div class="time-badge">{{ task.dueDay | localDateStr: todayDateStr() }}</div>
     </button>
   }
   @if (task.deadlineWithTime || task.deadlineDay) {
@@ -149,6 +151,9 @@
       (click)="panel.editDeadline(task, $event)"
       [title]="T.F.TASK.ADDITIONAL_INFO.DEADLINE | translate"
       class="ico-btn schedule-btn"
+      [class.has-year-badge]="
+        task.deadlineWithTime || task.deadlineDay | dateHasOtherYear: todayDateStr()
+      "
       [attr.data-scheduled-date-color]="deadlineColor(task)"
       color=""
       mat-icon-button
@@ -157,7 +162,7 @@
       @if (task.deadlineWithTime) {
         <div
           class="time-badge"
-          [innerHTML]="task.deadlineWithTime | shortPlannedAt"
+          [innerHTML]="task.deadlineWithTime | shortPlannedAt: false : todayDateStr()"
         ></div>
       } @else {
         <div class="time-badge">

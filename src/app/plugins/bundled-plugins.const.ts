@@ -19,6 +19,8 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/redmine-issue-provider',
   'assets/bundled-plugins/nextcloud-deck-issue-provider',
   'assets/bundled-plugins/gitlab-issue-provider',
+  'assets/bundled-plugins/open-project-issue-provider',
+  'assets/bundled-plugins/caldav-issue-provider',
   'assets/bundled-plugins/brain-dump',
   'assets/bundled-plugins/voice-reminder',
   'assets/bundled-plugins/google-calendar-provider',
@@ -31,6 +33,12 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/parallel-code',
   'assets/bundled-plugins/ai-command',
   'assets/bundled-plugins/invoicing',
+  'assets/bundled-plugins/task-dependencies',
+] as const;
+
+export const DISCOVERED_PLUGIN_PATHS = [
+  ...BUNDLED_PLUGIN_PATHS,
+  'assets/bundled-plugins/ai-productivity-prompts', // discover-only
 ] as const;
 
 // Reserved ids: an uploaded plugin may not reuse a bundled plugin's manifest id (it would
@@ -49,6 +57,7 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'azure-devops-issue-provider',
   'brain-dump',
   'caldav-calendar-provider',
+  'caldav-issue-provider',
   'clickup-issue-provider',
   'doc-mode',
   'gitea-issue-provider',
@@ -59,10 +68,12 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'linear-issue-provider',
   'ms-todo-import',
   'nextcloud-deck-issue-provider',
+  'open-project-issue-provider',
   'parallel-code',
   'procrastination-buster',
   'redmine-issue-provider',
   'sync-md',
+  'task-dependencies',
   'ticktick-import',
   'todoist-import',
   'trello-issue-provider',
@@ -95,6 +106,7 @@ export const BUNDLED_PLUGIN_TABS: ReadonlyMap<string, BundledPluginTab> = new Ma
   ['parallel-code', 'integrations'],
   ['procrastination-buster', 'features'],
   ['sync-md', 'integrations'],
+  ['task-dependencies', 'features'],
   ['ticktick-import', 'integrations'],
   ['todoist-import', 'integrations'],
   ['voice-reminder', 'features'],

@@ -2,6 +2,11 @@
  * This file includes polyfills needed by Angular and is loaded before the app.
  * You can add your own extra polyfills to this file.
  *
+ * angular.json names it without its extension ("./src/polyfills"): the builder
+ * takes any polyfill given as a .ts or .js file for zone.js and then compiles
+ * async/await down to generators across the whole app, which slowed startup
+ * by about a fifth.
+ *
  * This file is divided into 2 sections:
  *   1. Browser polyfills. These are applied before loading Angular and are sorted by browsers.
  *   2. Application imports. Files imported after Angular that should be loaded before your main

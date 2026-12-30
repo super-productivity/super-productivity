@@ -51,6 +51,10 @@ test('Escape during the start launch keeps the focus session', async ({
   await expect(page.locator('focus-mode-task-selector')).toHaveCount(0);
 
   await overlay.locator('.play-button').click();
+  // The hovered button's tooltip swallows Escape until the launch disables the
+  // button, some 30ms after the click. No user is that fast, but the test is.
+  await expect(overlay.locator('.play-button:enabled')).toHaveCount(0);
+  await expect(page.locator('mat-tooltip-component')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await expect(overlay).toHaveCount(0);

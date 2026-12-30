@@ -972,7 +972,8 @@ const showActiveUsers = async (args: string[]): Promise<void> => {
       }
     }
 
-    // Users who never synced (no device ever registered)
+    // Device rows are deleted after the retention window, so this also counts
+    // lapsed users — not just those who never synced.
     const neverSynced: CountRow[] = await prisma.$queryRaw`
       SELECT COUNT(*) as count
       FROM users u
@@ -980,7 +981,7 @@ const showActiveUsers = async (args: string[]): Promise<void> => {
       WHERE d.user_id IS NULL;
     `;
     console.log(
-      `\nUsers who never registered a device: ${Number(neverSynced[0]?.count ?? 0)}`,
+      `\nUsers with no device seen in ${RETENTION_WINDOW_DAYS} days: ${Number(neverSynced[0]?.count ?? 0)}`,
     );
   } catch (error) {
     reportMonitoringError('Error fetching active users:', error);

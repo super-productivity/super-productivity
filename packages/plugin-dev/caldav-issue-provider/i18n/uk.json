@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Назва ресурсу CalDav (календар)",
+    "CALDAV_URL": "CalDav URL (базовий URL)",
+    "CALDAV_USER": "Ваше ім'я користувача CalDav",
+    "CALDAV_PASSWORD": "Ваш пароль CalDav",
+    "CATEGORY_FILTER": "Категорія для фільтрації завдань (залиште порожнім, якщо не потрібно)",
+    "IS_ADD_SUB_TASKS": "Також імпортувати підзавдання, коли додано завдання",
+    "POLL_INTERVAL_MINUTES": "Інтервал опитування (хвилини)",
+    "DELETE_ON_SERVER": "Видаляти завдання CalDAV, коли видаляється пов’язане завдання",
+    "DELETE_ON_SERVER_DESC": "Лише завдання, видалені в Super Productivity. Окреме завдання видаляється на сервері після завершення періоду скасування; кілька вибраних завдань — одразу після підтвердження."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Підсумок",
+    "START": "Почати",
+    "DUE": "Термін виконання",
+    "DESCRIPTION": "Опис",
+    "STATUS": "Статус",
+    "LOCATION": "Місце",
+    "LABELS": "Мітки"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Календар \"{{calendarName}}\" не знайдено",
+    "CALENDAR_READ_ONLY": "CalDav: Календар \"{{calendarName}}\" доступний лише для читання"
+  }
+}

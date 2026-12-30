@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Basic e2e coverage for the Sections feature.
@@ -46,9 +47,8 @@ test.describe('Sections', () => {
   const clickAddSection = async (
     page: import('@playwright/test').Page,
   ): Promise<void> => {
-    const menu = page.getByRole('menu');
-    await expect(menu).not.toHaveClass(/mat-menu-panel-animating/);
-    await menu.getByRole('menuitem', { name: 'Add Section' }).click();
+    await waitForMenuSettled(page);
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Add Section' }).click();
   };
 
   /** Fill the dialog-prompt input and submit. */
@@ -266,6 +266,7 @@ test.describe('Sections', () => {
 
     // Open the section's per-section menu and click Edit.
     await section.getByRole('button', { name: 'Section options', exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Edit' }).click();
 
     const dialog = page.locator('mat-dialog-container');
@@ -294,6 +295,7 @@ test.describe('Sections', () => {
     await expect(section).toBeVisible();
 
     await section.getByRole('button', { name: 'Section options', exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Delete' }).click();
 
     const confirm = page.locator('dialog-confirm');
@@ -741,7 +743,17 @@ test.describe('Sections', () => {
     await clickAddSection(page);
     await submitPromptDialog(page, 'Persistent');
 
-    await expect(sectionByTitle(page, 'Persistent')).toBeVisible();
+    const section = sectionByTitle(page, 'Persistent');
+    await section
+      .getByRole('button', { name: 'Add task to Persistent', exact: true })
+      .click();
+    const input = section.locator('add-task-bar .main-input');
+    await input.fill('Inside');
+    await input.press('Enter');
+    await expect(section.locator('task .task-title')).toHaveText(['Inside']);
+    await input.press('Escape');
+    await section.locator('.collapsible-header').click();
+    await expect(section.locator('.collapsible-panel')).toBeHidden();
 
     // Reload — the project view re-hydrates from IndexedDB.
     await page.reload();
@@ -751,7 +763,13 @@ test.describe('Sections', () => {
     // section list is what's rendered.
     await projectPage.navigateToProjectByName('Test Project');
 
-    await expect(sectionByTitle(page, 'Persistent')).toBeVisible({ timeout: 10000 });
+    // Still collapsed: its rows are only built by the first expand after a load.
+    await expect(section.locator('.collapsible-title')).toHaveText('Persistent (1)', {
+      timeout: 10000,
+    });
+    await expect(section.locator('.collapsible-panel')).toBeHidden();
+    await section.locator('.collapsible-header').click();
+    await expect(section.locator('task .task-title')).toHaveText(['Inside']);
   });
   test('header "+" adds a task straight into the section', async ({
     page,
@@ -775,6 +793,39 @@ test.describe('Sections', () => {
 
     await expect(section.locator('task .task-title')).toHaveText(['Inside']);
     await expect(page.locator('.no-section task .task-title')).toHaveText([/Outside$/]);
+  });
+
+  test('one key press moves a task past the tasks of a section', async ({
+    page,
+    workViewPage,
+    projectPage,
+  }) => {
+    await setupTestProject(workViewPage, projectPage);
+    await workViewPage.addTask('Last');
+    await openProjectContextMenu(page);
+    await clickAddSection(page);
+    await submitPromptDialog(page, 'Errands');
+    const section = sectionByTitle(page, 'Errands');
+    await section
+      .getByRole('button', { name: 'Add task to Errands', exact: true })
+      .click();
+    const input = section.locator('add-task-bar .main-input');
+    await input.fill('Inside');
+    await input.press('Enter');
+    await expect(section.locator('task .task-title')).toHaveText(['Inside']);
+    await input.press('Escape');
+    await expect(section.locator('add-task-bar')).toHaveCount(0);
+
+    // New tasks go to the top, so the project now holds First, Inside, Last.
+    await workViewPage.addTask('First');
+    const outside = page.locator('.no-section task');
+    await expect(outside.locator('.task-title')).toHaveText([/First$/, /Last$/]);
+
+    const first = outside.filter({ hasText: 'First' });
+    await first.focus();
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Control+Shift+ArrowDown');
+    await expect(outside.locator('.task-title')).toHaveText([/Last$/, /First$/]);
   });
 
   test('header "+" on another section moves the open add bar in one click', async ({

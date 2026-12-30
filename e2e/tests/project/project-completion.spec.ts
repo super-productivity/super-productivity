@@ -37,7 +37,7 @@ test.describe('Project completion', () => {
     // The unfinished task triggers the resolve prompt → mark it done
     const resolveDialog = page.locator('dialog-complete-resolve-tasks');
     await expect(resolveDialog).toBeVisible();
-    await resolveDialog.getByRole('button', { name: /mark as done/i }).click();
+    await resolveDialog.getByRole('button', { name: /mark as completed/i }).click();
 
     // Confirm before final completion
     const confirmDialog = page.locator('dialog-confirm');

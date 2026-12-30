@@ -28,6 +28,7 @@ import {
   MentionNode,
   TextInputElement,
 } from './mention-types';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 // Custom types for mention events
 interface CustomKeyboardEvent extends KeyboardEvent {
@@ -60,7 +61,6 @@ const KEY_BUFFERED = 229;
     '(input)': 'inputHandler($event)',
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '(blur)': 'blurHandler($event)',
-    autocomplete: 'off',
   },
   standalone: true,
 })
@@ -279,7 +279,7 @@ export class MentionDirective implements OnChanges {
   ): boolean | undefined {
     this.lastKeyCode = event.keyCode || 0;
 
-    if (event.isComposing || event.keyCode === KEY_BUFFERED) {
+    if (isImeKeyEvent(event)) {
       return undefined;
     }
 

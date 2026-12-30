@@ -144,7 +144,12 @@ describe('BackgroundExitSyncService', () => {
     ['no provider is ready', () => isReady$.next(false)],
     [
       'manual-only sync is on',
-      () => syncCfg$.next({ ...syncCfg$.getValue(), isManualSyncOnly: true }),
+      () =>
+        syncCfg$.next({
+          syncProvider: SyncProviderId.WebDAV,
+          isManualSyncOnly: true,
+          syncInterval: 60000,
+        }),
     ],
     [
       'a file provider has its interval off',

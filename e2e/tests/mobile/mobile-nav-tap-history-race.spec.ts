@@ -17,7 +17,7 @@ test.describe('Mobile nav tap vs drawer history pop', () => {
 
     await page.locator('mobile-bottom-nav .tour-navMenuBtn').tap();
     const drawer = page.locator('.nav-sidenav.mobile');
-    await expect(drawer.locator('.mobile-menu-close')).toBeVisible();
+    await expect(page.locator('.nav-backdrop-mobile')).toHaveCount(1);
     // Let the enter animation finish so the tap is not ignored (#10820).
     await page.waitForTimeout(500);
 

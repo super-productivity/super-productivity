@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Ana bilgisayar (ör.: https://www.openproject.org/)",
+    "TOKEN": "Erişim Jetonu",
+    "HOW_TO_GET_TOKEN": "Bir token nasıl alınır?",
+    "PROJECT_ID": "Proje Kimliği",
+    "PROJECT_ID_DESC": "Projeyi Tarayıcıda görüntülerken URL'nin bir parçası olarak bulunabilir.",
+    "SCOPE": "Kapsam",
+    "SCOPE_ALL": "Herşey",
+    "SCOPE_CREATED": "Benim tarafımdan oluşturuldu",
+    "SCOPE_ASSIGNED": "Bana Atanan",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "OpenProject'e rapor vermek için zaman izleme iletişim kutusunu göster",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "OpenProject projesi için etkinleştirilecek zaman izleme modülünü gerektirir",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Alt görevler tamamlandığında zaman izleme iletişim kutusunu göster",
+    "DEFAULT_TIME": "İletişim kutusu için varsayılan zaman değeri",
+    "DEFAULT_TIME_ALL_TIME": "Göreve harcanan tüm zamanı doldurun",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Harcanan tüm zamanı eksi günlüğe kaydedilen zamanı doldurun",
+    "DEFAULT_TIME_TODAY": "Yalnızca bugün harcanan zamanı doldurun",
+    "DEFAULT_TIME_YESTERDAY": "Yalnızca dün harcanan zamanı doldurun",
+    "TRANSITION_ON_START": "Görev başlatma durumu",
+    "TRANSITION_ON_DONE": " Görevi tamamlama durumu ",
+    "TRANSITION_DO_NOT": "Geçiş yapma",
+    "TRANSITION_ALWAYS_ASK": "İletişim kutusunu her zaman aç"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Özet",
+    "TYPE": "Tür",
+    "STATUS": "Durum",
+    "PRIORITY": "Öncelik",
+    "AUTHOR": "Yazar",
+    "ASSIGNEE": "Atanan",
+    "TIME_SPENT": "Geçen Zaman",
+    "DESCRIPTION": "Açıklama",
+    "ATTACHMENTS": "Ekler"
+  }
+}

@@ -562,12 +562,18 @@ describe('monitor quota SQL (PGlite)', () => {
     const previousArgv = process.argv;
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     process.argv = ['node', 'monitor', 'quota'];
+    // The CLI reads the wall clock; pin it to the fixtures' NOW, otherwise every
+    // heartbeat falls outside the 30-day window once NOW is a month old.
+    // Fake only Date so PGlite/Prisma timers stay real.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
     try {
       await import('../scripts/monitor');
       await vi.waitFor(() => expect(mocks.prisma.$disconnect).toHaveBeenCalled());
       expect(consoleError).not.toHaveBeenCalled();
       expect(tables()).toHaveLength(3);
     } finally {
+      vi.useRealTimers();
       process.argv = previousArgv;
     }
   });

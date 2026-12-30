@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { DateTimeLocale } from '../../../core/locale.constants';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
@@ -37,8 +37,9 @@ describe('IssueContentComponent', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [IssueContentComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [IssueContentComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskService },
         {
           provide: DateTimeFormatService,
@@ -70,6 +71,7 @@ describe('IssueContentComponent', () => {
             type: 'link',
             linkField: 'links.html',
           },
+          { field: 'labels', label: 'Labels', type: 'list', hideEmpty: true },
         ],
         commentsConfig: {
           authorField: 'user.login',
@@ -124,6 +126,22 @@ describe('IssueContentComponent', () => {
     ).toBe(false);
     expect(titleField.getLink?.(populatedIssue)).toBe('https://example.com/issues/1');
     expect(titleField.getLink?.(emptyIssue)).toBe('');
+  });
+
+  it('renders list values as comma-separated text that survives copying', () => {
+    fixture.componentRef.setInput('issueData', {
+      id: '1',
+      title: 'Labelled',
+      labels: ['bug', { name: 'sync', description: 'Sync area' }],
+    } as unknown as IssueData);
+    fixture.detectChanges();
+
+    const cells: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.issue-table td'),
+    );
+    const labelsCell = cells[cells.length - 1];
+    expect(labelsCell.textContent?.trim()).toBe('bug, sync');
+    expect(labelsCell.querySelector('[title="Sync area"]')?.textContent).toBe('sync');
   });
 
   it('reads comment author, body, created, and avatar via dotted paths', () => {

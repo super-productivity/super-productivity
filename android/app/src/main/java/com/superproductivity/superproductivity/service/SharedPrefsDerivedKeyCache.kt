@@ -34,8 +34,8 @@ fun buildPayloadDecryptor(
 
 /**
  * Persists Argon2id-derived keys in [BackgroundSyncCredentialStore]'s
- * EncryptedSharedPreferences so the seconds-long KDF runs once per remote
- * session salt instead of on every worker wake-up. Stored as a JSON list of
+ * EncryptedSharedPreferences so the seconds-long KDF runs once per
+ * remote salt instead of on every worker wake-up. Stored as a JSON list of
  * [saltB64, keyB64] pairs under a single pref key; the store drops that key
  * whenever the E2EE password changes.
  */
@@ -45,7 +45,7 @@ class SharedPrefsDerivedKeyCache(context: Context) : DerivedKeyCache {
         private const val TAG = "DerivedKeyCache"
 
         /**
-         * Each remote (device, process session) contributes one salt; a handful
+         * Each remote device contributes one salt (older app versions: one per start); a handful
          * of active devices is the realistic ceiling, so a small cap suffices.
          */
         private const val MAX_CACHED_KEYS = 12

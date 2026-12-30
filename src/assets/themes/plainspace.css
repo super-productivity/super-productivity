@@ -315,7 +315,8 @@ body.isDarkTheme {
 /* Serif titles, as on plainspace.org; body text stays sans. Themes can't
    bundle fonts (no remote resources), so Fraunces only applies when installed
    and the stack falls back to system serifs. The :not() list mirrors the base
-   heading rule in page.scss — fewer of them and that rule's specificity wins. */
+   heading rule's exclusions in page.scss, so Material dialog and card titles
+   keep Material's font. */
 body
   :is(h1, h2, h3):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(
     .mat-mdc-card-title

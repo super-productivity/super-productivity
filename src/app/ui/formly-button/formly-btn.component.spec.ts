@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { Log } from '../../core/log';
 import { FormlyBtnComponent } from './formly-btn.component';
 
@@ -52,8 +52,8 @@ describe('FormlyBtnComponent', () => {
         FormlyModule.forRoot({
           types: [{ name: 'btn', component: FormlyBtnComponent, wrappers: [] }],
         }),
-        TranslateModule.forRoot(),
       ],
+      providers: [provideTranslateService()],
     }).compileComponents();
   });
 

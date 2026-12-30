@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { SyncLog } from '../../../core/log';
 import { T } from '../../../t.const';
 import {
@@ -83,12 +83,9 @@ describe('DialogSyncSetupComponent', () => {
     spyOn(SyncLog, 'warn');
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogSyncSetupComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogSyncSetupComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: SuperSyncConnectService, useValue: connect },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: matDialog },
@@ -234,6 +231,28 @@ describe('DialogSyncSetupComponent', () => {
     certTrust.setPendingConfig.and.resolveTo();
     expect(connect.start).not.toHaveBeenCalled();
     expectStartWarning('certificate setup', null);
+  });
+
+  // #12218: a server whose certificate isn't issued yet fails the TLS handshake
+  ['SSLHandshakeException', 'SSLPeerUnverifiedException', 'SSLProtocolException'].forEach(
+    (code) => {
+      it(`names the secure connection as the problem for Android's ${code}`, async () => {
+        connect.start.and.rejectWith(
+          Object.assign(new Error('handshake failed for private.example'), { code }),
+        );
+        await component.signIn();
+        expect(component.step()).toBe('choose');
+        expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED_TLS);
+      });
+    },
+  );
+
+  it('keeps "couldn\'t reach" when the server refuses the connection', async () => {
+    connect.start.and.rejectWith(
+      Object.assign(new Error('failed to connect'), { code: 'ConnectException' }),
+    );
+    await component.signIn();
+    expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED);
   });
 
   it('keeps the generic fetch diagnostic a browser can report', async () => {

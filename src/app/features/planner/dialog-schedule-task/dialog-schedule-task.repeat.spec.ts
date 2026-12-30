@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { DialogScheduleTaskComponent } from './dialog-schedule-task.component';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -69,12 +73,9 @@ describe('DialogScheduleTaskComponent — repeat field', () => {
     spyOn(DialogScheduleTaskComponent.prototype, 'ngAfterViewInit').and.stub();
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogScheduleTaskComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogScheduleTaskComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {},
           selectors: [

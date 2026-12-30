@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { openNotesEditor } from '../../utils/markdown-editor';
 import { cssSelectors } from '../../constants/selectors';
 
 const { DETAIL_PANEL, DETAIL_PANEL_BTN } = cssSelectors;
@@ -29,12 +30,12 @@ test.describe('Notes icon opens the notes section (#9850)', () => {
     await taskPage.openTaskDetail(task);
 
     const detailPanel = page.locator(DETAIL_PANEL);
-    const noteMarkdown = detailPanel.locator('inline-markdown').first();
-    // On desktop a fresh task already shows the notes section expanded, so the
-    // note can be typed through the inline editor; blur persists it. The editor
+    // A fresh task shows a notes placeholder row; opening it mounts the inline
+    // editor so the note can be typed; blur persists it. The editor
     // is CodeMirror (#9910), so type into it rather than filling a textarea —
     // and Tab still blurs, because the list-indent binding declines outside a
     // list and lets the browser's default focus move through.
+    const noteMarkdown = await openNotesEditor(detailPanel);
     const editor = noteMarkdown.locator('.cm-content');
     await editor.click();
     await page.keyboard.type(NOTE_TEXT);
@@ -49,13 +50,11 @@ test.describe('Notes icon opens the notes section (#9850)', () => {
 
     await task.locator(DETAIL_PANEL_BTN).click();
     await expect(detailPanel).toBeVisible();
-    // Before the fix the notes section stayed collapsed in the bottom sheet.
-    // mat-expansion-panel keeps collapsed content in the DOM (hidden, height 0),
-    // so check the expanded state itself, not just that the text exists.
+    // The notes section is no longer a collapsible expansion panel; the
+    // equivalent of "expanded" is the editor being visible with the saved note.
     const notesItem = detailPanel.locator('task-detail-item', {
       has: page.locator('inline-markdown'),
     });
-    await expect(notesItem.locator('mat-expansion-panel')).toHaveClass(/mat-expanded/);
     await expect(notesItem.locator('inline-markdown')).toBeVisible();
     await expect(notesItem.locator('inline-markdown')).toContainText(NOTE_TEXT);
   });

@@ -1,6 +1,6 @@
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskPriorityIndicatorComponent } from './task-priority-indicator.component';
 import { TASK_PRIORITY_ICONS, TASK_PRIORITY_LABEL_KEY } from '../task-priority.const';
 import { Task, TaskPriority } from '../task.model';
@@ -30,8 +30,11 @@ describe('TaskPriorityIndicatorComponent', () => {
   beforeEach(() => {
     cfg = signal<{ tasks?: Partial<TasksConfig> } | undefined>(undefined);
     TestBed.configureTestingModule({
-      imports: [TaskPriorityIndicatorComponent, TranslateModule.forRoot()],
-      providers: [{ provide: GlobalConfigService, useValue: { cfg } }],
+      imports: [TaskPriorityIndicatorComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: GlobalConfigService, useValue: { cfg } },
+      ],
     });
   });
 
@@ -45,7 +48,7 @@ describe('TaskPriorityIndicatorComponent', () => {
     it(`labels priority ${priority} for screen readers`, () => {
       const el = icon(create(priority))!;
 
-      // With `TranslateModule.forRoot()` and no loader the pipe echoes the key.
+      // With `provideTranslateService()` and no loader the pipe echoes the key.
       expect(el.getAttribute('role')).toBe('img');
       expect(el.getAttribute('aria-label')).toBe(TASK_PRIORITY_LABEL_KEY[priority]);
       // MatIcon force-sets aria-hidden="true" unless a static value is present.

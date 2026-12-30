@@ -33,8 +33,9 @@ test.describe('Repeat Task - timezone change', () => {
       timezoneId: 'America/Los_Angeles',
     });
     // June 15, 12:00 in Los Angeles.
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T19:00:00Z'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     await workViewPage.addTask(taskTitle);

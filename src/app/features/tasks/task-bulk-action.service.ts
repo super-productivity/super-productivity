@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
 import { TaskService } from './task.service';
+import { TaskDuplicateService } from './task-duplicate.service';
 import { TaskSchedulingService } from './task-scheduling.service';
 import { TaskMultiSelectService } from './task-multi-select.service';
 import { TaskMoveToProjectService } from './task-move-to-project.service';
@@ -29,12 +30,11 @@ import {
 import { DialogDeadlineComponent } from './dialog-deadline/dialog-deadline.component';
 import { T } from '../../t.const';
 import { getDbDateStr } from '../../util/get-db-date-str';
-import { getDateTimeFromClockString } from '../../util/get-date-time-from-clock-string';
 import { isValidSplitTime } from '../../util/is-valid-split-time';
 import { combineDateAndTime } from '../../util/combine-date-and-time';
 import { getRepeatDueWithTime } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { truncate } from '../../util/truncate';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from './util/remind-option-to-milliseconds';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
 import { playDoneSound } from './util/play-done-sound';
 import {
@@ -61,6 +61,7 @@ import { ADD_TASK_INLINE_BTN_SELECTOR } from '../planner/add-task-inline/add-tas
 import { TASK_CARD_LIST_ADD_BTN_SELECTOR } from './task-card-list.token';
 import { getNextPlannerAddButton } from '../planner/get-next-planner-add-button';
 import { IssueSyncStateService } from '../issue/two-way-sync/issue-sync-state.service';
+import { getProjectDisplayTitle } from '../../util/get-project-display-title.util';
 
 interface DateTimePick {
   date: Date | null;
@@ -83,6 +84,7 @@ interface DateTimePick {
 export class TaskBulkActionService {
   private readonly _store = inject(Store);
   private readonly _taskService = inject(TaskService);
+  private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _moveToProjectService = inject(TaskMoveToProjectService);
@@ -130,6 +132,30 @@ export class TaskBulkActionService {
   readonly hasEstimatable = computed(() =>
     this.selectedTasks().some((t) => !t.subTaskIds.length),
   );
+
+  async duplicateSelected(): Promise<void> {
+    const tasks = dedupeSubtasksOfSelectedParents(this._resolveInVisualOrder());
+    if (!tasks.length) {
+      this._snackNothingToDo();
+      return;
+    }
+    await this._runSuppressed(() => {
+      for (const selectedTask of tasks) {
+        const entities = this._taskEntities();
+        const task = entities[selectedTask.id];
+        if (!task) continue;
+        this._taskDuplicateService.duplicate(
+          {
+            ...task,
+            subTasks: task.subTaskIds
+              .map((id) => entities[id])
+              .filter((child): child is Task => !!child),
+          },
+          true,
+        );
+      }
+    });
+  }
 
   // ---- DONE -------------------------------------------------------------
 
@@ -310,7 +336,11 @@ export class TaskBulkActionService {
         'MOVED_TO_PROJECT',
         movedCount,
         skippedSubtasks.length,
-        { projectTitle: project?.title ?? '' },
+        {
+          projectTitle: project
+            ? getProjectDisplayTitle(project, this._translateService)
+            : '',
+        },
         'forward',
       );
     }
@@ -398,7 +428,12 @@ export class TaskBulkActionService {
     await this.scheduleFor(result as DateTimePick, tasks);
   }
 
-  async scheduleFor(pick: DateTimePick, tasksArg?: Task[]): Promise<void> {
+  /** `isIndirectDateChange`: a board move, not a date the user picked. */
+  async scheduleFor(
+    pick: DateTimePick,
+    tasksArg?: Task[],
+    isIndirectDateChange: boolean = false,
+  ): Promise<void> {
     const tasks = tasksArg ?? this._resolveInVisualOrder().filter((t) => !t.isDone);
     if (!pick.date || !tasks.length) {
       return;
@@ -430,6 +465,7 @@ export class TaskBulkActionService {
             timedDue,
             task.repeatCfgId ? toPersistableRemindOption(remindOption) : remindOption,
             false,
+            isIndirectDateChange,
           );
           applied++;
         } else if (
@@ -448,6 +484,7 @@ export class TaskBulkActionService {
             due.getTime(),
             defaultRemindOption,
             false,
+            isIndirectDateChange,
           );
           applied++;
         } else if (day === todayStr) {
@@ -456,7 +493,12 @@ export class TaskBulkActionService {
           todayIds.push(task.id);
         } else if (task.dueDay !== day) {
           this._store.dispatch(
-            PlannerActions.planTaskForDay({ task, day, isShowSnack: false }),
+            PlannerActions.planTaskForDay({
+              task,
+              day,
+              isShowSnack: false,
+              ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
+            }),
           );
           applied++;
         }
@@ -560,47 +602,39 @@ export class TaskBulkActionService {
       await this.removeDeadline();
       return;
     }
-    await this._runSuppressed(() => {
-      tasks.forEach((task) => {
-        if (pick.time && isValidSplitTime(pick.time)) {
-          const deadlineWithTime = getDateTimeFromClockString(
-            pick.time,
-            pick.date as Date,
-          );
-          const deadlineRemindAt =
-            pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
-              ? remindOptionToMilliseconds(deadlineWithTime, pick.remindOption)
-              : undefined;
-          this._store.dispatch(
-            TaskSharedActions.setDeadline({
-              taskId: task.id,
-              deadlineWithTime,
-              deadlineRemindAt,
-              ...getDeadlineAutoPlanFields(
-                this._dateService,
-                undefined,
-                deadlineWithTime,
-              ),
-            }),
-          );
-        } else {
-          const deadlineDay = getDbDateStr(pick.date as Date);
-          this._store.dispatch(
-            TaskSharedActions.setDeadline({
-              taskId: task.id,
-              deadlineDay,
-              ...getDeadlineAutoPlanFields(this._dateService, deadlineDay),
-            }),
-          );
-        }
-      });
-    });
-    const date =
+    const deadlineWithTime =
       pick.time && isValidSplitTime(pick.time)
-        ? this._datePipe.transform(
-            getDateTimeFromClockString(pick.time, pick.date as Date),
-            'short',
+        ? getRepeatDueWithTime(
+            pick.time,
+            pick.date,
+            this._dateService.getStartOfNextDayDiffMs(),
           )
+        : undefined;
+    const deadline =
+      deadlineWithTime !== undefined
+        ? {
+            deadlineWithTime,
+            deadlineRemindAt:
+              pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
+                ? getRemindAtForPickedTime(deadlineWithTime, pick.remindOption)
+                : undefined,
+          }
+        : { deadlineDay: getDbDateStr(pick.date) };
+    const autoPlan = getDeadlineAutoPlanFields(
+      this._dateService,
+      deadline.deadlineDay,
+      deadlineWithTime,
+    );
+    await this._runSuppressed(() =>
+      tasks.forEach((task) =>
+        this._store.dispatch(
+          TaskSharedActions.setDeadline({ taskId: task.id, ...deadline, ...autoPlan }),
+        ),
+      ),
+    );
+    const date =
+      deadlineWithTime !== undefined
+        ? this._datePipe.transform(deadlineWithTime, 'short')
         : this._datePipe.transform(pick.date, 'shortDate');
     this._snack('DEADLINE_SET', tasks.length, { date: date || '' }, 'flag');
     this._finish();

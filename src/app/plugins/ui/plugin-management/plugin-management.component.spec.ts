@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -18,6 +18,7 @@ import { PluginService } from '../../plugin.service';
 import { PluginState } from '../../plugin-state.model';
 import {
   isPluginListed,
+  matchesPluginSearch,
   PLUGIN_TAB_INDEX,
   PluginManagementComponent,
 } from './plugin-management.component';
@@ -47,8 +48,9 @@ describe('PluginManagementComponent', () => {
     isShowIssuePanel = signal(false);
     const pluginStates = signal(new Map<string, PluginState>());
     TestBed.configureTestingModule({
-      imports: [PluginManagementComponent, TranslateModule.forRoot()],
+      imports: [PluginManagementComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: PluginService,
           useValue: {
@@ -744,7 +746,7 @@ describe('PluginManagementComponent', () => {
     });
 
     describe('after a plugin ZIP installs', () => {
-      const install = async (installed: PluginState): Promise<void> => {
+      const installWithoutRender = async (installed: PluginState): Promise<void> => {
         loadPluginFromZipSpy.and.callFake(async () => {
           pluginStates.update((states) =>
             new Map(states).set(installed.manifest.id, installed),
@@ -752,6 +754,10 @@ describe('PluginManagementComponent', () => {
           return { manifest: installed.manifest, loaded: false, isEnabled: false };
         });
         await component.onFileSelected(zipInputEvent());
+      };
+
+      const install = async (installed: PluginState): Promise<void> => {
+        await installWithoutRender(installed);
         fixture.detectChanges();
         await fixture.whenStable();
       };
@@ -777,7 +783,10 @@ describe('PluginManagementComponent', () => {
       describe('with a mocked clock', () => {
         beforeEach(() => {
           // The install warning reads the ZIP with fflate, whose callback waits on a
-          // real timer; these specs are about the highlight timer only.
+          // real timer; these specs are about the highlight timer only. They also
+          // skip rendering: with reduced motion (as on the Windows CI runner) the tab
+          // body schedules a render only the mocked clock could run, so
+          // `fixture.whenStable()` would never settle.
           spyOn(
             component as unknown as { _confirmInstall: () => Promise<boolean> },
             '_confirmInstall',
@@ -790,7 +799,7 @@ describe('PluginManagementComponent', () => {
         });
 
         it('removes the highlight after a few seconds', async () => {
-          await install(state('New Plugin', 'uploaded'));
+          await installWithoutRender(state('New Plugin', 'uploaded'));
 
           jasmine.clock().tick(2999);
           expect(component.highlightedPluginId()).toBe('new-plugin');
@@ -800,10 +809,10 @@ describe('PluginManagementComponent', () => {
         });
 
         it('keeps a second upload highlighted for its full time', async () => {
-          await install(state('First Plugin', 'uploaded'));
+          await installWithoutRender(state('First Plugin', 'uploaded'));
           jasmine.clock().tick(2000);
 
-          await install(state('Second Plugin', 'uploaded'));
+          await installWithoutRender(state('Second Plugin', 'uploaded'));
           jasmine.clock().tick(2000);
 
           expect(component.highlightedPluginId()).toBe('second-plugin');
@@ -1326,6 +1335,160 @@ describe('PluginManagementComponent', () => {
         expect(component.uploadError()).toBeNull();
       });
     });
+  });
+
+  describe('plugin search', () => {
+    let pluginStates: WritableSignal<Map<string, PluginState>>;
+
+    const makeState = (
+      id: string,
+      name: string,
+      type: PluginState['type'],
+      opts: { description?: string; manifestType?: PluginManifest['type'] } = {},
+    ): PluginState => ({
+      manifest: {
+        ...baseManifest,
+        id,
+        name,
+        description: opts.description,
+        type: opts.manifestType,
+      },
+      status: 'not-loaded',
+      path: type === 'uploaded' ? `uploaded://${id}` : `assets/bundled-plugins/${id}`,
+      type,
+      isEnabled: false,
+    });
+
+    beforeEach(() => {
+      pluginStates = TestBed.inject(PluginService).pluginStates as WritableSignal<
+        Map<string, PluginState>
+      >;
+      pluginStates.set(
+        new Map([
+          [
+            'gantt-chart',
+            makeState('gantt-chart', 'Gantt Chart', 'built-in', {
+              description: 'Visualize project timelines',
+            }),
+          ],
+          [
+            'todoist-import',
+            makeState('todoist-import', 'Todoist Import', 'built-in', {
+              description: 'Import tasks from Todoist',
+              manifestType: 'issueProvider',
+            }),
+          ],
+          [
+            'my-custom-sync',
+            makeState('my-custom-sync', 'Custom Sync', 'uploaded', {
+              description: 'Syncs notes with Obsidian',
+            }),
+          ],
+        ]),
+      );
+      component.communityPlugins.set([
+        {
+          id: 'obsidian-bridge',
+          name: 'Obsidian Bridge',
+          shortDescription: 'Link tasks to markdown vaults',
+          url: 'https://example.com/obsidian',
+          author: 'Alice',
+        },
+        {
+          id: 'gamification-xp',
+          name: 'Gamification',
+          shortDescription: 'Earn XP for completed tasks',
+          url: 'https://example.com/xp',
+          author: 'Bob',
+        },
+      ]);
+    });
+
+    afterEach(() => {
+      pluginStates.set(new Map());
+    });
+
+    it('filters bundled, integration, uploaded, and community plugins by name, description, and id', () => {
+      component.searchQuery.set('gantt');
+      expect(component.isSearching()).toBe(true);
+      expect(component.featurePlugins().map((p) => p.manifest.id)).toEqual([
+        'gantt-chart',
+      ]);
+      expect(component.integrationPlugins()).toEqual([]);
+      expect(component.uploadedPlugins()).toEqual([]);
+      expect(component.communityPluginRows()).toEqual([]);
+
+      component.searchQuery.set('OBSIDIAN');
+      expect(component.featurePlugins()).toEqual([]);
+      expect(component.uploadedPlugins().map((p) => p.manifest.id)).toEqual([
+        'my-custom-sync',
+      ]);
+      expect(component.communityPluginRows().map((r) => r.plugin.id)).toEqual([
+        'obsidian-bridge',
+      ]);
+      expect(component.communityMatchCount()).toBe(2);
+
+      component.searchQuery.set('gamification-xp');
+      expect(component.communityPluginRows().map((r) => r.plugin.id)).toEqual([
+        'gamification-xp',
+      ]);
+
+      component.searchQuery.set('timelines');
+      expect(component.featurePlugins().map((p) => p.manifest.id)).toEqual([
+        'gantt-chart',
+      ]);
+
+      component.searchQuery.set('todoist');
+      expect(component.integrationPlugins().map((p) => p.manifest.id)).toEqual([
+        'todoist-import',
+      ]);
+    });
+
+    it('updates searchQuery via onSearchInput and resets via clearSearch', () => {
+      const input = document.createElement('input');
+      input.value = 'obsidian';
+      component.onSearchInput({ target: input } as unknown as Event);
+
+      expect(component.searchQuery()).toBe('obsidian');
+      expect(component.isSearching()).toBe(true);
+
+      component.clearSearch();
+      expect(component.searchQuery()).toBe('');
+      expect(component.isSearching()).toBe(false);
+    });
+
+    it('shows the no-results empty state when searching with no matches', async () => {
+      component.searchQuery.set('nonexistent-plugin-xyz');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.querySelector('.empty-state')?.textContent).toContain(
+        T.PLUGINS.SEARCH_NO_RESULTS,
+      );
+    });
+
+    it('clears the search query when a plugin is installed', async () => {
+      component.searchQuery.set('gantt');
+      loadPluginFromZipSpy.and.returnValue(
+        Promise.resolve({ manifest: { id: 'new-plugin', name: 'New Plugin' } }),
+      );
+
+      await component.onFileSelected(zipInputEvent());
+
+      expect(component.searchQuery()).toBe('');
+    });
+  });
+});
+
+describe('matchesPluginSearch', () => {
+  it('returns true when query is empty', () => {
+    expect(matchesPluginSearch(['Name', undefined], '')).toBe(true);
+  });
+
+  it('matches case-insensitively across defined fields', () => {
+    expect(matchesPluginSearch(['My Plugin', 'Some desc', 'my-id'], 'desc')).toBe(true);
+    expect(matchesPluginSearch(['My Plugin', undefined, 'my-id'], 'MY-ID')).toBe(true);
+    expect(matchesPluginSearch(['My Plugin', undefined, 'my-id'], 'other')).toBe(false);
   });
 });
 

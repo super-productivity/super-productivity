@@ -57,12 +57,14 @@ let _todayTasksStr = '[]';
 // screen is not usable anyway.
 const MAX_TRAY_MENU_TASKS = 20;
 
-let _lastCurrentTask: any;
+let _lastCurrentTask: TaskCopy | null = null;
 let _lastIsPomodoroEnabled: boolean;
 let _lastCurrentPomodoroSessionTime: number;
 let _lastIsFocusModeEnabled: boolean;
 let _lastCurrentFocusSessionTime: number;
 let _lastFocusModeMode: string;
+let _lastFocusTimerProgress: number | undefined;
+let _lastIsFocusTimerRunning = false;
 let _isAppListenersInitialized = false;
 let _isListenersInitialized = false;
 
@@ -190,19 +192,9 @@ function initListeners(): void {
   // dedicated IPC channel in task-widget.ts.
   initTaskWidgetSettingsListener();
 
-  ipcMain.on(IPC.SET_PROGRESS_BAR, (ev: IpcMainEvent, { progress }) => {
-    // Exactly one writer may own the tray icon per tick, otherwise the menu bar
-    // icon visibly blinks (#9944): while the focus overlay is shown the icon
-    // follows whatever SET_PROGRESS_BAR carries, otherwise CURRENT_TASK_UPDATED
-    // owns it (and skips its own write on the same flag). Both used to write
-    // every second, flipping the icon between the progress ring and the plain
-    // running icon twice per second.
-    if (_isRunning && tray && _lastIsFocusModeEnabled) {
-      setTrayIcon(tray, getRunningIconPath(progress));
-    }
-
-    // Also update the context menu and tray title during the progress bar tick
-    // This perfectly synchronizes the text "blinking" with the pie chart animation
+  ipcMain.on(IPC.SET_PROGRESS_BAR, () => {
+    // The tray icon follows the task/timer snapshot in CURRENT_TASK_UPDATED
+    // so the independent OS progress events cannot overwrite it (#9944).
     if (_lastCurrentTask && tray) {
       const isTrayShowCurrentTask = getIsTrayShowCurrentTask();
       const isTrayShowCurrentCountdown = getIsTrayShowCurrentCountdown();
@@ -215,6 +207,7 @@ function initListeners(): void {
         _lastIsFocusModeEnabled || false,
         _lastCurrentFocusSessionTime || 0,
         _lastFocusModeMode,
+        _lastFocusTimerProgress,
       );
 
       const trayMsg = createIndicatorMessage(
@@ -225,6 +218,7 @@ function initListeners(): void {
         _lastIsFocusModeEnabled || false,
         _lastCurrentFocusSessionTime || 0,
         _lastFocusModeMode,
+        _lastFocusTimerProgress,
       );
 
       const isMenuChanged =
@@ -258,12 +252,14 @@ function initListeners(): void {
     IPC.CURRENT_TASK_UPDATED,
     (
       ev: IpcMainEvent,
-      currentTask: any,
+      currentTask: TaskCopy | null,
       isPomodoroEnabled: boolean,
       currentPomodoroSessionTime: number,
       isFocusModeEnabled: boolean,
       currentFocusSessionTime: number,
       focusModeMode: string,
+      focusTimerProgress: number | undefined,
+      isFocusTimerRunning: boolean,
     ) => {
       _isRunning = !!currentTask;
       _currentTaskId = currentTask ? currentTask.id : null;
@@ -275,6 +271,8 @@ function initListeners(): void {
       _lastIsFocusModeEnabled = isFocusModeEnabled;
       _lastCurrentFocusSessionTime = currentFocusSessionTime;
       _lastFocusModeMode = focusModeMode;
+      _lastFocusTimerProgress = focusTimerProgress;
+      _lastIsFocusTimerRunning = isFocusTimerRunning;
 
       updateTaskWidgetTask(
         currentTask,
@@ -287,19 +285,20 @@ function initListeners(): void {
       const isTrayShowCurrentTask = getIsTrayShowCurrentTask();
       const isTrayShowCurrentCountdown = getIsTrayShowCurrentCountdown();
 
-      const menuMsg = currentTask
-        ? createIndicatorMessage(
-            currentTask,
-            isPomodoroEnabled,
-            currentPomodoroSessionTime,
-            true, // isTrayShowCurrentCountdown: true for context menu to always show timer
-            isFocusModeEnabled || false,
-            currentFocusSessionTime || 0,
-            focusModeMode,
-          )
-        : '';
+      const menuMsg = createIndicatorMessage(
+        currentTask,
+        isPomodoroEnabled,
+        currentPomodoroSessionTime,
+        true,
+        isFocusModeEnabled || false,
+        currentFocusSessionTime || 0,
+        focusModeMode,
+        focusTimerProgress,
+      );
 
-      const trayMsg = currentTask
+      // The menu keeps a paused timer's remaining time; the title must not show
+      // a time that no longer moves.
+      const trayMsg = isTrayRunning()
         ? createIndicatorMessage(
             currentTask,
             isPomodoroEnabled,
@@ -308,6 +307,7 @@ function initListeners(): void {
             isFocusModeEnabled || false,
             currentFocusSessionTime || 0,
             focusModeMode,
+            focusTimerProgress,
           )
         : '';
 
@@ -328,37 +328,13 @@ function initListeners(): void {
         }
 
         if (_lastTrayMsg !== trayMsg) {
-          if (currentTask && currentTask.title) {
-            if (isTrayShowCurrentTask) {
-              tray.setTitle(trayMsg);
-              if (!IS_MAC) {
-                // NOTE apparently this has no effect for gnome
-                tray.setToolTip(trayMsg);
-              }
-            } else {
-              tray.setTitle('');
-              if (!IS_MAC) {
-                tray.setToolTip('');
-              }
-            }
-          } else {
-            tray.setTitle('');
-            if (!IS_MAC) {
-              tray.setToolTip('');
-            }
-            const suf = shouldUseDarkColors ? '-d.png' : '-l.png';
-            setTrayIcon(tray, DIR + `stopped${suf}`);
-          }
+          const title = isTrayShowCurrentTask ? trayMsg : '';
+          tray.setTitle(title);
+          if (!IS_MAC) tray.setToolTip(title);
           _lastTrayMsg = trayMsg;
         }
 
-        // Set running icon immediately so it doesn't wait for the next tracking interval tick
-        if (currentTask && currentTask.title && !_lastIsFocusModeEnabled) {
-          const progress = currentTask.timeEstimate
-            ? currentTask.timeSpent / currentTask.timeEstimate
-            : undefined;
-          setTrayIcon(tray, getRunningIconPath(progress));
-        }
+        syncTrayIcon(tray);
       }
     },
   );
@@ -387,51 +363,51 @@ function initListeners(): void {
 }
 
 const syncTray = (tr: Tray): void => {
-  const menuMsg = _lastCurrentTask
-    ? createIndicatorMessage(
-        _lastCurrentTask,
-        _lastIsPomodoroEnabled || false,
-        _lastCurrentPomodoroSessionTime || 0,
-        true,
-        _lastIsFocusModeEnabled || false,
-        _lastCurrentFocusSessionTime || 0,
-        _lastFocusModeMode,
-      )
-    : _lastMsg;
-
+  const menuMsg = createIndicatorMessage(
+    _lastCurrentTask,
+    _lastIsPomodoroEnabled || false,
+    _lastCurrentPomodoroSessionTime || 0,
+    true,
+    _lastIsFocusModeEnabled || false,
+    _lastCurrentFocusSessionTime || 0,
+    _lastFocusModeMode,
+    _lastFocusTimerProgress,
+  );
   tr.setContextMenu(createContextMenu(menuMsg));
 
-  const isTrayShowCurrentTask = getIsTrayShowCurrentTask();
-  const isTrayShowCurrentCountdown = getIsTrayShowCurrentCountdown();
-  const trayMsg = _lastCurrentTask
+  const trayMsg = isTrayRunning()
     ? createIndicatorMessage(
         _lastCurrentTask,
         _lastIsPomodoroEnabled || false,
         _lastCurrentPomodoroSessionTime || 0,
-        isTrayShowCurrentCountdown,
+        getIsTrayShowCurrentCountdown(),
         _lastIsFocusModeEnabled || false,
         _lastCurrentFocusSessionTime || 0,
         _lastFocusModeMode,
+        _lastFocusTimerProgress,
       )
     : '';
-
-  if (_lastCurrentTask?.title && isTrayShowCurrentTask) {
-    tr.setTitle(trayMsg);
-    if (!IS_MAC) {
-      tr.setToolTip(trayMsg);
-    }
-  } else {
-    tr.setTitle('');
-    if (!IS_MAC) {
-      tr.setToolTip('');
-    }
-  }
+  const title = getIsTrayShowCurrentTask() ? trayMsg : '';
+  tr.setTitle(title);
+  if (!IS_MAC) tr.setToolTip(title);
   _lastTrayMsg = trayMsg;
 
-  if (_lastCurrentTask?.title && !_lastIsFocusModeEnabled) {
-    const progress = _lastCurrentTask.timeEstimate
-      ? _lastCurrentTask.timeSpent / _lastCurrentTask.timeEstimate
-      : undefined;
+  syncTrayIcon(tr);
+};
+
+// A break runs without a tracked task, so a running timer counts on its own;
+// a paused one does not.
+const isTrayRunning = (): boolean =>
+  !!_lastCurrentTask?.title ||
+  (_lastIsFocusTimerRunning && _lastFocusTimerProgress !== undefined);
+
+const syncTrayIcon = (tr: Tray): void => {
+  if (isTrayRunning()) {
+    const progress =
+      _lastFocusTimerProgress ??
+      (_lastCurrentTask?.timeEstimate
+        ? _lastCurrentTask.timeSpent / _lastCurrentTask.timeEstimate
+        : undefined);
     setTrayIcon(tr, getRunningIconPath(progress));
   } else {
     const suf = shouldUseDarkColors ? '-d.png' : '-l.png';
@@ -447,24 +423,27 @@ const destroyTray = (): void => {
 
 // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
 function createIndicatorMessage(
-  task: TaskCopy,
+  task: TaskCopy | null,
   isPomodoroEnabled: boolean,
   currentPomodoroSessionTime: number,
   isTrayShowCurrentCountdown: boolean,
   isFocusModeEnabled: boolean,
   currentFocusSessionTime: number,
   focusModeMode: string | undefined,
+  focusTimerProgress?: number,
 ): string {
-  if (task && task.title) {
+  if (
+    isTrayShowCurrentCountdown &&
+    isFocusModeEnabled &&
+    focusTimerProgress !== undefined
+  ) {
+    return getProgressMessage(currentFocusSessionTime);
+  }
+
+  if (task?.title) {
     let timeStr = '';
 
     if (isTrayShowCurrentCountdown) {
-      // Priority 1: Focus mode with countdown/pomodoro (show countdown)
-      if (isFocusModeEnabled && focusModeMode && focusModeMode !== 'Flowtime') {
-        timeStr = getProgressMessage(currentFocusSessionTime);
-        return timeStr;
-      }
-
       // Priority 2: Flowtime mode (show nothing or task estimate)
       if (isFocusModeEnabled && focusModeMode === 'Flowtime') {
         if (task.timeEstimate) {

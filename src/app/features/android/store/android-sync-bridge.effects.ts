@@ -6,6 +6,7 @@ import {
   distinctUntilChanged,
   filter,
   map,
+  startWith,
   switchMap,
   take,
   tap,
@@ -36,6 +37,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { selectAllTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { selectArchivedProjectIds } from '../../project/store/project.selectors';
 import { getRepeatCfgSnapshotForNative } from './get-repeat-cfg-snapshot-for-native';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
 
@@ -158,6 +160,9 @@ export const getBackgroundReminderBridgeSettings = (
   ),
 });
 
+const isSyncOffCommand = (command: BackgroundSyncBridgeCommand | null): boolean =>
+  command?.type === 'clear' && command.reason === 'sync-disabled';
+
 /**
  * The capture public key native code seals Android shares to, or '' when
  * shares must stay on the device: no SuperSync login, capture off, or a key
@@ -181,6 +186,7 @@ export class AndroidSyncBridgeEffects {
   private _dataInitStateService = inject(DataInitStateService);
   private _store = inject(Store);
   private _hydrationState = inject(HydrationStateService);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
 
   // Created here, in the injection context: the operator injects on creation
   private readonly _skipWhileApplyingRemoteOps =
@@ -316,13 +322,48 @@ export class AndroidSyncBridgeEffects {
    * Mirrors every repeat config to the background worker, which otherwise only
    * knows configs from ops it downloaded: one created before background sync
    * was on would never alarm, and one removed by an op it cannot fold would
-   * keep alarming. Native drops it while no background-sync login is stored
-   * and clears its cache on a login change, so a login change re-sends it.
+   * keep alarming. Native clears its cache on a login change, so a login
+   * change re-sends it. With sync off native arms from it on its own; it drops
+   * it for a provider it cannot read in the background.
    *
-   * Starts after this session's first successful sync: before it (opened
-   * offline, or closed mid-sync) the app's configs can be older than the
-   * worker's, and replacing them would undo remote edits in the background.
-   *
+   * With sync on, starts after this session's first successful sync: before it
+   * (opened offline, or closed mid-sync) the app's configs can be older than
+   * the worker's, and replacing them would undo remote edits in the background.
+   * Without a background-sync login there is no such worker, and native must
+   * hear at once that sync is no longer off, or it keeps arming the old list.
+   */
+  private _getRepeatCfgSnapshot$(): Observable<string> {
+    return combineLatest([
+      this._store.select(selectAllTaskRepeatCfgs),
+      this._store.select(selectArchivedProjectIds),
+      this._bridgeCommand$,
+      // Resent on a new logical day: the worker reads `isPaused` as of
+      // that day, so a series paused until today is armed again (#4865).
+      this._globalTrackingIntervalService.todayDateStr$,
+      this._providerManager.syncStatus$.pipe(
+        filter((status) => status === 'IN_SYNC'),
+        take(1),
+        map(() => true),
+        startWith(false),
+      ),
+    ]).pipe(
+      // Also lets the credentials effect reach native first on a login.
+      debounceTime(REPEAT_CFG_SNAPSHOT_DEBOUNCE_MS),
+      // After the debounce, so turning sync on also drops a pending local snapshot.
+      filter(([, , command, , hasSynced]) => hasSynced || command?.type === 'clear'),
+      waitForSyncWindow(this._hydrationState, 'AndroidRepeatCfgSnapshot'),
+      map(([cfgs, archivedIds, command, todayStr]) =>
+        getRepeatCfgSnapshotForNative(
+          cfgs,
+          archivedIds,
+          todayStr,
+          isSyncOffCommand(command),
+        ),
+      ),
+    );
+  }
+
+  /**
    * SYNC-SAFE: dispatch:false and an idempotent native call. Waits out the
    * sync window rather than dropping, so the settled state is what gets sent.
    */
@@ -330,20 +371,7 @@ export class AndroidSyncBridgeEffects {
     IS_ANDROID_WEB_VIEW &&
     createEffect(
       () =>
-        this._providerManager.syncStatus$.pipe(
-          filter((status) => status === 'IN_SYNC'),
-          take(1),
-          switchMap(() =>
-            combineLatest([
-              this._store.select(selectAllTaskRepeatCfgs),
-              this._store.select(selectArchivedProjectIds),
-              this._bridgeCommand$,
-            ]),
-          ),
-          // Also lets the credentials effect reach native first on a login.
-          debounceTime(REPEAT_CFG_SNAPSHOT_DEBOUNCE_MS),
-          waitForSyncWindow(this._hydrationState, 'AndroidRepeatCfgSnapshot'),
-          map(([cfgs, archivedIds]) => getRepeatCfgSnapshotForNative(cfgs, archivedIds)),
+        this._getRepeatCfgSnapshot$().pipe(
           tap((json) => {
             // Optional chaining: old APKs don't have this method yet.
             androidInterface.setRepeatCfgSnapshot?.(json);

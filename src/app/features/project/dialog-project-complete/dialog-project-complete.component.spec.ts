@@ -3,7 +3,7 @@ import { WritableSignal, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   DialogProjectCompleteComponent,
   DialogProjectCompleteData,
@@ -56,8 +56,9 @@ describe('DialogProjectCompleteComponent', () => {
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     TestBed.configureTestingModule({
-      imports: [DialogProjectCompleteComponent, TranslateModule.forRoot()],
+      imports: [DialogProjectCompleteComponent],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: MatDialogRef, useValue: dialogRef },

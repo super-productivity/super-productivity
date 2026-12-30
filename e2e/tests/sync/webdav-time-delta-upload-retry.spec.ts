@@ -5,6 +5,7 @@ import {
   generateSyncFolderName,
   waitForSyncComplete,
   WEBDAV_CONFIG_TEMPLATE,
+  WEBDAV_SYNC_FILE,
 } from '../../utils/sync-helpers';
 import {
   closeClient,
@@ -70,8 +71,10 @@ test('@webdav a delta retries unchanged after a lost file-upload response', asyn
     await renameTask(b, title, `${title}-B`);
     await expect.poll(async () => (await readDeltas(b)).length).toBe(1);
     const original = (await readDeltas(b))[0].op;
+    // Not the backup, which is uploaded before the file that holds the ops.
+    const syncFileUrl = `**:2345/**/${WEBDAV_SYNC_FILE}`;
     let stored = false;
-    await b.page.route('**:2345/**', async (route) => {
+    await b.page.route(syncFileUrl, async (route) => {
       if (route.request().method() !== 'PUT') return route.continue();
       if (!stored) {
         const response = await route.fetch();
@@ -85,7 +88,7 @@ test('@webdav a delta retries unchanged after a lost file-upload response', asyn
     expect((await readDeltas(b))[0].op).toEqual(original);
     await b.page.reload();
     await waitForAppReady(b.page);
-    await b.page.unroute('**:2345/**');
+    await b.page.unroute(syncFileUrl);
     for (const client of [b, a, b, a]) await sync(client);
     expect((await readDeltas(b)).find(({ op }) => op.id === original.id)?.op).toEqual(
       original,
