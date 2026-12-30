@@ -133,13 +133,86 @@ describe('findLwwContentConflicts', () => {
         [
           resolution(
             'remote',
-            [wrappedUpdate({ title: 'Daily review', notes: 'Review the inbox', subTaskIds: ['a'] })],
+            [
+              wrappedUpdate({
+                title: 'Daily review',
+                notes: 'Review the inbox',
+                subTaskIds: ['a'],
+              }),
+            ],
             [kept],
           ),
         ],
         payloadKeyFor,
       ),
     ).toEqual([]);
+  });
+
+  it('ignores a flat LWW row on the losing side', () => {
+    const losingRow = op({
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-1', title: 'Old' },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+      },
+    });
+
+    expect(
+      findLwwContentConflicts(
+        [resolution('local', [wrappedUpdate({ title: 'New' })], [losingRow])],
+        payloadKeyFor,
+      ),
+    ).toEqual([]);
+  });
+
+  it('warns when a retained replace LWW row omits a content field', () => {
+    const replaceRow = op({
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-1', title: 'Daily review' },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+      },
+    });
+
+    expect(
+      findLwwContentConflicts(
+        [
+          resolution(
+            'remote',
+            [wrappedUpdate({ notes: 'N' })],
+            [wrappedUpdate({ notes: 'N' }), replaceRow],
+          ),
+        ],
+        payloadKeyFor,
+      ),
+    ).toEqual([{ entityId: 'task-1', discardedFields: ['notes'] }]);
+  });
+
+  it('warns when a retained patch LWW row clears a content field', () => {
+    const patchRow = op({
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-1', title: 'Daily review' },
+        entityChanges: [],
+        lwwUpdateMode: 'patch',
+        clearedFields: ['notes'],
+      },
+    });
+
+    expect(
+      findLwwContentConflicts(
+        [
+          resolution(
+            'remote',
+            [wrappedUpdate({ notes: 'N' })],
+            [wrappedUpdate({ notes: 'N' }), patchRow],
+          ),
+        ],
+        payloadKeyFor,
+      ),
+    ).toEqual([{ entityId: 'task-1', discardedFields: ['notes'] }]);
   });
 
   it('keeps the warning when a retained snapshot can overwrite an equal field', () => {

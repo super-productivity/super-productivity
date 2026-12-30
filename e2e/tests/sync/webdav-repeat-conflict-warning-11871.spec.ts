@@ -171,14 +171,18 @@ test.describe('@webdav Concurrent recurring task warning (#11871)', () => {
           await expect(occurrence(page)).toHaveCount(1);
           await expect(occurrence(page)).toContainText(expectedTitle);
         }
-        const warning = resolver.page.locator('banner', {
-          hasText: /Older edits may have been discarded/,
-        });
+        const bannerOn = (page: Page): ReturnType<Page['locator']> =>
+          page.locator('banner', {
+            hasText: /Older edits may have been discarded/,
+          });
         if (scenario === 'different title') {
+          const warning = bannerOn(resolver.page);
           await expect(warning).toBeVisible();
           await expect(warning).toContainText(DISCARDED_TITLE);
         } else {
-          await expect(warning).toHaveCount(0);
+          for (const { page } of [resolver, uploader]) {
+            await expect(bannerOn(page)).toHaveCount(0);
+          }
         }
       } finally {
         await closeContextsSafely(...contexts);
