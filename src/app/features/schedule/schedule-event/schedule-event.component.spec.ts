@@ -383,6 +383,27 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         document.dispatchEvent(new MouseEvent('mouseup'));
       });
 
+      it('should show the time tab above an overlapping block while resizing it', () => {
+        placeOnGrid();
+        fixture.componentRef.setInput(
+          'event',
+          makeTaskScheduleEvent({ count: 2, offset: 1 }),
+        );
+        fixture.detectChanges();
+        expect(component.style()).toContain('overflow: hidden');
+
+        fixture.nativeElement.querySelector('.resize-handle').dispatchEvent(
+          new MouseEvent('mousedown', {
+            bubbles: true,
+            cancelable: true,
+            clientY: 100,
+          }),
+        );
+        fixture.detectChanges();
+
+        expect(getComputedStyle(fixture.nativeElement).overflow).toBe('visible');
+      });
+
       it('should render the handle while mouse is the active input', () => {
         // the test env reports mouseOnly, so this pins the non-touch branch only
         expect(isTouchActive()).toBe(false);

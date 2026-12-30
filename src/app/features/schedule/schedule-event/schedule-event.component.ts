@@ -321,8 +321,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       (!this.isMonthView() && !this.isDragPreview() && overlap
         ? `margin-left: calc(${overlap.offset * (100 / overlap.count)}% + var(--margin-left)); ` +
           `width: calc(${100 / overlap.count}% - var(--margin-left) - var(--margin-right)); ` +
-          // Content inside the event element can spill out when the width is limited enough
-          'overflow: hidden !important; '
+          // Content inside the event element can spill out when the width is limited
+          // enough. While resizing, the time tab above the block has to show.
+          (this._isResizing() ? '' : 'overflow: hidden !important; ')
         : '') + style
     );
   });
