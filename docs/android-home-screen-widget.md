@@ -147,7 +147,8 @@ widget. `WidgetData.parse` lays it over the snapshot:
 - deleted and archived: the row goes
 - a new due date: the row leaves Today or Overdue when it no longer belongs
   there, judged by the `dayStr` and `validUntil` Angular wrote for that list
-- a new title, in every list
+- a new title, in every list; the title in the copy of the task that other ops
+  carry may be outdated, so it only names a task the snapshot lacks
 - new tasks and tasks planned for the listed day, on Today only: open ones on top,
   newest first, done ones at the end
 
@@ -165,7 +166,8 @@ or a snapshot from before it existed) nothing is laid over. A server reset and a
 new login clear the store.
 
 The fold reads only facts an op states outright. It never replays reducers, so
-these wait for the app: deadlines that plan a task for today, archived projects,
+these wait for the app: deadlines that plan a task for today, a task dropped before
+one of another day (`moveBeforeTask` names only the two tasks), archived projects,
 batch changes by plugins, and full-state imports. An action type missing in
 `RemoteTaskChangeFold` is ignored in the same way. `background-widget-ops.spec.ts`
 pins the payloads it reads to the ones the app produces.

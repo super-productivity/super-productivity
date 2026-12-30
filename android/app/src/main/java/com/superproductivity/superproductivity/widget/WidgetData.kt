@@ -242,7 +242,8 @@ object WidgetData {
             return emptyList()
         }
         val known = knownTasks(root)
-        fun titleOf(id: String, change: RemoteTaskChange) = change.title ?: known[id]?.getString("title")
+        fun titleOf(id: String, change: RemoteTaskChange) =
+            change.title ?: known[id]?.getString("title") ?: change.carriedTitle
         val added = changes.filter { (id, change) ->
             !change.isGone && change.due?.let(day::contains) == true && titleOf(id, change) != null
         }
@@ -258,7 +259,8 @@ object WidgetData {
                         ?: snapshotTask?.optBoolean("isDone", false) ?: false,
                     projectColor = projectColor(
                         root,
-                        change.projectId ?: snapshotTask?.let { optText(it, "projectId") }
+                        change.projectId
+                            ?: if (snapshotTask != null) optText(snapshotTask, "projectId") else change.carriedProjectId
                     ),
                     isPending = snapshotTask == null || isPending(snapshotTask, change)
                 )

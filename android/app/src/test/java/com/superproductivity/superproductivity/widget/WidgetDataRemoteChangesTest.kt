@@ -165,6 +165,25 @@ class WidgetDataRemoteChangesTest {
         }
     }
 
+    /** The other device may have planned the task before it received a rename. */
+    @Test
+    fun aCarriedTitleOnlyNamesATaskTheSnapshotLacks() {
+        fun planned(seq: Long) = RemoteTaskChange(seq, due = today, carriedTitle = "Old", carriedProjectId = "p")
+        val rows = WidgetData.parse(
+            blob(),
+            remoteChanges = mapOf("a" to planned(11), "o" to planned(12), "new" to planned(13)),
+            nowMs = now
+        )
+        assertEquals(
+            listOf(
+                WidgetTask("new", "Old", false, "#ff0000", isPending = true),
+                WidgetTask("o", "O", false, null),
+                WidgetTask("a", "A", false, null)
+            ),
+            rows.take(3)
+        )
+    }
+
     @Test
     fun listsTasksPlannedForTodayNewestFirst() {
         assertEquals(

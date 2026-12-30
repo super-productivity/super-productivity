@@ -454,9 +454,9 @@
         "due": {
           "timeMs": 4102444800000
         },
-        "title": "Title of t",
-        "projectId": "INBOX_PROJECT",
-        "parentId": ""
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
       }
     },
     "op": {
@@ -597,9 +597,9 @@
         "due": {
           "day": "2100-01-01"
         },
-        "title": "Title of t",
-        "projectId": "INBOX_PROJECT",
-        "parentId": ""
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
       }
     },
     "op": {
@@ -661,9 +661,9 @@
         "due": {
           "day": "2100-01-05"
         },
-        "title": "Title of t",
-        "projectId": "INBOX_PROJECT",
-        "parentId": ""
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
       }
     },
     "op": {
@@ -700,9 +700,9 @@
         "due": {
           "day": "2100-01-05"
         },
-        "title": "Title of t",
-        "projectId": "INBOX_PROJECT",
-        "parentId": ""
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
       }
     },
     "op": {
@@ -744,7 +744,9 @@
         },
         "title": "Call",
         "projectId": "other-project",
-        "parentId": ""
+        "parentId": "",
+        "carriedTitle": "Call @friday",
+        "carriedProjectId": "INBOX_PROJECT"
       }
     },
     "op": {
@@ -789,8 +791,9 @@
           "timeMs": 4102444800000
         },
         "title": "Call",
-        "projectId": "INBOX_PROJECT",
-        "parentId": ""
+        "parentId": "",
+        "carriedTitle": "Call @15:00",
+        "carriedProjectId": "INBOX_PROJECT"
       }
     },
     "op": {

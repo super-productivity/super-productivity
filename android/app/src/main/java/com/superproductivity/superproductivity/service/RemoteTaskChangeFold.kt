@@ -11,8 +11,9 @@ import org.json.JSONObject
  * like [RepeatCfgSync].
  *
  * It reads only facts an op states outright and never replays app rules. What it
- * leaves out waits for the app: actions missing here, deadlines that plan a task
- * for today, archived projects, and full-state imports.
+ * leaves out waits for the app: actions missing here, "[Planner] Move Before Task"
+ * (it can move a task to another day but names only the two tasks), deadlines that
+ * plan a task for today, archived projects, and full-state imports.
  */
 internal object RemoteTaskChangeFold {
     private const val ACTION_ADD = "[Task Shared] addTask"
@@ -157,13 +158,16 @@ internal object RemoteTaskChangeFold {
         seq,
         isDone = task.optBoolean("isDone", false),
         due = dueOf(TaskPatch(task.optString("id", ""), task, "", isSnapshot = true)),
-    ).describedBy(task)
-
-    // The copy an op carries can be older than a rename seen here
-    private fun RemoteTaskChange.describedBy(task: JSONObject) = copy(
-        title = title ?: text(task, "title"),
-        projectId = text(task, "projectId") ?: projectId,
+        title = text(task, "title"),
+        projectId = text(task, "projectId"),
         parentId = text(task, "parentId").orEmpty(),
+    )
+
+    /** For ops that carry the task but do not set its title or project. */
+    private fun RemoteTaskChange.describedBy(task: JSONObject) = copy(
+        parentId = text(task, "parentId").orEmpty(),
+        carriedTitle = text(task, "title") ?: carriedTitle,
+        carriedProjectId = text(task, "projectId") ?: carriedProjectId,
     )
 
     /**

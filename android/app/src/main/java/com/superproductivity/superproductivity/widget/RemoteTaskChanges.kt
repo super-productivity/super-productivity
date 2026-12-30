@@ -16,6 +16,10 @@ data class RemoteDue(val day: String? = null, val timeMs: Long? = null)
  * @param seq server sequence number of the latest op counted in here
  * @param isGone deleted or archived
  * @param parentId empty when the task is known not to be a subtask
+ * @param carriedTitle from the copy of the task that an op about something else
+ *   carries. The sender may not have had a rename the snapshot already has, so this
+ *   only names a task the snapshot lacks.
+ * @param carriedProjectId the same for the project
  */
 data class RemoteTaskChange(
     val seq: Long,
@@ -25,6 +29,8 @@ data class RemoteTaskChange(
     val title: String? = null,
     val projectId: String? = null,
     val parentId: String? = null,
+    val carriedTitle: String? = null,
+    val carriedProjectId: String? = null,
 )
 
 /**
@@ -107,6 +113,8 @@ object RemoteTaskChangeStore {
                 change.title?.let { put("title", it) }
                 change.projectId?.let { put("projectId", it) }
                 change.parentId?.let { put("parentId", it) }
+                change.carriedTitle?.let { put("carriedTitle", it) }
+                change.carriedProjectId?.let { put("carriedProjectId", it) }
             })
         }
         return root.toString()
@@ -130,6 +138,8 @@ object RemoteTaskChangeStore {
                 title = text("title"),
                 projectId = text("projectId"),
                 parentId = text("parentId"),
+                carriedTitle = text("carriedTitle"),
+                carriedProjectId = text("carriedProjectId"),
             )
         }
     } catch (e: JSONException) {

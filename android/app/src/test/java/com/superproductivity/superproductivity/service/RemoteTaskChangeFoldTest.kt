@@ -60,6 +60,8 @@ class RemoteTaskChangeFoldTest {
     fun `an op that only carries the task does not undo a rename`() {
         for (name in listOf("planTaskForDay", "scheduleTaskWithTime")) {
             assertEquals(name, "Renamed", fold(op("updateTaskTitle"), op(name)).getValue("t").title)
+            // Nor one that only the snapshot has
+            assertEquals(name, null, fold(op(name)).getValue("t").title)
         }
     }
 
@@ -101,6 +103,7 @@ class RemoteTaskChangeFoldTest {
             "c" to RemoteTaskChange(3, isDone = true, due = RemoteDue(timeMs = 4102444800000)),
             "d" to RemoteTaskChange(4, due = RemoteDue()),
             "e" to RemoteTaskChange(5, title = "Title", projectId = "p", parentId = ""),
+            "f" to RemoteTaskChange(6, carriedTitle = "Title", carriedProjectId = "p"),
         )
         assertEquals(changes, RemoteTaskChangeStore.decode(RemoteTaskChangeStore.encode(changes)))
     }
