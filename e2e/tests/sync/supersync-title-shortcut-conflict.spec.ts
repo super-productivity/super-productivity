@@ -39,13 +39,23 @@ const CASES: Case[] = Object.entries({ day: DAY, tag: TAG, est: EST }).flatMap(
 );
 // Starts with a time and a reminder; the typed day takes both away.
 const REMINDER_CASE: Case = { text: DAY, other: 'notes', name: 'reminder' };
+// Starts the same; a typed time that has already passed sets no new reminder.
+// Day and month are the same, so their order does not matter.
+const PASSED_YEAR = new Date().getFullYear() - 1;
+const PASSED_TIME = new Date(PASSED_YEAR, 0, 1, 10).getTime();
+const PASSED_CASE: Case = {
+  text: `@1.1.${PASSED_YEAR} 10:00`,
+  other: 'notes',
+  name: 'passed',
+};
+const REMINDER_CASES = [REMINDER_CASE, PASSED_CASE];
 // Both devices schedule it: the later one wins, the typed estimate stays.
 const RESCHEDULE_CASE: Case = {
   text: `${EST} ${DAY}`,
   other: 'dueTime',
   name: 'reschedule',
 };
-CASES.push(REMINDER_CASE, RESCHEDULE_CASE);
+CASES.push(...REMINDER_CASES, RESCHEDULE_CASE);
 const NOTES = 'Edited on the other device';
 const DUE_TIME = new Date(2099, 2, 9, 11).getTime();
 
@@ -169,8 +179,9 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
             return client;
           };
           const typer = await join('A');
-          for (const { name } of CASES) {
-            await (name === REMINDER_CASE.name
+          for (const testCase of CASES) {
+            const { name } = testCase;
+            await (REMINDER_CASES.includes(testCase)
               ? typer.workView.addTask(`${titleOf(name)} @tomorrow 10:00`, false, null)
               : typer.workView.addTask(titleOf(name)));
           }
@@ -183,7 +194,9 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
           await typer.sync.syncAndWait();
           const editor = await join('B');
           const start = await readTasks(editor);
-          expect(start[REMINDER_CASE.name].remindAt).toBeDefined();
+          for (const { name } of REMINDER_CASES) {
+            expect(start[name].remindAt).toBeDefined();
+          }
           for (const client of [typer, editor]) {
             await blockBackgroundSync(client);
             await openInbox(client);
@@ -219,13 +232,14 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
           for (const { text, other, name } of CASES) {
             const { dueDay } = typed[name];
             const isTimeLast = other === 'dueTime' && !isTypedLast;
+            const typedTime = name === PASSED_CASE.name ? PASSED_TIME : undefined;
             expected[name] = {
               title: titleOf(name),
               isDone: other === 'done',
               timeSpent: other === 'time' ? TRACKED : 0,
               timeEstimate: text.includes(EST) ? 2 * 60 * 60 * 1000 : 0,
               dueDay: isTimeLast ? undefined : dueDay,
-              dueWithTime: isTimeLast ? DUE_TIME : undefined,
+              dueWithTime: isTimeLast ? DUE_TIME : typedTime,
               remindAt: undefined,
               notes: other === 'notes' ? NOTES : undefined,
               tags: text.includes(TAG) ? ['urgent'] : [],

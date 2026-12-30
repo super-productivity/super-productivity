@@ -109,6 +109,24 @@ test.describe('Pick a past date (#12434)', () => {
     await expectNoReminder(page);
   });
 
+  test('plans a task by a past date typed into its title, without a reminder', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-typed-past`;
+    await workViewPage.addTask(title);
+    await page.locator('task task-title .display-value').click();
+    const input = page.locator('task task-title textarea');
+    // Day and month are the same, so their order does not matter.
+    await input.fill(`${title} @1.1.${new Date().getFullYear() - 1} 10:00`);
+    await input.press('Enter');
+
+    await expect(page.locator('.overdue-tasks').filter({ hasText: title })).toBeVisible();
+    await expectNoReminder(page);
+  });
+
   // The calendar must not start on the old day: Enter would save it again.
   // The reload settles focus: a closing dialog hands it back with a delay, which
   // would race the next shortcut.

@@ -23,7 +23,7 @@ import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { shortSyntaxForNewWords } from '../util/short-syntax-for-new-words';
 import { IssueSharedTitleService } from '../../issue/two-way-sync/issue-shared-title.service';
-import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from '../util/remind-option-to-milliseconds';
 import { getDeadlineAutoPlanFields } from '../util/get-deadline-auto-plan-fields';
 import { environment } from '../../../../environments/environment';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -209,7 +209,7 @@ export class ShortSyntaxEffects {
                   // Schedule with specific time
                   schedulingInfo = {
                     dueWithTime,
-                    remindAt: remindOptionToMilliseconds(
+                    remindAt: getRemindAtForPickedTime(
                       dueWithTime,
                       this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
                         DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,

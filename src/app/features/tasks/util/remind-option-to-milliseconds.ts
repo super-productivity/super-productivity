@@ -87,12 +87,14 @@ const PICKED_NOW_TOLERANCE_MS = 2 * 60 * 1000;
  * `remindAt` for a time the user just picked or typed. Reminders fire as soon as
  * `remindAt` is in the past, so a time that has already passed gets none (#12434).
  * An upcoming time keeps its reminder even if the lead has already started.
+ * Pass `pickedAt` when the time was picked earlier than now.
  */
 export const getRemindAtForPickedTime = (
   due: number,
   remindOptId: TaskReminderOptionId,
+  pickedAt: number = Date.now(),
 ): number | undefined =>
-  due < Date.now() - PICKED_NOW_TOLERANCE_MS
+  due < pickedAt - PICKED_NOW_TOLERANCE_MS
     ? undefined
     : remindOptionToMilliseconds(due, remindOptId);
 

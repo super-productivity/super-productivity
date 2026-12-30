@@ -234,23 +234,21 @@ class SuperSyncBackgroundProviderTest {
     }
 
     @Test
-    fun `a typed time without a reminder neither schedules nor cancels`() {
-        // short-syntax-shared.reducer.ts applies schedulingInfo.remindAt as
-        // `remindAt ?? undefined`, so the task keeps its reminder.
+    fun `a typed time without a reminder cancels the task's old one`() {
         val result = parse(
             op(
                 1, "[Task Shared] applyShortSyntax", "UPD", "task-ss-3",
                 """{"actionPayload": {
                     "task": {"id": "task-ss-3", "title": "Call dad @15:00"},
                     "taskChanges": {"title": "Call dad"},
-                    "schedulingInfo": {"dueWithTime": 4102444800000, "remindAt": null}
+                    "schedulingInfo": {"dueWithTime": 1764597600000}
                   }, "entityChanges": []}"""
             )
         )
 
         assertTrue(result.remindersToSchedule.isEmpty())
         assertTrue(result.taskIdsToCancel.isEmpty())
-        assertTrue(result.reminderIdsToCancel.isEmpty())
+        assertEquals(setOf("task-ss-3"), result.reminderIdsToCancel)
     }
 
     @Test

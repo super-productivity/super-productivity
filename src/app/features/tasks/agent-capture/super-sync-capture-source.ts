@@ -345,7 +345,7 @@ export const addCaptureTaskAction = (
       projectId,
       created: task.createdAt,
       timeEstimate: task.estimateMinutes ? task.estimateMinutes * 60000 : defaultEstimate,
-      ...toSchedule(task, defaultRemindOption),
+      ...toSchedule(task, defaultRemindOption, task.createdAt),
       ...deadline,
       // Inside the addTask, so the capture stays one op. LINK is fixed: an
       // IMG attachment would load the URL as soon as the task is shown.
