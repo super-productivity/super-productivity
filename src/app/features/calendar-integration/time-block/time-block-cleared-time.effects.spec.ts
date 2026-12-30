@@ -8,7 +8,7 @@ import { DateService } from '../../../core/date/date.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { bulkOperationsMetaReducer } from '../../../op-log/apply/bulk-hydration.meta-reducer';
-import { ActionType, OpType } from '../../../op-log/core/operation.types';
+import { ActionType, Operation, OpType } from '../../../op-log/core/operation.types';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
@@ -422,6 +422,244 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
 
       expect(getTask(id).dueDay).toBe(day);
       expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    }));
+  });
+
+  // Plugins, the local REST API and task imports all end in a plain `updateTask`.
+  describe('setting a time by updateTask, as plugins and the REST API do', () => {
+    const HOUR = 60 * 60 * 1000;
+    const TEN_MINUTES = 10 * 60 * 1000;
+    const update = (id: string, changes: Partial<Task>): void =>
+      run(TaskSharedActions.updateTask({ task: { id, changes } }));
+    const unplanned = createMockTask({ id: 'unplanned' });
+    const done = createMockTask({ id: 'done', isDone: true });
+    const tasks = [unplanned, done, planned, timed];
+
+    for (const isAutoTimeBlockAllDay of [false, true]) {
+      describe(`with all-day blocks ${isAutoTimeBlockAllDay ? 'on' : 'off'}`, () => {
+        beforeEach(() => setup(tasks, { isAutoTimeBlockAllDay }));
+
+        it('moves the block once', fakeAsync(() => {
+          const dueWithTime = new Date(2026, 4, 18, 9).getTime();
+          update(timed.id, { dueWithTime });
+
+          expect(upsertEvent).toHaveBeenCalledTimes(1);
+          expect(upsertEvent.calls.mostRecent().args[0]).toBe(timed.id);
+          expect(upsertEvent.calls.mostRecent().args[1].dueWithTime).toBe(dueWithTime);
+          expect(deleteEvent).not.toHaveBeenCalled();
+        }));
+
+        it('deletes the block once when the time is cleared', fakeAsync(() => {
+          update(timed.id, { dueWithTime: null });
+
+          expect(deletedIds()).toEqual([timed.id]);
+          expect(upsertEvent).not.toHaveBeenCalled();
+          expect(upsertAllDayEvent).not.toHaveBeenCalled();
+        }));
+
+        it('deletes the block of a task scheduled, unscheduled and renamed during one write', fakeAsync(() => {
+          const { id } = unplanned;
+          let finishWrite!: () => void;
+          upsertEvent.and.returnValue(
+            new Promise<void>((resolve) => (finishWrite = resolve)),
+          );
+          store.dispatch(
+            TaskSharedActions.scheduleTaskWithTime({
+              task: unplanned,
+              dueWithTime: Date.now() + HOUR,
+              isMoveToBacklog: false,
+            }),
+          );
+          tick(COALESCE_MS);
+          expect(upsertEvent).toHaveBeenCalledTimes(1);
+
+          store.dispatch(TaskSharedActions.unscheduleTask({ id }));
+          store.dispatch(
+            TaskSharedActions.updateTask({ task: { id, changes: { title: 'Renamed' } } }),
+          );
+          tick(COALESCE_MS);
+          finishWrite();
+          flush();
+
+          expect(getTask(id).dueWithTime).toBeFalsy();
+          expect(deletedIds()).toEqual([id]);
+        }));
+
+        it('writes a block for a first time that is upcoming', fakeAsync(() => {
+          const dueWithTime = Date.now() + HOUR;
+          update(unplanned.id, { dueWithTime });
+
+          expect(upsertEvent).toHaveBeenCalledTimes(1);
+          expect(upsertEvent.calls.mostRecent().args[1].dueWithTime).toBe(dueWithTime);
+        }));
+
+        it('writes a block for a first time whose slot is still running', fakeAsync(() => {
+          update(unplanned.id, { dueWithTime: Date.now() - TEN_MINUTES });
+
+          expect(upsertEvent).toHaveBeenCalledTimes(1);
+        }));
+
+        it('sends nothing for a first time in the past', fakeAsync(() => {
+          const dueWithTime = Date.now() - HOUR;
+          update(unplanned.id, { dueWithTime });
+
+          expect(getTask(unplanned.id).dueWithTime).toBe(dueWithTime);
+          expect(upsertEvent).not.toHaveBeenCalled();
+          expect(deleteEvent).not.toHaveBeenCalled();
+        }));
+
+        it('sends nothing for the first time of a finished task', fakeAsync(() => {
+          update(done.id, { dueWithTime: Date.now() + HOUR });
+
+          expect(upsertEvent).not.toHaveBeenCalled();
+          expect(deleteEvent).not.toHaveBeenCalled();
+        }));
+
+        for (const changes of [{}, { title: 'Renamed' }]) {
+          const suffix = changes.title ? ' and a title' : '';
+          it(`creates nothing when a poll gives a task its time${suffix}`, fakeAsync(() => {
+            const dueWithTime = Date.now() + HOUR;
+            update(unplanned.id, { ...changes, dueWithTime, issueWasUpdated: true });
+
+            expect(getTask(unplanned.id).dueWithTime).toBe(dueWithTime);
+            expect(upsertEvent).not.toHaveBeenCalled();
+            expect(upsertAllDayEvent).not.toHaveBeenCalled();
+            expect(deleteEvent).not.toHaveBeenCalled();
+          }));
+        }
+
+        for (const dueDay of [undefined, '2026-05-16']) {
+          it(`sends nothing when a poll clears the time (day: ${dueDay})`, fakeAsync(() => {
+            const changes = { title: 'A', dueWithTime: null, dueDay };
+            update(timed.id, { ...changes, issueWasUpdated: true });
+
+            expect(getTask(timed.id).dueWithTime).toBeNull();
+            expect(upsertEvent).not.toHaveBeenCalled();
+            expect(upsertAllDayEvent).not.toHaveBeenCalled();
+            expect(deleteEvent).not.toHaveBeenCalled();
+          }));
+        }
+
+        for (const clear of [
+          { dueWithTime: null },
+          { dueWithTime: null, dueDay: null },
+        ]) {
+          const fields = Object.keys(clear).join(' and ');
+          it(`deletes the block when a rename directly follows clearing ${fields}`, fakeAsync(() => {
+            for (const changes of [clear, { title: 'Renamed' }]) {
+              store.dispatch(
+                TaskSharedActions.updateTask({ task: { id: timed.id, changes } }),
+              );
+            }
+            tick(10000);
+
+            expect(deletedIds()).toEqual([timed.id]);
+            expect(upsertEvent).not.toHaveBeenCalled();
+          }));
+        }
+
+        // Only while that option is on does the day have a block to replace.
+        const count = isAutoTimeBlockAllDay ? 1 : 0;
+        it(`writes ${count} blocks when a poll turns a day into a time`, fakeAsync(() => {
+          const dueWithTime = Date.now() + HOUR;
+          update(planned.id, { title: 'A', dueWithTime, issueWasUpdated: true });
+
+          expect(getTask(planned.id).dueWithTime).toBe(dueWithTime);
+          expect(upsertEvent).toHaveBeenCalledTimes(count);
+          expect(deleteEvent).not.toHaveBeenCalled();
+        }));
+
+        it(`writes ${count} blocks when a day becomes a past time`, fakeAsync(() => {
+          update(planned.id, { dueWithTime: Date.now() - HOUR });
+
+          expect(upsertEvent).toHaveBeenCalledTimes(count);
+          expect(deleteEvent).not.toHaveBeenCalled();
+        }));
+
+        it('creates nothing when a poll times a task from another calendar', fakeAsync(() => {
+          const imported: Partial<Task> = {
+            issueId: 'event-1',
+            issueProviderId: 'other-provider',
+            issueType: PROVIDER_KEY,
+          };
+          TestBed.resetTestingModule();
+          setup([{ ...planned, ...imported } as Task], { isAutoTimeBlockAllDay });
+          const dueWithTime = Date.now() + HOUR;
+          update(planned.id, { title: 'A', dueWithTime, issueWasUpdated: true });
+
+          expect(upsertEvent).not.toHaveBeenCalled();
+        }));
+      });
+    }
+
+    it('writes one all-day block instead when a day replaces the time', fakeAsync(() => {
+      setup(tasks, { isAutoTimeBlockAllDay: true });
+      update(timed.id, { dueWithTime: null, dueDay: '2026-05-16' });
+
+      expect(upsertAllDayEvent).toHaveBeenCalledTimes(1);
+      expect(upsertAllDayEvent.calls.mostRecent().args[1].dueDay).toBe('2026-05-16');
+      expect(deleteEvent).not.toHaveBeenCalled();
+      expect(upsertEvent).not.toHaveBeenCalled();
+    }));
+
+    // A script that sends all fields also sends the empty time.
+    it('keeps the all-day block of an overdue task renamed with an empty time', fakeAsync(() => {
+      const overdue = createMockTask({ id: 'overdue', dueDay: '2026-05-13' });
+      setup([overdue], { isAutoTimeBlockAllDay: true });
+      update(overdue.id, { title: 'Renamed', dueWithTime: null });
+
+      expect(upsertAllDayEvent).toHaveBeenCalledTimes(1);
+      expect(deleteEvent).not.toHaveBeenCalled();
+    }));
+
+    it('deletes the block when a day replaces the time while all-day blocks are off', fakeAsync(() => {
+      setup(tasks);
+      update(timed.id, { dueWithTime: null, dueDay: '2026-05-16' });
+
+      expect(deletedIds()).toEqual([timed.id]);
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    }));
+
+    it('still writes a past time the user schedules', fakeAsync(() => {
+      setup(tasks);
+      run(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: unplanned,
+          dueWithTime: Date.now() - HOUR,
+          isMoveToBacklog: false,
+        }),
+      );
+
+      expect(upsertEvent).toHaveBeenCalledTimes(1);
+    }));
+
+    it('sends nothing for a synced time change', fakeAsync(() => {
+      setup(tasks);
+      const dueWithTime = new Date(2026, 4, 18, 9).getTime();
+      const createOp = (id: string, changes: Partial<Task>): Operation => ({
+        id,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: timed.id,
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        payload: { task: { id: timed.id, changes } },
+        vectorClock: { remote: 1 },
+        clientId: 'remote',
+        timestamp: 1,
+        schemaVersion: 1,
+      });
+      for (const change of [dueWithTime, null]) {
+        run(
+          bulkApplyOperations({
+            localClientId: 'local',
+            operations: [createOp(`op-${change}`, { dueWithTime: change })],
+          }),
+        );
+        expect(getTask(timed.id).dueWithTime).toBe(change);
+      }
+
+      expect(upsertEvent).not.toHaveBeenCalled();
+      expect(deleteEvent).not.toHaveBeenCalled();
     }));
   });
 
