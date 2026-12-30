@@ -45,6 +45,7 @@ import {
   selectIsFocusModeEnabled,
   selectPomodoroConfig,
 } from '../../config/store/global-config.reducer';
+import { FocusModeConfig } from '../../config/global-config.model';
 import { updateGlobalConfigSection } from '../../config/store/global-config.actions';
 import {
   FocusModeMode,
@@ -653,20 +654,31 @@ export class FocusModeEffects {
 
   // Effect 1: Resume tracking after break
   // Bug #6726 fix: Don't override if user is already tracking a different task
+  // Bug #12515 fix: Only resume when a next session will start (same rule as skipBreak$)
   resumeTrackingOnBreakComplete$ = createEffect(() =>
     this.actions$.pipe(
       ofType(actions.completeBreak),
       filter((action) => !!action.pausedTaskId),
       withLatestFrom(
+        this.store.select(selectors.selectMode),
+        this.store.select(selectFocusModeConfig),
+        this.store.select(selectors.selectIsOverlayShown),
         this.taskService.currentTaskId$,
         this.store.select(selectTaskEntities),
       ),
-      filter(
-        ([action, currentTaskId, entities]) =>
+      filter(([action, mode, config, isOverlayShown, currentTaskId, entities]) => {
+        const strategy = this.strategyFactory.getStrategy(mode);
+        return (
+          this._shouldResumeTrackingAfterBreak(
+            strategy.shouldAutoStartNextSession,
+            config,
+            isOverlayShown,
+          ) &&
           !currentTaskId &&
           !!entities[action.pausedTaskId!] &&
-          !entities[action.pausedTaskId!]!.isDone,
-      ),
+          !entities[action.pausedTaskId!]!.isDone
+        );
+      }),
       map(([action]) => setCurrentTask({ id: action.pausedTaskId! })),
     ),
   );
@@ -710,39 +722,44 @@ export class FocusModeEffects {
       withLatestFrom(
         this.store.select(selectors.selectMode),
         this.store.select(selectFocusModeConfig),
+        this.store.select(selectors.selectIsOverlayShown),
         this.taskService.currentTaskId$,
         this.store.select(selectTaskEntities),
       ),
-      switchMap(([action, mode, config, currentTaskId, entities]) => {
+      switchMap(([action, mode, config, isOverlayShown, currentTaskId, entities]) => {
         const strategy = this.strategyFactory.getStrategy(mode);
-        // Bug #12515 fix: Only resume task tracking when skipping a break also
-        // auto-starts the next focus session. In modes like Flowtime where
-        // shouldAutoStartNextSession is false, skipping returns to idle
-        // Preparation and must not silently restart the task timer.
-        if (!strategy.shouldAutoStartNextSession) {
-          return EMPTY;
-        }
-
         const actionsToDispatch: Action[] = [];
 
-        // Resume task tracking if we paused it during break
-        // Bug #6726 fix: Don't override if user is already tracking a different task
+        // Resume task tracking if we paused it during break and a next session
+        // will start (either via strategy auto-start or autoStartFocusOnPlay).
+        // Bug #6726 fix: Don't override if user is already tracking a different task.
         const pausedTask = action.pausedTaskId
           ? entities[action.pausedTaskId]
           : undefined;
-        if (pausedTask && !pausedTask.isDone && !currentTaskId) {
+        if (
+          this._shouldResumeTrackingAfterBreak(
+            strategy.shouldAutoStartNextSession,
+            config,
+            isOverlayShown,
+          ) &&
+          pausedTask &&
+          !pausedTask.isDone &&
+          !currentTaskId
+        ) {
           actionsToDispatch.push(setCurrentTask({ id: pausedTask.id }));
         }
 
-        // Auto-start next session
-        const duration = strategy.initialSessionDuration;
-        actionsToDispatch.push(
-          actions.startFocusSession({
-            duration,
-          }),
-        );
+        // Auto-start next session if configured
+        if (strategy.shouldAutoStartNextSession) {
+          const duration = strategy.initialSessionDuration;
+          actionsToDispatch.push(
+            actions.startFocusSession({
+              duration,
+            }),
+          );
+        }
 
-        return of(...actionsToDispatch);
+        return actionsToDispatch.length > 0 ? of(...actionsToDispatch) : EMPTY;
       }),
     ),
   );
@@ -1028,6 +1045,25 @@ export class FocusModeEffects {
       ),
     { dispatch: false },
   );
+
+  /**
+   * Whether task tracking should resume after a break ends or is skipped (#12515).
+   * Tracking only resumes when a new focus session will start — either directly
+   * via the mode strategy (Pomodoro) or indirectly via `syncTrackingStartToSession$`
+   * when `autoStartFocusOnPlay` is enabled and not gated by the preparation overlay.
+   */
+  private _shouldResumeTrackingAfterBreak(
+    shouldAutoStartNextSession: boolean,
+    config: FocusModeConfig | undefined,
+    isOverlayShown: boolean,
+  ): boolean {
+    if (shouldAutoStartNextSession) {
+      return true;
+    }
+    return (
+      !!config?.autoStartFocusOnPlay && !(isOverlayShown && !!config?.isShowPreparation)
+    );
+  }
 
   private _isLoopBreakEndAlarmOn(): boolean {
     return (
