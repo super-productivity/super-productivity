@@ -47,12 +47,22 @@ import { FH } from '../schedule.const';
 import {
   getScheduleSnapMinutes,
   getSnappedResizeEndMinutes,
+  MINUTES_PER_DAY,
   SCHEDULE_MIN_RESIZE_MINUTES,
 } from '../schedule-utils';
 import { formatScheduleDragPreviewLabel } from '../schedule-week/format-schedule-drag-preview-label.util';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { isTouchActive } from '../../../util/input-intent';
 import { isLinkTarget } from '../../../util/dom-element';
+import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
+import { getScheduledTaskInterval } from '../../tasks/util/get-scheduled-task-interval';
+
+/** See ScheduleEventComponent._getBlockMinutes. */
+interface BlockMinutes {
+  startMinutes: number;
+  endMinutes: number;
+  renderedEndMinutes: number;
+}
 
 const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   SVEType.RepeatProjection,
@@ -626,6 +636,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   readonly _resizeHeight = signal('');
   /** Minute of the day the dragged bottom edge snaps to; null when not resizing. */
   private readonly _resizeEndMinutes = signal<number | null>(null);
+  /** The block as it was grabbed: one that starts now moves on with the clock. */
+  private readonly _resizedBlock = signal<BlockMinutes | null>(null);
   private _startY = 0;
   private _startHeight = 0;
   private _lastResizeClientY = 0;
@@ -634,10 +646,11 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   /** Start, end and duration the block will get, shown while it is resized. */
   readonly resizeLabel = computed<string | null>(() => {
     const endMinutes = this._resizeEndMinutes();
-    if (endMinutes === null) {
+    const block = this._resizedBlock();
+    if (endMinutes === null || !block) {
       return null;
     }
-    const { startMinutes } = this._getBlockMinutes();
+    const { startMinutes } = block;
     // formatTime only reads the clock time; any date without a DST change works.
     const startTimestamp = new Date(2000, 0, 1, 0, startMinutes).getTime();
     return formatScheduleDragPreviewLabel({
@@ -693,7 +706,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     this._startY = event.clientY;
     this._lastResizeClientY = event.clientY;
     this._startHeight = this._elRef.nativeElement.offsetHeight;
-    this._resizeEndMinutes.set(this._getBlockMinutes().endMinutes);
+    const block = this._getBlockMinutes();
+    this._resizedBlock.set(block);
+    this._resizeEndMinutes.set(block.endMinutes);
 
     const moveHandler = (e: MouseEvent): void =>
       this._onResizeMove(e, e.clientY, e.altKey);
@@ -717,6 +732,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       this._endResizeGesture = null;
       this._isResizing.set(false);
       this._resizeEndMinutes.set(null);
+      this._resizedBlock.set(null);
       // Let CSS size the block again
       this._resizeHeight.set('');
     };
@@ -733,10 +749,11 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const gridContainer = this._elRef.nativeElement.closest(
       '.grid-container',
     ) as HTMLElement | null;
-    if (!gridContainer) return;
+    const block = this._resizedBlock();
+    if (!gridContainer || !block) return;
 
     const pxPerMinute = gridContainer.getBoundingClientRect().height / (24 * 60);
-    const { startMinutes, endMinutes, renderedEndMinutes } = this._getBlockMinutes();
+    const { startMinutes, endMinutes, renderedEndMinutes } = block;
     const draggedMinutes = (clientY - this._startY) / pxPerMinute;
     // A press that moves less than half a row is a click, which opens the task: on
     // a 5 minute block the handle is a good part of it. So the end stays put.
@@ -747,6 +764,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
             startMinutes,
             endMinutes + draggedMinutes,
             getScheduleSnapMinutes(isFineSnap),
+            this.se().type === SVEType.ScheduledTask,
           );
 
     this._resizeEndMinutes.set(newEndMinutes);
@@ -758,14 +776,22 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (!this._isResizing()) return;
 
     const newEndMinutes = this._resizeEndMinutes();
+    const block = this._resizedBlock();
     this._endResizeGesture?.();
 
     const t = this.task();
-    if (!t || newEndMinutes === null) return;
+    if (!t || newEndMinutes === null || !block) return;
 
     // The block shows the time left, so the estimate changes by however much
     // its end moved; time already spent stays counted.
-    const changeInMs = (newEndMinutes - this._getBlockMinutes().endMinutes) * 60 * 1000;
+    let changeInMinutes = newEndMinutes - block.endMinutes;
+    const hiddenMinutes = changeInMinutes && this._getMinutesPastMidnight(t, block);
+    if (hiddenMinutes > 0) {
+      // Made shorter, a block cut off at midnight gets the length it was dropped
+      // at, so the time it doesn't show goes as well. It can't be made longer.
+      changeInMinutes = changeInMinutes < 0 ? changeInMinutes - hiddenMinutes : 0;
+    }
+    const changeInMs = changeInMinutes * 60 * 1000;
     if (changeInMs !== 0) {
       // Set cooldown flag to prevent immediate click events. Without a change it
       // was a click, which opens the task.
@@ -792,16 +818,31 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /** How much of the time left is cut off the block because the day ends first. */
+  private _getMinutesPastMidnight(t: TaskCopy, block: BlockMinutes): number {
+    // A block that starts within a minute can end up to a minute before midnight.
+    if (block.endMinutes < MINUTES_PER_DAY - 1) {
+      return 0;
+    }
+    let timeLeft = getTimeLeftForTask(t);
+    if (this.se().type === SVEType.ScheduledTask && t.dueWithTime) {
+      const { start, end } = getScheduledTaskInterval(
+        { ...t, dueWithTime: t.dueWithTime },
+        this._taskService.currentTaskId(),
+        Date.now(),
+      );
+      timeLeft = end - start;
+    }
+    const shownMinutes = block.endMinutes - block.startMinutes;
+    return Math.max(0, Math.floor(timeLeft / 60000) - shownMinutes);
+  }
+
   /**
    * The block's start and end as minutes of the day, plus the end of the grid
    * rows it is drawn on: mapScheduleDaysToScheduleEvents rounds its start and its
    * end to 5 minutes, and draws it at least one row tall.
    */
-  private _getBlockMinutes(): {
-    startMinutes: number;
-    endMinutes: number;
-    renderedEndMinutes: number;
-  } {
+  private _getBlockMinutes(): BlockMinutes {
     const evt = this.se();
     const startMinutes = Math.round(evt.startHours * 60);
     const startRow = Math.round(evt.startHours * FH);

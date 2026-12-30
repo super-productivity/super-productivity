@@ -88,6 +88,15 @@ describe('getSnappedResizeEndMinutes', () => {
     expect(getSnappedResizeEndMinutes(at(23, 56), at(23))).toBe(at(24));
   });
 
+  it('snaps the length instead for a block without a fixed start', () => {
+    const snap = (end: number, step = 15): number =>
+      getSnappedResizeEndMinutes(at(10, 7), end, step, false);
+    expect(snap(at(10, 49))).toBe(at(10, 52));
+    expect(snap(at(10, 49), 5)).toBe(at(10, 47));
+    expect(snap(at(9))).toBe(at(10, 22));
+    expect(getSnappedResizeEndMinutes(at(23, 50), at(24, 30), 15, false)).toBe(at(24));
+  });
+
   it('never ends after midnight', () => {
     expect(getSnappedResizeEndMinutes(at(23), at(25))).toBe(at(24));
   });

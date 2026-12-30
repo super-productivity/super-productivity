@@ -124,8 +124,7 @@ test.describe('Schedule: short tasks that follow each other', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
 
-    // Its lower edge resizes it. Dragged from 9:10 to 9:20, its end snaps to the
-    // quarter hour, 9:15.
+    // Its lower edge resizes it. It has no fixed start, so its length snaps.
     const rowHeight = await rowHeightOf(dayPanel);
     await shortEvent.hover();
     const box = await centeredBoxOf(shortEvent);
@@ -137,7 +136,7 @@ test.describe('Schedule: short tasks that follow each other', () => {
     await page.mouse.up();
     await expect
       .poll(async () => (await readTask(page, 'Stretch')).timeEstimate)
-      .toBe(10 * MINUTE);
+      .toBe(15 * MINUTE);
 
     // The rest of it moves it.
     const moved = eventOf(dayPanel, 'Pay invoice');

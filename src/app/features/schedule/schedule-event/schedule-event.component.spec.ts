@@ -1,5 +1,5 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { Component, input, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, input, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
@@ -75,6 +75,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           useValue: {
             setSelectedId: jasmine.createSpy('setSelectedId'),
             remove: jasmine.createSpy('remove'),
+            currentTaskId: signal(null),
           },
         },
         {
@@ -485,6 +486,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         // a 30-minute task starting off the quarter-hour lines, at 10:13
         fixture.componentRef.setInput('event', {
           ...makeTaskScheduleEvent(),
+          type: SVEType.ScheduledTask,
           startHours: 613 / 60,
           timeLeftInHours: 0.5,
           data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
@@ -503,6 +505,78 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
             task: { id: 'task-1', changes: { timeEstimate: 17 * 60000 } },
           }),
         );
+      });
+
+      const resizeTo = (event: Partial<ScheduleEvent>, clientY: number): jasmine.Spy => {
+        placeOnGrid();
+        const dispatchSpy = spyOn(TestBed.inject(MockStore), 'dispatch');
+        const handle = getHandle();
+        fixture.componentRef.setInput('event', { ...makeTaskScheduleEvent(), ...event });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY }));
+        return dispatchSpy;
+      };
+      const estimateOf = (
+        minutes: number,
+      ): ReturnType<typeof TaskSharedActions.updateTask> =>
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { timeEstimate: minutes * 60000 } },
+        });
+
+      it('should snap the length of a block without a fixed start', () => {
+        // today's first untimed task starts now, at 10:07, and has 30 minutes left
+        const event = {
+          startHours: 607 / 60,
+          timeLeftInHours: 0.5,
+          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 } as any,
+        };
+        const dispatchSpy = resizeTo(event, 126);
+        expect(component.resizeLabel()).toContain('(45m)');
+
+        // the clock moves on before the block is released
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          ...event,
+          startHours: 608 / 60,
+        });
+        fixture.detectChanges();
+        expect(component.resizeLabel()).toContain('(45m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(45));
+      });
+
+      // 23:00 with an estimate of 2 hours, drawn up to midnight
+      const taskPastMidnight = {
+        type: SVEType.ScheduledTask,
+        startHours: 23,
+        timeLeftInHours: 1,
+        data: {
+          id: 'task-1',
+          title: 'Task',
+          dueWithTime: new Date(2100, 0, 1, 23).getTime(),
+          timeEstimate: 120 * 60000,
+          timeSpent: 0,
+          subTaskIds: [],
+        } as any,
+      };
+
+      it('should save the length a block cut off at midnight is shortened to', () => {
+        const dispatchSpy = resizeTo(taskPastMidnight, 40);
+        expect(component.resizeLabel()).toContain('(30m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(30));
+      });
+
+      it('should keep the time past midnight when the end stays there', () => {
+        const dispatchSpy = resizeTo(taskPastMidnight, 200);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
       });
 
       it('should leave the estimate of a block cut off at midnight when shrunk', () => {

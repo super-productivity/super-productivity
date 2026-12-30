@@ -3,7 +3,7 @@ import { FH, SCHEDULE_FINE_SNAP_MINUTES, SCHEDULE_SNAP_MINUTES } from './schedul
 /** A resized block is at least this long, like the estimate it saves. */
 export const SCHEDULE_MIN_RESIZE_MINUTES = 5;
 
-const MINUTES_PER_DAY = 24 * 60;
+export const MINUTES_PER_DAY = 24 * 60;
 const MINUTES_PER_ROW = 60 / FH;
 const ROWS_PER_DAY = 24 * FH;
 
@@ -102,14 +102,21 @@ export const getSnappedDragTopRow = (
  * @param startMinutes - Minute of the day the block starts at
  * @param draggedEndMinutes - Minute of the day under the dragged edge
  * @param snapMinutes - Step the end snaps to
+ * @param isFixedStart - False for a block the app places by itself, such as the
+ * first one of today, which starts now: its length snaps instead of its end
  */
 export const getSnappedResizeEndMinutes = (
   startMinutes: number,
   draggedEndMinutes: number,
   snapMinutes: number = SCHEDULE_SNAP_MINUTES,
+  isFixedStart: boolean = true,
 ): number => {
-  const snappedEnd = Math.round(draggedEndMinutes / snapMinutes) * snapMinutes;
-  const shortestEnd = startMinutes + SCHEDULE_MIN_RESIZE_MINUTES;
-  const minEnd = Math.ceil(shortestEnd / snapMinutes) * snapMinutes;
+  const origin = isFixedStart ? 0 : startMinutes;
+  const toStep = (minutes: number, round: (steps: number) => number): number => {
+    const snappedLength = round((minutes - origin) / snapMinutes) * snapMinutes;
+    return origin + snappedLength;
+  };
+  const snappedEnd = toStep(draggedEndMinutes, Math.round);
+  const minEnd = toStep(startMinutes + SCHEDULE_MIN_RESIZE_MINUTES, Math.ceil);
   return Math.min(Math.max(snappedEnd, minEnd), MINUTES_PER_DAY);
 };
