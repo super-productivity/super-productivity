@@ -34,6 +34,8 @@ The tool for the pairs (`pairs-tools/run.ts`) writes what it plays into `pairs-j
   closed in between. A starting point for the check "a lost connection". Without `LIVE` and `OLD` the account
   has 2,200 rows, and only with more than 1,000 does a sync have several parts. `table.py` sums them up.
 - **`count-days.py`** counts the known days of `bench-days.mjs` again, without the order of lists.
+- **`count-pairs.py`** counts the pairs of changes again, from a `pairs.csv` or from what `pairs-tools/run.ts`
+  wrote. With the `pairs.csv` of 30 December as second file, it names what was right then and is wrong now.
 - **`trial-repairs.patch`**: a quick trial from 30 December, no finished repair. It was played on 180 pairs,
   among them all 59 that were red. 31 of these turned right, and no other pair turned red. Of the 22 that
   only field sync gets wrong, 3 are left: the last subtask is deleted, and the other device gives it a new
