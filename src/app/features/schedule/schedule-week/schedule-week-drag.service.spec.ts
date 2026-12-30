@@ -662,6 +662,39 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    describe('released where something covers the grid', () => {
+      let cover: HTMLElement;
+
+      afterEach(() => cover.remove());
+
+      const dropOn = (el: HTMLElement): void => {
+        (document.elementsFromPoint as jasmine.Spy).and.callFake(
+          (_x: number, y: number) => (y > 150 ? [el, col] : [col]),
+        );
+        grabAndDropAt(160);
+      };
+
+      it("keeps its time on the schedule's scrollbar or the row above the days", () => {
+        cover = document.body.appendChild(document.createElement('div'));
+
+        dropOn(cover);
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('loses its time on the panel', () => {
+        cover = document.body.appendChild(document.createElement('right-panel'));
+        const content = cover.appendChild(document.createElement('div'));
+        content.classList.add('side-inner');
+
+        dropOn(content);
+
+        expect(dispatchSpy).toHaveBeenCalledWith(
+          jasmine.objectContaining({ type: TaskSharedActions.unscheduleTask.type }),
+        );
+      });
+    });
+
     it('keeps its last time when released past the edge of the window', () => {
       const source = {
         data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),

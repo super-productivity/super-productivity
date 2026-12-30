@@ -42,6 +42,33 @@ const openTaskPanel = async (page: Page): Promise<void> => {
   await expect(page.locator('schedule-task-panel')).toBeVisible();
 };
 
+/** Draws a task at 14:30 in the Schedule's day view. */
+const createBlockInDayView = async (
+  page: Page,
+  title: string,
+): Promise<{ day: Locator; block: Locator; x: number }> => {
+  await page.goto('/#/schedule');
+  await page.getByRole('button', { name: 'View Day' }).click();
+  const day = page.locator('schedule schedule-week');
+  const grid = day.locator('.grid-container');
+  // The day view replaces the week's grid as it renders.
+  await expect(grid).toBeVisible();
+  const gridBox = (await grid.boundingBox())!;
+  const intoGrid = gridBox.width * 0.3;
+  const x = gridBox.x + intoGrid;
+  const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
+  await page.mouse.move(x, y, { steps: 4 });
+  await page.mouse.click(x, y);
+  const input = day.locator('create-task-placeholder').getByRole('combobox');
+  await input.fill(title);
+  await input.press('Enter');
+  const block = day
+    .locator('schedule-event:not(.custom-drag-preview)')
+    .filter({ hasText: title });
+  await expect(block).toBeVisible();
+  return { day, block, x };
+};
+
 test.describe('Schedule page: task panel', () => {
   test('lists tasks without a time instead of a second schedule', async ({
     page,
@@ -212,30 +239,41 @@ test.describe('Schedule page: task panel', () => {
     await expect.poll(() => coversDrop(block)).toBe(true);
   });
 
+  test('a block released on the row above the days keeps its time', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const { day, block, x } = await createBlockInDayView(page, 'Dragged too far up');
+    const topBefore = (await block.boundingBox())!.y;
+
+    const navBox = (await page.locator('.schedule-nav-controls').boundingBox())!;
+    const halfNavHeight = navBox.height / 2;
+    await block.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, topBefore - 60, { steps: 10 });
+    const preview = day.locator('schedule-event.custom-drag-preview');
+    await expect(preview).toBeVisible();
+    await page.mouse.move(x, navBox.y + halfNavHeight, { steps: 10 });
+    // No "unschedule" label either: the grid goes on underneath, scrolled away.
+    await expect(preview).toHaveCount(0);
+    await page.mouse.up();
+
+    await expect(page.locator('.cdk-drag-preview')).toHaveCount(0);
+    await afterNextRender(page);
+    await expect(block).toHaveClass(/ScheduledTask/);
+    expect((await block.boundingBox())!.y).toBeCloseTo(topBefore, 0);
+  });
+
   test('a block released below the window keeps a time', async ({
     page,
     workViewPage,
   }) => {
     await workViewPage.waitForTaskList();
-    await page.goto('/#/schedule');
-    await page.getByRole('button', { name: 'View Day' }).click();
-    const day = page.locator('schedule schedule-week');
-    const grid = day.locator('.grid-container');
-    // The day view replaces the week's grid as it renders.
-    await expect(grid).toBeVisible();
-    const gridBox = (await grid.boundingBox())!;
-    const intoGrid = gridBox.width * 0.3;
-    const x = gridBox.x + intoGrid;
-    const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
-    await page.mouse.move(x, y, { steps: 4 });
-    await page.mouse.click(x, y);
-    const input = day.locator('create-task-placeholder').getByRole('combobox');
-    await input.fill('Dragged out of the window');
-    await input.press('Enter');
-    const block = day
-      .locator('schedule-event:not(.custom-drag-preview)')
-      .filter({ hasText: 'Dragged out of the window' });
-    await expect(block).toBeVisible();
+    const { day, block, x } = await createBlockInDayView(
+      page,
+      'Dragged out of the window',
+    );
     const topBefore = (await block.boundingBox())!.y;
 
     const { height } = page.viewportSize()!;

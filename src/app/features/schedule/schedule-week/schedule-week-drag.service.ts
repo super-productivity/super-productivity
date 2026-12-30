@@ -46,6 +46,8 @@ const DRAG_OVER_CLASS = 'drag-over';
 const TRAY_DAY_ATTR = 'data-tray-day';
 // the week header's slot below the date row (the day panel's overdue list)
 const HEADER_BELOW_ATTR = 'weekHeaderBelow';
+// The panel's content, without the handles at its edge.
+const PANEL_SELECTOR = 'right-panel .side-inner';
 const HOUR_IN_MS = 60 * 60 * 1000;
 
 @Injectable()
@@ -95,6 +97,7 @@ export class ScheduleWeekDragService {
   // the week can be wider than its scroll area, its hidden part lying under the
   // panel beside it, and a panel can lie over it.
   private _isScheduleUnderPointer = false;
+  private _isPanelUnderPointer = false;
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
@@ -317,7 +320,7 @@ export class ScheduleWeekDragService {
     const gridRect = gridContainer.getBoundingClientRect();
     const targetDay = this._getDayUnderPointer(pointer.x, pointer.y);
     const isWithinGrid = this._isWithinGrid(pointer, gridRect);
-    if (this._isWithoutPreview(isWithinGrid)) {
+    if (this._isWithoutPreview(pointer, isWithinGrid)) {
       this._clearPreview();
       return;
     }
@@ -499,7 +502,7 @@ export class ScheduleWeekDragService {
       this._lastDropCol ??
       this._lastDropScheduleEvent;
     const isWithinGrid = this._isWithinGrid(pointer, gridRect);
-    if (this._isWithoutPreview(isWithinGrid)) {
+    if (this._isWithoutPreview(pointer, isWithinGrid)) {
       this._clearPreview();
       return;
     }
@@ -519,11 +522,15 @@ export class ScheduleWeekDragService {
   }
 
   // Over the sticky header there is no time to preview, and a tray chip outside
-  // the grid is simply on its way back: no "unschedule" label for it.
-  private _isWithoutPreview(isWithinGrid: boolean): boolean {
+  // the grid is simply on its way back: no "unschedule" label for it, nor for a
+  // block where a release changes nothing (see _isOutsideGrid).
+  private _isWithoutPreview(pointer: PointerPosition, isWithinGrid: boolean): boolean {
     return (
       this._isGridCovered ||
-      (!isWithinGrid && (this._isExternalDrag || !!this._currentDragEvent()?.isInTray))
+      (!isWithinGrid &&
+        (this._isExternalDrag ||
+          !!this._currentDragEvent()?.isInTray ||
+          !this._isOutsideGrid(pointer)))
     );
   }
 
@@ -578,6 +585,7 @@ export class ScheduleWeekDragService {
     this._grabOffsetRows = null;
     this._dragStartBlockTop = null;
     this._isScheduleUnderPointer = false;
+    this._isPanelUnderPointer = false;
   }
 
   /**
@@ -641,6 +649,8 @@ export class ScheduleWeekDragService {
     const isInWindow = interactiveElements.length > 0;
     if (isInWindow) {
       this._isScheduleUnderPointer = !!topEl && !!weekEl?.contains(topEl);
+      this._isPanelUnderPointer =
+        !this._isScheduleUnderPointer && !!topEl?.closest(PANEL_SELECTOR);
     }
     if (isInWindow && !this._isScheduleUnderPointer) {
       // Whatever lies under the pointer, hidden behind it, is no target.
@@ -917,8 +927,11 @@ export class ScheduleWeekDragService {
       : null;
   }
 
+  // A panel over the grid counts as outside. What else covers it, such as the
+  // schedule's scrollbar or the row above the days, does not: a near miss there
+  // must not take a block's time away.
   private _isOutsideGrid(dropPoint: PointerPosition): boolean {
-    if (this._isPointerOffSchedule()) {
+    if (this._isPanelUnderPointer) {
       return true;
     }
     const gridContainer = this._gridContainer();
