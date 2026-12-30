@@ -40,6 +40,7 @@ import { Router } from '@angular/router';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { getDeferredActions } from '../../../op-log/capture/operation-capture.meta-reducer';
+import { SyncProviderManager } from '../../../op-log/sync-providers/provider-manager.service';
 import { OperationLogEffects } from '../../../op-log/capture/operation-log.effects';
 
 /**
@@ -267,6 +268,23 @@ export class WidgetEffects {
         this._hydrationState.isInSyncWindow$.pipe(
           pairwise(),
           filter(([wasInWindow, isInWindow]) => wasInWindow && !isInWindow),
+          tap(() => this._widgetDataService.pushCurrent()),
+        ),
+      { dispatch: false },
+    );
+
+  // A new login: the background worker reads that account from now on, and must not
+  // lay its changes over a snapshot of the tasks synced with the previous one.
+  pushOnSyncAccountChange$ =
+    IS_ANDROID_WEB_VIEW &&
+    createEffect(
+      () =>
+        this._dataInitState.isAllDataLoadedInitially$.pipe(
+          first(),
+          switchMap(
+            () => this._injector.get(SyncProviderManager).currentProviderPrivateCfg$,
+          ),
+          filter(() => !this._hydrationState.isApplyingRemoteOps()),
           tap(() => this._widgetDataService.pushCurrent()),
         ),
       { dispatch: false },
