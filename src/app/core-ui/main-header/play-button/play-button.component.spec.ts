@@ -92,8 +92,11 @@ describe('PlayButtonComponent', () => {
     );
   });
 
-  it('draws only the latest progress when several ticks arrive before a frame', () => {
+  it('draws only the latest progress when several ticks arrive before a frame', async () => {
     // A hidden window runs no animation frames; ticks must not queue up until it is shown.
+    // RxJS shares one pending frame across all specs; while another spec's frame is
+    // pending, no new one is requested and the fake below would never be called.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     TestBed.resetTestingModule();
     const frames: FrameRequestCallback[] = [];
     spyOn(window, 'requestAnimationFrame').and.callFake((cb) => frames.push(cb));
