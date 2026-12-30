@@ -92,11 +92,9 @@ describe('PlayButtonComponent', () => {
     );
   });
 
-  it('draws only the latest progress when several ticks arrive before a frame', () => {
+  it('draws only the latest progress when several ticks arrive before a frame', async () => {
     // A hidden window runs no animation frames; ticks must not queue up until it is shown.
     TestBed.resetTestingModule();
-    const frames: FrameRequestCallback[] = [];
-    spyOn(window, 'requestAnimationFrame').and.callFake((cb) => frames.push(cb));
     const progress$ = new Subject<number>();
     createComponent(of({ timeEstimate: 60000 } as Task), progress$);
     const setStyle = spyOn(component['_renderer'], 'setStyle').and.callThrough();
@@ -104,7 +102,9 @@ describe('PlayButtonComponent', () => {
     progress$.next(0.1);
     progress$.next(0.2);
     progress$.next(0.3);
-    frames.splice(0).forEach((cb) => cb(performance.now()));
+    // Wait for a real frame instead of faking one: RxJS shares one pending frame across
+    // specs, so with a frame left over from another spec it never requests the fake.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
 
     expect(setStyle).toHaveBeenCalledOnceWith(
       jasmine.any(SVGCircleElement),
