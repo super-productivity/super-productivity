@@ -98,8 +98,6 @@ describe('PlayButtonComponent', () => {
     // pending, no new one is requested and the fake below would never be called.
     await new Promise((resolve) => requestAnimationFrame(resolve));
     TestBed.resetTestingModule();
-    const frames: FrameRequestCallback[] = [];
-    spyOn(window, 'requestAnimationFrame').and.callFake((cb) => frames.push(cb));
     const progress$ = new Subject<number>();
     createComponent(of({ timeEstimate: 60000 } as Task), progress$);
     const setStyle = spyOn(component['_renderer'], 'setStyle').and.callThrough();
@@ -107,7 +105,12 @@ describe('PlayButtonComponent', () => {
     progress$.next(0.1);
     progress$.next(0.2);
     progress$.next(0.3);
-    frames.splice(0).forEach((cb) => cb(performance.now()));
+    expect(setStyle).not.toHaveBeenCalled();
+
+    // Wait for a real frame: rxjs shares one frame request between all users of
+    // animationFrameScheduler, so while an earlier spec's request is still pending
+    // it would never call a faked requestAnimationFrame.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
 
     expect(setStyle).toHaveBeenCalledOnceWith(
       jasmine.any(SVGCircleElement),
