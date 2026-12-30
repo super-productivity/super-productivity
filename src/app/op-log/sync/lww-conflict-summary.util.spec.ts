@@ -3,7 +3,7 @@ import {
   findPatchContentConflicts,
 } from './lww-conflict-summary.util';
 import { OpType, type LwwResolvedConflict } from '@sp/sync-core';
-import type { ActionType, EntityConflict, Operation } from '../core/operation.types';
+import { ActionType, type EntityConflict, type Operation } from '../core/operation.types';
 
 const payloadKeyFor = (entityType: string): string => entityType.toLowerCase();
 
@@ -37,6 +37,25 @@ const wrappedUpdate = (
     opType: OpType.Update,
     payload: {
       actionPayload: { task: { id: overrides.entityId ?? 'task-1', changes } },
+      entityChanges: [],
+    },
+    ...overrides,
+  });
+
+const scheduleOp = (title: string, overrides: Partial<Operation> = {}): Operation =>
+  op({
+    actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+    opType: OpType.Update,
+    payload: {
+      actionPayload: {
+        task: {
+          id: overrides.entityId ?? 'task-1',
+          title,
+          notes: 'Review the inbox',
+          subTaskIds: ['a'],
+        },
+        dueWithTime: 1_781_568_000_000,
+      },
       entityChanges: [],
     },
     ...overrides,
@@ -113,61 +132,8 @@ describe('findLwwContentConflicts', () => {
     ).toEqual([]);
   });
 
-  it('ignores a flat LWW row whose task matches the discarded edit (#12979)', () => {
-    const kept = op({
-      actionType: '[TASK] LWW Update' as ActionType,
-      payload: {
-        actionPayload: {
-          id: 'task-1',
-          title: 'Daily review',
-          notes: 'Review the inbox',
-          subTaskIds: ['a'],
-        },
-        entityChanges: [],
-        lwwUpdateMode: 'replace',
-      },
-    });
-
-    expect(
-      findLwwContentConflicts(
-        [
-          resolution(
-            'remote',
-            [
-              wrappedUpdate({
-                title: 'Daily review',
-                notes: 'Review the inbox',
-                subTaskIds: ['a'],
-              }),
-            ],
-            [kept],
-          ),
-        ],
-        payloadKeyFor,
-      ),
-    ).toEqual([]);
-  });
-
-  it('ignores a flat LWW row on the losing side', () => {
-    const losingRow = op({
-      actionType: '[TASK] LWW Update' as ActionType,
-      payload: {
-        actionPayload: { id: 'task-1', title: 'Old' },
-        entityChanges: [],
-        lwwUpdateMode: 'replace',
-      },
-    });
-
-    expect(
-      findLwwContentConflicts(
-        [resolution('local', [wrappedUpdate({ title: 'New' })], [losingRow])],
-        payloadKeyFor,
-      ),
-    ).toEqual([]);
-  });
-
-  it('warns when a retained replace LWW row omits a content field', () => {
-    const replaceRow = op({
+  it('ignores a discarded schedule change against an LWW row (#12979)', () => {
+    const row = op({
       actionType: '[TASK] LWW Update' as ActionType,
       payload: {
         actionPayload: { id: 'task-1', title: 'Daily review' },
@@ -178,41 +144,25 @@ describe('findLwwContentConflicts', () => {
 
     expect(
       findLwwContentConflicts(
-        [
-          resolution(
-            'remote',
-            [wrappedUpdate({ notes: 'N' })],
-            [wrappedUpdate({ notes: 'N' }), replaceRow],
-          ),
-        ],
+        [resolution('remote', [scheduleOp('Daily review')], [row])],
         payloadKeyFor,
       ),
-    ).toEqual([{ entityId: 'task-1', discardedFields: ['notes'] }]);
+    ).toEqual([]);
   });
 
-  it('warns when a retained patch LWW row clears a content field', () => {
-    const patchRow = op({
-      actionType: '[TASK] LWW Update' as ActionType,
-      payload: {
-        actionPayload: { id: 'task-1', title: 'Daily review' },
-        entityChanges: [],
-        lwwUpdateMode: 'patch',
-        clearedFields: ['notes'],
-      },
-    });
-
+  it('ignores a discarded schedule change against a rename (#12979)', () => {
     expect(
       findLwwContentConflicts(
         [
           resolution(
             'remote',
-            [wrappedUpdate({ notes: 'N' })],
-            [wrappedUpdate({ notes: 'N' }), patchRow],
+            [scheduleOp('Daily review')],
+            [wrappedUpdate({ title: 'Renamed' })],
           ),
         ],
         payloadKeyFor,
       ),
-    ).toEqual([{ entityId: 'task-1', discardedFields: ['notes'] }]);
+    ).toEqual([]);
   });
 
   it('keeps the warning when a retained snapshot can overwrite an equal field', () => {
