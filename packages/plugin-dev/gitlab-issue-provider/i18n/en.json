@@ -11,6 +11,7 @@
     "GITLAB_BASE_URL": "Custom GitLab base URL (optional)",
     "FILTER": "Custom Filter",
     "FILTER_DESCRIPTION": "See https://docs.gitlab.com/ee/api/issues.html#list-issues. Multiple can be combined with &",
+    "IS_ADD_SUB_TASKS": "Also import child items as subtasks when adding an issue",
     "SUBMIT_TIMELOGS": "Submit timelogs to GitLab",
     "SUBMIT_TIMELOGS_DESCRIPTION": "Show time tracking dialog after clicking on \"Finish Day\""
   },

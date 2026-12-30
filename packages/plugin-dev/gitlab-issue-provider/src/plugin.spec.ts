@@ -54,6 +54,18 @@ const note = (createdAt: string, username = 'other') => ({
   author: { username, name: 'Other', avatar_url: 'https://a/b.png' },
 });
 
+const workItem = (iid: number, extra: Record<string, unknown> = {}) => ({
+  iid: String(iid),
+  title: `Task ${iid}`,
+  description: 'task description',
+  state: 'OPEN',
+  updatedAt: '2026-01-08T03:29:14.653Z',
+  webUrl: `https://gitlab.com/group/sub/proj/-/work_items/${iid}`,
+  namespace: { fullPath: 'group/sub/proj' },
+  workItemType: { name: 'Task' },
+  ...extra,
+});
+
 describe('GitLab Plugin - manifest-facing config', () => {
   const field = (key: string) => definition.configFields.find((f) => f.key === key)!;
 
@@ -65,10 +77,12 @@ describe('GitLab Plugin - manifest-facing config', () => {
       'scope',
       'gitlabBaseUrl',
       'filter',
+      'isAddSubTasks',
       'isSubmitWorklogOnFinishDay',
     ]);
     expect(field('project').required).toBe(true);
     expect(field('token').type).toBe('password');
+    expect(field('isAddSubTasks').type).toBe('checkbox');
     expect(field('isSubmitWorklogOnFinishDay').type).toBe('checkbox');
   });
 
@@ -79,6 +93,18 @@ describe('GitLab Plugin - manifest-facing config', () => {
       (f) => f.required && f.advanced,
     );
     expect(requiredAdvanced.map((f) => f.key)).toEqual([]);
+  });
+
+  it('keeps task notes separate from issue bodies by default', () => {
+    expect(definition.fieldMappings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          taskField: 'notes',
+          issueField: 'body',
+          defaultDirection: 'off',
+        }),
+      ]),
+    );
   });
 
   it('sends the token as PRIVATE-TOKEN and nothing without a token', () => {
@@ -293,6 +319,132 @@ describe('GitLab Plugin - getById', () => {
       'Cannot parse GitLab project and issueId',
     );
   });
+
+  it('loads imported work items through GraphQL', async () => {
+    const http = createHttp(() => []);
+    http.post.mockResolvedValue({
+      data: { project: { workItems: { nodes: [workItem(45, { state: 'CLOSED' })] } } },
+    });
+
+    const issue = await definition.getById('group/sub/proj#work-item:45', cfg, http);
+
+    expect(http.post).toHaveBeenCalledWith(
+      'https://gitlab.com/api/graphql',
+      expect.objectContaining({
+        query: expect.stringContaining('workItems(iids: $iids)'),
+        variables: {
+          fullPath: 'group/sub/proj',
+          iids: ['45'],
+          after: null,
+          includeHierarchy: false,
+        },
+      }),
+    );
+    expect(issue).toMatchObject({
+      id: 'group/sub/proj#work-item:45',
+      title: '#45 Task 45',
+      body: 'task description',
+      state: 'closed',
+      url: 'https://gitlab.com/group/sub/proj/-/work_items/45',
+      comments: [],
+    });
+  });
+});
+
+describe('GitLab Plugin - getSubTasks', () => {
+  it('does not request children unless the option is enabled', async () => {
+    expect(definition.getSubTasks).toBeDefined();
+    const http = createHttp(() => []);
+
+    expect(await definition.getSubTasks!('group/sub/proj#42', cfg, http)).toEqual([]);
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('fetches hierarchy pages and maps child work items', async () => {
+    const http = createHttp(() => []);
+    http.post
+      .mockResolvedValueOnce({
+        data: {
+          project: {
+            workItems: {
+              nodes: [
+                {
+                  widgets: [
+                    {
+                      __typename: 'WorkItemWidgetHierarchy',
+                      children: {
+                        nodes: [workItem(43)],
+                        pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          project: {
+            workItems: {
+              nodes: [
+                {
+                  widgets: [
+                    {
+                      __typename: 'WorkItemWidgetHierarchy',
+                      children: {
+                        nodes: [workItem(44, { state: 'CLOSED' })],
+                        pageInfo: { hasNextPage: false, endCursor: null },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      });
+
+    const children = await definition.getSubTasks!(
+      'group/sub/proj#42',
+      { ...cfg, isAddSubTasks: true },
+      http,
+    );
+
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      'https://gitlab.com/api/graphql',
+      expect.objectContaining({
+        query: expect.stringContaining('WorkItemWidgetHierarchy'),
+        variables: {
+          fullPath: 'group/sub/proj',
+          iids: ['42'],
+          after: null,
+          includeHierarchy: true,
+        },
+      }),
+    );
+    expect(http.post.mock.calls[1][1].variables).toEqual({
+      fullPath: 'group/sub/proj',
+      iids: ['42'],
+      after: 'cursor-1',
+      includeHierarchy: true,
+    });
+    expect(children).toMatchObject([
+      {
+        id: 'group/sub/proj#work-item:43',
+        title: '#43 Task 43',
+        body: 'task description',
+        state: 'opened',
+      },
+      {
+        id: 'group/sub/proj#work-item:44',
+        state: 'closed',
+      },
+    ]);
+  });
 });
 
 describe('GitLab Plugin - getIssueLink', () => {
@@ -305,6 +457,12 @@ describe('GitLab Plugin - getIssueLink', () => {
     );
     expect(definition.getIssueLink('44', cfg)).toBe(
       'https://gitlab.com/group/sub/proj/-/issues/44',
+    );
+  });
+
+  it('builds work item URLs for imported child items', () => {
+    expect(definition.getIssueLink('group/sub/proj#work-item:44', cfg)).toBe(
+      'https://gitlab.com/group/sub/proj/-/work_items/44',
     );
   });
 
@@ -418,6 +576,12 @@ describe('GitLab Plugin - timeTracking', () => {
     expect(http.get).toHaveBeenCalledWith(
       'https://gitlab.com/api/v4/projects/other%2Frepo/issues/44/time_stats',
     );
+  });
+
+  it('uses the issues API for time stats on imported Work Items', async () => {
+    const http = createHttp(() => ({ total_time_spent: 0 }));
+    await tt().getTimeLogged!('group/sub/proj#work-item:44', cfg, http);
+    expect(http.get).toHaveBeenCalledWith(`${API}/issues/44/time_stats`);
   });
 
   it('treats null total_time_spent as 0', async () => {
