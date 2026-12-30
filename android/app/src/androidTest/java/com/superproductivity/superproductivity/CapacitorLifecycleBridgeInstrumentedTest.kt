@@ -18,6 +18,7 @@ import androidx.test.runner.AndroidJUnit4
 import com.capacitorjs.plugins.app.AppPlugin
 import com.superproductivity.plugins.webdavhttp.WebDavHttpPlugin
 import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
+import com.superproductivity.superproductivity.service.ReminderDoneForegroundService
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
 import com.superproductivity.superproductivity.widget.ReminderDoneQueue
 import java.io.File
@@ -58,6 +59,66 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class CapacitorLifecycleBridgeInstrumentedTest {
+
+    @Test
+    fun stalledRecoveryKeepsUnfinishedTaskInput() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val scenario = ActivityScenario.launch(CapacitorMainActivity::class.java)
+        val webRoot = File(context.cacheDir, "draft-${UUID.randomUUID()}")
+        lateinit var activity: CapacitorMainActivity
+        lateinit var view: WebView
+        try {
+            scenario.onActivity {
+                activity = it
+                view = it.bridge.webView
+                check(webRoot.mkdirs())
+                File(webRoot, "index.html").writeText(TEST_PAGE)
+                it.bridge.setServerBasePath(webRoot.absolutePath)
+            }
+            awaitJavaScript(view, "window.__capacitorSmoke?.ready === true")
+            ReminderDoneForegroundService.start(context)
+            eventually("Expected a live recovery request") {
+                ReminderDoneForegroundService.getActiveRequest() != null
+            }
+            val request = requireNotNull(ReminderDoneForegroundService.getActiveRequest())
+            scenario.moveToState(Lifecycle.State.CREATED)
+            assertEquals("true", evaluateJavaScript(view, "window.SUPAndroid.setReminderWritesFlushed(true)"))
+
+            // Deliver the storage timeout directly, without waiting for the service timer.
+            fun recover() = instrumentation.runOnMainSync {
+                LocalBroadcastManager.getInstance(context).sendBroadcastSync(
+                    Intent(ReminderDoneForegroundService.ACTION_RECOVER)
+                        .putExtra(ReminderDoneForegroundService.EXTRA_REQUEST, request),
+                )
+            }
+
+            for (key in listOf("ADD_TASK_BAR_TXT", "ADD_TASK_BAR_NOTE")) {
+                evaluateJavaScript(view, "sessionStorage.setItem('$key', 'unfinished')")
+                recover()
+                assertFalse("Recovery closed the Activity with $key", activity.isFinishing)
+                // A second evaluation also waits for the storage probe ahead of it.
+                assertEquals("true", evaluateJavaScript(view, "sessionStorage.getItem('$key') === 'unfinished'"))
+                assertFalse("Recovery discarded $key", activity.isFinishing)
+                evaluateJavaScript(view, "sessionStorage.setItem('$key', '')")
+            }
+            evaluateJavaScript(
+                view,
+                "window.savedGetItem = Storage.prototype.getItem;" +
+                    "Storage.prototype.getItem = () => { throw new Error('unavailable'); }; true",
+            )
+            recover()
+            evaluateJavaScript(view, "Storage.prototype.getItem = window.savedGetItem; true")
+            assertFalse("Recovery closed the Activity without reading the draft", activity.isFinishing)
+
+            recover()
+            eventually("An empty draft must still allow recovery") { activity.isFinishing }
+        } finally {
+            context.stopService(Intent(context, ReminderDoneForegroundService::class.java))
+            scenario.close()
+            webRoot.deleteRecursively()
+        }
+    }
 
     @Test
     fun spacedReminderActionsUseForegroundSyncWhileCapacitorActivityIsStopped() {

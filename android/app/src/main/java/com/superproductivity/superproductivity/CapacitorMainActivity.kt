@@ -79,7 +79,7 @@ class CapacitorMainActivity : BridgeActivity() {
     private var isWidgetDoneDrainReceiverRegistered = false
     private var isNotificationActionDrainReceiverRegistered = false
     private var isWidgetProjectOpenDrainReceiverRegistered = false
-    private var reminderViewStopped = false
+    private var reminderStopToken: Any? = null
     private var reminderViewDetached = false
 
     private val storageHelper =
@@ -116,17 +116,39 @@ class CapacitorMainActivity : BridgeActivity() {
                         intent.getStringExtra(ReminderDoneForegroundService.EXTRA_REQUEST),
                     )
                 }
-                ReminderDoneForegroundService.ACTION_RECOVER -> {
-                    val request = intent.getStringExtra(ReminderDoneForegroundService.EXTRA_REQUEST)
-                    if (reminderViewStopped && request != null &&
-                        ReminderDoneForegroundService.shouldRecover(request) &&
-                        ::javaScriptInterface.isInitialized &&
-                        javaScriptInterface.prepareReminderWebViewRetirement()
-                    ) {
-                        Log.d("ReminderDoneSync", "Closing the stalled background app")
-                        finish()
-                    }
+                ReminderDoneForegroundService.ACTION_RECOVER ->
+                    intent.getStringExtra(ReminderDoneForegroundService.EXTRA_REQUEST)
+                        ?.let(::recoverStalledReminder)
+            }
+        }
+    }
+
+    private fun recoverStalledReminder(request: String) {
+        val stop = reminderStopToken ?: return
+        if (!::javaScriptInterface.isInitialized || isFinishing || isDestroyed ||
+            !ReminderDoneForegroundService.shouldRecover(request)
+        ) return
+
+        // AddTaskBarStateService keeps drafts in session storage, outside the write
+        // checkpoint. Only an explicit all-clear during the same stop permits closing.
+        bridge.webView.evaluateJavascript(
+            """
+            (() => {
+                try {
+                    return !sessionStorage.getItem('ADD_TASK_BAR_TXT') &&
+                           !sessionStorage.getItem('ADD_TASK_BAR_NOTE');
+                } catch {
+                    return false;
                 }
+            })()
+            """.trimIndent(),
+        ) { empty ->
+            if (empty == "true" && reminderStopToken === stop && !isFinishing && !isDestroyed &&
+                ReminderDoneForegroundService.shouldRecover(request) &&
+                javaScriptInterface.prepareReminderWebViewRetirement()
+            ) {
+                Log.d("ReminderDoneSync", "Closing the stalled background app")
+                finish()
             }
         }
     }
@@ -591,12 +613,12 @@ class CapacitorMainActivity : BridgeActivity() {
     }
 
     override fun onStart() {
-        reminderViewStopped = false
+        reminderStopToken = null
         super.onStart()
     }
 
     override fun onStop() {
-        reminderViewStopped = true
+        reminderStopToken = Any()
         super.onStop()
     }
 
