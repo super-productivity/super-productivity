@@ -5,7 +5,8 @@
       [selectedTime]="selectedTime"
       [selectedReminderCfgId]="selectedReminderCfgId"
       [reminderOptions]="reminderOptions"
-      [minDate]="minDate"
+      [isLogicalDay]="true"
+      [isOpenOnTodayIfPast]="true"
       [timeLabel]="T.F.TASK.D_DEADLINE.ADD_TIME | translate"
       [reminderLabel]="T.F.TASK.D_DEADLINE.REMIND_AT"
       (dateSelected)="dateSelected($event)"
@@ -14,6 +15,9 @@
       (quickAccessClick)="onQuickAccessClick($event)"
       (enterSubmit)="submit()"
     ></datetime-picker>
+    @if (selectedTime && selectedReminderCfgId !== DO_NOT_REMIND) {
+      <exact-alarm-hint />
+    }
   }
 
   <div class="dialog-actions-and-warnings">

@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { Action, createSelector, Store } from '@ngrx/store';
 import {
@@ -10,8 +10,11 @@ import {
   tap,
   withLatestFrom,
 } from 'rxjs/operators';
-import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
-import { androidInterface } from '../android-interface';
+import {
+  IS_ANDROID_WEB_VIEW,
+  IS_ANDROID_WEB_VIEW_TOKEN,
+} from '../../../util/is-android-web-view';
+import { androidInterface, AndroidInterface } from '../android-interface';
 import {
   selectIsBreakActive,
   selectIsLongBreak,
@@ -26,8 +29,12 @@ import {
   selectCurrentTaskId,
   selectTaskEntities,
 } from '../../tasks/store/task.selectors';
-import { combineLatest, firstValueFrom, Observable } from 'rxjs';
-import { FocusModeMode, TimerState } from '../../focus-mode/focus-mode.model';
+import { combineLatest, firstValueFrom } from 'rxjs';
+import {
+  FocusModeMode,
+  getTimerRemainingMs,
+  TimerState,
+} from '../../focus-mode/focus-mode.model';
 import { DroidLog } from '../../../core/log';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -42,17 +49,9 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
+import { AndroidNotificationActionService } from '../android-notification-action.service';
 
 type FocusNotificationTask = Pick<Task, 'id' | 'title'> | null | undefined;
-
-/**
- * On app resume, fire a single `tick()` so the wall-clock-based focus reducer
- * snaps the in-app countdown back to the truth after the WebView interval was
- * frozen in the background (#7856). The `tick` reducer is a no-op when the timer
- * is idle or paused, so no extra guard is needed here.
- */
-export const createFocusResumeTick$ = (onResume$: Observable<void>): Observable<Action> =>
-  onResume$.pipe(map(() => focusModeActions.tick()));
 
 /**
  * Whether the focus-mode notification needs a fresh push to the native service.
@@ -60,8 +59,8 @@ export const createFocusResumeTick$ = (onResume$: Observable<void>): Observable<
  * changes need no push at all — and since prev/curr are consecutive per-tick
  * emissions (~1s apart), the 5s gate suppresses them entirely (#8243). Do not
  * weaken it: every push re-runs startForeground + a notification rebuild.
- * Pause/purpose and displayed-task changes — and the large elapsed jump a
- * resume `tick()` produces (#7856) — must propagate immediately so the
+ * Pause/purpose/duration and displayed-task changes — and the large elapsed
+ * jump a resume `tick()` produces (#7856) — must propagate immediately so the
  * notification reconciles with the corrected in-app state. (The 5000 here and
  * TIME_SPENT_JUMP_THRESHOLD_MS in android-foreground-tracking.effects.ts
  * encode the same "larger than any tick" idea but differ in semantics —
@@ -81,8 +80,48 @@ export const hasFocusNotificationStateChanged = (
   if (prevTimer.isRunning !== currTimer.isRunning) return true;
   // Purpose changed (work -> break or vice versa)
   if (prevTimer.purpose !== currTimer.purpose) return true;
+  // Goal duration changed (+/- minute buttons, tracking reminder): the remaining
+  // time jumps while elapsed moves by only a tick (#7278).
+  if (prevTimer.duration !== currTimer.duration) return true;
   // Otherwise throttle elapsed-only updates to every 5 seconds
   return Math.abs(currTimer.elapsed - prevTimer.elapsed) >= 5000;
+};
+
+/**
+ * Which native focus service call an active session's state change needs.
+ * The service stops itself when its countdown completes, and Android 12+
+ * refuses a foreground-service start from the background. So a phase that
+ * Pomodoro auto-starts while the app is away (break, next session) can be active
+ * in app state with no service, and ACTION_UPDATE cannot revive it (#9531).
+ * A lost service is restarted on the next notification-relevant change, or on
+ * the first emission after a resume: a quick return stays below the 5s gate.
+ * Only a running timer restarts it: a stopped one is either paused (the service
+ * survives pauses) or about to complete, where a restart would replace the
+ * completion notification. `isNativeServiceRunning` is lazy because it crosses
+ * the JS bridge.
+ */
+export const getFocusServiceCall = ({
+  wasFocusModeActive,
+  isStateChanged,
+  isResumed,
+  isInBackground,
+  timer,
+  isNativeServiceRunning,
+}: {
+  wasFocusModeActive: boolean;
+  isStateChanged: boolean;
+  isResumed: boolean;
+  isInBackground: boolean;
+  timer: TimerState;
+  isNativeServiceRunning: () => boolean;
+}): 'start' | 'update' | null => {
+  if (!wasFocusModeActive) return 'start';
+  if (!isStateChanged && !isResumed) return null;
+  // Background restarts are refused and surface a misleading settings warning,
+  // so a lost service waits for the resume (or a foreground change) instead.
+  const canRestart = isResumed || !isInBackground;
+  if (timer.isRunning && canRestart && !isNativeServiceRunning()) return 'start';
+  return isStateChanged ? 'update' : null;
 };
 
 /**
@@ -143,6 +182,25 @@ export const shouldHandleNativeTimerComplete = (
   }
   return now - timer.startedAt >= timer.duration - NATIVE_COMPLETE_TOLERANCE_MS;
 };
+
+/**
+ * The state change for a native timer completion that passed
+ * `shouldHandleNativeTimerComplete`. A finished break only stops (via a
+ * wall-clock tick) and stays on the break screen until the user leaves it, like
+ * on desktop; skipping it would auto-start the next Pomodoro session and loop
+ * endlessly while the user is away.
+ */
+export const getNativeTimerCompleteAction = (
+  isBreak: boolean,
+  // Lazy: computing it credits tracked time, which only a work completion should do.
+  getCompletedDuration: () => number,
+): Action =>
+  isBreak
+    ? focusModeActions.tick()
+    : focusModeActions.completeFocusSession({
+        isManual: false,
+        completedDuration: getCompletedDuration(),
+      });
 
 export type NativeFocusModeData = {
   durationMs: number;
@@ -222,8 +280,15 @@ export const parseNativeFocusModeData = (
   };
 };
 
+export const FOCUS_ANDROID_INTERFACE = new InjectionToken<AndroidInterface>(
+  'FOCUS_ANDROID_INTERFACE',
+  { providedIn: 'root', factory: () => androidInterface },
+);
+
 @Injectable()
 export class AndroidFocusModeEffects {
+  private _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  private _androidInterface = inject(FOCUS_ANDROID_INTERFACE);
   private _store = inject(Store);
   private _hydrationState = inject(HydrationStateService);
   private _snackService = inject(SnackService);
@@ -234,6 +299,12 @@ export class AndroidFocusModeEffects {
   private _syncTrigger = inject(SyncTriggerService);
   private _dataInitState = inject(DataInitStateService);
   private _operationWriteFlush = inject(OperationWriteFlushService);
+  private _notificationActions = inject(AndroidNotificationActionService);
+  // Set on resume so the next emission checks the native service even when a
+  // quick return keeps the elapsed jump below the 5s update gate (#9531).
+  private _isNativeServiceCheckDue = false;
+  // Latest isInBackground$ value; gates restarting a lost native service.
+  private _isInBackground = false;
 
   /**
    * Ask for notification permission when the user STARTS a focus session.
@@ -268,7 +339,7 @@ export class AndroidFocusModeEffects {
 
   // Start/stop focus mode notification when timer state changes
   syncFocusModeToNotification$ =
-    IS_ANDROID_WEB_VIEW &&
+    this._isAndroidWebView &&
     createEffect(
       () =>
         this._store
@@ -327,24 +398,6 @@ export class AndroidFocusModeEffects {
               const wasFocusModeActive = !!prev && prev.timer.purpose !== null;
 
               if (isFocusModeActive) {
-                // Task totals are recovery data, so mirror even small edits.
-                // Updating this clock does not rebuild the native notification.
-                if (
-                  !wasFocusModeActive ||
-                  prev?.currentTask?.id !== currentTask?.id ||
-                  prev?.recoveryTask?.id !== recoveryTask?.id ||
-                  prev?.recoveryTask?.timeSpent !== recoveryTask?.timeSpent
-                ) {
-                  this._safeNativeCall(
-                    () =>
-                      androidInterface.updateFocusTask?.(
-                        recoveryTask?.id ?? null,
-                        recoveryTask?.timeSpent ?? 0,
-                        !!currentTask,
-                      ),
-                    'Failed to update focus task tracking',
-                  );
-                }
                 const title = this._getNotificationTitle(
                   mode,
                   isBreakActive,
@@ -352,8 +405,45 @@ export class AndroidFocusModeEffects {
                 );
                 const remainingMs = timer.duration > 0 ? timeRemaining : timer.elapsed; // Flowtime shows elapsed
 
-                // Start service if just became active, otherwise update
-                if (!wasFocusModeActive) {
+                const isStateChanged = hasFocusNotificationStateChanged(
+                  prev?.timer,
+                  timer,
+                  prev?.currentTask,
+                  currentTask,
+                );
+                const isResumed = this._isNativeServiceCheckDue;
+                this._isNativeServiceCheckDue = false;
+                // Start service if just became active or lost, otherwise update
+                const serviceCall = getFocusServiceCall({
+                  wasFocusModeActive,
+                  isStateChanged,
+                  isResumed,
+                  isInBackground: this._isInBackground,
+                  timer,
+                  // The native bridge reports a stopped service as 'null'.
+                  isNativeServiceRunning: () =>
+                    this._androidInterface.getFocusModeElapsed?.() !== 'null',
+                });
+                // Every start needs fresh recovery data: a lost service has no task clock.
+                // Task totals are recovery data, so mirror even small edits.
+                // Updating this clock does not rebuild the native notification.
+                if (
+                  serviceCall === 'start' ||
+                  prev?.currentTask?.id !== currentTask?.id ||
+                  prev?.recoveryTask?.id !== recoveryTask?.id ||
+                  prev?.recoveryTask?.timeSpent !== recoveryTask?.timeSpent
+                ) {
+                  this._safeNativeCall(
+                    () =>
+                      this._androidInterface.updateFocusTask?.(
+                        recoveryTask?.id ?? null,
+                        recoveryTask?.timeSpent ?? 0,
+                        !!currentTask,
+                      ),
+                    'Failed to update focus task tracking',
+                  );
+                }
+                if (serviceCall === 'start') {
                   DroidLog.log('AndroidFocusModeEffects: Starting focus mode service', {
                     // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
                     title,
@@ -364,7 +454,7 @@ export class AndroidFocusModeEffects {
                   });
                   this._safeNativeCall(
                     () =>
-                      androidInterface.startFocusModeService?.(
+                      this._androidInterface.startFocusModeService?.(
                         title,
                         timer.duration,
                         remainingMs,
@@ -375,14 +465,7 @@ export class AndroidFocusModeEffects {
                     'Failed to start focus mode notification',
                     true,
                   );
-                } else if (
-                  hasFocusNotificationStateChanged(
-                    prev?.timer,
-                    timer,
-                    prev?.currentTask,
-                    currentTask,
-                  )
-                ) {
+                } else if (serviceCall === 'update') {
                   // Only update if something significant changed
                   DroidLog.log('AndroidFocusModeEffects: Updating focus mode service', {
                     // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
@@ -393,7 +476,7 @@ export class AndroidFocusModeEffects {
                   });
                   this._safeNativeCall(
                     () =>
-                      androidInterface.updateFocusModeService?.(
+                      this._androidInterface.updateFocusModeService?.(
                         title,
                         remainingMs,
                         !timer.isRunning,
@@ -407,12 +490,28 @@ export class AndroidFocusModeEffects {
                 // Focus mode ended, stop the service
                 DroidLog.log('AndroidFocusModeEffects: Stopping focus mode service');
                 this._safeNativeCall(
-                  () => androidInterface.stopFocusModeService?.(),
+                  () => this._androidInterface.stopFocusModeService?.(),
                   'Failed to stop focus mode service',
                 );
               }
             }),
           ),
+      { dispatch: false },
+    );
+
+  // Both flags flip in one handler, so a resume always pairs "foreground" with
+  // a pending check; isResumed also lets the helper restart regardless of order.
+  // A pause drops an unconsumed check so it cannot restart from the background.
+  trackAppBackgroundState$ =
+    this._isAndroidWebView &&
+    createEffect(
+      () =>
+        this._androidInterface.isInBackground$.pipe(
+          tap((isInBackground) => {
+            this._isInBackground = isInBackground;
+            this._isNativeServiceCheckDue = !isInBackground;
+          }),
+        ),
       { dispatch: false },
     );
 
@@ -474,10 +573,7 @@ export class AndroidFocusModeEffects {
         ),
         tap(([, timer]) => {
           if (timer.purpose === 'work' && timer.isRunning) {
-            const cap =
-              timer.duration > 0
-                ? Math.max(0, timer.duration - timer.elapsed)
-                : undefined;
+            const cap = timer.duration > 0 ? getTimerRemainingMs(timer) : undefined;
             this._globalTrackingInterval.triggerWakeUpTick(cap);
           }
         }),
@@ -493,23 +589,6 @@ export class AndroidFocusModeEffects {
       androidInterface.onFocusResume$.pipe(
         tap(() => DroidLog.log('AndroidFocusModeEffects: Resume action received')),
         map(() => focusModeActions.unPauseFocusSession()),
-      ),
-    );
-
-  // When the app returns to the foreground, the WebView's interval(1000) may have
-  // been frozen while backgrounded, leaving the in-app focus countdown stale and
-  // adrift from the still-accurate native notification (#7856). Fire one tick so
-  // the wall-clock reducer snaps the countdown back to the truth — mirroring how
-  // time tracking re-syncs from native on resume (syncOnResume$).
-  resyncFocusTimerOnResume$ =
-    IS_ANDROID_WEB_VIEW &&
-    createEffect(() =>
-      createFocusResumeTick$(
-        androidInterface.onResume$.pipe(
-          tap(() =>
-            DroidLog.log('AndroidFocusModeEffects: App resumed, re-syncing focus timer'),
-          ),
-        ),
       ),
     );
 
@@ -534,8 +613,8 @@ export class AndroidFocusModeEffects {
   // the timer means only a genuine resume/cold-start can trigger recovery.
   //
   // We recover only while the store is idle, so a live in-app session is never
-  // clobbered. (The sibling resyncFocusTimerOnResume$ also fires on resume, but
-  // its tick() is a no-op while the store is idle, so the two don't conflict.)
+  // clobbered. The tracking resume handler also dispatches tick(), which is a
+  // no-op while the store is idle, so the two do not conflict.
   // After restore, syncFocusModeToNotification$ re-issues startFocusModeService
   // with the same remaining time the native service already holds — an
   // intentional, idempotent round-trip (no countdown reset).
@@ -617,6 +696,8 @@ export class AndroidFocusModeEffects {
       if (task && data.isTaskTracking) {
         this._taskService.setCurrentId(task.id);
       }
+      // Skip/Complete tapped while the store had no session (#10683).
+      this._notificationActions.drainFocus(true);
       await this._operationWriteFlush.flushPendingWrites();
     } catch (error) {
       DroidLog.err('Failed to recover focus task time', error);
@@ -663,27 +744,19 @@ export class AndroidFocusModeEffects {
             'AndroidFocusModeEffects: Native timer complete received, isBreak=' + isBreak,
           ),
         ),
-        withLatestFrom(
-          this._store.select(selectTimer),
-          this._store.select(selectPausedTaskId),
-        ),
+        withLatestFrom(this._store.select(selectTimer)),
         filter(([isBreak, timer]) => shouldHandleNativeTimerComplete(isBreak, timer)),
-        map(([isBreak, timer, pausedTaskId]) => {
-          if (isBreak) {
-            return focusModeActions.skipBreak({ pausedTaskId });
-          }
-          return focusModeActions.completeFocusSession({
-            isManual: false,
-            completedDuration: this._completionDuration(timer),
-          });
-        }),
+        map(([isBreak, timer]) =>
+          getNativeTimerCompleteAction(isBreak, () => this._completionDuration(timer)),
+        ),
       ),
     );
 
   private _completionDuration(timer: TimerState): number {
     if (timer.duration > 0) {
-      const cap = Math.max(0, timer.duration - timer.elapsed);
-      const tick = this._globalTrackingInterval.triggerWakeUpTick(cap);
+      const tick = this._globalTrackingInterval.triggerWakeUpTick(
+        getTimerRemainingMs(timer),
+      );
       return Math.min(timer.duration, timer.elapsed + tick.duration);
     }
     const tick = this._globalTrackingInterval.triggerWakeUpTick();

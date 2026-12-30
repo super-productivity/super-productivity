@@ -6,6 +6,7 @@ import {
   saveRecurDialog,
   setRecurStartDate,
 } from '../../utils/recurring-task-helpers';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/issues/7724
@@ -45,8 +46,9 @@ test.describe('Recurring Task - Move Start Date Earlier With No Live Instance (#
     const taskTitle = `${testPrefix}-MoveStartEarlierNoInstance7724`;
 
     // Fix today to Friday, May 1, 2026 so calendar interactions are deterministic.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIXED_TODAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Create the task and make it recurring (daily) starting May 4, 2026.
@@ -70,9 +72,12 @@ test.describe('Recurring Task - Move Start Date Earlier With No Live Instance (#
     // timeout until it appears.
     const contextMenu = page.locator('.mat-mdc-menu-content');
     await expect(async () => {
+      // A menu that an earlier attempt left open covers the row.
+      await page.keyboard.press('Escape');
       await taskRows.first().click({ button: 'right', timeout: 4000 });
       await expect(contextMenu).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20000 });
+    await waitForMenuSettled(page);
     await contextMenu.locator('button.color-warn').click();
     const confirmBtn = page.locator('[e2e="confirmBtn"]');
     await expect(confirmBtn).toBeVisible({ timeout: 5000 });
@@ -95,7 +100,7 @@ test.describe('Recurring Task - Move Start Date Earlier With No Live Instance (#
     //    too). No live instance was recreated, so every day is a projection.
     await gotoHashRoute(page, '/#/planner', page.locator('planner-day').first());
 
-    for (const date of [/^2\/5$/, /^3\/5$/, /^4\/5$/, /^5\/5$/]) {
+    for (const date of [/^02\/05$/, /^03\/05$/, /^04\/05$/, /^05\/05$/]) {
       const day = page
         .locator('planner-day')
         .filter({ has: page.locator('.date', { hasText: date }) });

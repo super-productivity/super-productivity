@@ -1,17 +1,18 @@
 import { test, expect } from '../../fixtures/supersync.fixture';
-import type { Page } from '@playwright/test';
+import { translationText } from '../../utils/i18n-strings';
 import {
   createTestUser,
   getSuperSyncConfig,
   createSimulatedClient,
   closeClient,
   waitForTask,
-  hasTask,
   renameTask,
   type SimulatedE2EClient,
   SUPERSYNC_BASE_URL,
 } from '../../utils/supersync-helpers';
+import { getStoreTaskTitles } from '../../utils/audit-winners-helpers';
 import { waitForAppReady } from '../../utils/waits';
+import { pruneSyncedOpsLikeCompaction } from '../../utils/compaction-helpers';
 import { readRecoveryRing } from '../../utils/recovery-ring-helpers';
 
 /**
@@ -68,87 +69,6 @@ const getServerOperations = async (userId: number): Promise<ServerOperationSumma
   return body.ops;
 };
 
-/**
- * Mirrors OperationLogCompactionService's delete predicate as if the 7-day
- * retention window had elapsed: every synced, fully applied op at or below the
- * snapshot's lastAppliedOpSeq is deleted. The state cache and the durable
- * vector clock stay untouched — exactly what real compaction leaves behind.
- * The full-state ref index is dropped so the store rebuilds it from the
- * remaining ops on next access.
- */
-const pruneSyncedOpsLikeCompaction = (
-  page: Page,
-): Promise<{ deletedCount: number; deletedFullStateOpIds: string[] }> =>
-  page.evaluate(async () => {
-    const FULL_STATE_OP_TYPES = ['SYNC_IMPORT', 'BACKUP_IMPORT', 'REPAIR'];
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('SUP_OPS');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    try {
-      const tx = db.transaction(['ops', 'state_cache', 'meta'], 'readwrite');
-      const snapshot = await new Promise<{ lastAppliedOpSeq?: number } | undefined>(
-        (resolve, reject) => {
-          const req = tx.objectStore('state_cache').get('current');
-          req.onsuccess = () =>
-            resolve(req.result as { lastAppliedOpSeq?: number } | undefined);
-          req.onerror = () => reject(req.error);
-        },
-      );
-      const lastAppliedOpSeq = snapshot?.lastAppliedOpSeq ?? 0;
-
-      let deletedCount = 0;
-      const deletedFullStateOpIds: string[] = [];
-      await new Promise<void>((resolve, reject) => {
-        const req = tx.objectStore('ops').openCursor();
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const cursor = req.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          const entry = cursor.value as {
-            seq: number;
-            syncedAt?: number;
-            applicationStatus?: string;
-            op: { id?: string; opType?: string; o?: string };
-          };
-          const isApplied =
-            entry.applicationStatus === undefined ||
-            entry.applicationStatus === 'applied';
-          if (
-            entry.syncedAt !== undefined &&
-            isApplied &&
-            entry.seq <= lastAppliedOpSeq
-          ) {
-            const opType = entry.op.opType ?? entry.op.o;
-            if (opType && FULL_STATE_OP_TYPES.includes(opType) && entry.op.id) {
-              deletedFullStateOpIds.push(entry.op.id);
-            }
-            deletedCount++;
-            cursor.delete();
-          }
-          cursor.continue();
-        };
-      });
-      await new Promise<void>((resolve, reject) => {
-        const req = tx.objectStore('meta').delete('full_state_ops');
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
-      });
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
-      return { deletedCount, deletedFullStateOpIds };
-    } finally {
-      db.close();
-    }
-  });
-
 /** Existing client picks up another device's password change. */
 const recoverWithNewPassword = async (
   client: SimulatedE2EClient,
@@ -162,7 +82,12 @@ const recoverWithNewPassword = async (
   const passwordInput = decryptErrorDialog.locator('input[type="password"]');
   await passwordInput.waitFor({ state: 'visible', timeout: 5000 });
   await passwordInput.fill(newPassword);
-  await decryptErrorDialog.locator('button:has-text("Retry Decrypt")').first().click();
+  await decryptErrorDialog
+    .locator('button', {
+      hasText: translationText('F.SYNC.D_DECRYPT_ERROR.CHANGE_PW_AND_DECRYPT'),
+    })
+    .first()
+    .click();
   await decryptErrorDialog.waitFor({ state: 'hidden', timeout: 10000 });
 
   const importDialogAppeared = await client.sync.syncImportConflictDialog
@@ -369,20 +294,21 @@ test.describe('@supersync Forced download re-delivering a pruned SYNC_IMPORT', (
       expect(Number(skippedMatch?.[1])).toBeGreaterThanOrEqual(1);
       expect(await readRecoveryRing(clientA.page)).toEqual(ringBefore);
 
-      // 7. Recovery proof: both clients converge on one title for the shared
-      //    task and keep the post-import task.
+      // 7. Recovery proof: both clients converge on A's title for the shared
+      //    task (A renamed last, so A's edit wins LWW) and keep the
+      //    post-import task.
       await clientA.sync.syncAndWait();
       await clientB.sync.syncAndWait();
       await clientA.sync.syncAndWait();
       await waitForTask(clientA.page, postImportTask);
       await waitForTask(clientB.page, postImportTask);
-      const aHasA = await hasTask(clientA.page, titleFromA);
-      const aHasB = await hasTask(clientA.page, titleFromB);
-      const bHasA = await hasTask(clientB.page, titleFromA);
-      const bHasB = await hasTask(clientB.page, titleFromB);
-      expect(aHasA || aHasB).toBe(true);
-      expect(aHasA).toBe(bHasA);
-      expect(aHasB).toBe(bHasB);
+      // Store read: A's title is the only one left on both clients.
+      for (const client of [clientA, clientB]) {
+        const titles = (await getStoreTaskTitles(client.page)).filter(
+          (title) => title === titleFromA || title === titleFromB,
+        );
+        expect(titles).toEqual([titleFromA]);
+      }
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);

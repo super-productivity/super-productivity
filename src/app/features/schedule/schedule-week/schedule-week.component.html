@@ -2,31 +2,59 @@
   class="week-header"
   [class.isInPanel]="isInPanel()"
 >
+  <ng-content select="[weekHeaderStart]"></ng-content>
   <div class="week-header-dates">
     <div class="filler"><!--for time --></div>
     @for (day of daysToShow(); track $index) {
-      <div class="day">
-        @if (day === todayDateStr()) {
-          <mat-icon>wb_sunny</mat-icon>
-        }
+      <!-- in tray mode the day header takes drops too: "this day, no time" -->
+      <div
+        class="day"
+        [class.is-today]="day === todayDateStr()"
+        [class.drag-over]="dragOverTrayDay() === day"
+        [attr.data-tray-day]="trays() ? day : null"
+      >
         <div class="day-num">{{ dayHeaderLabels()[day].num }}</div>
         <div class="day-day">{{ dayHeaderLabels()[day].day }}</div>
-        @if (beyondBudgetStats()[$index].count > 0) {
-          <span
-            class="over-budget-badge"
-            tabindex="0"
-            [matTooltipPosition]="'below'"
-            [matTooltip]="beyondBudgetTooltips()[$index]"
-            [attr.aria-label]="beyondBudgetTooltips()[$index]"
-          >
-            <span
-              class="over-budget-symbol"
-              aria-hidden="true"
-              >!</span
-            >
-            @if (beyondBudgetStats()[$index].count > 1) {
-              <span class="over-budget-count">
-                {{ beyondBudgetStats()[$index].count }}
+        @if (beyondBudgetStats()[$index].count > 0 || deadlineStats()[$index].count > 0) {
+          <span class="day-badges">
+            @if (beyondBudgetStats()[$index].count > 0) {
+              <span
+                class="over-budget-badge"
+                tabindex="0"
+                [matTooltipPosition]="'below'"
+                [matTooltip]="beyondBudgetTooltips()[$index]"
+                [attr.aria-label]="beyondBudgetTooltips()[$index]"
+              >
+                <span
+                  class="over-budget-symbol"
+                  aria-hidden="true"
+                  >!</span
+                >
+                @if (beyondBudgetStats()[$index].count > 1) {
+                  <span class="over-budget-count">
+                    {{ beyondBudgetStats()[$index].count }}
+                  </span>
+                }
+              </span>
+            }
+            @if (deadlineStats()[$index].count > 0) {
+              <span
+                class="deadline-badge"
+                tabindex="0"
+                [matTooltipPosition]="'below'"
+                [matTooltip]="deadlineTooltips()[$index]"
+                [attr.aria-label]="deadlineTooltips()[$index]"
+              >
+                <mat-icon
+                  class="deadline-icon"
+                  aria-hidden="true"
+                  >flag</mat-icon
+                >
+                @if (deadlineStats()[$index].count > 1) {
+                  <span class="deadline-count">
+                    {{ deadlineStats()[$index].count }}
+                  </span>
+                }
               </span>
             }
           </span>
@@ -34,6 +62,18 @@
       </div>
     }
   </div>
+  <ng-content select="[weekHeaderEnd]"></ng-content>
+  @if (trays(); as trays) {
+    <schedule-tray
+      [class.isInPanel]="isInPanel()"
+      [days]="daysToShow()"
+      [trays]="trays"
+      [isHorizontalScroll]="isHorizontalScrollMode()"
+      (openDay)="openDay.emit($event)"
+    ></schedule-tray>
+  }
+  <!-- Below the date row, sticky with it. -->
+  <ng-content select="[weekHeaderBelow]"></ng-content>
 </header>
 
 <div
@@ -43,6 +83,10 @@
   [style.--schedule-row-height-mobile]="scheduleRowHeightMobileCss()"
   (click)="onGridClick($event)"
   (mousemove)="onMoveOverGrid($event)"
+  (pointerdown)="onGridPointerDown($event)"
+  (pointerup)="onGridPointerUp($event)"
+  (pointercancel)="onGridPointerCancel()"
+  (lostpointercapture)="onGridPointerCancel()"
 >
   <!-- Sticky background strip behind the time column (only when horizontally scrolled) -->
   <div class="time-column-bg"></div>
@@ -67,28 +111,21 @@
 
   <!-- Grid Cols -->
   @for (day of daysToShow(); track $index) {
+    @let splitAt =
+      $index === todayColIndex() && currentTimeRow() !== null
+        ? currentTimeRow()!
+        : endOfDayColRowStart();
+    <!-- The top segment keeps at least the first row: an empty one is an invalid grid-row -->
+    @let splitRow = splitAt > 1 ? splitAt : 2;
     <div
       class="col"
       [attr.data-day]="day"
-      style="grid-column: {{ $index + 2 }}; grid-row: 1 / span {{
-        ($index === 0 && currentTimeRow() !== null
-          ? currentTimeRow()!
-          : endOfDayColRowStart()) - 1
-      }}"
+      style="grid-column: {{ $index + 2 }}; grid-row: 1 / span {{ splitRow - 1 }}"
     ></div>
     <div
       class="col end-of-day"
       [attr.data-day]="day"
-      style="grid-column: {{ $index + 2 }}; grid-row: {{
-        $index === 0 && currentTimeRow() !== null
-          ? currentTimeRow()!
-          : endOfDayColRowStart()
-      }} / span {{
-        totalRows -
-          ($index === 0 && currentTimeRow() !== null
-            ? currentTimeRow()!
-            : endOfDayColRowStart())
-      }}"
+      style="grid-column: {{ $index + 2 }}; grid-row: {{ splitRow }} / -1"
     ></div>
   }
 
@@ -113,7 +150,9 @@
     <div
       id="current-time"
       class="current-time"
-      style="grid-column: 2;  grid-row: {{ currentTimeRow() }} / span 1"
+      style="grid-column: {{ todayColIndex() + 2 }};  grid-row: {{
+        currentTimeRow()
+      }} / span 1"
     >
       <div class="circle"></div>
     </div>
@@ -139,17 +178,14 @@
     }
   }
 
-  @if (
-    (!isTaskDragActive() || isCtrlPressed()) && newTaskPlaceholder();
-    as newTaskPlaceholder
-  ) {
+  @if (shownNewTaskPlaceholder(); as newTaskPlaceholder) {
     <create-task-placeholder
       [isEditMode]="isCreateTaskActive()"
       [time]="newTaskPlaceholder.time"
       [date]="newTaskPlaceholder.date"
-      (editEnd)="isCreateTaskActive.set(false); this.newTaskPlaceholder.set(null)"
+      [durationMs]="newTaskPlaceholder.durationMs"
+      (editEnd)="onNewTaskEditEnd()"
       [style]="newTaskPlaceholder.style"
-      [style.opacity]="isCtrlPressed() ? 1 : null"
     >
     </create-task-placeholder>
   }

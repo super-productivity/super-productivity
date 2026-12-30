@@ -14,9 +14,14 @@ import {
 } from '../../util/is-android-web-view';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { androidInterface } from '../../features/android/android-interface';
+import { createIosReminderBudget } from './ios-reminder-budget';
+import { SnackService } from '../snack/snack.service';
+import { LS } from '../persistence/storage-keys.const';
+import { T } from '../../t.const';
 import { Observable } from 'rxjs';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
+import { TranslateService } from '@ngx-translate/core';
 
 export interface ScheduleReminderOptions {
   /**
@@ -45,6 +50,13 @@ export interface ScheduleReminderOptions {
   triggerAtMs: number;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Reminders armed this far ahead need no notice: before the budget, repeating
+// reminders were armed 14 days ahead on iOS and nobody was told.
+const IOS_QUIET_HORIZON_MS = 14 * DAY_MS;
+// The limit notice returns this often at most while reminders stay cut short.
+const IOS_LIMIT_NOTICE_INTERVAL_MS = 30 * DAY_MS;
+
 /**
  * Service for scheduling reminders across platforms.
  *
@@ -56,6 +68,7 @@ export interface ScheduleReminderOptions {
 })
 export class CapacitorReminderService {
   private _platformService = inject(CapacitorPlatformService);
+  private readonly _translateService = inject(TranslateService);
   private _notificationService = inject(CapacitorNotificationService);
   private _globalConfigService = inject(GlobalConfigService);
   // Injected (vs reading IS_ANDROID_WEB_VIEW directly) so tests can override
@@ -64,6 +77,15 @@ export class CapacitorReminderService {
   // See requestPermissionsInBackground().
   private _backgroundPermissionRequest?: Promise<boolean>;
   private _isBackgroundPermissionRequestSettled = false;
+  private _snackService = inject(SnackService);
+  // iOS only: decides which reminders are armed (see ios-reminder-budget.ts).
+  private _iosBudget = createIosReminderBudget({
+    schedule: (reminder) => this._scheduleNow(reminder),
+    cancel: (ids) => this._notificationService.cancelMultiple(ids),
+    getPendingIds: async () =>
+      (await this._notificationService.getPending()).map((n) => n.id),
+    onPlanned: (horizonAtMs) => this._notifyIosLimit(horizonAtMs),
+  });
 
   /**
    * Observable that emits when a notification action is performed (iOS).
@@ -106,6 +128,15 @@ export class CapacitorReminderService {
       return false;
     }
 
+    if (this._platformService.isIOS()) {
+      // Armed shortly after, if it is among the soonest reminders.
+      this._iosBudget.want(options);
+      return true;
+    }
+    return this._scheduleNow(options);
+  }
+
+  private async _scheduleNow(options: ScheduleReminderOptions): Promise<boolean> {
     const now = Date.now();
     const triggerAt = options.triggerAtMs <= now ? now + 1000 : options.triggerAtMs;
 
@@ -178,7 +209,7 @@ export class CapacitorReminderService {
             {
               id: options.notificationId,
               title: options.title,
-              body: `Reminder: ${options.title}`,
+              body: `${this._translateService.instant(T.F.TASK.ADDITIONAL_INFO.REMINDER)}: ${options.title}`,
               // Play the default system notification sound.
               // Without this, iOS delivers notifications silently (content.sound = nil).
               // The string 'default' triggers iOS's file-not-found fallback to the system sound.
@@ -251,7 +282,12 @@ export class CapacitorReminderService {
       }
     }
 
-    // On iOS (and Android as fallback), use Capacitor LocalNotifications
+    if (this._platformService.isIOS()) {
+      this._iosBudget.unwant(notificationId);
+      return true;
+    }
+
+    // On Android as fallback, use Capacitor LocalNotifications
     if (this._platformService.isNative) {
       return this._notificationService.cancel(notificationId);
     }
@@ -283,12 +319,42 @@ export class CapacitorReminderService {
       }
     }
 
-    // On iOS (and Android as fallback), use batch cancellation
+    if (this._platformService.isIOS()) {
+      notificationIds.forEach((id) => this._iosBudget.unwant(id));
+      return true;
+    }
+
+    // On Android as fallback, use batch cancellation
     if (this._platformService.isNative) {
       return this._notificationService.cancelMultiple(notificationIds);
     }
 
     return false;
+  }
+
+  /**
+   * Tells the user when the iOS limit leaves reminders of the coming two weeks
+   * unarmed. They are armed once nearer ones fired and the app is opened.
+   */
+  private _notifyIosLimit(horizonAtMs: number | null): void {
+    const now = Date.now();
+    if (horizonAtMs === null || horizonAtMs - now >= IOS_QUIET_HORIZON_MS) {
+      return;
+    }
+    // Persisted: the first pass of every launch would repeat it otherwise.
+    const lastShownAt = Number(localStorage.getItem(LS.IOS_REMINDER_LIMIT_NOTICE_AT));
+    if (lastShownAt && now - lastShownAt < IOS_LIMIT_NOTICE_INTERVAL_MS) {
+      return;
+    }
+    localStorage.setItem(LS.IOS_REMINDER_LIMIT_NOTICE_AT, String(now));
+    this._snackService.open({
+      msg: T.F.REMINDER.S_IOS_LIMIT,
+      // shortcut: a horizon under a day (60 reminders due within it) reads as
+      // "1 day" — word it in hours if that ever comes up.
+      translateParams: {
+        days: Math.max(1, Math.floor((horizonAtMs - now) / DAY_MS)),
+      },
+    });
   }
 
   /**
@@ -423,35 +489,47 @@ export class CapacitorReminderService {
   }
 
   /**
-   * Check if exact alarm permission is granted (Android 12+).
-   * Returns true on non-Android platforms or if permission is granted.
+   * Whether Android may schedule exact alarms ("Alarms & reminders", Android
+   * 12+). Never prompts. Without it AlarmManager falls back to inexact delivery,
+   * which Doze can delay considerably (issue #10684).
+   *
+   * Resolves true wherever the question doesn't apply or can't be answered
+   * (non-Android, legacy WebView without a Capacitor bridge, a failing check),
+   * so callers only ever react to an explicit denial.
    */
-  async ensureExactAlarmPermission(): Promise<boolean> {
-    if (!IS_ANDROID_WEB_VIEW) {
-      return true;
-    }
-
-    if (this._isLegacyAndroidWebView()) {
-      // Same reasoning as ensurePermissions(): no Capacitor bridge in the
-      // legacy WebView, so the LocalNotifications exact-alarm helpers throw
-      // or return stale data. AlarmManager will fall back to inexact
-      // delivery if SCHEDULE_EXACT_ALARM is denied — acceptable for
-      // reminder UX. Skip the check.
+  async isExactAlarmGranted(): Promise<boolean> {
+    if (!this._isAndroidWebView || this._isLegacyAndroidWebView()) {
+      // Legacy WebView: no Capacitor bridge, so the LocalNotifications
+      // exact-alarm helpers throw or return stale data (#7408).
       return true;
     }
 
     try {
-      const exactAlarmStatus = await LocalNotifications.checkExactNotificationSetting();
-      if (exactAlarmStatus?.exact_alarm !== 'granted') {
-        await LocalNotifications.changeExactNotificationSetting();
-        // Re-check after prompting
-        const recheck = await LocalNotifications.checkExactNotificationSetting();
-        return recheck?.exact_alarm === 'granted';
-      }
-      return true;
+      const status = await LocalNotifications.checkExactNotificationSetting();
+      return status?.exact_alarm === 'granted';
     } catch (error) {
       Log.warn('CapacitorReminderService: Exact alarm check failed', error);
-      return false;
+      return true;
+    }
+  }
+
+  /**
+   * Opens Android's "Alarms & reminders" page for this app. Only called from an
+   * explicit user action. Resolves with the permission state once the user
+   * returns; on grant the native ExactAlarmPermissionReceiver re-registers the
+   * pending alarms as exact.
+   */
+  async openExactAlarmSettings(): Promise<boolean> {
+    if (!this._isAndroidWebView || this._isLegacyAndroidWebView()) {
+      return true;
+    }
+
+    try {
+      const status = await LocalNotifications.changeExactNotificationSetting();
+      return status?.exact_alarm === 'granted';
+    } catch (error) {
+      Log.warn('CapacitorReminderService: Opening exact alarm settings failed', error);
+      return this.isExactAlarmGranted();
     }
   }
 

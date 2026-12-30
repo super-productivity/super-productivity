@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { select, Store } from '@ngrx/store';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, interval, Observable, of, timer } from 'rxjs';
+import { combineLatest, from, interval, Observable, of, timer } from 'rxjs';
 import {
   WorkContext,
   WorkContextAdvancedCfg,
@@ -17,6 +17,7 @@ import {
   delayWhen,
   distinctUntilChanged,
   filter,
+  catchError,
   first,
   map,
   mapTo,
@@ -32,9 +33,12 @@ import { DEFAULT_TAG_COLOR } from './work-context.const';
 import { getDefaultWorkContextTheme } from './work-context-default-theme.util';
 import { TagService } from '../tag/tag.service';
 import { ArchiveTask, Task, TaskWithSubTasks } from '../tasks/task.model';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
+import { isCompletedTask } from '../tasks/util/is-wont-do-task';
 import {
   hasTasksToWorkOn,
   mapEstimateRemainingFromTasks,
+  isDoneTaskForToday,
   sortDoneTasksByDoneDate,
 } from './work-context.util';
 import {
@@ -42,8 +46,11 @@ import {
   selectAllTasks,
   selectAllTasksWithSubTasks,
   selectCurrentTaskId,
+  selectCurrentTaskNestTargetId,
   selectTasksWithSubTasksByIdsFactory,
+  TaskWithSubTasksCache,
 } from '../tasks/store/task.selectors';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
 import {
   getEndOfTodayTime,
   isInLaterTodayWindow,
@@ -141,6 +148,11 @@ export class WorkContextService {
   private readonly _navigationMeasureName = 'work-view-route';
   private readonly _navigationStartMark = 'work-view-route:start';
   private readonly _navigationEndMark = 'work-view-route:end';
+  // One wrapper cache per list stream. It outlives the selector that
+  // `_getTasksByIds$` mints per id-set, so adding, removing or reordering a
+  // task keeps the other rows' objects and their rows don't re-render.
+  private readonly _mainListTaskCache: TaskWithSubTasksCache = new Map();
+  private readonly _backlogTaskCache: TaskWithSubTasksCache = new Map();
 
   // here because to avoid circular dependencies
   // should be treated as private
@@ -294,8 +306,11 @@ export class WorkContextService {
     switchMap(() => timer(50).pipe(mapTo(false), startWith(true))),
     startWith(false),
   );
+  // The work view unmounts its content while this is true. 50 + 25 = 75ms: the
+  // old context's content fades out over that (PAGE_LEAVE_TIMING), and the new
+  // one mounts as it ends, so the two neither overlap nor leave a blank page.
   isContextChangingWithDelay$: Observable<boolean> = this.isContextChanging$.pipe(
-    delayWhen((val) => (val ? of(undefined) : interval(60))),
+    delayWhen((val) => (val ? of(undefined) : interval(25))),
   );
 
   // NOTES LEVEL
@@ -323,7 +338,9 @@ export class WorkContextService {
 
   mainListTasks$: Observable<TaskWithSubTasks[]> = this.mainListTaskIds$.pipe(
     // tap((taskIds: string[]) => Log.log('[WorkContext] Today task IDs:', taskIds)),
-    switchMap((taskIds: string[]) => this._getTasksByIds$(taskIds)),
+    switchMap((taskIds: string[]) =>
+      this._getTasksByIds$(taskIds, this._mainListTaskCache),
+    ),
     // SPAP-19: with per-task referential stability upstream, an unchanged list
     // is length + per-element === equal, so this stops needless re-emissions
     // (and the OnPush row re-renders they trigger) every time a task ticks.
@@ -356,15 +373,12 @@ export class WorkContextService {
     }),
   );
 
-  undoneTaskIds$: Observable<string[]> = this._store$.select(
-    selectUndoneTaskIdsForActiveContext,
-  );
   undoneBacklogTaskIds$: Observable<string[] | undefined> = this._store$.select(
     selectUndoneBacklogTaskIdsForActiveContext,
   );
 
   backlogTasks$: Observable<TaskWithSubTasks[]> = this.backlogTaskIds$.pipe(
-    switchMap((ids) => this._getTasksByIds$(ids)),
+    switchMap((ids) => this._getTasksByIds$(ids, this._backlogTaskCache)),
     // SPAP-19: see mainListTasks$ — suppress no-op re-emissions of an
     // unchanged (element-wise identical) backlog array.
     distinctUntilChanged(fastArrayCompare),
@@ -375,13 +389,12 @@ export class WorkContextService {
     this.backlogTasks$,
   ]).pipe(map(([today, backlog]) => [...today, ...backlog]));
 
+  // Subscribed on demand only (task pickers, start-first shortcut): the selector
+  // recomputes on every time tracking tick, so it must not stay hot app-wide.
   startableTasksForActiveContext$: Observable<Task[]> = this._store$.pipe(
     select(selectStartableTasksForActiveContext),
-    shareReplay(1),
+    shareReplay({ bufferSize: 1, refCount: true }),
   );
-  startableTasksForActiveContext = toSignal(this.startableTasksForActiveContext$, {
-    initialValue: [],
-  });
 
   trackableTasksForActiveContext$: Observable<Task[]> = this._store$.pipe(
     select(selectTrackableTasksForActiveContext),
@@ -407,7 +420,16 @@ export class WorkContextService {
 
   doneTodayArchived$: Observable<number> =
     this._globalTrackingIntervalService.todayDateStr$.pipe(
-      switchMap(() => this.getDoneTodayInArchive()),
+      switchMap(() =>
+        from(this.getDoneTodayInArchive()).pipe(
+          // The work view waits for this count before rendering its empty
+          // state, so a failed archive read must not leave it pending forever.
+          catchError((err) => {
+            Log.err('[WorkContext] Failed to count archived tasks done today', err);
+            return of(0);
+          }),
+        ),
+      ),
     );
 
   isTodayList: boolean = false;
@@ -455,12 +477,15 @@ export class WorkContextService {
               map(
                 (tasks) =>
                   tasks.filter(
-                    (t) => t.isDone && t.doneOn && this._dateService.isToday(t.doneOn),
+                    (t) =>
+                      isCompletedTask(t) &&
+                      t.doneOn &&
+                      this._dateService.isToday(t.doneOn),
                   ).length,
               ),
             )
         : this.mainListTasks$.pipe(
-            map((tasks) => flattenTasks(tasks).filter((t) => t.isDone).length),
+            map((tasks) => flattenTasks(tasks).filter(isCompletedTask).length),
           ),
     ),
     distinctUntilChanged(), // Only emit when count actually changes
@@ -475,10 +500,11 @@ export class WorkContextService {
     this.isTodayList$,
     this._globalTrackingIntervalService.minuteTick$,
     this._store$.select(selectCurrentTaskId),
+    this._store$.select(selectCurrentTaskNestTargetId),
   ]).pipe(
-    map(([tasks, isTodayList, , currentTaskId]) =>
+    map(([tasks, isTodayList, , currentTaskId, currentMiddleId]) =>
       (isTodayList
-        ? this._filterFutureScheduledTasksForToday(tasks, currentTaskId)
+        ? this._filterFutureScheduledTasksForToday(tasks, currentTaskId, currentMiddleId)
         : tasks
       ).filter((task) => task && !task.isDone),
     ),
@@ -486,22 +512,60 @@ export class WorkContextService {
     distinctUntilChanged(fastArrayCompare),
   );
 
+  // What a keyboard move can pass. An appointment in the "Later Today" panel has
+  // no row in the main list, so passing it would look like nothing happened.
+  undoneTaskIds$: Observable<string[]> = combineLatest([
+    this._store$.select(selectUndoneTaskIdsForActiveContext),
+    this.undoneTasks$,
+  ]).pipe(
+    map(([ids, shownTasks]) => {
+      const shownIds = new Set(shownTasks.map((task) => task.id));
+      return ids.filter((id) => shownIds.has(id));
+    }),
+  );
+
   isHasTasksToWorkOn$: Observable<boolean> = this.undoneTasks$.pipe(
     map(hasTasksToWorkOn),
     distinctUntilChanged(),
   );
 
-  doneTasks$: Observable<TaskWithSubTasks[]> = this.isTodayList$.pipe(
-    // Perf note: the isToday branch hydrates EVERY task in the workspace, not
-    // just today's, so this is O(all tasks) whenever Today is the active
-    // context. Tracking done IDs per context (Today included) would avoid the
-    // workspace-wide scan.
+  // Every unarchived done task, workspace-wide on Today. Finish Day and "move
+  // done to archive" sweep this, so done tasks from earlier days that no longer
+  // show in Today's Done list still get archived instead of piling up unseen.
+  doneTasksToArchive$: Observable<TaskWithSubTasks[]> = this.isTodayList$.pipe(
     switchMap((isToday) =>
       isToday ? this._store$.select(selectAllTasksWithSubTasks) : this.mainListTasks$,
     ),
+    map((tasks) => tasks.filter((task) => task && task.isDone)),
+    // A time tracking tick re-emits the source with only the tracked (undone)
+    // task changed; skip the sort and Today filter when no done task changed.
+    distinctUntilChanged(fastArrayCompare),
     // Show completed tasks newest-first (by completion time) so the task you
     // just finished is at the top of the Done list.
-    map((tasks) => sortDoneTasksByDoneDate(tasks.filter((task) => task && task.isDone))),
+    map(sortDoneTasksByDoneDate),
+  );
+
+  // On Today only done tasks due or completed today are listed: rendering every
+  // unarchived done task made cold start grow ~linearly with their number.
+  // Re-evaluated on day change so yesterday's tasks drop out after rollover.
+  // Perf note: the source still maps every task in the workspace on each store
+  // emission (O(all tasks)); tracking done IDs per context would avoid the scan.
+  doneTasks$: Observable<TaskWithSubTasks[]> = this.isTodayList$.pipe(
+    switchMap((isToday) =>
+      isToday
+        ? combineLatest([
+            this.doneTasksToArchive$,
+            this._globalTrackingIntervalService.todayDateStr$,
+          ]).pipe(
+            map(([tasks, todayStr]) => {
+              const startOfNextDayDiffMs = this._dateService.getStartOfNextDayDiffMs();
+              return tasks.filter((task) =>
+                isDoneTaskForToday(task, todayStr, startOfNextDayDiffMs),
+              );
+            }),
+          )
+        : this.doneTasksToArchive$,
+    ),
   );
 
   constructor() {
@@ -544,9 +608,9 @@ export class WorkContextService {
           return;
         }
 
-        if (urlAfterRedirects.match(/tag\/.+/)) {
+        if (urlAfterRedirects.match(/^\/tag\/.+/)) {
           this._setActiveContext(id, WorkContextType.TAG);
-        } else if (urlAfterRedirects.match(/project\/.+/)) {
+        } else if (urlAfterRedirects.match(/^\/project\/.+/)) {
           this._setActiveContext(id, WorkContextType.PROJECT);
         } else if (urlAfterRedirects.match(/timeline/)) {
           this._setActiveContext(TODAY_TAG.id, WorkContextType.TAG);
@@ -718,14 +782,17 @@ export class WorkContextService {
     if (!this.activeWorkContextId || !this.activeWorkContextType) {
       throw new Error('Invalid active work context');
     }
-    const currentBreakTime = (await this.getBreakTime$().pipe(first()).toPromise()) || 0;
-    const currentBreakNr = (await this.getBreakNr$().pipe(first()).toPromise()) || 0;
+    const ctx = { id: this.activeWorkContextId, type: this.activeWorkContextType };
+    // Not from activeWorkContextTTData$: it repeats old totals while an archive is
+    // read again, and these totals are saved and synced.
+    const { b = 0, bt = 0 } =
+      (await this._timeTrackingService.getWorkStartEndForWorkContext(ctx))[date] ?? {};
 
     this._store$.dispatch(
       updateWorkContextData({
-        ctx: { id: this.activeWorkContextId, type: this.activeWorkContextType },
+        ctx,
         date,
-        updates: { b: currentBreakNr + 1, bt: currentBreakTime + valToAdd },
+        updates: { b: b + 1, bt: bt + valToAdd },
       }),
     );
   }
@@ -788,32 +855,34 @@ export class WorkContextService {
   }
 
   // we don't want a circular dependency that's why we do it here...
-  private _getTasksByIds$(ids: string[]): Observable<TaskWithSubTasks[]> {
+  private _getTasksByIds$(
+    ids: string[],
+    cache: TaskWithSubTasksCache,
+  ): Observable<TaskWithSubTasks[]> {
     if (!Array.isArray(ids)) {
       Log.log({ ids });
       throw new Error('Invalid param provided for getByIds$ :(');
     }
     // SPAP-19: mint a fresh per-id-set factory selector (called inside the
-    // switchMap at each call site) so each subscription owns its own memo and
-    // its per-task referential-stability cache.
-    return this._store$.select(selectTasksWithSubTasksByIdsFactory(ids));
+    // switchMap at each call site) so each subscription owns its own memo. The
+    // per-task referential-stability cache belongs to the calling list stream.
+    return this._store$.select(selectTasksWithSubTasksByIdsFactory(ids, cache));
   }
 
   /**
    * Hides what the "Later Today" panel shows, so an upcoming appointment is not
    * listed twice. The tracked task is never hidden: working on it makes it
    * current, so it belongs in the main list even if it starts later. The same
-   * goes for the parent of a tracked subtask, as the panel drops it as well.
+   * goes for the parent of a tracked subtask and the middle task of a tracked
+   * sub-subtask, as the panel drops them as well.
    */
   private _filterFutureScheduledTasksForToday(
     tasks: TaskWithSubTasks[],
     currentTaskId: string | null,
+    currentMiddleId: string | null,
   ): TaskWithSubTasks[] {
     if (!tasks) {
       return [];
-    }
-    if (this.activeWorkContextId !== TODAY_TAG.id) {
-      return tasks;
     }
 
     const now = Date.now();
@@ -824,7 +893,9 @@ export class WorkContextService {
 
     const isTracked = (task: TaskWithSubTasks): boolean =>
       !!currentTaskId &&
-      (task.id === currentTaskId || task.subTaskIds.includes(currentTaskId));
+      (task.id === currentTaskId ||
+        task.id === currentMiddleId ||
+        task.subTaskIds.includes(currentTaskId));
 
     return tasks.filter(
       (task) =>

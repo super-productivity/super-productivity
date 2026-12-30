@@ -2,7 +2,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, EMPTY, of } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { FocusModeMainComponent } from './focus-mode-main.component';
@@ -102,7 +102,7 @@ describe('FocusModeMainComponent', () => {
     currentTaskSubject = new BehaviorSubject<TaskCopy | null>(mockTask);
     const taskServiceSpy = jasmine.createSpyObj(
       'TaskService',
-      ['currentTaskId', 'update'],
+      ['currentTaskId', 'update', 'updateNotes'],
       {
         currentTask$: currentTaskSubject.asObservable(),
       },
@@ -145,13 +145,9 @@ describe('FocusModeMainComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [
-        FocusModeMainComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        EffectsModule.forRoot([]),
-      ],
+      imports: [FocusModeMainComponent, NoopAnimationsModule, EffectsModule.forRoot([])],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideMockActions(() => of()),
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
@@ -260,6 +256,7 @@ describe('FocusModeMainComponent', () => {
         issueProviderId: undefined,
       };
       currentTaskSubject.next(taskWithoutIssue);
+      fixture.detectChanges();
 
       component.issueUrl$.subscribe((url) => {
         expect(url).toBeNull();
@@ -269,12 +266,65 @@ describe('FocusModeMainComponent', () => {
 
     it('should return null when no current task', (done) => {
       currentTaskSubject.next(null);
+      fixture.detectChanges();
 
       component.issueUrl$.subscribe((url) => {
         expect(url).toBeNull();
         done();
       });
     });
+
+    it('should update the URL when switching to another issue task', fakeAsync(() => {
+      mockIssueService.issueLink.and.callFake((_type, id) =>
+        Promise.resolve(`https://github.com/test/repo/issues/${id}`),
+      );
+      const urls: (string | null)[] = [];
+      const sub = component.issueUrl$.subscribe((url) => urls.push(url));
+      tick();
+
+      currentTaskSubject.next({ ...mockTask, id: 'task-2', issueId: '456' });
+      fixture.detectChanges();
+      tick();
+
+      expect(urls).toEqual([
+        'https://github.com/test/repo/issues/123',
+        'https://github.com/test/repo/issues/456',
+      ]);
+      sub.unsubscribe();
+    }));
+
+    it('should update the rendered link href when switching issue tasks', fakeAsync(() => {
+      mockIssueService.issueLink.and.callFake((_type, id) =>
+        Promise.resolve(`https://github.com/test/repo/issues/${id}`),
+      );
+      mainStateSignal.set(FocusMainUIState.InProgress);
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+      const link = (): HTMLAnchorElement =>
+        fixture.nativeElement.querySelector('.open-issue-btn');
+      expect(link().getAttribute('href')).toBe('https://github.com/test/repo/issues/123');
+
+      currentTaskSubject.next({ ...mockTask, id: 'task-2', issueId: '456' });
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      expect(link().getAttribute('href')).toBe('https://github.com/test/repo/issues/456');
+    }));
+
+    it('should not re-resolve the URL when only non-issue fields change', fakeAsync(() => {
+      const sub = component.issueUrl$.subscribe();
+      tick();
+      mockIssueService.issueLink.calls.reset();
+
+      currentTaskSubject.next({ ...mockTask, timeSpent: 1000 });
+      fixture.detectChanges();
+      tick();
+
+      expect(mockIssueService.issueLink).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    }));
   });
 
   describe('drag and drop', () => {
@@ -361,9 +411,7 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('New notes');
 
-      expect(mockTaskService.update).toHaveBeenCalledWith(mockTask.id, {
-        notes: 'New notes',
-      });
+      expect(mockTaskService.updateNotes).toHaveBeenCalledWith(mockTask, 'New notes');
     });
 
     it('should not update when notes match default template', () => {
@@ -371,15 +419,13 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('Default template');
 
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
 
     it('should update when notes are empty', () => {
       component.changeTaskNotes('');
 
-      expect(mockTaskService.update).toHaveBeenCalledWith(mockTask.id, {
-        notes: '',
-      });
+      expect(mockTaskService.updateNotes).toHaveBeenCalledWith(mockTask, '');
     });
 
     it('should not update and not throw when no task loaded', () => {
@@ -387,7 +433,7 @@ describe('FocusModeMainComponent', () => {
       fixture.detectChanges();
 
       expect(() => component.changeTaskNotes('New notes')).not.toThrow();
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
 
     it('should handle whitespace differences in comparison', () => {
@@ -395,7 +441,7 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('Default template');
 
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
   });
 
@@ -564,6 +610,47 @@ describe('FocusModeMainComponent', () => {
           ([action]) => action.type === actions.startFocusSession({ duration: 0 }).type,
         ).length;
       expect(startSessionDispatchCount).toBe(1);
+    }));
+
+    it('should still start the session when the overlay closes during the inline launch', fakeAsync(() => {
+      component.displayDuration.set(900000);
+      focusModeServiceSpy.focusModeConfig.and.returnValue({
+        isSkipPreparation: false,
+      });
+
+      component.startSession();
+      expect(component.isLaunching()).toBe(true);
+
+      // Escape, the close button and Android back hide the overlay, which
+      // destroys this component before the rocket finishes. The Start the
+      // user already pressed must not be dropped.
+      fixture.destroy();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.startFocusSession({ duration: 900000, taskId: mockTask.id }),
+      );
+
+      tick(800);
+
+      const startSessionDispatchCount = (mockStore.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .filter(([action]) => action.type === actions.startFocusSession.type).length;
+      expect(startSessionDispatchCount).toBe(1);
+    }));
+
+    it('should not start a session on destroy when the inline launch was cancelled', fakeAsync(() => {
+      focusModeServiceSpy.focusModeConfig.and.returnValue({
+        isSkipPreparation: false,
+      });
+
+      component.startSession();
+      component.openTaskSelector();
+      fixture.destroy();
+      tick(800);
+
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: actions.startFocusSession.type }),
+      );
     }));
 
     it('should use zero duration for Flowtime on the default inline-start path', fakeAsync(() => {
@@ -744,6 +831,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
   let modeSignal: WritableSignal<FocusModeMode>;
   let isSessionRunningSignal: WritableSignal<boolean>;
   let isXsSignal: WritableSignal<boolean>;
+  let currentCycleSignal: WritableSignal<number>;
   let mockIssueService: jasmine.SpyObj<IssueService>;
 
   const mockTask: TaskCopy = {
@@ -771,6 +859,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
     modeSignal = signal(FocusModeMode.Pomodoro);
     isSessionRunningSignal = signal(true);
     isXsSignal = signal(true);
+    currentCycleSignal = signal(1);
 
     const globalConfigServiceSpy = jasmine.createSpyObj('GlobalConfigService', [], {
       // Formatting off keeps these specs on the plain-textarea notes path; the
@@ -812,7 +901,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       isSessionRunning: isSessionRunningSignal,
       isSessionPaused: signal(false),
       isBreakActive: signal(false),
-      currentCycle: signal(1),
+      currentCycle: currentCycleSignal,
       sessionDuration: signal(0),
       mode: modeSignal,
       mainState: mainStateSignal,
@@ -827,11 +916,11 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       imports: [
         FocusModeMainComponent,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         EffectsModule.forRoot([]),
         MarkdownModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideMockActions(() => of()),
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
@@ -912,8 +1001,9 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       controls.querySelectorAll(':scope > button, :scope > a'),
     ) as HTMLElement[];
 
-    expect(buttons.length).toBe(4);
+    expect(buttons.length).toBe(3);
     expect(controls.querySelector('.secondary-actions-menu-btn')).not.toBeNull();
+    expect(controls.querySelector('.cancel-session-btn')).toBeNull();
   });
 
   it('should restore direct secondary session actions and issue points on desktop', () => {
@@ -933,6 +1023,21 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
     expect(controls.querySelector('.open-issue-btn')).not.toBeNull();
     expect(controls.querySelector('.show-notes-btn')).not.toBeNull();
     expect(controls.querySelector('.mini-badge')?.textContent?.trim()).toBe('5');
+    expect(buttons[buttons.length - 1].classList).toContain('cancel-session-btn');
+  });
+
+  it('should disable the in-session reset cycles button while on the first cycle (#9893)', () => {
+    isXsSignal.set(false);
+    fixture.detectChanges();
+
+    const btn = fixture.nativeElement.querySelector(
+      '.reset-cycles-btn',
+    ) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+
+    currentCycleSignal.set(2);
+    fixture.detectChanges();
+    expect(btn.disabled).toBe(false);
   });
 
   it('should defer resolving the issue URL until the mobile More menu opens', async () => {
@@ -975,6 +1080,28 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
     fixture.detectChanges();
 
     expect(component.isFocusNotes()).toBe(true);
+  });
+
+  it('should offer Cancel session in the mobile More menu without a task or Pomodoro', async () => {
+    modeSignal.set(FocusModeMode.Countdown);
+    currentTaskSubject.next(null);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector(
+      '.secondary-actions-menu-btn',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const cancelButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel button'),
+    ).find((button) => button.textContent?.includes('F.FOCUS_MODE.CANCEL_SESSION'));
+
+    expect(cancelButton).toBeDefined();
+    cancelButton!.click();
+
+    expect(mockStore.dispatch).toHaveBeenCalledWith(actions.cancelFocusSession());
   });
 
   it('should label every icon-only primary session action', () => {
@@ -1179,11 +1306,11 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       imports: [
         FocusModeMainComponent,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         EffectsModule.forRoot([]),
         MarkdownModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: storeSpy },
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskService, useValue: taskServiceSpy },

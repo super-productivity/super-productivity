@@ -1,7 +1,7 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslateModule } from '@ngx-translate/core'; // For translate pipe
+import { TranslatePipe } from '@ngx-translate/core'; // For translate pipe
 import { T } from '../../t.const';
 import { Log } from '../../core/log';
 
@@ -14,11 +14,7 @@ export interface DialogConfirmUrlImportData {
   templateUrl: './dialog-confirm-url-import.component.html',
   styleUrls: ['./dialog-confirm-url-import.component.scss'],
   standalone: true,
-  imports: [
-    MatDialogModule,
-    MatButtonModule,
-    TranslateModule, // Add TranslateModule for the pipe
-  ],
+  imports: [MatDialogModule, MatButtonModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConfirmUrlImportDialogComponent {

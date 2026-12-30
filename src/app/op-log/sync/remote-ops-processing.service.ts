@@ -18,6 +18,7 @@ import { ConflictResolutionService } from './conflict-resolution.service';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
 import { VectorClockService } from './vector-clock.service';
+import { RowlessCatchUpService } from './rowless-catch-up.service';
 import { SchemaMigrationService } from '../persistence/schema-migration.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
@@ -40,6 +41,20 @@ import { SyncProviderManager } from '../sync-providers/provider-manager.service'
 import { BackupService } from '../backup/backup.service';
 import { RecoveryPointBannerService } from '../../imex/local-backup/recovery-point-banner.service';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
+import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
+import {
+  CrossedDayPlan,
+  findCrossedDayPlans,
+  reissueCrossedDayPlans,
+} from './task-day-crossing.util';
+import {
+  createFinalOps,
+  createRowsForSubtasksMovedIntoDeletedTask,
+  findLostRows,
+  findWaitingRows,
+} from './subtask-move-crossing.util';
+import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
+import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
 /** The state that ends up applied when a batch carries several full-state ops. */
 const lastFullStateOp = (ops: Operation[]): Operation | undefined =>
@@ -67,6 +82,7 @@ export class RemoteOpsProcessingService {
   private opLogStore = inject(OperationLogStoreService);
   private operationApplier = inject(OperationApplierService);
   private conflictResolutionService = inject(ConflictResolutionService);
+  private supersededOperationResolver = inject(SupersededOperationResolverService);
   private validateStateService = inject(ValidateStateService);
   private sessionValidation = inject(SyncSessionValidationService);
   private vectorClockService = inject(VectorClockService);
@@ -80,6 +96,8 @@ export class RemoteOpsProcessingService {
   private providerManager = inject(SyncProviderManager);
   private backupService = inject(BackupService);
   private recoveryPointBanner = inject(RecoveryPointBannerService);
+  private rowlessCatchUp = inject(RowlessCatchUpService);
+  private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private injector = inject(Injector);
 
   /** Flag to show version-incompatibility warnings only once per session */
@@ -136,6 +154,8 @@ export class RemoteOpsProcessingService {
        * apply old-epoch ops onto the fresh state.
        */
       fenceEpoch?: number;
+      /** SuperSync can recover receipts if a kept delta was already uploaded. */
+      rebaseKeptTimeDeltas?: boolean;
     },
   ): Promise<{
     localWinOpsCreated: number;
@@ -339,6 +359,7 @@ export class RemoteOpsProcessingService {
             fullStateApplyResult.committedFullStateOpIds =
               await this.applyNonConflictingOps(validOps, true, {
                 skipDeferredActionDrain: true,
+                isRowlessCatchUpAllowed: !options?.skipConflictDetection,
               });
             if (recoveryPoint) {
               this.recoveryPointBanner.showIfShrunk(
@@ -463,12 +484,21 @@ export class RemoteOpsProcessingService {
       );
       const { frontier: appliedFrontierByEntity, retainedOpsByEntity } =
         await this.vectorClockService.getEntityFrontierWithOps();
+      const clientId = await this.clientIdProvider.loadClientId();
+      const crossedDayPlans = await findCrossedDayPlans(
+        validOps,
+        this.opLogStore,
+        clientId,
+        this._getTask,
+      );
       const conflictResult = await this.detectConflicts(
         validOps,
         appliedFrontierByEntity,
         retainedOpsByEntity,
       );
       const { nonConflicting, conflicts } = conflictResult;
+      const waitingRows = await findWaitingRows(this.opLogStore);
+      const putBackRows = await this._putBackMovedSubtasks(conflictResult, clientId);
 
       // ─────────────────────────────────────────────────────────────────────────
       // STEP 5: Handle Results - Auto-Resolve Conflicts with LWW
@@ -485,22 +515,12 @@ export class RemoteOpsProcessingService {
               entityId: conflict.entityId,
               localOpIds: conflict.localOps.map((op) => op.id),
               remoteOpIds: conflict.remoteOps.map((op) => op.id),
-              suggestedResolution: conflict.suggestedResolution,
             })),
           },
         );
         // Auto-resolve conflicts using Last-Write-Wins strategy.
         // Piggyback non-conflicting ops so they're applied with resolved conflicts.
         // Validation failure is surfaced via the session-validation latch.
-        //
-        // PRODUCER FREEZE (journal half) for the conflict-review rollback, set
-        // here at the only production entry point so the producer stops at the
-        // fleet boundary while the service keeps the capability intact:
-        //  - disableConflictJournal: stop persisting the discarded side of a
-        //    conflict verbatim, so that device-local data obligation does not
-        //    expand beyond the edge/internal builds that already carry it.
-        // Reverting the freeze = drop that line.
-        //
         // The disjoint-merge half of the original #9061 freeze was UNFROZEN for
         // #9095: with the merge disabled, concurrent edits to DIFFERENT fields
         // of one entity resolve by whole-entity LWW and the earlier side's edit
@@ -513,20 +533,40 @@ export class RemoteOpsProcessingService {
           nonConflicting,
           {
             callerHoldsOperationLogLock: true,
-            disableConflictJournal: true,
+            ...(options?.rebaseKeptTimeDeltas
+              ? {
+                  rebaseKeptTimeDeltas: true,
+                  assertFence: (context: string) =>
+                    this.providerManager.assertSyncEpochUnchanged(
+                      options.fenceEpoch,
+                      context,
+                    ),
+                }
+              : {}),
           },
         );
         localWinOpsCreated = lwwResult.localWinOpsCreated;
-        return;
-      }
-
-      // ─────────────────────────────────────────────────────────────────────────
-      // STEP 6: No Conflicts - Apply directly and validate
-      // ─────────────────────────────────────────────────────────────────────────
-      if (nonConflicting.length > 0) {
-        await this.applyNonConflictingOps(nonConflicting, true);
+      } else if (nonConflicting.length > 0) {
+        // ───────────────────────────────────────────────────────────────────────
+        // STEP 6: No Conflicts - Apply directly and validate
+        // ───────────────────────────────────────────────────────────────────────
+        await this.applyNonConflictingOps(nonConflicting, true, {
+          isRowlessCatchUpAllowed: true,
+        });
         await this.validateAfterSync(true); // Inside sp_op_log lock
       }
+
+      localWinOpsCreated += await this._reissueDayPlans(crossedDayPlans);
+      localWinOpsCreated += await this._replacePutBackRows(
+        [...putBackRows, ...(await findLostRows(waitingRows, this.opLogStore))],
+        validOps,
+      );
+
+      // #10377: a pending reorder that crossed a competing order or a delete
+      // applied above is reissued now, before it can upload stale.
+      localWinOpsCreated += (
+        await this.supersededOperationResolver.reissueCrossedPendingReorders()
+      ).created;
     });
     return {
       localWinOpsCreated,
@@ -535,6 +575,72 @@ export class RemoteOpsProcessingService {
       isLocalUnsyncedImport: false,
       blockedByIncompatibleOp,
     };
+  }
+
+  private _getTask = (id: string): Promise<unknown> =>
+    this.conflictResolutionService.getCurrentEntityState('TASK', id);
+
+  /** #12623: caller holds the operation-log lock. */
+  private async _reissueDayPlans(crossed: CrossedDayPlan[]): Promise<number> {
+    const ops = await reissueCrossedDayPlans(crossed, this.opLogStore, this._getTask);
+    return this._applyWrittenOps(ops, 'Wrote crossed day plans again');
+  }
+
+  /** #12633: before the delete of their new parent applies; caller holds the operation-log lock. */
+  private async _putBackMovedSubtasks(
+    conflictResult: ConflictResult,
+    clientId: string | null,
+  ): Promise<Operation[]> {
+    const rows = await createRowsForSubtasksMovedIntoDeletedTask(
+      conflictResult,
+      this.opLogStore,
+      clientId,
+      this._getTask,
+    );
+    const written = await this._appendLocalOps(rows);
+    await this._applyWrittenOps(
+      written,
+      'Put subtasks back that were moved into a deleted task',
+    );
+    return written;
+  }
+
+  /** #12633: the final ops hold what is already live here, so there is nothing to apply. */
+  private async _replacePutBackRows(
+    rows: Operation[],
+    remoteOps: Operation[],
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+    const written = await this._appendLocalOps(
+      await createFinalOps(rows, remoteOps, this._getTask),
+    );
+    // Not in the same transaction: the resolver may have rejected a row already.
+    await this.opLogStore.markRejected(rows.map(({ id }) => id));
+    return written.length;
+  }
+
+  private async _appendLocalOps(ops: Operation[]): Promise<Operation[]> {
+    if (ops.length === 0) return [];
+    const { written } = await this.opLogStore.appendMixedSourceBatchSkipDuplicates([
+      { ops, source: 'local' },
+    ]);
+    return written.map((entry) => entry.op);
+  }
+
+  private async _applyWrittenOps(ops: Operation[], logMessage: string): Promise<number> {
+    if (ops.length === 0) return 0;
+    OpLog.normal(`RemoteOpsProcessingService: ${logMessage}`, {
+      taskIds: ops.map((op) => op.entityId),
+      opIds: ops.map((op) => op.id),
+    });
+    try {
+      await this.operationApplier.applyOperations(ops, {
+        skipDeferredLocalActions: true,
+      });
+    } finally {
+      await processDeferredActionsAfterRemoteApply(this.injector, true);
+    }
+    return ops.length;
   }
 
   /**
@@ -596,6 +702,8 @@ export class RemoteOpsProcessingService {
    *        sp_op_log lock after remote clocks are merged.
    * @param options.skipDeferredActionDrain - If true, the caller owns a wider
    *        apply window and drains deferred actions after validation or abort.
+   * @param options.isRowlessCatchUpAllowed - Set by the ordinary download only;
+   *        see RowlessCatchUpService.
    * @throws Re-throws if application fails (ops marked as failed first)
    */
   /**
@@ -618,6 +726,7 @@ export class RemoteOpsProcessingService {
     options: {
       skipDeferredActionDrain?: boolean;
       isReplayFromEmptyBaseline?: boolean;
+      isRowlessCatchUpAllowed?: boolean;
     } = {},
   ): Promise<string[]> {
     const locallyReplayableOps =
@@ -635,27 +744,32 @@ export class RemoteOpsProcessingService {
     try {
       // Core owns the generic crash-safety ordering. Angular diagnostics,
       // validation, and user notifications stay in this service.
-      const result = await applyRemoteOperations({
-        ops: locallyReplayableOps,
-        store: this.opLogStore,
-        applier: {
-          applyOperations: (opsToApply, applyOptions) =>
-            this.operationApplier.applyOperations(opsToApply, {
-              skipDeferredLocalActions: true,
-              onReducersCommitted: applyOptions?.onReducersCommitted,
-              ...(options.isReplayFromEmptyBaseline
-                ? { isReplayFromEmptyBaseline: true }
-                : {}),
-            }),
-        },
-        isFullStateOperation: this._isFullStateOperation,
-        // The core invokes this before reducer application starts, after the
-        // incoming clock frontier is durable. Any subsequent failure can safely
-        // drain actions buffered by the reducer window.
-        onRemoteClocksDurable: () => {
-          canDrainDeferredActions = true;
-        },
-      });
+      const result = await this.rowlessCatchUp.apply(
+        locallyReplayableOps,
+        (store) =>
+          applyRemoteOperations({
+            ops: locallyReplayableOps,
+            store,
+            applier: {
+              applyOperations: (opsToApply, applyOptions) =>
+                this.operationApplier.applyOperations(opsToApply, {
+                  skipDeferredLocalActions: true,
+                  onReducersCommitted: applyOptions?.onReducersCommitted,
+                  ...(options.isReplayFromEmptyBaseline
+                    ? { isReplayFromEmptyBaseline: true }
+                    : {}),
+                }),
+            },
+            isFullStateOperation: this._isFullStateOperation,
+            // The core invokes this before reducer application starts, after the
+            // incoming clock frontier is durable. Any subsequent failure can safely
+            // drain actions buffered by the reducer window.
+            onRemoteClocksDurable: () => {
+              canDrainDeferredActions = true;
+            },
+          }),
+        options.isRowlessCatchUpAllowed ?? false,
+      );
 
       committedFullStateOpIds = result.appliedOps
         .filter((op) => FULL_STATE_OP_TYPES.has(op.opType))
@@ -891,7 +1005,12 @@ export class RemoteOpsProcessingService {
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
-    return { nonConflicting, conflicts };
+    return reclassifyDominatedTaskPatches(
+      remoteOps,
+      nonConflicting,
+      conflicts,
+      localPendingOpsByEntity,
+    );
   }
 
   /**

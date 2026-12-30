@@ -20,7 +20,10 @@
 
         <div class="weeks">
           @for (week of heatmapData.weeks; track $index) {
-            <div class="week">
+            <div
+              #weekEl
+              class="week"
+            >
               @for (day of week.days; track $index) {
                 <div
                   [class]="getDayClass(day)"
@@ -39,13 +42,13 @@
 
     @if (showLegend()) {
       <div class="heatmap-legend">
-        <span>Less</span>
+        <span>{{ T.HEATMAP.LEGEND_LESS | translate }}</span>
         <div class="legend-item level-0"></div>
         <div class="legend-item level-1"></div>
         <div class="legend-item level-2"></div>
         <div class="legend-item level-3"></div>
         <div class="legend-item level-4"></div>
-        <span>More</span>
+        <span>{{ T.HEATMAP.LEGEND_MORE | translate }}</span>
       </div>
     }
   </div>

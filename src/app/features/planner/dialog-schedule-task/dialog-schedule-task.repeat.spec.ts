@@ -2,12 +2,17 @@ import { TestBed } from '@angular/core/testing';
 import { DialogScheduleTaskComponent } from './dialog-schedule-task.component';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 import { SnackService } from '../../../core/snack/snack.service';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { TaskService } from '../../tasks/task.service';
+import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { ReminderService } from '../../reminder/reminder.service';
 import { DateService } from '../../../core/date/date.service';
 import { GlobalConfigService } from '../../config/global-config.service';
@@ -27,7 +32,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
  * seeding from the LIVE task (regression guard against creating a duplicate cfg when
  * re-opened after a repeat was just added).
  */
-describe('DialogScheduleTaskComponent — repeat button', () => {
+describe('DialogScheduleTaskComponent — repeat field', () => {
   let matDialogSpy: jasmine.SpyObj<MatDialog>;
 
   const baseTask = (partial: Partial<TaskCopy> = {}): TaskCopy =>
@@ -56,9 +61,9 @@ describe('DialogScheduleTaskComponent — repeat button', () => {
   ): Promise<DialogScheduleTaskComponent> => {
     const task = data['task'] as TaskCopy | undefined;
     const liveTask = opts.liveTask ?? task ?? null;
-    const taskServiceSpy = jasmine.createSpyObj('TaskService', [
+    const taskServiceSpy = jasmine.createSpyObj('TaskService', ['getByIdLive$']);
+    const taskSchedulingServiceSpy = jasmine.createSpyObj('TaskSchedulingService', [
       'scheduleTask',
-      'getByIdLive$',
     ]);
     taskServiceSpy.getByIdLive$.and.returnValue(opts.liveTask$ ?? of(liveTask));
     matDialogSpy = jasmine.createSpyObj('MatDialog', ['open']);
@@ -68,12 +73,9 @@ describe('DialogScheduleTaskComponent — repeat button', () => {
     spyOn(DialogScheduleTaskComponent.prototype, 'ngAfterViewInit').and.stub();
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogScheduleTaskComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogScheduleTaskComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {},
           selectors: [
@@ -94,6 +96,7 @@ describe('DialogScheduleTaskComponent — repeat button', () => {
           useValue: jasmine.createSpyObj('SnackService', ['open']),
         },
         { provide: TaskService, useValue: taskServiceSpy },
+        { provide: TaskSchedulingService, useValue: taskSchedulingServiceSpy },
         {
           provide: ReminderService,
           useValue: jasmine.createSpyObj('ReminderService', ['getById']),
@@ -104,6 +107,7 @@ describe('DialogScheduleTaskComponent — repeat button', () => {
             isToday: () => false,
             todayStr: () => '2026-05-26',
             getStartOfNextDayDiffMs: () => 0,
+            getLogicalTodayDate: () => new Date(),
           },
         },
         {
@@ -228,6 +232,22 @@ describe('DialogScheduleTaskComponent — repeat button', () => {
         data: { isRemoveConfirmationRequired: boolean };
       };
       expect(dialogArg.data.isRemoveConfirmationRequired).toBeFalse();
+    });
+
+    it('opens one dialog when triggered twice at once, again once it closes', async () => {
+      const c = await setup({ task: baseTask() });
+      const closed$ = new Subject<string | undefined>();
+      matDialogSpy.open.and.returnValue({
+        afterClosed: () => closed$,
+      } as unknown as MatDialogRef<unknown, string | undefined>);
+
+      // A click on the field's label also reaches its input: two calls, one click.
+      await Promise.all([c.openRepeatDialog(), c.openRepeatDialog()]);
+      expect(matDialogSpy.open).toHaveBeenCalledTimes(1);
+
+      closed$.next(undefined);
+      await c.openRepeatDialog();
+      expect(matDialogSpy.open).toHaveBeenCalledTimes(2);
     });
 
     it('keeps remove confirmation when the task was already repeating on open', async () => {

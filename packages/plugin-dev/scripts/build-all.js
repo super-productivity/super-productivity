@@ -4,6 +4,7 @@ const { exec } = require('child_process');
 const { promisify } = require('util');
 const fs = require('fs');
 const path = require('path');
+const { ensurePluginDeps } = require('./install-deps');
 
 const execAsync = promisify(exec);
 
@@ -47,12 +48,31 @@ function assertFilesExist(basePath, files, pluginName) {
   }
 }
 
+// Plugin built with ../scripts/build-with-esbuild.js: build, then copy dist/ to assets.
+function esbuildPlugin(name) {
+  return {
+    name,
+    path: name,
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(__dirname, '../../../src/assets/bundled-plugins', name);
+      copyRecursive(path.join(pluginPath, 'dist'), targetDir);
+      assertFilesExist(
+        targetDir,
+        ['manifest.json', 'plugin.js', 'icon.svg', 'i18n/en.json'],
+        name,
+      );
+      return 'Built and copied to assets';
+    },
+  };
+}
+
 // Plugin configurations
 const plugins = [
   {
     name: 'procrastination-buster',
     path: 'procrastination-buster',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -90,7 +110,6 @@ const plugins = [
   {
     name: 'api-test-plugin',
     path: 'api-test-plugin',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       // Copy to assets directory
@@ -121,7 +140,6 @@ const plugins = [
   {
     name: 'sync-md',
     path: 'sync-md',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       try {
@@ -156,7 +174,6 @@ const plugins = [
   {
     name: 'yesterday-tasks-plugin',
     path: 'yesterday-tasks-plugin',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       // Copy to assets directory
@@ -185,7 +202,6 @@ const plugins = [
   {
     name: 'ai-productivity-prompts',
     path: 'ai-productivity-prompts',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -212,7 +228,6 @@ const plugins = [
   {
     name: 'automations',
     path: 'automations',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -239,7 +254,6 @@ const plugins = [
   {
     name: 'github-issue-provider',
     path: 'github-issue-provider',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -265,7 +279,6 @@ const plugins = [
   {
     name: 'voice-reminder',
     path: 'voice-reminder',
-    needsInstall: false,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       const targetDir = path.join(
@@ -292,9 +305,28 @@ const plugins = [
     },
   },
   {
+    name: 'parallel-code',
+    path: 'parallel-code',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/parallel-code',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const files = ['manifest.json', 'plugin.js', 'icon.svg'];
+      for (const file of files) {
+        fs.copyFileSync(path.join(pluginPath, file), path.join(targetDir, file));
+      }
+      copyRecursive(path.join(pluginPath, 'i18n'), path.join(targetDir, 'i18n'));
+      return 'Copied to assets';
+    },
+  },
+  {
     name: 'clickup-issue-provider',
     path: 'clickup-issue-provider',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -318,9 +350,58 @@ const plugins = [
     },
   },
   {
+    name: 'open-project-issue-provider',
+    path: 'open-project-issue-provider',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/open-project-issue-provider',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const distPath = path.join(pluginPath, 'dist');
+      if (fs.existsSync(distPath)) {
+        const files = fs.readdirSync(distPath);
+        for (const file of files) {
+          const src = path.join(distPath, file);
+          const dest = path.join(targetDir, file);
+          copyRecursive(src, dest);
+        }
+      }
+      return 'Built and copied to assets';
+    },
+  },
+  {
+    name: 'caldav-issue-provider',
+    path: 'caldav-issue-provider',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/caldav-issue-provider',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const distPath = path.join(pluginPath, 'dist');
+      if (fs.existsSync(distPath)) {
+        const files = fs.readdirSync(distPath);
+        for (const file of files) {
+          const src = path.join(distPath, file);
+          const dest = path.join(targetDir, file);
+          copyRecursive(src, dest);
+        }
+      }
+      return 'Built and copied to assets';
+    },
+  },
+  {
     name: 'google-calendar-provider',
     path: 'google-calendar-provider',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -346,7 +427,6 @@ const plugins = [
   {
     name: 'caldav-calendar-provider',
     path: 'caldav-calendar-provider',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -372,7 +452,6 @@ const plugins = [
   {
     name: 'doc-mode',
     path: 'doc-mode',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -394,9 +473,82 @@ const plugins = [
     },
   },
   {
+    name: 'task-dependencies',
+    path: 'task-dependencies',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/task-dependencies',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      // The iframe bundle is inlined into index.html; only ship the runtime files.
+      const distFiles = ['manifest.json', 'plugin.js', 'index.html', 'icon.svg', 'i18n'];
+      for (const file of distFiles) {
+        const src = path.join(pluginPath, 'dist', file);
+        const dest = path.join(targetDir, file);
+        if (fs.existsSync(src)) copyRecursive(src, dest);
+      }
+      return 'Built and copied to assets';
+    },
+  },
+  {
+    name: 'ai-command',
+    path: 'ai-command',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/ai-command',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      // app.js is inlined into index.html; only ship the runtime files.
+      const distFiles = ['manifest.json', 'plugin.js', 'index.html', 'icon.svg'];
+      for (const file of distFiles) {
+        const src = path.join(pluginPath, 'dist', file);
+        const dest = path.join(targetDir, file);
+        if (fs.existsSync(src)) copyRecursive(src, dest);
+      }
+      return 'Built and copied to assets';
+    },
+  },
+  {
+    name: 'app-auto-track',
+    path: 'app-auto-track',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/app-auto-track',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const distFiles = [
+        'manifest.json',
+        'plugin.js',
+        'config-schema.json',
+        'icon.svg',
+        'i18n',
+      ];
+      for (const file of distFiles) {
+        const src = path.join(pluginPath, 'dist', file);
+        const dest = path.join(targetDir, file);
+        if (fs.existsSync(src)) copyRecursive(src, dest);
+      }
+      return 'Built and copied to assets';
+    },
+  },
+  {
     name: 'todoist-import',
     path: 'todoist-import',
-    needsInstall: true,
     copyToAssets: true,
     buildCommand: async (pluginPath) => {
       await execAsync(`cd ${pluginPath} && npm run build`);
@@ -422,6 +574,113 @@ const plugins = [
       return 'Built and copied to assets';
     },
   },
+  {
+    name: 'ticktick-import',
+    path: 'ticktick-import',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/ticktick-import',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const distPath = path.join(pluginPath, 'dist');
+      if (fs.existsSync(distPath)) {
+        const files = fs.readdirSync(distPath);
+        for (const file of files) {
+          copyRecursive(path.join(distPath, file), path.join(targetDir, file));
+        }
+      }
+      assertFilesExist(
+        targetDir,
+        ['manifest.json', 'plugin.js', 'index.html', 'icon.svg', 'i18n/en.json'],
+        'ticktick-import',
+      );
+      return 'Built and copied to assets';
+    },
+  },
+  {
+    name: 'ms-todo-import',
+    path: 'ms-todo-import',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/ms-todo-import',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const distPath = path.join(pluginPath, 'dist');
+      if (fs.existsSync(distPath)) {
+        const files = fs.readdirSync(distPath);
+        for (const file of files) {
+          copyRecursive(path.join(distPath, file), path.join(targetDir, file));
+        }
+      }
+      assertFilesExist(
+        targetDir,
+        ['manifest.json', 'plugin.js', 'index.html', 'icon.svg', 'i18n/en.json'],
+        'ms-todo-import',
+      );
+      return 'Built and copied to assets';
+    },
+  },
+  {
+    name: 'invoicing',
+    path: 'invoicing',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      await execAsync(`cd ${pluginPath} && npm run build`);
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/invoicing',
+      );
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const distPath = path.join(pluginPath, 'dist');
+      if (fs.existsSync(distPath)) {
+        const files = fs.readdirSync(distPath);
+        for (const file of files) {
+          copyRecursive(path.join(distPath, file), path.join(targetDir, file));
+        }
+      }
+      assertFilesExist(
+        targetDir,
+        ['manifest.json', 'plugin.js', 'index.html', 'icon.svg', 'i18n/en.json'],
+        'invoicing',
+      );
+      return 'Built and copied to assets';
+    },
+  },
+  esbuildPlugin('gitea-issue-provider'),
+  esbuildPlugin('linear-issue-provider'),
+  esbuildPlugin('trello-issue-provider'),
+  esbuildPlugin('azure-devops-issue-provider'),
+  esbuildPlugin('redmine-issue-provider'),
+  esbuildPlugin('nextcloud-deck-issue-provider'),
+  esbuildPlugin('gitlab-issue-provider'),
+  {
+    name: 'brain-dump',
+    path: 'brain-dump',
+    copyToAssets: true,
+    buildCommand: async (pluginPath) => {
+      const targetDir = path.join(
+        __dirname,
+        '../../../src/assets/bundled-plugins/brain-dump',
+      );
+      fs.mkdirSync(targetDir, { recursive: true });
+      for (const file of ['manifest.json', 'plugin.js', 'icon.svg']) {
+        fs.copyFileSync(path.join(pluginPath, file), path.join(targetDir, file));
+      }
+      return 'Copied to assets';
+    },
+  },
 ];
 
 async function buildPlugin(plugin) {
@@ -432,30 +691,6 @@ async function buildPlugin(plugin) {
     // Check if plugin directory exists
     if (!fs.existsSync(plugin.path)) {
       throw new Error(`Plugin directory not found: ${plugin.path}`);
-    }
-
-    // Install dependencies if needed
-    if (plugin.needsInstall) {
-      const packageJsonPath = path.join(plugin.path, 'package.json');
-      const nodeModulesPath = path.join(plugin.path, 'node_modules');
-
-      if (fs.existsSync(packageJsonPath)) {
-        log(`  Installing dependencies...`, colors.yellow);
-        try {
-          // Try to install dependencies
-          await execAsync(`cd ${plugin.path} && npm install --include=dev`);
-        } catch (installError) {
-          // If install fails, check if node_modules exists and continue
-          if (fs.existsSync(nodeModulesPath)) {
-            log(
-              `  Using existing dependencies (install failed but node_modules exists)`,
-              colors.yellow,
-            );
-          } else {
-            throw installError;
-          }
-        }
-      }
     }
 
     // Run build command
@@ -484,6 +719,9 @@ async function buildAll() {
   log('\n🚀 Building all plugins...', colors.bright);
   const startTime = Date.now();
 
+  // One install for the whole plugin-dev workspace; plugins build in parallel.
+  ensurePluginDeps({ log, silent: process.argv.includes('--silent') });
+
   // Build plugins in parallel
   const results = await Promise.all(plugins.map(buildPlugin));
 
@@ -503,13 +741,8 @@ async function buildAll() {
   // List outputs
   log('\n📁 Build outputs:', colors.bright);
 
-  // Check for minimal plugin zip
-  if (fs.existsSync('minimal-plugin.zip')) {
-    log(`  • minimal-plugin.zip`);
-  }
-
   // Check for other plugin outputs
-  for (const plugin of plugins.slice(1)) {
+  for (const plugin of plugins) {
     const distPath = path.join(plugin.path, 'dist');
     if (fs.existsSync(distPath)) {
       const pluginZip = path.join(distPath, 'plugin.zip');
@@ -531,9 +764,10 @@ async function buildAll() {
 // Run if called directly
 if (require.main === module) {
   buildAll().catch((error) => {
-    log(`\n❌ Build failed: ${error.message}`, colors.red);
+    // console.error, not log(): a failure must show even with --silent
+    console.error(`${colors.red}\n❌ Build failed: ${error.message}${colors.reset}`);
     process.exit(1);
   });
 }
 
-module.exports = { buildAll };
+module.exports = { buildAll, plugins };

@@ -197,8 +197,8 @@ body.isDarkTheme {
   --input-border-color: transparent;
   --input-border-radius: 8px;
 
-  /* Schedule events read as cards, not list rows — they have borders, a
-     project-color left edge, and distinct shapes — so they sit a few stops
+  /* Schedule events read as cards, not list rows — they have a
+     project-color fill and distinct shapes — so they sit a few stops
      above the task-row default. Side-panel variant stays one stop lower
      so events nested inside the side panel don't compete with its own
      frosted surface. */
@@ -650,13 +650,13 @@ body.isDarkTheme
   }
 }
 
-/* Task hover-controls share the schedule-event surface (fill-5) so the swing-
-   in panel reads as the same translucent material as the row it attaches to,
-   instead of an opaque warm-black patch (the default --task-c-bg). Override
-   spans every state since the controls aren't differentiating task state —
-   they just need to look like an interactive surface. */
+/* Hover controls composite fill-5 over an opaque --bg underlay. The tint
+   still matches the schedule-event surface, and the page color underneath
+   stops a long title showing through the icons. One override for every
+   state: the controls are a single interactive surface. */
 body.isDarkTheme .first-line:hover task-hover-controls {
-  background: var(--velvet-fill-5) !important;
+  background:
+    linear-gradient(var(--velvet-fill-5), var(--velvet-fill-5)), var(--bg) !important;
 }
 
 /* Currently-running task — leave the original component styling alone

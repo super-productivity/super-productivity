@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ErrorHandler,
   inject,
   input,
   OnDestroy,
@@ -11,10 +12,9 @@ import {
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { SimpleCounterService } from '../simple-counter.service';
 import { MatDialog } from '@angular/material/dialog';
-import { DialogSimpleCounterEditComponent } from '../dialog-simple-counter-edit/dialog-simple-counter-edit.component';
 import { T } from 'src/app/t.const';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
-import { merge, of, Subject, Subscription } from 'rxjs';
+import { firstValueFrom, merge, of, Subject, Subscription } from 'rxjs';
 import { DateService } from 'src/app/core/date/date.service';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -56,6 +56,7 @@ import { ProgressCircleComponent } from '../../../ui/progress-circle/progress-ci
 export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
   private _simpleCounterService = inject(SimpleCounterService);
   private _matDialog = inject(MatDialog);
+  private _errorHandler = inject(ErrorHandler);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   private _dateService = inject(DateService);
   private _bannerService = inject(BannerService);
@@ -71,12 +72,14 @@ export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
     const sc = this.simpleCounter();
     return (
       sc?.isTrackStreaks &&
+      sc.streakDirection !== 'avoid' &&
       sc?.countOnDay?.[this.todayStr()] &&
       sc?.countOnDay?.[this.todayStr()] >= (sc.streakMinValue || 0)
     );
   });
 
   private _subs = new Subscription();
+  private _isEditDialogOpen = false;
   private _resetCountdown$ = new Subject();
   private _countdownDuration$ = toObservable(this.simpleCounter).pipe(
     map((c) => c?.countdownDuration),
@@ -134,9 +137,10 @@ export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
             this._bannerService.open({
               id: BannerId.SimpleCounterCountdownComplete,
               isHideDismissBtn: true,
-              msg: `<i>${this.simpleCounter()?.title || 'Simple Counter Countdown'}</i> is finished!`,
+              msg: T.F.SIMPLE_COUNTER.COUNTDOWN_FINISHED,
+              translateParams: { title: this.simpleCounter()?.title ?? '' },
               action: {
-                label: 'Count up and restart!',
+                label: T.F.SIMPLE_COUNTER.COUNT_UP_AND_RESTART,
                 fn: () => {
                   this.countUpAndNextRepeatCountdownSession();
                 },
@@ -241,12 +245,27 @@ export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
     if (!c) {
       throw new Error('No simple counter model');
     }
+    // Android fires a context menu during a long press, so both would open it.
+    if (this._isEditDialogOpen) {
+      return;
+    }
+    this._isEditDialogOpen = true;
 
-    this._matDialog.open(DialogSimpleCounterEditComponent, {
-      restoreFocus: true,
-      data: {
-        simpleCounter: c,
-      },
-    });
+    // Loaded on demand; the pages barrel is already a preloaded chunk.
+    import('../../../routes/pages.routes')
+      .then(({ DialogSimpleCounterEditComponent }) =>
+        firstValueFrom(
+          this._matDialog
+            .open(DialogSimpleCounterEditComponent, {
+              restoreFocus: true,
+              data: {
+                simpleCounter: c,
+              },
+            })
+            .afterClosed(),
+        ),
+      )
+      .catch((err) => this._errorHandler.handleError(err))
+      .finally(() => (this._isEditDialogOpen = false));
   }
 }

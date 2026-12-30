@@ -26,14 +26,14 @@ const CLEARABLE_FIELDS = ['loginName', 'deviceName'] as const satisfies readonly
 
 // Maps sync providers to their corresponding form field in SyncConfig
 // Dropbox is null because it doesn't store settings in the form (uses OAuth)
-const PROP_MAP_TO_FORM: Record<SyncProviderId, keyof SyncConfig | null> = {
+export const PROP_MAP_TO_FORM = {
   [SyncProviderId.LocalFile]: 'localFileSync',
   [SyncProviderId.WebDAV]: 'webDav',
   [SyncProviderId.SuperSync]: 'superSync',
   [SyncProviderId.Nextcloud]: 'nextcloud',
   [SyncProviderId.OneDrive]: 'oneDrive',
   [SyncProviderId.Dropbox]: null,
-};
+} as const satisfies Record<SyncProviderId, keyof SyncConfig | null>;
 
 // Ensures all required fields have empty string defaults to prevent undefined/null errors
 // when providers expect string values (e.g., WebDAV API calls fail with undefined URLs)
@@ -43,10 +43,13 @@ const SENSITIVE_FIELDS = [
   'encryptKey',
   'accessToken',
   'refreshToken',
+  'accountId',
   'loginName',
   'userName',
   // User-typed presence device name: log history is exportable (rule 9).
   'deviceName',
+  // Agent capture private key (sync.captureKey).
+  'captureKey',
 ];
 
 /**
@@ -212,7 +215,9 @@ export class SyncConfigService {
       // If no provider is active, return base config with empty encryption key
       if (!currentProviderCfg) {
         return from(
-          fetch('/assets/sync-config-default-override.json')
+          // Relative, so it resolves against <base href>: the web app bundled
+          // into a SuperSync server lives under /app/ (#9400).
+          fetch('assets/sync-config-default-override.json')
             .then((res) => {
               if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
@@ -279,7 +284,7 @@ export class SyncConfigService {
     // Cache the latest emission across all subscribers (refCount:false) so a
     // dialog opened later from the header — when the settings page is not
     // mounted — can replay without re-running combineLatest and re-fetching
-    // /assets/sync-config-default-override.json.
+    // assets/sync-config-default-override.json.
     shareReplay({ bufferSize: 1, refCount: false }),
   );
 

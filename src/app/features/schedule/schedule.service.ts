@@ -19,6 +19,7 @@ import { selectTimelineTasks } from '../work-context/store/work-context.selector
 import { selectPlannerDayMap } from '../planner/store/planner.selectors';
 import { selectTaskRepeatCfgsWithAndWithoutStartTime } from '../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { selectTimelineConfig } from '../config/store/global-config.reducer';
+import { selectStartOfNextDayDiffMs } from '../../root-store/app-state/app-state.selectors';
 import { CalendarIntegrationService } from '../calendar-integration/calendar-integration.service';
 import { HiddenCalendarProvidersService } from '../calendar-integration/hidden-calendar-providers.service';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -26,6 +27,8 @@ import { TaskService } from '../tasks/task.service';
 import { startWith } from 'rxjs/operators';
 import { parseDbDateStr } from '../../util/parse-db-date-str';
 import { anchorContextNow } from './anchor-context-now';
+import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { getLocaleWeekendDays } from '../../util/get-locale-weekend-days';
 
 @Injectable({
   providedIn: 'root',
@@ -36,6 +39,7 @@ export class ScheduleService {
   private _calendarIntegrationService = inject(CalendarIntegrationService);
   private _hiddenCalendarProviders = inject(HiddenCalendarProvidersService);
   private _taskService = inject(TaskService);
+  private _dateTimeFormatService = inject(DateTimeFormatService);
 
   private _timelineTasks = toSignal(this._store.select(selectTimelineTasks));
   private _taskRepeatCfgs = toSignal(
@@ -43,9 +47,31 @@ export class ScheduleService {
   );
   private _timelineConfig = toSignal(this._store.select(selectTimelineConfig));
   private _plannerDayMap = toSignal(this._store.select(selectPlannerDayMap));
+  // a signal, so changing the day start re-projects late-night repeats (#3378)
+  private _startOfNextDayDiffMs = toSignal(
+    this._store.select(selectStartOfNextDayDiffMs),
+  );
   private _calendarEvents = toSignal(this._calendarIntegrationService.calendarEvents$, {
     initialValue: [],
   });
+  // The color a calendar source reported per provider (e.g. a Google calendar's
+  // color), for per-provider legends. A provider with several calendars shows
+  // the first one found.
+  readonly calendarColorByProviderId = computed(() => {
+    const colors = new Map<string, string>();
+    for (const entry of this._calendarEvents()) {
+      for (const ev of entry.items) {
+        if (ev.calendarColor && !colors.has(ev.calProviderId)) {
+          colors.set(ev.calProviderId, ev.calendarColor);
+        }
+      }
+    }
+    return colors;
+  });
+  // untimed work flows past the locale's weekend instead of onto it (#9418)
+  private _weekendDays = computed(() =>
+    getLocaleWeekendDays(this._dateTimeFormatService.currentLocale()),
+  );
   scheduleRefreshTick = toSignal(interval(2 * 60 * 1000).pipe(startWith(0)), {
     initialValue: 0,
   });
@@ -60,8 +86,8 @@ export class ScheduleService {
       const calendarEvents = this._calendarEvents();
       const currentTaskId = this._taskService.currentTaskId() ?? null;
 
-      // `daysToShow` here is logical today, which respects the start-of-next-day
-      // offset. Leaving `now` to its Date.now() default let the raw wall clock
+      // `daysToShow` here is logical today (respecting the start-of-next-day
+      // offset) or a later day the user navigated to. Leaving `now` to its Date.now() default let the raw wall clock
       // sit past that day's end between midnight and the offset, so every entry
       // landed beyond the only rendered day and the panel came up empty.
       const days = daysToShow();
@@ -93,6 +119,7 @@ export class ScheduleService {
       plannerDayMap,
       timelineCfg,
       currentTaskId = null,
+      isAutoPlacementOnly = false,
     } = params;
 
     if (!timelineTasks || !taskRepeatCfgs || !plannerDayMap) {
@@ -112,6 +139,12 @@ export class ScheduleService {
       timelineCfg?.isWorkStartEndEnabled ? createWorkStartEndCfg(timelineCfg) : undefined,
       timelineCfg?.isLunchBreakEnabled ? createLunchBreakCfg(timelineCfg) : undefined,
       realNow,
+      this._startOfNextDayDiffMs() ?? 0,
+      this._weekendDays(),
+      // the one place the setting is read: missing or unknown = auto-placement
+      timelineCfg?.untimedTaskPlacement === 'tray' && !isAutoPlacementOnly
+        ? { isCapacityLimited: !!timelineCfg.isWorkStartEndEnabled }
+        : undefined,
     );
   }
 
@@ -132,6 +165,7 @@ export class ScheduleService {
     contextNow: number;
     realNow: number;
     currentTaskId: string | null;
+    isAutoPlacementOnly?: boolean;
   }): ScheduleDay[] {
     this.scheduleRefreshTick();
     const timelineTasks = this._timelineTasks();
@@ -160,6 +194,7 @@ export class ScheduleService {
       plannerDayMap,
       timelineCfg,
       currentTaskId: params.currentTaskId,
+      isAutoPlacementOnly: params.isAutoPlacementOnly,
     });
   }
 
@@ -183,6 +218,26 @@ export class ScheduleService {
       daysToShow.push(this._dateService.todayStr(cursor.getTime()));
       // Calendar-day stepping: a DST transition day is 23h/25h long, so
       // +24h ms arithmetic skips or duplicates a date around it.
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return daysToShow;
+  }
+
+  getCalendarWeekDaysToShow(
+    firstDayOfWeek: number = 0,
+    referenceDate: Date | null = null,
+  ): string[] {
+    const cursor = referenceDate
+      ? new Date(referenceDate)
+      : this._dateService.getLogicalTodayDate();
+    // Pin to midday before stepping calendar days to avoid DST gap shifts.
+    cursor.setHours(12, 0, 0, 0);
+    const daysToGoBack = (cursor.getDay() - firstDayOfWeek + 7) % 7;
+    cursor.setDate(cursor.getDate() - daysToGoBack);
+
+    const daysToShow: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      daysToShow.push(this._dateService.todayStr(cursor.getTime()));
       cursor.setDate(cursor.getDate() + 1);
     }
     return daysToShow;
@@ -434,4 +489,6 @@ export interface BuildScheduleDaysParams {
   plannerDayMap: PlannerDayMap | undefined | null;
   timelineCfg?: ScheduleConfig | null;
   currentTaskId?: string | null;
+  // month view has no tray: it keeps auto-placement whatever the setting says
+  isAutoPlacementOnly?: boolean;
 }

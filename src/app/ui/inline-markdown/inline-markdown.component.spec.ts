@@ -14,12 +14,14 @@ import { ClipboardImageService } from '../../core/clipboard-image/clipboard-imag
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { of, Subject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { Log } from '../../core/log';
 import { Location } from '@angular/common';
 import { EditorView } from '@codemirror/view';
 import { undo } from '@codemirror/commands';
+import { By } from '@angular/platform-browser';
+import { LiveMarkdownEditorComponent } from './live-markdown/live-markdown-editor.component';
 
 describe('InlineMarkdownComponent', () => {
   let component: InlineMarkdownComponent;
@@ -59,13 +61,9 @@ describe('InlineMarkdownComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        InlineMarkdownComponent,
-        MarkdownModule.forRoot(),
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [InlineMarkdownComponent, MarkdownModule.forRoot(), NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: ClipboardImageService, useValue: mockClipboardImageService },
@@ -188,6 +186,69 @@ describe('InlineMarkdownComponent', () => {
       );
     });
 
+    // #10545: clicking the checklist button must drop a new item directly below
+    // the caret's line and leave the caret on it, click after click — not scatter
+    // the marker. The commit has to land in the editor's own document and
+    // selection synchronously (one CodeMirror transaction); the old path wrote
+    // the whole document back through the model input and restored the caret from
+    // a deferred timer, which mapped the caret to the document end and raced, so
+    // the next click inserted in an arbitrary place.
+    it('inserts a new item below the caret line on every click (#10545)', async () => {
+      fixture.componentRef.setInput('isShowChecklistToggle', true);
+      await mountLiveEditor('Alpha line\nBravo line\nCharlie line');
+      const view = editorView();
+
+      // Caret at the end of "Alpha line".
+      view.dispatch({ selection: { anchor: 10, head: 10 } });
+      component.toggleChecklistMode(new Event('click'));
+
+      // Synchronous: no timer, no model round-trip needed for the edit to land.
+      expect(view.state.doc.toString()).toBe(
+        'Alpha line\n- [ ] \nBravo line\nCharlie line',
+      );
+      // Caret sits on the new empty checkbox line, ready to type.
+      expect(view.state.selection.main.head).toBe(17);
+
+      // A second click adds another item right below the first, not elsewhere.
+      component.toggleChecklistMode(new Event('click'));
+
+      expect(view.state.doc.toString()).toBe(
+        'Alpha line\n- [ ] \n- [ ] \nBravo line\nCharlie line',
+      );
+      expect(view.state.selection.main.head).toBe(24);
+    });
+
+    // #10566: one checklist click is one save. The click commits into the editor
+    // via applyTransform and emits the result eagerly — the single op. When the
+    // editor later blurs it commits again; it must recognise that value as
+    // already saved and stay silent, or blur re-fires the same document and the
+    // note caller dispatches a second, redundant update op. The editor detects
+    // lost focus on an async CodeMirror measure that is not deterministic under
+    // the headless test browser, so drive its commit-on-blur directly — the exact
+    // code a real blur runs. Without the fix its emit guard stays stale here and
+    // the same value is emitted twice.
+    it('saves a checklist click once, even after the editor blurs (#10566)', async () => {
+      fixture.componentRef.setInput('isShowChecklistToggle', true);
+      await mountLiveEditor('Alpha line\nBravo line');
+      const view = editorView();
+      view.dispatch({ selection: { anchor: 10, head: 10 } });
+      const liveEditor = fixture.debugElement.query(
+        By.directive(LiveMarkdownEditorComponent),
+      ).componentInstance as LiveMarkdownEditorComponent;
+      spyOn(component.changed, 'emit');
+
+      component.toggleChecklistMode(new Event('click'));
+      // The click itself is the single save.
+      expect(component.changed.emit).toHaveBeenCalledOnceWith(
+        'Alpha line\n- [ ] \nBravo line',
+      );
+
+      // The editor blurs: it must not re-fire the value already saved above.
+      liveEditor.commitOnBlur();
+
+      expect(component.changed.emit).toHaveBeenCalledTimes(1);
+    });
+
     // Typing must not save: a note is one op per edit session, not per keystroke.
     it("does not commit while typing, and commits on the editor's own change", async () => {
       await mountLiveEditor('before');
@@ -224,6 +285,112 @@ describe('InlineMarkdownComponent', () => {
       component.ngOnDestroy();
 
       expect(component.changed.emit).not.toHaveBeenCalled();
+    });
+
+    // #10405: CodeMirror reports blur 10ms late, so a quick click on another
+    // task re-points this component before the edit commits. The pending edit
+    // must be saved to the task it was typed into, not dropped or written onto
+    // the next task.
+    describe('task switch with an uncommitted edit (#10405)', () => {
+      let store: MockStore;
+
+      const switchToTaskB = async (): Promise<void> => {
+        fixture.componentRef.setInput('taskId', 'task-b');
+        fixture.componentRef.setInput('model', 'task B notes');
+        fixture.detectChanges();
+        await fixture.whenStable();
+      };
+
+      beforeEach(async () => {
+        store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        fixture.componentRef.setInput('taskId', 'task-a');
+        fixture.componentRef.setInput('model', 'task A notes');
+        await mountLiveEditor('task A notes');
+        spyOn(component.changed, 'emit');
+      });
+
+      it('saves the edit to the previous task', async () => {
+        const view = editorView();
+        view.dispatch({ changes: { from: view.state.doc.length, insert: ', edited' } });
+
+        await switchToTaskB();
+
+        expect(store.dispatch).toHaveBeenCalledOnceWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-a', changes: { notes: 'task A notes, edited' } },
+          }),
+        );
+        expect(component.changed.emit).not.toHaveBeenCalled();
+        expect(editorView().state.doc.toString()).toBe('task B notes');
+      });
+
+      // Two fresh tasks both show the template: the model binding doesn't
+      // change, so the switch itself has to take task A's text out of the
+      // editor — else the panel shows it under task B and a destroy commits it.
+      it('reloads the editor when the next task shows the same note', async () => {
+        const view = editorView();
+        view.dispatch({ changes: { from: view.state.doc.length, insert: ', edited' } });
+        component.onLiveEditorDocChanged(view.state.doc.toString());
+
+        fixture.componentRef.setInput('taskId', 'task-b');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(store.dispatch).toHaveBeenCalledOnceWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-a', changes: { notes: 'task A notes, edited' } },
+          }),
+        );
+        expect(editorView().state.doc.toString()).toBe('task A notes');
+        component.ngOnDestroy();
+        expect(component.changed.emit).not.toHaveBeenCalled();
+      });
+
+      it('saves nothing when the note was not edited', async () => {
+        await switchToTaskB();
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(component.changed.emit).not.toHaveBeenCalled();
+      });
+
+      // CodeMirror stores `\r\n` as `\n`, so imported CRLF notes never match
+      // the model exactly — merely viewing one must not write it back.
+      it('saves nothing for CRLF notes that were only viewed', async () => {
+        fixture.componentRef.setInput('model', 'line 1\r\nline 2');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(editorView().state.doc.toString()).toBe('line 1\nline 2');
+
+        await switchToTaskB();
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
+      // Same rule as the blur path's template guard and the fullscreen
+      // fallback: a whitespace-only change is not an edit worth an op.
+      it('saves nothing for a whitespace-only change', async () => {
+        const view = editorView();
+        view.dispatch({ changes: { from: view.state.doc.length, insert: '\n\n' } });
+
+        await switchToTaskB();
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(editorView().state.doc.toString()).toBe('task B notes');
+      });
+
+      it('saves nothing again when the edit was already committed', async () => {
+        const view = editorView();
+        view.dispatch({ changes: { from: view.state.doc.length, insert: ', edited' } });
+        component.onLiveEditorChanged(view.state.doc.toString());
+        // The parent's save comes back as the new model.
+        fixture.componentRef.setInput('model', 'task A notes, edited');
+        fixture.detectChanges();
+
+        await switchToTaskB();
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
     });
 
     // The checklist toolbar is the one control editing the document from
@@ -301,6 +468,38 @@ describe('InlineMarkdownComponent', () => {
         expect(mockTextareaEl.nativeElement.blur).toHaveBeenCalled();
         expect(unToggle).toHaveBeenCalled();
       });
+    });
+
+    for (const eventInit of [
+      { isComposing: true, keyCode: 13 },
+      { isComposing: false, keyCode: 229 },
+    ]) {
+      it(`keeps a list unchanged during IME confirmation (${eventInit.keyCode})`, () => {
+        mockTextareaEl.nativeElement.value = '- 日本';
+        mockTextareaEl.nativeElement.selectionStart = 4;
+        mockTextareaEl.nativeElement.selectionEnd = 4;
+        const event = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          cancelable: true,
+          ...eventInit,
+        });
+        component.keypressHandler(event);
+        expect(mockTextareaEl.nativeElement.value).toBe('- 日本');
+        expect(component.changed.emit).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBeFalse();
+      });
+    }
+
+    it('keeps editing when Escape cancels an IME candidate', () => {
+      spyOn(component.keyboardUnToggle, 'emit');
+      component.keypressHandler(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          isComposing: true,
+        }),
+      );
+      expect(component.keyboardUnToggle.emit).not.toHaveBeenCalled();
     });
 
     it('should wrap selected text with ** on Ctrl+B', () => {

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { MarkdownModule } from 'ngx-markdown';
 import { EMPTY, of } from 'rxjs';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
@@ -38,13 +38,9 @@ describe('DialogAddNoteComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogAddNoteComponent,
-        MarkdownModule.forRoot(),
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogAddNoteComponent, MarkdownModule.forRoot(), NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: MatDialogRef,
           useValue: {
@@ -107,6 +103,18 @@ describe('DialogAddNoteComponent', () => {
 
     expect(sessionStorage.getItem(SS.NOTE_TMP)).toBe('recovered note');
     expect(mockDialogRef.close).not.toHaveBeenCalled();
+  });
+
+  it('should close after an external discard confirmation without prompting again', () => {
+    sessionStorage.setItem(SS.NOTE_TMP, 'recovered note');
+    createComponent();
+    const confirmDialogSpy = spyOn(component['_matDialog'], 'open');
+
+    component.closeAfterConfirmedDiscard();
+
+    expect(confirmDialogSpy).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(SS.NOTE_TMP)).toBeNull();
+    expect(mockDialogRef.close).toHaveBeenCalled();
   });
 
   it('should add the note and clear the storage on save', () => {

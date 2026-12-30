@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FocusModeTaskTrackingComponent } from './focus-mode-task-tracking.component';
 import { Task } from '../../tasks/task.model';
 
@@ -19,11 +19,8 @@ describe('FocusModeTaskTrackingComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        FocusModeTaskTrackingComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [FocusModeTaskTrackingComponent, NoopAnimationsModule],
+      providers: [provideTranslateService()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FocusModeTaskTrackingComponent);
@@ -33,6 +30,17 @@ describe('FocusModeTaskTrackingComponent', () => {
 
   it('renders both spent and estimate when time is spent', () => {
     expect(el().querySelector('.time-wrapper')?.textContent).toContain('/');
+  });
+
+  it('renders the durations as text without parsing HTML', () => {
+    const parseSpy = spyOn(DOMParser.prototype, 'parseFromString').and.callThrough();
+    fixture.componentRef.setInput('task', mockTask({ timeSpent: 91 * 60 * 1000 }));
+    fixture.detectChanges();
+    expect(parseSpy).not.toHaveBeenCalled();
+    const texts = Array.from(el().querySelectorAll('.time-val')).map(
+      (v) => v.textContent,
+    );
+    expect(texts).toEqual(['1h 31m', '2h']);
   });
 
   it('omits the separator when no time is spent', () => {

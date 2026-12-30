@@ -46,11 +46,13 @@ describe('auth verification cache', () => {
 
     await expect(verifyToken(token)).resolves.toEqual({
       valid: true,
+      tokenVersion: 0,
       userId: 1,
       email: 'user@example.com',
     });
     await expect(verifyToken(token)).resolves.toEqual({
       valid: true,
+      tokenVersion: 0,
       userId: 1,
       email: 'user@example.com',
     });
@@ -129,6 +131,85 @@ describe('auth verification cache', () => {
       reason: 'Token was revoked. Please log in again to get a new token.',
     });
     expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a valid token whose account no longer exists', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+
+    await expect(verifyToken(createToken())).resolves.toEqual({
+      valid: false,
+      reason: 'Account unavailable',
+    });
+  });
+
+  it('rejects a malformed or foreign-signed token without a database read', async () => {
+    const foreign = jwt.sign({ userId: 1, email: 'user@example.com' }, 'b'.repeat(32));
+
+    for (const token of ['not-a-jwt', foreign]) {
+      await expect(verifyToken(token)).resolves.toEqual({
+        valid: false,
+        reason: 'Invalid token',
+      });
+    }
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  describe('tokens past their expiry date (#12728)', () => {
+    const DAY = 24 * 60 * 60;
+    const createExpiredToken = (
+      lifetimeDays: number,
+      tokenVersion: number = 0,
+      secret: string = jwtSecret,
+    ): string => {
+      const exp = Math.floor(Date.now() / 1000) - 35 * DAY;
+      return jwt.sign(
+        {
+          userId: 1,
+          email: 'user@example.com',
+          tokenVersion,
+          iat: exp - lifetimeDays * DAY,
+          exp,
+        },
+        secret,
+      );
+    };
+
+    beforeEach(() => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        id: 1,
+        tokenVersion: 1,
+        isVerified: 1,
+      } as any);
+    });
+
+    it('accepts a 365-day token while its tokenVersion is current', async () => {
+      await expect(verifyToken(createExpiredToken(365, 1))).resolves.toEqual({
+        valid: true,
+        userId: 1,
+        email: 'user@example.com',
+        tokenVersion: 1,
+      });
+    });
+
+    it('rejects a 365-day token that was signed out', async () => {
+      await expect(verifyToken(createExpiredToken(365, 0))).resolves.toEqual({
+        valid: false,
+        reason: 'Token was revoked. Please log in again to get a new token.',
+      });
+    });
+
+    it('rejects a 365-day token signed with another secret', async () => {
+      await expect(
+        verifyToken(createExpiredToken(365, 1, 'b'.repeat(32))),
+      ).resolves.toEqual({ valid: false, reason: 'Invalid token' });
+    });
+
+    it('does not revive an old 7-day token', async () => {
+      await expect(verifyToken(createExpiredToken(7, 1))).resolves.toEqual({
+        valid: false,
+        reason: 'Token expired. Please log in again to get a new token.',
+      });
+    });
   });
 
   it('bounds invalidationVersions and keeps recent invalidations newest', () => {

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal, Signal, WritableSignal } from '@angular/core';
 import { of } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { FocusButtonComponent } from './focus-button.component';
 import { FocusModeService } from '../../../features/focus-mode/focus-mode.service';
@@ -58,8 +58,9 @@ describe('FocusButtonComponent', () => {
     const mockDialog = jasmine.createSpyObj('MatDialog', ['open']);
 
     TestBed.configureTestingModule({
-      imports: [FocusButtonComponent, TranslateModule.forRoot()],
+      imports: [FocusButtonComponent],
       providers: [
+        provideTranslateService(),
         { provide: FocusModeService, useValue: mockFocusMode },
         { provide: MetricService, useValue: mockMetric },
         { provide: GlobalConfigService, useValue: mockGlobalConfig },
@@ -146,6 +147,27 @@ describe('FocusButtonComponent', () => {
     it('is true during a break (running or paused)', () => {
       mockFocusMode.isBreakActive.set(true);
       expect(component.circleVisible()).toBe(true);
+    });
+  });
+
+  describe('circleProgress', () => {
+    it('shows a full static ring during a Flowtime session', () => {
+      mockFocusMode.mode.set(FocusModeMode.Flowtime);
+      mockFocusMode.isSessionRunning.set(true);
+      expect(component.circleProgress()).toBe(100);
+    });
+
+    it('shows break progress during a Flowtime break', () => {
+      mockFocusMode.mode.set(FocusModeMode.Flowtime);
+      mockFocusMode.isBreakActive.set(true);
+      mockFocusMode.progress.set(30);
+      expect(component.circleProgress()).toBe(30);
+    });
+
+    it('shows session progress in Pomodoro', () => {
+      mockFocusMode.isSessionRunning.set(true);
+      mockFocusMode.progress.set(40);
+      expect(component.circleProgress()).toBe(40);
     });
   });
 });

@@ -42,11 +42,15 @@ import {
 } from '../dialog-confirm-url-import/dialog-confirm-url-import.component';
 import { Log } from '../../core/log';
 import { DialogArchiveCompressionComponent } from '../../features/archive/dialog-archive-compression/dialog-archive-compression.component';
-import { DataValidationFailedError } from '../../op-log/core/errors/sync-errors';
+import { DialogBackupsListComponent } from '../local-backup/dialog-backups-list/dialog-backups-list.component';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { alertDialog } from '../../util/native-dialogs';
 import { PluginService } from '../../plugins/plugin.service';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 
 const TODOIST_IMPORT_PLUGIN_ID = 'todoist-import';
+const TICKTICK_IMPORT_PLUGIN_ID = 'ticktick-import';
+const MS_TODO_IMPORT_PLUGIN_ID = 'ms-todo-import';
 
 @Component({
   selector: 'file-imex',
@@ -165,6 +169,7 @@ export class FileImexComponent implements OnInit {
   openUrlImportDialog(): void {
     this._matDialog
       .open(DialogImportFromUrlComponent, {
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
         width: '500px', // Or any other appropriate width
       })
       .afterClosed()
@@ -258,11 +263,10 @@ export class FileImexComponent implements OnInit {
     } catch (e) {
       Log.err('Import process failed', e);
 
-      if (e instanceof DataValidationFailedError) {
+      if (e instanceof BackupRepairFailedError) {
         this._snackService.open({
           type: 'ERROR',
-          msg: `Import failed: ${e.message}`,
-          isSkipTranslate: true,
+          msg: T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE,
         });
       } else {
         this._snackService.open({
@@ -281,8 +285,9 @@ export class FileImexComponent implements OnInit {
       this._snackService.open({
         type: 'SUCCESS',
         msg: result.path
-          ? `Backup saved to: ${result.path}`
+          ? T.FILE_IMEX.S_BACKUP_SAVED_TO
           : T.FILE_IMEX.S_BACKUP_DOWNLOADED,
+        translateParams: { path: result.path ?? '' },
       });
     }
   }
@@ -295,8 +300,9 @@ export class FileImexComponent implements OnInit {
       this._snackService.open({
         type: 'SUCCESS',
         msg: result.path
-          ? `Backup saved to: ${result.path}`
+          ? T.FILE_IMEX.S_BACKUP_SAVED_TO
           : T.FILE_IMEX.S_BACKUP_DOWNLOADED,
+        translateParams: { path: result.path ?? '' },
       });
     }
   }
@@ -308,27 +314,47 @@ export class FileImexComponent implements OnInit {
     });
   }
 
-  async openTodoistImport(): Promise<void> {
+  /** Lives here so every platform (incl. web, which has no automatic backups) can reach the recovery ring. */
+  openBackupsList(): void {
+    this._matDialog.open(DialogBackupsListComponent, { restoreFocus: true });
+  }
+
+  openTodoistImport(): Promise<void> {
+    return this._openImportPlugin(
+      TODOIST_IMPORT_PLUGIN_ID,
+      T.FILE_IMEX.S_ERR_TODOIST_IMPORT_OPEN,
+    );
+  }
+
+  openTickTickImport(): Promise<void> {
+    return this._openImportPlugin(
+      TICKTICK_IMPORT_PLUGIN_ID,
+      T.FILE_IMEX.S_ERR_TICKTICK_IMPORT_OPEN,
+    );
+  }
+
+  openMsTodoImport(): Promise<void> {
+    return this._openImportPlugin(
+      MS_TODO_IMPORT_PLUGIN_ID,
+      T.FILE_IMEX.S_ERR_MS_TODO_IMPORT_OPEN,
+    );
+  }
+
+  private async _openImportPlugin(pluginId: string, errorMsg: string): Promise<void> {
     try {
       if (!this._pluginService.isInitialized()) {
         await this._pluginService.initializePlugins();
       }
       // In-memory activation only (not persisted): the importer is a one-time
       // tool and should be dormant again after a restart.
-      const instance = await this._pluginService.activatePlugin(
-        TODOIST_IMPORT_PLUGIN_ID,
-        true,
-      );
+      const instance = await this._pluginService.activatePlugin(pluginId, true);
       if (!instance) {
         throw new Error('Plugin activation returned no instance');
       }
-      await this._router.navigate(['/plugins', TODOIST_IMPORT_PLUGIN_ID, 'index']);
+      await this._router.navigate(['/plugins', pluginId, 'index']);
     } catch (e) {
-      Log.err('Failed to open Todoist importer', e);
-      this._snackService.open({
-        type: 'ERROR',
-        msg: T.FILE_IMEX.S_ERR_TODOIST_IMPORT_OPEN,
-      });
+      Log.err('Failed to open importer', { pluginId }, e);
+      this._snackService.open({ type: 'ERROR', msg: errorMsg });
     }
   }
 }

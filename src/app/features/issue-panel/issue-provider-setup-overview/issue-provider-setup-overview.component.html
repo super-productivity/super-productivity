@@ -1,4 +1,4 @@
-<h4>Connect Calendar</h4>
+<h4>{{ T.F.ISSUE_PANEL.CONNECT_CALENDAR | translate }}</h4>
 <div class="items">
   <button
     class="provider-tile focus-ring"
@@ -22,30 +22,30 @@
     (click)="openSetupDialog('ICAL', 'OTHER')"
   >
     <mat-icon>calendar_month</mat-icon>
-    <span>Other (iCal)</span>
+    <span>{{ T.F.ISSUE_PANEL.OTHER_ICAL | translate }}</span>
   </button>
-  @for (provider of pluginCalendarProviders; track provider.pluginId) {
+  @for (provider of pluginCalendarProviders(); track provider.pluginId) {
     <button
       class="provider-tile focus-ring"
       type="button"
       (click)="openSetupDialog(provider.registeredKey)"
     >
-      @if (provider.icon && provider.icon !== 'extension') {
-        <mat-icon [svgIcon]="provider.icon"></mat-icon>
+      @if (provider.svgIcon) {
+        <mat-icon [svgIcon]="provider.svgIcon"></mat-icon>
       } @else {
         <mat-icon>calendar_month</mat-icon>
       }
       <span>{{ provider.name }}</span>
     </button>
   }
-  @for (provider of disabledPluginCalendarProviders; track provider.pluginId) {
+  @for (provider of disabledPluginCalendarProviders(); track provider.pluginId) {
     <button
       class="provider-tile focus-ring"
       type="button"
       (click)="enablePluginAndOpenSetup(provider.pluginId, provider.issueProviderKey)"
     >
-      @if (provider.icon && provider.icon !== 'extension') {
-        <mat-icon [svgIcon]="provider.icon"></mat-icon>
+      @if (provider.svgIcon) {
+        <mat-icon [svgIcon]="provider.svgIcon"></mat-icon>
       } @else {
         <mat-icon>calendar_month</mat-icon>
       }
@@ -54,7 +54,7 @@
   }
 </div>
 
-<h4>Setup Issue Provider</h4>
+<h4>{{ T.F.ISSUE_PANEL.SETUP_PROVIDER | translate }}</h4>
 
 <div class="items">
   <button
@@ -65,50 +65,9 @@
     <mat-icon svgIcon="jira"></mat-icon>
     <span>Jira</span>
   </button>
-  <!-- Trello is a bundled plugin now — rendered via the
+  <!-- Trello, Redmine, GitLab, Gitea, Linear, Azure DevOps, Nextcloud Deck,
+       OpenProject and CalDAV Todo are bundled plugins now — rendered via the
        pluginProviders / disabledPluginProviders loops below (like GitHub). -->
-  <button
-    class="provider-tile focus-ring"
-    type="button"
-    (click)="openSetupDialog('REDMINE')"
-  >
-    <mat-icon svgIcon="redmine"></mat-icon>
-    <span>Redmine</span>
-  </button>
-  <button
-    class="provider-tile focus-ring"
-    type="button"
-    (click)="openSetupDialog('GITLAB')"
-  >
-    <mat-icon svgIcon="gitlab"></mat-icon>
-    <span>GitLab</span>
-  </button>
-  <button
-    class="provider-tile focus-ring"
-    type="button"
-    (click)="openSetupDialog('CALDAV')"
-  >
-    <mat-icon svgIcon="caldav"></mat-icon>
-    <span>CalDAV Todo</span>
-  </button>
-  <button
-    class="provider-tile focus-ring"
-    type="button"
-    (click)="openSetupDialog('OPEN_PROJECT')"
-  >
-    <mat-icon svgIcon="open_project"></mat-icon>
-    <span>Open Project</span>
-  </button>
-  <!-- Gitea, Linear and Azure DevOps are bundled plugins now — rendered via the
-       pluginProviders / disabledPluginProviders loops below (like GitHub). -->
-  <button
-    class="provider-tile focus-ring"
-    type="button"
-    (click)="openSetupDialog('NEXTCLOUD_DECK')"
-  >
-    <mat-icon svgIcon="nextcloud_deck"></mat-icon>
-    <span>Nextcloud Deck</span>
-  </button>
   <button
     class="provider-tile focus-ring"
     type="button"
@@ -117,28 +76,28 @@
     <mat-icon svgIcon="plainspace"></mat-icon>
     <span>Plainspace</span>
   </button>
-  @for (provider of pluginProviders; track provider.pluginId) {
+  @for (provider of pluginProviders(); track provider.pluginId) {
     <button
       class="provider-tile focus-ring"
       type="button"
       (click)="openSetupDialog(provider.registeredKey)"
     >
-      @if (provider.icon && provider.icon !== 'extension') {
-        <mat-icon [svgIcon]="provider.icon"></mat-icon>
+      @if (provider.svgIcon) {
+        <mat-icon [svgIcon]="provider.svgIcon"></mat-icon>
       } @else {
         <mat-icon>extension</mat-icon>
       }
       <span>{{ provider.name }}</span>
     </button>
   }
-  @for (provider of disabledPluginProviders; track provider.pluginId) {
+  @for (provider of disabledPluginProviders(); track provider.pluginId) {
     <button
       class="provider-tile focus-ring"
       type="button"
       (click)="enablePluginAndOpenSetup(provider.pluginId, provider.issueProviderKey)"
     >
-      @if (provider.icon && provider.icon !== 'extension') {
-        <mat-icon [svgIcon]="provider.icon"></mat-icon>
+      @if (provider.svgIcon) {
+        <mat-icon [svgIcon]="provider.svgIcon"></mat-icon>
       } @else {
         <mat-icon>extension</mat-icon>
       }

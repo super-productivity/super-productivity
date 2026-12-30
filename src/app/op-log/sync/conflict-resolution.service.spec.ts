@@ -1,11 +1,12 @@
 import { OperationCaptureService } from '../capture/operation-capture.service';
 import { PersistentAction } from '../core/persistent-action.interface';
 import { TestBed } from '@angular/core/testing';
-import { SyncConflictBannerService } from './sync-conflict-banner.service';
-import {
-  ConflictResolutionService,
-  getLatestTaskProjectMoveEntityIds,
-} from './conflict-resolution.service';
+import { ConflictResolutionService } from './conflict-resolution.service';
+import { getLatestTaskProjectMoveEntityIds } from './conflict-resolution.util';
+import { ConflictLocalWinOpsService } from './conflict-local-win-ops.service';
+import { ConflictEntityStateService } from './conflict-entity-state.service';
+import { ConflictDetectionService } from './conflict-detection.service';
+import { ConflictResolutionPlannerService } from './conflict-resolution-planner.service';
 import { Store } from '@ngrx/store';
 import { OperationApplierService } from '../apply/operation-applier.service';
 import { HydrationStateService } from '../apply/hydration-state.service';
@@ -32,6 +33,7 @@ import {
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
 import { MAX_VECTOR_CLOCK_SIZE } from '../core/operation-log.const';
+import { MAX_DATA_LENGTH, OpLog } from '../../core/log';
 import {
   buildEntityRegistry,
   ENTITY_REGISTRY,
@@ -43,7 +45,6 @@ import {
   IncompleteRemoteOperationsError,
   UnsupportedMultiEntityConflictError,
 } from '../core/errors/sync-errors';
-import { ConflictJournalService } from './conflict-journal.service';
 import {
   isLwwUpdateActionType,
   toLwwUpdateActionType,
@@ -80,6 +81,30 @@ describe('ConflictResolutionService', () => {
     vectorClock: { [clientId]: 1 },
     timestamp: Date.now(),
     schemaVersion: 1,
+  });
+
+  // #10420: a pending habit order listing h1 and h2, and single-habit ops.
+  const listedHabitOp = (
+    id: string,
+    clientId: string,
+    actionType: ActionType,
+    actionPayload: Record<string, unknown>,
+    timestamp = Date.now(),
+  ): Operation => ({
+    ...createMockOp(id, clientId),
+    actionType,
+    entityType: 'SIMPLE_COUNTER',
+    entityId: 'h1',
+    payload: { actionPayload, entityChanges: [] },
+    timestamp,
+  });
+  const habitOrderOp = (): Operation => ({
+    ...listedHabitOp('order', 'clientA', ActionType.COUNTER_UPDATE_ORDER, {
+      ids: ['h2', 'h1'],
+    }),
+    opType: OpType.Move,
+    entityId: 'h2',
+    entityIds: ['h2', 'h1'],
   });
 
   const getMixedLocalOps = (): readonly Operation[] =>
@@ -232,7 +257,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'task-1',
         localOps: [{ ...createMockOp('local-1', 'local'), opType: OpType.Delete }],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Delete }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -249,7 +273,6 @@ describe('ConflictResolutionService', () => {
         remoteOps: [
           { ...createMockOp('remote-1', 'remote'), opType: OpType.Update, payload },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -273,7 +296,6 @@ describe('ConflictResolutionService', () => {
             payload: { title: 'Remote Title' },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -285,7 +307,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'task-1',
         localOps: [{ ...createMockOp('local-1', 'local'), opType: OpType.Update }],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Delete }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -300,7 +321,6 @@ describe('ConflictResolutionService', () => {
           { ...createMockOp('local-2', 'local'), opType: OpType.Update },
         ],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Update }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -318,7 +338,6 @@ describe('ConflictResolutionService', () => {
           { ...createMockOp('remote-1', 'remote'), opType: OpType.Delete },
           { ...createMockOp('remote-2', 'remote'), opType: OpType.Delete },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -338,7 +357,6 @@ describe('ConflictResolutionService', () => {
         remoteOps: [
           { ...createMockOp('remote-1', 'remote'), opType: OpType.Update, payload },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -350,7 +368,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'task-1',
         localOps: [],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Delete }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -375,7 +392,6 @@ describe('ConflictResolutionService', () => {
             payload: { tagIds: ['c', 'b', 'a'] },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -399,7 +415,6 @@ describe('ConflictResolutionService', () => {
             payload: { notes: null },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -423,7 +438,6 @@ describe('ConflictResolutionService', () => {
             payload: { notes: undefined },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -447,7 +461,6 @@ describe('ConflictResolutionService', () => {
             payload: {},
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -495,7 +508,7 @@ describe('ConflictResolutionService', () => {
       },
     });
 
-    // Helper to create conflict with suggestedResolution
+    // Helper to create conflict
     const createConflict = (
       entityId: string,
       localOps: Operation[],
@@ -505,7 +518,6 @@ describe('ConflictResolutionService', () => {
       entityId,
       localOps,
       remoteOps,
-      suggestedResolution: 'manual', // LWW will override this
     });
 
     beforeEach(() => {
@@ -541,9 +553,7 @@ describe('ConflictResolutionService', () => {
       );
       // Local ops should be rejected
       expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['local-1']);
-      // SPAP-15: the generic count snack was replaced by the journal-driven
-      // summary banner. These ops carry no real field changes (noise), so
-      // nothing unreviewed is journaled and no snack fires.
+      // Routine self-healing remains quiet.
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
@@ -566,8 +576,7 @@ describe('ConflictResolutionService', () => {
         jasmine.arrayContaining([jasmine.objectContaining({ id: 'remote-1' })]),
       );
       expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['remote-1']);
-      // SPAP-15: count snack replaced by the journal-driven summary banner;
-      // noise-only resolutions journal nothing unreviewed, so no snack fires.
+      // Routine self-healing remains quiet.
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
@@ -618,12 +627,7 @@ describe('ConflictResolutionService', () => {
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
-    describe('content-conflict banner REVIEW action', () => {
-      // This banner fires off the resolutions, NOT off the journal, so its
-      // REVIEW action has to be gated on the journal actually holding rows —
-      // otherwise the producer freeze (or a swallowed record() failure) sends
-      // the user to an empty review page at the exact moment they are worried
-      // about a discarded edit.
+    describe('content-conflict banner without journal review', () => {
       const buildContentLossConflicts = (): EntityConflict[] => {
         const now = Date.now();
         return [
@@ -655,10 +659,6 @@ describe('ConflictResolutionService', () => {
         ];
       };
 
-      const getJournal = (): ConflictJournalService =>
-        (service as unknown as { conflictJournal: ConflictJournalService })
-          .conflictJournal;
-
       const openContentBanner = async (): Promise<jasmine.Spy<BannerService['open']>> => {
         const openBannerSpy = spyOn(TestBed.inject(BannerService), 'open');
         mockStore.select.and.returnValue(of({ id: 'task-1', title: 'Remote title' }));
@@ -670,60 +670,18 @@ describe('ConflictResolutionService', () => {
         return openBannerSpy;
       };
 
-      it('omits the REVIEW action when the journal has nothing to review', async () => {
-        // record() no-ops, so the unreviewed count stays 0 — the state produced
-        // both by the producer freeze and by a swallowed record() failure.
-        spyOn(getJournal(), 'record').and.resolveTo();
-
+      it('preserves the content-loss warning with only a confirming OK button', async () => {
         const openBannerSpy = await openContentBanner();
 
         const banner = openBannerSpy.calls.mostRecent().args[0];
         expect(banner.id).toBe(BannerId.SyncConflictContentResolved);
-        // Message + built-in dismiss = exactly the released v18.14.0 banner.
-        expect(banner.action).toBeUndefined();
+        // #10481: the shared G.DISMISS label reads as "reject" in some locales,
+        // so the banner shows a single "OK" that only closes it.
+        expect(banner.isHideDismissBtn).toBe(true);
+        expect(banner.action?.label).toBe(T.G.OK);
+        expect(banner.action2).toBeUndefined();
+        expect(banner.isKeepVisibleAfterAction).toBeFalsy();
       });
-
-      it('keeps the REVIEW action when the journal holds unreviewed entries', async () => {
-        spyOn(getJournal(), 'record').and.resolveTo();
-        (
-          getJournal() as unknown as {
-            _unreviewedCount: { set: (v: number) => void };
-          }
-        )._unreviewedCount.set(2);
-
-        const openBannerSpy = await openContentBanner();
-
-        const banner = openBannerSpy.calls.mostRecent().args[0];
-        expect(banner.action?.label).toBe(T.F.SYNC.CONFLICT_REVIEW.BANNER_REVIEW);
-      });
-    });
-
-    // Callee half of the producer freeze: remote-ops-processing.service.spec.ts
-    // asserts the production caller PASSES the flag, but without this, deleting
-    // the gate inside autoResolveConflictsLWW leaves every spec green while the
-    // fleet silently resumes persisting the discarded side of every conflict.
-    // The journal-ON default is already covered by the #8956 multi-entity test.
-    it('records nothing when disableConflictJournal is set (producer freeze)', async () => {
-      const journal = (service as unknown as { conflictJournal: ConflictJournalService })
-        .conflictJournal;
-      const recordSpy = spyOn(journal, 'record').and.resolveTo();
-      const now = Date.now();
-      const conflicts = [
-        createConflict(
-          'task-1',
-          [createOpWithTimestamp('local-1', 'client-a', now - 1000)],
-          [createOpWithTimestamp('remote-1', 'client-b', now)],
-        ),
-      ];
-      mockOperationApplier.applyOperations.and.resolveTo({
-        appliedOps: conflicts[0].remoteOps,
-      });
-
-      await service.autoResolveConflictsLWW(conflicts, [], {
-        disableConflictJournal: true,
-      });
-
-      expect(recordSpy).not.toHaveBeenCalled();
     });
 
     it('escapes task titles before putting them in the innerHTML banner (XSS guard)', async () => {
@@ -859,7 +817,7 @@ describe('ConflictResolutionService', () => {
       expect(taskList).toContain('&lt;img');
     });
 
-    it('surfaces the journal-driven summary banner (not the content banner or count snack) for routine field resolutions (SPAP-15)', async () => {
+    it('keeps routine field resolutions quiet', async () => {
       const bannerService = TestBed.inject(BannerService);
       const openBannerSpy = spyOn(bannerService, 'open');
       const now = Date.now();
@@ -896,13 +854,9 @@ describe('ConflictResolutionService', () => {
 
       await service.autoResolveConflictsLWW(conflicts);
 
-      // A dueDay reschedule is a real (non-noise) discarded edit → journaled
-      // unreviewed → the summary banner (NOT the named content banner) surfaces
-      // it, and the old count snack is gone.
+      // Routine rescheduling remains quiet.
       expect(mockSnackService.open).not.toHaveBeenCalled();
-      expect(openBannerSpy).toHaveBeenCalledWith(
-        jasmine.objectContaining({ id: BannerId.SyncConflictsAutoResolved }),
-      );
+      expect(openBannerSpy).not.toHaveBeenCalled();
     });
 
     it('should auto-resolve as remote when timestamps are equal (tie-breaker)', async () => {
@@ -929,6 +883,50 @@ describe('ConflictResolutionService', () => {
       );
       // Local ops should be rejected
       expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['local-1']);
+    });
+
+    it('keeps a commuting pending habit order pending past a remote winner (#10420)', async () => {
+      const now = Date.now();
+      const order = habitOrderOp();
+      const count = listedHabitOp(
+        'count',
+        'clientA',
+        'test' as ActionType,
+        {},
+        now - 1000,
+      );
+      const remote = {
+        ...listedHabitOp('remote', 'clientB', 'test' as ActionType, {}, now),
+        vectorClock: { clientB: 4 },
+      };
+      const conflicts: EntityConflict[] = [
+        {
+          entityType: 'SIMPLE_COUNTER',
+          entityId: 'h1',
+          localOps: [count],
+          remoteOps: [remote],
+        },
+      ];
+      mockOpLogStore.getUnsyncedByEntity.and.resolveTo(
+        new Map([
+          ['SIMPLE_COUNTER:h1', [order, count]],
+          ['SIMPLE_COUNTER:h2', [order]],
+        ]),
+      );
+      const getUnsynced = jasmine.createSpy('getUnsynced').and.resolveTo([
+        { seq: 1, source: 'local', op: order },
+        { seq: 2, source: 'local', op: count },
+      ]);
+      const rebase = jasmine.createSpy('rebasePendingLocalOps').and.resolveTo([]);
+      Object.assign(mockOpLogStore, { getUnsynced, rebasePendingLocalOps: rebase });
+
+      await service.autoResolveConflictsLWW(conflicts);
+
+      expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['count']);
+      expect(mockOpLogStore.markRejected).not.toHaveBeenCalledWith(
+        jasmine.arrayContaining(['order']),
+      );
+      expect(rebase).toHaveBeenCalledOnceWith(['order', 'count'], { clientB: 4 });
     });
 
     it('should not duplicate already rejected local ops while adding superseded pending ops', async () => {
@@ -1006,9 +1004,7 @@ describe('ConflictResolutionService', () => {
         jasmine.arrayContaining([jasmine.objectContaining({ id: 'remote-2' })]),
       );
 
-      // SPAP-15: the generic count snack was removed. Both conflicts here carry
-      // no real field changes (noise), so nothing unreviewed is journaled and
-      // neither the snack nor the summary banner fires.
+      // Routine self-healing remains quiet.
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
@@ -1099,7 +1095,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [], // Empty!
             remoteOps: [createOpWithTimestamp('remote-1', 'client-b', now)],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -1127,7 +1122,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
             remoteOps: [], // Empty!
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -1209,6 +1203,54 @@ describe('ConflictResolutionService', () => {
             .recreatesEntityAfterDelete,
         ).toBeTrue();
       });
+
+      // Released receivers (v18.15.0-v19.1.0) replace a habit with a 'replace'
+      // snapshot that cannot carry its `type`; repair then resets it.
+      for (const remoteOpType of [OpType.Update, OpType.Delete]) {
+        it(`sends a local-win habit snapshot as ${remoteOpType === OpType.Update ? 'a patch' : 'a replace recreation'} over a remote ${remoteOpType}`, async () => {
+          const now = Date.now();
+          mockStore.select.and.returnValue(
+            of({
+              id: 'cnt-1',
+              title: 'Local title',
+              isEnabled: true,
+              icon: null,
+              type: 'StopWatch',
+              countOnDay: {},
+              isOn: false,
+            }),
+          );
+          const habitOp = (
+            id: string,
+            clientId: string,
+            at: number,
+            t: OpType,
+          ): Operation => ({
+            ...createOpWithTimestamp(id, clientId, at, t, 'cnt-1'),
+            entityType: 'SIMPLE_COUNTER' as const,
+          });
+
+          await service.autoResolveConflictsLWW([
+            {
+              entityType: 'SIMPLE_COUNTER',
+              entityId: 'cnt-1',
+              localOps: [habitOp('local-upd', 'client-a', now, OpType.Update)],
+              remoteOps: [habitOp('remote-op', 'client-b', now - 1000, remoteOpType)],
+            },
+          ]);
+
+          const payload = getFirstMixedLocalOp().payload;
+          if (!isLwwUpdatePayload(payload)) throw new Error('expected an LWW payload');
+          expect(payload.actionPayload['type']).toBe('StopWatch');
+          if (remoteOpType === OpType.Update) {
+            expect(payload.lwwUpdateMode).toBe('patch');
+            expect(payload.clearedFields).toContain('streakMinValue');
+          } else {
+            expect(payload.lwwUpdateMode).toBe('replace');
+            expect(payload.recreatesEntityAfterDelete).toBeTrue();
+          }
+        });
+      }
 
       it('should recreate a locally-winning UPDATE over a concurrent remote DELETE on a client-ID tie (#9024)', async () => {
         const now = Date.now();
@@ -1307,7 +1349,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localDelete],
           remoteOps: [remoteUpdate],
-          suggestedResolution: 'manual',
         };
 
         const result = await service.autoResolveConflictsLWW([conflict]);
@@ -1344,7 +1385,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localUpdate],
           remoteOps: [remoteDelete],
-          suggestedResolution: 'manual',
         };
         mockOperationApplier.applyOperations.and.resolveTo({
           appliedOps: [remoteDelete],
@@ -1386,7 +1426,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localDelete],
           remoteOps: [remoteUpdate],
-          suggestedResolution: 'manual',
         };
         mockOperationApplier.applyOperations.and.resolveTo({
           appliedOps: [remoteUpdate],
@@ -1441,7 +1480,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [deleteA, deleteB],
           remoteOps: [remoteUpdate],
-          suggestedResolution: 'manual',
         };
 
         await service.autoResolveConflictsLWW([conflict]);
@@ -1489,7 +1527,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localUpdate],
           remoteOps: [retargetedDelete],
-          suggestedResolution: 'manual',
         };
         mockOperationApplier.applyOperations.and.resolveTo({ appliedOps: [] });
 
@@ -1504,6 +1541,233 @@ describe('ConflictResolutionService', () => {
         expect(mockOpLogStore.markRejected).toHaveBeenCalledWith([
           'remote-retargeted-delete',
         ]);
+      });
+
+      describe('tag delete-wins (#11489)', () => {
+        const createTagDelete = (
+          id: string,
+          clientId: string,
+          timestamp: number,
+          marked: boolean = true,
+        ): Operation => ({
+          ...createOpWithTimestamp(id, clientId, timestamp, OpType.Delete, 'tag-1'),
+          actionType: ActionType.TAG_DELETE,
+          entityType: 'TAG',
+          payload: {
+            actionPayload: { id: 'tag-1', ...(marked ? { tagDeleteWins: true } : {}) },
+            entityChanges: [],
+          },
+        });
+        const createTagUpdate = (
+          id: string,
+          clientId: string,
+          timestamp: number,
+        ): Operation => ({
+          ...createOpWithTimestamp(id, clientId, timestamp, OpType.Update, 'tag-1'),
+          actionType: ActionType.TAG_UPDATE,
+          entityType: 'TAG',
+          payload: {
+            actionPayload: { tag: { id: 'tag-1', changes: { title: 'Renamed' } } },
+            entityChanges: [],
+          },
+        });
+        const tagConflict = (
+          localOps: Operation[],
+          remoteOps: Operation[],
+        ): EntityConflict => ({
+          entityType: 'TAG',
+          entityId: 'tag-1',
+          localOps,
+          remoteOps,
+        });
+
+        it('keeps a marked local tag deletion when a concurrent rename is newer', async () => {
+          const localDelete = createTagDelete('local-tag-delete', 'client-a', 1_000);
+          const remoteRename = createTagUpdate('remote-tag-rename', 'client-b', 2_000);
+
+          const result = await service.autoResolveConflictsLWW([
+            tagConflict([localDelete], [remoteRename]),
+          ]);
+
+          const replacementDelete = getFirstMixedLocalOp();
+          expect(replacementDelete.opType).toBe(OpType.Delete);
+          expect(replacementDelete.actionType).toBe(ActionType.TAG_DELETE);
+          expect(replacementDelete.entityId).toBe('tag-1');
+          // The replacement keeps the marker, so it still wins downstream.
+          expect(replacementDelete.payload).toEqual(localDelete.payload);
+          expect(replacementDelete.timestamp).toBe(localDelete.timestamp);
+          expect(replacementDelete.vectorClock['client-a']).toBeGreaterThanOrEqual(1);
+          expect(replacementDelete.vectorClock['client-b']).toBeGreaterThanOrEqual(1);
+          expect(replacementDelete.vectorClock[TEST_CLIENT_ID]).toBeGreaterThanOrEqual(1);
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['remote-tag-rename']);
+          expect(result.localWinOpsCreated).toBe(1);
+        });
+
+        it('applies a marked remote tag deletion even when the local rename is newer', async () => {
+          const localRename = createTagUpdate('local-tag-rename', 'client-a', 2_000);
+          const remoteDelete = createTagDelete('remote-tag-delete', 'client-b', 1_000);
+          mockOperationApplier.applyOperations.and.resolveTo({
+            appliedOps: [remoteDelete],
+          });
+
+          const result = await service.autoResolveConflictsLWW([
+            tagConflict([localRename], [remoteDelete]),
+          ]);
+
+          expect(mockOpLogStore.appendBatchSkipDuplicates).toHaveBeenCalledWith(
+            [remoteDelete],
+            'remote',
+            { pendingApply: true },
+          );
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['local-tag-rename']);
+          expect(getMixedLocalOps()).toEqual([]);
+          const appliedOps = mockOperationApplier.applyOperations.calls.mostRecent()
+            .args[0] as Operation[];
+          expect(appliedOps).toContain(remoteDelete);
+          expect(result.localWinOpsCreated).toBe(0);
+        });
+
+        it('keeps timestamp LWW for an unmarked tag deletion (released client)', async () => {
+          const localRename = createTagUpdate('local-tag-rename', 'client-a', 2_000);
+          const remoteDelete = createTagDelete(
+            'remote-tag-delete',
+            'client-b',
+            1_000,
+            false,
+          );
+          mockOperationApplier.applyOperations.and.resolveTo({ appliedOps: [] });
+
+          await service.autoResolveConflictsLWW([
+            tagConflict([localRename], [remoteDelete]),
+          ]);
+
+          expect(mockOpLogStore.appendBatchSkipDuplicates).not.toHaveBeenCalledWith(
+            [remoteDelete],
+            'remote',
+            { pendingApply: true },
+          );
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['remote-tag-delete']);
+        });
+
+        it('does not apply a remote marked tag delete that a later remote re-create superseded', async () => {
+          // A deleted (t1); a released client then won by timestamp and
+          // uploaded a re-creating update that saw the delete (t2); this
+          // device's rename (t3) is newer. One conflict per remote op.
+          const localRename: Operation = {
+            ...createTagUpdate('local-tag-rename', 'client-n', 3_000),
+            vectorClock: { clientN: 1 },
+          };
+          const remoteDelete: Operation = {
+            ...createTagDelete('remote-tag-delete', 'client-a', 1_000),
+            vectorClock: { clientA: 1 },
+          };
+          // A released client's re-creating LWW Update (no lwwUpdateMode).
+          const remoteRecreate: Operation = {
+            ...createTagUpdate('remote-tag-recreate', 'client-o', 2_000),
+            actionType: '[TAG] LWW Update' as ActionType,
+            payload: { id: 'tag-1', title: 'Renamed', taskIds: [] },
+            vectorClock: { clientA: 1, clientO: 1 },
+          };
+          mockOperationApplier.applyOperations.and.resolveTo({ appliedOps: [] });
+
+          await service.autoResolveConflictsLWW([
+            tagConflict([localRename], [remoteDelete]),
+            tagConflict([localRename], [remoteRecreate]),
+          ]);
+
+          expect(mockOpLogStore.appendBatchSkipDuplicates).not.toHaveBeenCalledWith(
+            jasmine.arrayContaining([
+              jasmine.objectContaining({ id: 'remote-tag-delete' }),
+            ]),
+            'remote',
+            { pendingApply: true },
+          );
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(
+            jasmine.arrayContaining(['remote-tag-delete']),
+          );
+        });
+
+        it('does not let a local marked tag delete win over its own later same-id re-create', async () => {
+          const localDelete: Operation = {
+            ...createTagDelete('local-tag-delete', 'client-a', 1_000),
+            vectorClock: { clientA: 1 },
+          };
+          const localRecreate: Operation = {
+            ...createOpWithTimestamp(
+              'local-tag-recreate',
+              'client-a',
+              3_000,
+              OpType.Create,
+              'tag-1',
+            ),
+            actionType: ActionType.TAG_ADD,
+            entityType: 'TAG',
+            vectorClock: { clientA: 2 },
+          };
+          const remoteRename: Operation = {
+            ...createTagUpdate('remote-tag-rename', 'client-b', 2_000),
+            vectorClock: { clientB: 1 },
+          };
+
+          await service.autoResolveConflictsLWW([
+            tagConflict([localDelete, localRecreate], [remoteRename]),
+          ]);
+
+          expect(getMixedLocalOps().some((op) => op.opType === OpType.Delete)).toBe(
+            false,
+          );
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['remote-tag-rename']);
+        });
+
+        it('keeps a marked local tag delete winning past a later plain tag update', async () => {
+          // A plain update of a deleted id is a no-op on replay and must not
+          // block the delete (it would be rejected without a replacement).
+          const localDelete: Operation = {
+            ...createTagDelete('local-tag-delete', 'client-a', 1_000),
+            vectorClock: { clientA: 1 },
+          };
+          const localStrayUpdate: Operation = {
+            ...createTagUpdate('local-tag-stray-update', 'client-a', 3_000),
+            vectorClock: { clientA: 2 },
+          };
+          const remoteRename: Operation = {
+            ...createTagUpdate('remote-tag-rename', 'client-b', 2_000),
+            vectorClock: { clientB: 1 },
+          };
+
+          await service.autoResolveConflictsLWW([
+            tagConflict([localDelete, localStrayUpdate], [remoteRename]),
+          ]);
+
+          const replacement = getFirstMixedLocalOp();
+          expect(replacement.opType).toBe(OpType.Delete);
+          expect(replacement.actionType).toBe(ActionType.TAG_DELETE);
+        });
+
+        it('ignores a marked tag deletion retargeted onto another tag', async () => {
+          const retargeted: Operation = {
+            ...createTagDelete('remote-retargeted-delete', 'client-b', 1_000),
+            payload: {
+              actionPayload: { id: 'tag-original', tagDeleteWins: true },
+              entityChanges: [],
+            },
+          };
+          const localRename = createTagUpdate('local-tag-rename', 'client-a', 2_000);
+          mockOperationApplier.applyOperations.and.resolveTo({ appliedOps: [] });
+
+          await service.autoResolveConflictsLWW([
+            tagConflict([localRename], [retargeted]),
+          ]);
+
+          expect(mockOpLogStore.appendBatchSkipDuplicates).not.toHaveBeenCalledWith(
+            [retargeted],
+            'remote',
+            { pendingApply: true },
+          );
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledWith([
+            'remote-retargeted-delete',
+          ]);
+        });
       });
 
       it('restamps a converted remote update to the current schema version (#8990)', async () => {
@@ -1589,10 +1853,6 @@ describe('ConflictResolutionService', () => {
         mockStore.select.and.returnValue(
           of({ id: 'task-2', title: 'Local winning task' }),
         );
-        const journal = (
-          service as unknown as { conflictJournal: ConflictJournalService }
-        ).conflictJournal;
-        spyOn(journal, 'record').and.resolveTo();
         mockOperationApplier.applyOperations.and.callFake(async (ops, options) => {
           await options?.onReducersCommitted?.(ops);
           return { appliedOps: ops };
@@ -1637,7 +1897,6 @@ describe('ConflictResolutionService', () => {
           [jasmine.any(Number)],
           [remoteMultiOp],
         );
-        expect(journal.record).toHaveBeenCalledTimes(2);
       });
 
       it('applies a remote multi-entity op for unaffected siblings and compensates the local winner', async () => {
@@ -1949,7 +2208,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -2091,7 +2349,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -2252,7 +2509,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'project-1',
               localOps: [localProjectEdit],
               remoteOps: [remoteProjectDelete],
-              suggestedResolution: 'manual',
             },
           ],
           [concurrentNoteDelete, concurrentSectionDelete, concurrentTaskDelete],
@@ -2356,7 +2612,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'project-1',
               localOps: [localProjectEdit],
               remoteOps: [remoteProjectDelete],
-              suggestedResolution: 'manual',
             },
           ],
           [concurrentBacklogDelete],
@@ -2462,7 +2717,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'project-1',
               localOps: [localProjectEdit],
               remoteOps: [remoteProjectDelete],
-              suggestedResolution: 'manual',
             },
           ],
           [concurrentBulkDelete],
@@ -2577,14 +2831,12 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
           {
             entityType: 'TASK',
             entityId: 'contested-task',
             localOps: [localTaskEdit],
             remoteOps: [remoteTaskDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -2664,7 +2916,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -3936,7 +4187,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'tag-1',
             localOps: [localBulkDelete],
             remoteOps: [remoteWinner],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -4099,11 +4349,10 @@ describe('ConflictResolutionService', () => {
 
       it('keeps a locally deleted task deleted when a remote bulk plan op wins (#9426)', async () => {
         // Pins the multi-entity skip in _convertToLWWUpdatesIfNeeded: with it,
-        // delete-vs-bulk-plan takes the documented stays-deleted degrade (no
-        // recreation row); without it, the conversion feeds the recreate path
-        // and a fresh recreatesEntityAfterDelete row for the deleted task
-        // rides the LOCAL batch. The bulk op itself must stay unmangled either
-        // way so its sibling still gets planned.
+        // delete-vs-bulk-plan takes the stays-deleted degrade and the bulk op is
+        // appended unmangled, so its sibling still gets planned. Without it, the
+        // conversion rewrites the bulk row into a single-entity
+        // `[TASK] LWW Update` under the same op id.
         const remotePlanOp: Operation = {
           ...createOpWithTimestamp(
             'remote-bulk-plan',
@@ -4137,10 +4386,9 @@ describe('ConflictResolutionService', () => {
           createConflict('task-1', [localDelete], [remotePlanOp]),
         ]);
 
-        // The original atomic row is queued unmangled on the remote side.
-        // With no local-win/recreation rows, it takes the plain remote append;
-        // without the conversion guard it instead rides the mixed batch with a
-        // same-id LOCAL rewrite row alongside it.
+        // The original atomic row is queued unmangled on the remote side and
+        // takes the plain remote append. Its action type is the guard check:
+        // without the conversion guard the appended copy is an LWW Update.
         const plainRemoteAppends = mockOpLogStore.appendBatchSkipDuplicates.calls
           .allArgs()
           .flatMap(([ops]) => ops as Operation[]);
@@ -4150,8 +4398,7 @@ describe('ConflictResolutionService', () => {
         expect(appendedCopies.length).toBe(1);
         expect(appendedCopies[0].actionType).toBe(ActionType.TASK_SHARED_PLAN_FOR_TODAY);
         expect(appendedCopies[0].entityIds).toEqual(['task-1', 'task-2']);
-        // Stays-deleted degrade: NO local-source row touches the deleted task
-        // (a recreation row here means the conversion guard was bypassed).
+        // Stays-deleted degrade: no local-source row recreates the deleted task.
         expect(getMixedLocalOps().filter((op) => op.entityId === 'task-1')).toEqual([]);
       });
 
@@ -4184,9 +4431,9 @@ describe('ConflictResolutionService', () => {
         );
 
         // Call the private extraction method
-        const extractedEntity = (service as any)._extractEntityFromDeleteOperation(
-          conflict,
-        );
+        const extractedEntity = (
+          TestBed.inject(ConflictEntityStateService) as any
+        )._extractEntityFromDeleteOperation(conflict);
 
         // Verify it extracted the entity from the DELETE operation's payload
         expect(extractedEntity).toEqual(taskEntity);
@@ -4209,9 +4456,9 @@ describe('ConflictResolutionService', () => {
           ],
         );
 
-        const extractedEntity = (service as any)._extractEntityFromDeleteOperation(
-          conflict,
-        );
+        const extractedEntity = (
+          TestBed.inject(ConflictEntityStateService) as any
+        )._extractEntityFromDeleteOperation(conflict);
 
         expect(extractedEntity).toBeUndefined();
       });
@@ -4278,7 +4525,6 @@ describe('ConflictResolutionService', () => {
                 payload: { fromIndex: 0, toIndex: 10 },
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4311,7 +4557,6 @@ describe('ConflictResolutionService', () => {
                 payload: { changes: [{ done: false }] },
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4356,7 +4601,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4402,7 +4646,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4455,7 +4698,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4500,7 +4742,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4557,7 +4798,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4589,7 +4829,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [createOpWithTimestamp('local-task', 'client-a', now - 1000)],
             remoteOps: [createOpWithTimestamp('remote-task', 'client-b', now)],
-            suggestedResolution: 'manual',
           },
           {
             entityType: 'PROJECT',
@@ -4608,7 +4847,6 @@ describe('ConflictResolutionService', () => {
                 entityId: 'project-1',
               },
             ],
-            suggestedResolution: 'manual',
           },
           {
             entityType: 'TAG',
@@ -4627,18 +4865,12 @@ describe('ConflictResolutionService', () => {
                 entityId: 'tag-1',
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
         mockOperationApplier.applyOperations.and.resolveTo({
           appliedOps: [conflicts[0].remoteOps[0], conflicts[2].remoteOps[0]],
         });
-
-        const bannerSpy = spyOn(
-          TestBed.inject(SyncConflictBannerService),
-          'maybeShowSummaryBanner',
-        ).and.resolveTo();
 
         await service.autoResolveConflictsLWW(conflicts);
 
@@ -4660,11 +4892,6 @@ describe('ConflictResolutionService', () => {
 
         // Project: local wins - remote op rejected separately
         expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['remote-project']);
-
-        // SPAP-15: the mixed-result count notification is now the journal-driven
-        // summary banner (win-count VALUES are covered by
-        // sync-conflict-banner.service.spec).
-        expect(bannerSpy).toHaveBeenCalled();
       });
     });
 
@@ -4735,9 +4962,10 @@ describe('ConflictResolutionService', () => {
         ];
 
         // Spy on the private method to return a mock local-win op
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.returnValue(
-          Promise.resolve(createMockLocalWinOp('task-1')),
-        );
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.returnValue(Promise.resolve(createMockLocalWinOp('task-1')));
 
         const result = await service.autoResolveConflictsLWW(conflicts);
 
@@ -4768,9 +4996,11 @@ describe('ConflictResolutionService', () => {
         ];
 
         // Spy on the private method to return mock local-win ops
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.callFake(
-          (conflict: EntityConflict) =>
-            Promise.resolve(createMockLocalWinOp(conflict.entityId)),
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.callFake((conflict: EntityConflict) =>
+          Promise.resolve(createMockLocalWinOp(conflict.entityId)),
         );
 
         const result = await service.autoResolveConflictsLWW(conflicts);
@@ -4822,9 +5052,11 @@ describe('ConflictResolutionService', () => {
         });
 
         // Spy on the private method to return mock local-win op (only called for task-2)
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.callFake(
-          (conflict: EntityConflict) =>
-            Promise.resolve(createMockLocalWinOp(conflict.entityId)),
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.callFake((conflict: EntityConflict) =>
+          Promise.resolve(createMockLocalWinOp(conflict.entityId)),
         );
 
         const result = await service.autoResolveConflictsLWW(conflicts);
@@ -4865,7 +5097,10 @@ describe('ConflictResolutionService', () => {
           ),
         ];
         const callOrder: string[] = [];
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.resolveTo(localWinOp);
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.resolveTo(localWinOp);
         mockOpLogStore.appendMixedSourceBatchSkipDuplicates.and.callFake(
           async (batches) => {
             callOrder.push('persist-mixed-resolution');
@@ -5129,9 +5364,10 @@ describe('ConflictResolutionService', () => {
           ),
         ];
         const persistenceError = new Error('compensation persistence failed');
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.resolveTo(
-          createMockLocalWinOp('task-1'),
-        );
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.resolveTo(createMockLocalWinOp('task-1'));
         mockOpLogStore.appendMixedSourceBatchSkipDuplicates.and.rejectWith(
           persistenceError,
         );
@@ -5156,9 +5392,10 @@ describe('ConflictResolutionService', () => {
         ];
 
         // Spy on the private method to return undefined (entity not found)
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.returnValue(
-          Promise.resolve(undefined),
-        );
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.returnValue(Promise.resolve(undefined));
 
         const result = await service.autoResolveConflictsLWW(conflicts);
 
@@ -5191,9 +5428,10 @@ describe('ConflictResolutionService', () => {
           timestamp: now,
           schemaVersion: 1,
         };
-        spyOn<any>(service, '_createLocalWinUpdateOp').and.returnValue(
-          Promise.resolve(mockLocalWinOp),
-        );
+        spyOn<any>(
+          TestBed.inject(ConflictLocalWinOpsService),
+          '_createLocalWinUpdateOp',
+        ).and.returnValue(Promise.resolve(mockLocalWinOp));
 
         await service.autoResolveConflictsLWW(conflicts);
 
@@ -5261,7 +5499,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'tasks',
             localOps: [migratedLocalOp],
             remoteOps: [currentRemoteOp],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -5408,34 +5645,29 @@ describe('ConflictResolutionService', () => {
         const remoteOp = createOpWithTimestamp('remote-1', 'client-b', now);
         const mergedOp = createOpWithTimestamp('merged-1', TEST_CLIENT_ID, now + 1);
         const conflict = createConflict('task-1', [localOp], [remoteOp]);
-        const serviceInternals = service as unknown as {
-          _journalMergedResolution: () => Promise<unknown>;
-          _journalResolution: () => Promise<unknown>;
+        const serviceInternals = TestBed.inject(
+          ConflictResolutionPlannerService,
+        ) as unknown as {
           _resolveConflictsWithLWW: (
             conflicts: EntityConflict[],
             disableDisjointMerge?: boolean,
           ) => Promise<unknown>;
         };
-        spyOn(serviceInternals, '_journalMergedResolution').and.resolveTo();
-        spyOn(serviceInternals, '_journalResolution').and.resolveTo();
         spyOn(serviceInternals, '_resolveConflictsWithLWW').and.callFake(
           async (_conflicts, disableDisjointMerge = false) =>
             disableDisjointMerge
               ? {
                   lwwResolutions: [{ conflict, winner: 'remote' }],
                   mergedResolutions: [],
-                  lwwPlans: [{ conflict }],
                 }
               : {
                   lwwResolutions: [],
                   mergedResolutions: [
                     {
                       conflict,
-                      mergedOp,
-                      plan: { conflict },
+                      mergedOps: [mergedOp],
                     },
                   ],
-                  lwwPlans: [],
                 },
         );
         mockOpLogStore.appendBatchSkipDuplicates.and.resolveTo({
@@ -5467,14 +5699,19 @@ describe('ConflictResolutionService', () => {
         const result = await service.autoResolveConflictsLWW([conflict]);
 
         expect(result).toEqual({ localWinOpsCreated: 0 });
-        const mergeRemoteBatch =
-          mockOpLogStore.appendMixedSourceBatchSkipDuplicates.calls.argsFor(0)[0][0];
-        expect(mergeRemoteBatch).toEqual(
-          jasmine.objectContaining({
-            source: 'remote',
-            options: { pendingApply: true },
-          }),
-        );
+        // The remote side and the re-sent local fields share one transaction;
+        // the fallback re-resolves the remote side alone.
+        expect(
+          mockOpLogStore.appendMixedSourceBatchSkipDuplicates.calls.argsFor(0)[0],
+        ).toEqual([
+          { ops: [remoteOp], source: 'remote', options: { pendingApply: true } },
+          { ops: [mergedOp], source: 'local' },
+        ]);
+        expect(mockOpLogStore.appendBatchSkipDuplicates.calls.argsFor(0)).toEqual([
+          [remoteOp],
+          'remote',
+          { pendingApply: true },
+        ]);
         expect(mockOpLogStore.markReducersCommittedAndMergeClocks).toHaveBeenCalledWith(
           [],
           [],
@@ -5485,8 +5722,6 @@ describe('ConflictResolutionService', () => {
           [remoteOp],
         );
         expect(mockOpLogStore.markRejected).toHaveBeenCalledWith([localOp.id]);
-        expect(serviceInternals._journalMergedResolution).not.toHaveBeenCalled();
-        expect(serviceInternals._journalResolution).toHaveBeenCalled();
       });
 
       it('should keep deferred user actions outside a failed merge fallback rejection', async () => {
@@ -5500,28 +5735,24 @@ describe('ConflictResolutionService', () => {
           now + 2,
         );
         const conflict = createConflict('task-1', [localOp], [remoteOp]);
-        const serviceInternals = service as unknown as {
-          _journalMergedResolution: () => Promise<unknown>;
-          _journalResolution: () => Promise<unknown>;
+        const serviceInternals = TestBed.inject(
+          ConflictResolutionPlannerService,
+        ) as unknown as {
           _resolveConflictsWithLWW: (
             conflicts: EntityConflict[],
             disableDisjointMerge?: boolean,
           ) => Promise<unknown>;
         };
-        spyOn(serviceInternals, '_journalMergedResolution').and.resolveTo();
-        spyOn(serviceInternals, '_journalResolution').and.resolveTo();
         spyOn(serviceInternals, '_resolveConflictsWithLWW').and.callFake(
           async (_conflicts, disableDisjointMerge = false) =>
             disableDisjointMerge
               ? {
                   lwwResolutions: [{ conflict, winner: 'remote' }],
                   mergedResolutions: [],
-                  lwwPlans: [{ conflict }],
                 }
               : {
                   lwwResolutions: [],
-                  mergedResolutions: [{ conflict, mergedOp, plan: { conflict } }],
-                  lwwPlans: [],
+                  mergedResolutions: [{ conflict, mergedOps: [mergedOp] }],
                 },
         );
         mockOpLogStore.appendBatchSkipDuplicates.and.resolveTo({
@@ -5731,226 +5962,6 @@ describe('ConflictResolutionService', () => {
     });
   });
 
-  describe('_deepEqual', () => {
-    // Access private method for testing
-    const deepEqual = (a: unknown, b: unknown): boolean =>
-      (service as any)._deepEqual(a, b);
-
-    it('should return true for identical primitives', () => {
-      expect(deepEqual(1, 1)).toBe(true);
-      expect(deepEqual('hello', 'hello')).toBe(true);
-      expect(deepEqual(true, true)).toBe(true);
-      expect(deepEqual(null, null)).toBe(true);
-    });
-
-    it('should return false for different primitives', () => {
-      expect(deepEqual(1, 2)).toBe(false);
-      expect(deepEqual('hello', 'world')).toBe(false);
-      expect(deepEqual(true, false)).toBe(false);
-    });
-
-    it('should return true for identical objects', () => {
-      expect(deepEqual({ a: 1, b: 2 }, { a: 1, b: 2 })).toBe(true);
-      expect(
-        deepEqual({ nested: { value: 'test' } }, { nested: { value: 'test' } }),
-      ).toBe(true);
-    });
-
-    it('should return true for identical arrays', () => {
-      expect(deepEqual([1, 2, 3], [1, 2, 3])).toBe(true);
-      expect(deepEqual([{ a: 1 }], [{ a: 1 }])).toBe(true);
-    });
-
-    describe('circular reference protection', () => {
-      it('should return false for objects with circular references', () => {
-        const warnSpy = spyOn(console, 'warn');
-        const obj1: Record<string, unknown> = { a: 1 };
-        obj1['self'] = obj1; // Create circular reference
-
-        const obj2: Record<string, unknown> = { a: 1 };
-        obj2['self'] = obj2; // Create circular reference
-
-        const result = deepEqual(obj1, obj2);
-
-        expect(result).toBe(false);
-        expect(warnSpy).toHaveBeenCalled();
-        const warnCalls = warnSpy.calls.allArgs();
-        // OpLog.warn calls console.warn with prefix '[ol]' as first arg, message as second
-        const hasCircularWarning = warnCalls.some((args) =>
-          args.some(
-            (arg) => typeof arg === 'string' && arg.includes('circular reference'),
-          ),
-        );
-        expect(hasCircularWarning).toBe(true);
-      });
-
-      it('should return false for arrays with circular references', () => {
-        const warnSpy = spyOn(console, 'warn');
-        const arr1: unknown[] = [1, 2];
-        arr1.push(arr1); // Create circular reference
-
-        const arr2: unknown[] = [1, 2];
-        arr2.push(arr2); // Create circular reference
-
-        const result = deepEqual(arr1, arr2);
-
-        expect(result).toBe(false);
-        expect(warnSpy).toHaveBeenCalled();
-      });
-    });
-
-    describe('depth limit protection', () => {
-      it('should return false for deeply nested objects exceeding max depth', () => {
-        const warnSpy = spyOn(console, 'warn');
-
-        // Create object with depth > 50
-        let obj1: Record<string, unknown> = { value: 'deep' };
-        let obj2: Record<string, unknown> = { value: 'deep' };
-        for (let i = 0; i < 60; i++) {
-          obj1 = { nested: obj1 };
-          obj2 = { nested: obj2 };
-        }
-
-        const result = deepEqual(obj1, obj2);
-
-        expect(result).toBe(false);
-        expect(warnSpy).toHaveBeenCalled();
-        const warnCalls = warnSpy.calls.allArgs();
-        // OpLog.warn calls console.warn with prefix '[ol]' as first arg, message as second
-        const hasDepthWarning = warnCalls.some((args) =>
-          args.some(
-            (arg) => typeof arg === 'string' && arg.includes('exceeded max depth'),
-          ),
-        );
-        expect(hasDepthWarning).toBe(true);
-      });
-    });
-  });
-
-  describe('_suggestResolution', () => {
-    // Access private method for testing
-    const callSuggestResolution = (
-      localOps: Operation[],
-      remoteOps: Operation[],
-    ): 'local' | 'remote' | 'manual' => {
-      return (service as any)._suggestResolution(localOps, remoteOps);
-    };
-
-    const createOp = (partial: Partial<Operation>): Operation => ({
-      id: 'op-1',
-      actionType: '[Test] Action' as ActionType,
-      opType: OpType.Update,
-      entityType: 'TASK',
-      entityId: 'entity-1',
-      payload: {},
-      clientId: 'client-1',
-      vectorClock: { client1: 1 },
-      timestamp: Date.now(),
-      schemaVersion: 1,
-      ...partial,
-    });
-
-    it('should suggest remote when local ops are empty', () => {
-      const remoteOps = [createOp({ id: 'remote-1' })];
-      expect(callSuggestResolution([], remoteOps)).toBe('remote');
-    });
-
-    it('should suggest local when remote ops are empty', () => {
-      const localOps = [createOp({ id: 'local-1' })];
-      expect(callSuggestResolution(localOps, [])).toBe('local');
-    });
-
-    it('should suggest newer side when timestamps differ by more than 1 hour', () => {
-      const now = Date.now();
-      const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-      const twoHoursAgo = now - TWO_HOURS_MS;
-
-      const localOps = [createOp({ id: 'local-1', timestamp: now })];
-      const remoteOps = [createOp({ id: 'remote-1', timestamp: twoHoursAgo })];
-
-      // Local is newer
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-
-      // Flip: remote is newer
-      const localOpsOld = [createOp({ id: 'local-1', timestamp: twoHoursAgo })];
-      const remoteOpsNew = [createOp({ id: 'remote-1', timestamp: now })];
-      expect(callSuggestResolution(localOpsOld, remoteOpsNew)).toBe('remote');
-    });
-
-    it('should prefer update over delete (local delete, remote update)', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Delete, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Update, timestamp: now }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('remote');
-    });
-
-    it('should prefer update over delete (remote delete, local update)', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Update, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Delete, timestamp: now }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-    });
-
-    it('should prefer create over update', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Create, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Update, timestamp: now }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-
-      // Flip
-      const localOps2 = [
-        createOp({ id: 'local-1', opType: OpType.Update, timestamp: now }),
-      ];
-      const remoteOps2 = [
-        createOp({ id: 'remote-1', opType: OpType.Create, timestamp: now }),
-      ];
-      expect(callSuggestResolution(localOps2, remoteOps2)).toBe('remote');
-    });
-
-    it('should return manual for close timestamps with same op types', () => {
-      const now = Date.now();
-      const FIVE_MINUTES_MS = 5 * 60 * 1000;
-      const fiveMinutesAgo = now - FIVE_MINUTES_MS;
-
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Update, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Update, timestamp: fiveMinutesAgo }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('manual');
-    });
-
-    it('should auto-resolve when both have delete ops (outcome is identical)', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Delete, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Delete, timestamp: now }),
-      ];
-
-      // Both want to delete - auto-resolve to local (could be either, outcome is same)
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-    });
-  });
-
   // =========================================================================
   // Clock skew edge cases
   // =========================================================================
@@ -5989,7 +6000,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', futureTime)],
-          suggestedResolution: 'remote',
         },
       ];
 
@@ -6021,7 +6031,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', pastTime)],
-          suggestedResolution: 'local',
         },
       ];
 
@@ -6046,7 +6055,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', 0)],
-          suggestedResolution: 'local',
         },
       ];
 
@@ -6071,7 +6079,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', -1000)],
-          suggestedResolution: 'local',
         },
       ];
 
@@ -6099,7 +6106,6 @@ describe('ConflictResolutionService', () => {
           // deterministic tiebreak makes remote win the exact-timestamp tie.
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', now)],
-          suggestedResolution: 'remote', // Remote wins on tie
         },
       ];
 
@@ -6136,7 +6142,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-z', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-a', now)],
-          suggestedResolution: 'remote',
         },
       ];
 
@@ -6211,7 +6216,6 @@ describe('ConflictResolutionService', () => {
       entityId,
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
 
     beforeEach(() => {
@@ -6407,7 +6411,9 @@ describe('ConflictResolutionService', () => {
         of({ id: 'task-1', title: 'Local winner', projectId: 'project-2' }),
       );
 
-      const lwwOp = await (service as any)._createLocalWinUpdateOp(
+      const lwwOp = await (
+        TestBed.inject(ConflictLocalWinOpsService) as any
+      )._createLocalWinUpdateOp(
         createConflict(
           'task-1',
           [localOp],
@@ -6613,7 +6619,6 @@ describe('ConflictResolutionService', () => {
           remoteOps: [
             createOpWithLargeClock('remote-1', 'client-b', now - 1000, remoteClock),
           ],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6660,7 +6665,6 @@ describe('ConflictResolutionService', () => {
           remoteOps: [
             createOpWithLargeClock('remote-upd', 'client-b', now + 5000, remoteClock),
           ],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6693,7 +6697,6 @@ describe('ConflictResolutionService', () => {
           remoteOps: [
             createOpWithLargeClock('remote-1', 'client-b', now - 1000, remoteClock),
           ],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6742,7 +6745,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localArchiveOp],
           remoteOps: [remoteUpdateOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6788,7 +6790,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localUpdateOp],
           remoteOps: [remoteArchiveOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6839,7 +6840,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localArchiveOp],
           remoteOps: [remoteDeleteOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6972,6 +6972,98 @@ describe('ConflictResolutionService', () => {
 
       expect(result.isSupersededOrDuplicate).toBe(true);
       expect(result.conflicts).toEqual([]);
+    });
+
+    // #11139: a device that already synced the delete of one of the move's
+    // sections receives the original move as a no-pending crossing only from a
+    // mover that does not reissue it (released clients before v19.2.0, which
+    // have no multi-entity stop); updated movers send a reissue that dominates
+    // the delete. Skipping the move would keep the task in the surviving source
+    // section here while the mover has it in the destination or in none.
+    ['section-left', 'section-right'].forEach((deletedSectionId) => {
+      it(`should apply a CONCURRENT cross-section move whose section ${deletedSectionId} was deleted`, async () => {
+        const remoteOp: Operation = {
+          ...createSectionMoveOp('remote-move', 'clientB'),
+          vectorClock: { clientA: 1, clientB: 2 },
+        };
+        const appliedFrontierByEntity = new Map<string, VectorClock>([
+          ['SECTION:section-left', { clientA: 1, clientB: 1 }],
+          ['SECTION:section-right', { clientA: 1, clientB: 1 }],
+        ]);
+        appliedFrontierByEntity.set(`SECTION:${deletedSectionId}`, {
+          clientA: 2,
+          clientB: 1,
+        });
+        mockStore.select.and.returnValue(of(undefined));
+
+        const result = await service.checkOpForConflicts(
+          remoteOp,
+          buildCtx({ appliedFrontierByEntity }),
+        );
+
+        expect(result.isSupersededOrDuplicate).toBe(false);
+        expect(result.conflicts).toEqual([]);
+      });
+    });
+
+    it('should still skip a CONCURRENT single-section placement into a deleted section', async () => {
+      const remoteOp: Operation = {
+        ...createSectionMoveOp('remote-place', 'clientB', null),
+        vectorClock: { clientA: 1, clientB: 2 },
+      };
+      const appliedFrontierByEntity = new Map<string, VectorClock>([
+        ['SECTION:section-right', { clientA: 2, clientB: 1 }],
+      ]);
+      mockStore.select.and.returnValue(of(undefined));
+
+      const result = await service.checkOpForConflicts(
+        remoteOp,
+        buildCtx({ appliedFrontierByEntity }),
+      );
+
+      expect(result.isSupersededOrDuplicate).toBe(true);
+    });
+
+    it('should log a superseded skip with author counters that survive the log export cap', async () => {
+      // #11184: the skip is permanent, so the exported log must show why.
+      // Full-size clocks must not push the author counters past the cap.
+      const fullClock = (counter: number): VectorClock =>
+        Object.fromEntries(
+          Array.from({ length: MAX_VECTOR_CLOCK_SIZE }, (_, i) => [
+            `client_${String(i).padStart(2, '0')}`,
+            counter,
+          ]),
+        );
+      const remoteOp: Operation = {
+        ...createMockOp('remote-regressed', 'client_00'),
+        entityId: 'task-1',
+        vectorClock: { ...fullClock(99999), client_00: 2 },
+      };
+      const appliedFrontierByEntity = new Map<string, VectorClock>([
+        ['TASK:task-1', { ...fullClock(99999), client_00: 4 }],
+      ]);
+      const verboseSpy = spyOn(OpLog, 'verbose');
+
+      const result = await service.checkOpForConflicts(
+        remoteOp,
+        buildCtx({ appliedFrontierByEntity }),
+      );
+
+      expect(result.isSupersededOrDuplicate).toBeTrue();
+      const args = verboseSpy.calls
+        .allArgs()
+        .find((a) => String(a[0]).includes('Skipping superseded'))!;
+      for (const arg of args.slice(1)) {
+        expect(JSON.stringify(arg).length).toBeLessThanOrEqual(MAX_DATA_LENGTH);
+      }
+      expect(args[1]).toEqual(
+        jasmine.objectContaining({
+          entityKey: 'TASK:task-1',
+          opClientId: 'client_00',
+          localCounter: 4,
+          remoteCounter: 2,
+        }),
+      );
     });
 
     it('should skip an atomic multi-entity operation when any entity is superseded', async () => {
@@ -7281,18 +7373,21 @@ describe('ConflictResolutionService', () => {
       });
     });
 
-    it('should still conflict when a section move and removal target different tasks', async () => {
+    // Different tasks commute (#10969); a move of the same task into the
+    // section it is removed from does not.
+    it('should still conflict when a task moves into the section it is removed from', async () => {
       const remoteOp = createSectionMoveOp(
         'remote-move',
         'clientB',
-        'section-left',
+        'section-right',
         'task-1',
+        'section-left',
       );
       const localOp = createSectionRemoveOp(
         'local-remove',
         'clientA',
         'section-left',
-        'task-2',
+        'task-1',
       );
       const localPendingOpsByEntity = new Map<string, Operation[]>([
         ['SECTION:section-left', [localOp]],
@@ -7420,10 +7515,60 @@ describe('ConflictResolutionService', () => {
     });
   });
 
+  describe('checkOpForConflicts — a pending order beside a conflict (#10420)', () => {
+    const ctxFor = (
+      pending: Operation[],
+    ): Parameters<ConflictResolutionService['checkOpForConflicts']>[1] => ({
+      localPendingOpsByEntity: new Map([['SIMPLE_COUNTER:h1', pending]]),
+      appliedFrontierByEntity: new Map(),
+      retainedOpsByEntity: new Map(),
+      snapshotVectorClock: undefined,
+      snapshotEntityKeys: new Set(),
+      hasNoSnapshotClock: true,
+    });
+    const rename = (id: string, clientId: string): Operation =>
+      listedHabitOp(id, clientId, ActionType.COUNTER_UPDATE, {
+        simpleCounter: { id: 'h1', changes: { title: clientId } },
+      });
+
+    it('resolves the edit conflict without the commuting order', async () => {
+      const order = habitOrderOp();
+      const local = rename('local', 'clientA');
+      const result = await service.checkOpForConflicts(
+        rename('remote', 'clientB'),
+        ctxFor([order, local]),
+      );
+      expect(result.conflicts.length).toBe(1);
+      expect(result.conflicts[0].localOps).toEqual([local]);
+    });
+
+    it('lets a habit LWW row cross a pending habit order', async () => {
+      const row = {
+        ...listedHabitOp('row', 'clientB', '[SIMPLE_COUNTER] LWW Update' as ActionType, {
+          id: 'h1',
+          title: 'row',
+        }),
+      };
+      const result = await service.checkOpForConflicts(row, ctxFor([habitOrderOp()]));
+      expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+    });
+
+    it('keeps the order in a conflict it does not commute with', async () => {
+      const order = habitOrderOp();
+      const remoteDelete: Operation = {
+        ...listedHabitOp('delete', 'clientB', ActionType.COUNTER_DELETE, { id: 'h1' }),
+        opType: OpType.Delete,
+      };
+      const result = await service.checkOpForConflicts(remoteDelete, ctxFor([order]));
+      expect(result.conflicts[0].localOps).toEqual([order]);
+    });
+  });
+
   describe('checkOpForConflicts — no-pending CONCURRENT crossing (#9073)', () => {
     const KEY = 'TASK:task-1';
 
     const buildCtx = (overrides: {
+      localPendingOpsByEntity?: Map<string, Operation[]>;
       retainedOpsByEntity?: Map<string, Operation[]>;
       appliedFrontierByEntity?: Map<string, VectorClock>;
     }): {
@@ -7434,7 +7579,7 @@ describe('ConflictResolutionService', () => {
       snapshotEntityKeys: Set<string>;
       hasNoSnapshotClock: boolean;
     } => ({
-      localPendingOpsByEntity: new Map(),
+      localPendingOpsByEntity: overrides.localPendingOpsByEntity ?? new Map(),
       appliedFrontierByEntity: overrides.appliedFrontierByEntity ?? new Map(),
       retainedOpsByEntity: overrides.retainedOpsByEntity ?? new Map(),
       snapshotVectorClock: undefined,
@@ -7518,11 +7663,13 @@ describe('ConflictResolutionService', () => {
     it('resolves the mirrored conflicts to the SAME winner on both sides (convergence)', async () => {
       const onA = await detect(opY, [opX]);
       const onB = await detect(opX, [opY]);
+      // Both sides are retained, already-synced rows.
+      mockOpLogStore.getOpById.and.resolveTo({ source: 'local', syncedAt: 1 } as never);
 
       // A: remote (Y, ts 2000) wins → Y is applied via the pipeline, no local-win op.
       mockStore.select.and.returnValue(of({ id: 'task-1', title: 'from A' }));
       const resolutionA = await service.autoResolveConflictsLWW(onA.conflicts);
-      // B: local (Y) wins → ONE dominating LWW op carries B's state everywhere.
+      // B: local (Y) wins → ONE dominating field patch carries both sides' fields.
       mockStore.select.and.returnValue(of({ id: 'task-1', title: 'from B' }));
       const resolutionB = await service.autoResolveConflictsLWW(onB.conflicts);
 
@@ -7702,6 +7849,61 @@ describe('ConflictResolutionService', () => {
       expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
     });
 
+    // #10378: tracking an unscheduled task emits an opaque `planTasksForToday`
+    // beside its delta. Once both are synced, a concurrent delta from another
+    // device must still commute; a local LWW win would emit a snapshot whose
+    // clock claims the remote delta without its time.
+    describe('beside a synced auto-plan (#10378)', () => {
+      const deltaOp = (id: string, clientId: string, clock: VectorClock): Operation => ({
+        ...updateOp({ id, clientId, vectorClock: clock, timestamp: 1000, changes: {} }),
+        actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+        payload: {
+          actionPayload: { taskId: 'task-1', date: '2024-01-15', duration: 2000 },
+          entityChanges: [],
+        },
+      });
+      const planOp = (id: string, clientId: string, clock: VectorClock): Operation => ({
+        ...updateOp({ id, clientId, vectorClock: clock, timestamp: 3000, changes: {} }),
+        actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+        payload: {
+          actionPayload: { taskIds: ['task-1'], today: '2024-01-15' },
+          entityChanges: [],
+        },
+      });
+
+      it('applies a remote delta as-is against a retained [auto-plan, delta] side', async () => {
+        const result = await detect(deltaOp('op-time-r', 'clientB', { clientB: 1 }), [
+          planOp('op-plan-l', 'clientA', { clientA: 1 }),
+          deltaOp('op-time-l', 'clientA', { clientA: 2 }),
+        ]);
+
+        expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+      });
+
+      it('applies a remote auto-plan as-is against a retained delta', async () => {
+        const result = await detect(planOp('op-plan-r', 'clientB', { clientB: 1 }), [
+          deltaOp('op-time-l', 'clientA', { clientA: 1 }),
+        ]);
+
+        expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+      });
+
+      it('still routes a remote delta into a conflict against a retained absolute time write', async () => {
+        const result = await detect(deltaOp('op-time-r', 'clientB', { clientB: 1 }), [
+          planOp('op-plan-l', 'clientA', { clientA: 1 }),
+          updateOp({
+            id: 'op-time-edit',
+            clientId: 'clientA',
+            vectorClock: { clientA: 2 },
+            timestamp: 3500,
+            changes: { timeSpentOnDay: { ['2024-01-15']: 5000 } },
+          }),
+        ]);
+
+        expect(result.conflicts.length).toBe(1);
+      });
+    });
+
     // Real captured shapes of a syncTimeSpent op (#10146): a non-adapter
     // actionPayload plus the entityChanges the PRODUCTION extractor declares for
     // a direct write, or [] for a deferred write. Both must classify alike.
@@ -7763,6 +7965,110 @@ describe('ConflictResolutionService', () => {
         expect(result.isSupersededOrDuplicate).toBe(false);
         expect(result.conflicts.length).toBe(1);
         expect(result.conflicts[0].entityId).toBe('task-1');
+      });
+
+      // #10214: two additive deltas commute even when the local side also
+      // renamed the task; whole-entity LWW would drop one device's time.
+      const mixedLocalSide = (): Operation[] => [
+        capturedTimeOp('op-time-l', 'clientA', { clientA: 1 }, form),
+        updateOp({
+          id: 'op-rename-l',
+          clientId: 'clientA',
+          vectorClock: { clientA: 2 },
+          timestamp: 1500,
+          changes: { title: 'renamed on A' },
+        }),
+      ];
+
+      it(`keeps a remote task-time delta (${form} form) non-conflicting against a retained [delta, rename] side (#10214)`, async () => {
+        const result = await detect(
+          capturedTimeOp('op-time-r', 'clientB', { clientB: 1 }, form),
+          mixedLocalSide(),
+        );
+
+        expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+      });
+
+      it(`keeps a remote task-time delta (${form} form) non-conflicting against a pending [delta, rename] side (#10214)`, async () => {
+        const result = await service.checkOpForConflicts(
+          capturedTimeOp('op-time-r', 'clientB', { clientB: 1 }, form),
+          buildCtx({ localPendingOpsByEntity: new Map([[KEY, mixedLocalSide()]]) }),
+        );
+
+        expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+      });
+
+      it(`keeps a remote rename non-conflicting against a pending task-time delta (${form} form) (#10214)`, async () => {
+        const result = await service.checkOpForConflicts(
+          opY,
+          buildCtx({
+            localPendingOpsByEntity: new Map([
+              [KEY, [capturedTimeOp('op-time-l', 'clientA', { clientA: 1 }, form)]],
+            ]),
+          }),
+        );
+
+        expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+      });
+
+      // The pending delta must not widen the commute beyond disjoint fields:
+      // a notes edit beside it commutes with a remote rename, a rename does not.
+      const pendingDeltaWith = (changes: Record<string, unknown>): Operation[] => [
+        capturedTimeOp('op-time-l', 'clientA', { clientA: 1 }, form),
+        updateOp({
+          id: 'op-edit-l',
+          clientId: 'clientA',
+          vectorClock: { clientA: 2 },
+          timestamp: 1500,
+          changes,
+        }),
+      ];
+
+      it(`keeps a remote rename non-conflicting against a pending [delta (${form} form), notes] side (#10214)`, async () => {
+        const result = await service.checkOpForConflicts(
+          opY,
+          buildCtx({
+            localPendingOpsByEntity: new Map([
+              [KEY, pendingDeltaWith({ notes: 'notes on A' })],
+            ]),
+          }),
+        );
+
+        expect(result).toEqual({ isSupersededOrDuplicate: false, conflicts: [] });
+      });
+
+      it(`still conflicts a remote rename with a pending [delta (${form} form), rename] side (#10214)`, async () => {
+        const result = await service.checkOpForConflicts(
+          opY,
+          buildCtx({
+            localPendingOpsByEntity: new Map([
+              [KEY, pendingDeltaWith({ title: 'renamed on A' })],
+            ]),
+          }),
+        );
+
+        expect(result.conflicts.length).toBe(1);
+        expect(result.conflicts[0].entityId).toBe('task-1');
+      });
+
+      it(`still conflicts a remote task-time delta (${form} form) with a pending [delta, absolute time write] side (#10214)`, async () => {
+        const pending = [
+          capturedTimeOp('op-time-l', 'clientA', { clientA: 1 }, form),
+          updateOp({
+            id: 'op-time-edit',
+            clientId: 'clientA',
+            vectorClock: { clientA: 2 },
+            timestamp: 1500,
+            changes: { timeSpentOnDay: { ['2024-01-15']: 5000 } },
+          }),
+        ];
+
+        const result = await service.checkOpForConflicts(
+          capturedTimeOp('op-time-r', 'clientB', { clientB: 1 }, form),
+          buildCtx({ localPendingOpsByEntity: new Map([[KEY, pending]]) }),
+        );
+
+        expect(result.conflicts.length).toBe(1);
       });
     }
 
@@ -7846,6 +8152,8 @@ describe('ConflictResolutionService', () => {
 
       const onA = await detect(tieY, [tieX]);
       const onB = await detect(tieX, [tieY]);
+      // Both sides are retained, already-synced rows.
+      mockOpLogStore.getOpById.and.resolveTo({ source: 'local', syncedAt: 1 } as never);
 
       // 'clientB' > 'clientA' → Y wins on BOTH sides: remote-wins on A
       // (no local-win op), local-wins on B (one heal op).
@@ -7887,7 +8195,207 @@ describe('ConflictResolutionService', () => {
       entityId,
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
+    });
+
+    // #11489: the losing marked tag delete is the re-create base here.
+    it('drops the tag delete-wins marker from the re-created tag', () => {
+      const localDelete: Operation = {
+        ...createOpWithTimestamp('local-del', 'client-a', 1000, OpType.Delete, 'tag-1'),
+        entityType: 'TAG',
+        actionType: ActionType.TAG_DELETE,
+        payload: {
+          actionPayload: { id: 'tag-1', tagDeleteWins: true },
+          entityChanges: [],
+        },
+      };
+      const remoteRename: Operation = {
+        ...createOpWithTimestamp('remote-upd', 'client-b', 2000, OpType.Update, 'tag-1'),
+        entityType: 'TAG',
+        actionType: ActionType.TAG_UPDATE,
+        payload: {
+          actionPayload: { tag: { id: 'tag-1', changes: { title: 'Renamed' } } },
+          entityChanges: [],
+        },
+      };
+
+      const [converted] = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded({
+        entityType: 'TAG',
+        entityId: 'tag-1',
+        localOps: [localDelete],
+        remoteOps: [remoteRename],
+      } satisfies EntityConflict) as Operation[];
+
+      const recreated = extractActionPayload(converted.payload);
+      expect(recreated['title']).toBe('Renamed');
+      expect('tagDeleteWins' in recreated).toBe(false);
+    });
+
+    describe('SIMPLE_COUNTER delete vs update (#11465)', () => {
+      const DAY = '2026-11-04';
+      const PREV_DAY = '2026-11-03';
+      const counter = {
+        id: 'counter-1',
+        title: 'Push-ups',
+        type: 'ClickCounter',
+        isEnabled: true,
+        isOn: false,
+        icon: null,
+        countOnDay: { [PREV_DAY]: 4, [DAY]: 1 },
+      };
+      const counterOp = (
+        id: string,
+        clientId: string,
+        timestamp: number,
+        opType: OpType,
+        actionType: ActionType,
+        actionPayload: Record<string, unknown>,
+      ): Operation => ({
+        ...createOpWithTimestamp(id, clientId, timestamp, opType, 'counter-1'),
+        entityType: 'SIMPLE_COUNTER',
+        actionType,
+        payload: { actionPayload, entityChanges: [] },
+      });
+      const localDelete = (actionPayload: Record<string, unknown>): Operation =>
+        counterOp(
+          'local-del',
+          'client-a',
+          1000,
+          OpType.Delete,
+          ActionType.COUNTER_DELETE,
+          actionPayload,
+        );
+      const setToday = (id: string, newVal: number, timestamp: number): Operation =>
+        counterOp(
+          id,
+          'client-b',
+          timestamp,
+          OpType.Update,
+          ActionType.COUNTER_SET_TODAY,
+          {
+            id: 'counter-1',
+            newVal,
+            today: DAY,
+          },
+        );
+      const convert = (deleteOp: Operation, remoteOps: Operation[]): Operation[] =>
+        (TestBed.inject(ConflictEntityStateService) as any)._convertToLWWUpdatesIfNeeded({
+          entityType: 'SIMPLE_COUNTER',
+          entityId: 'counter-1',
+          localOps: [deleteOp],
+          remoteOps,
+        } satisfies EntityConflict);
+
+      it('recreates the whole deleted counter with the winning count replayed by its reducer', () => {
+        const [result] = convert(
+          localDelete({ id: 'counter-1', simpleCounter: counter }),
+          [setToday('s1', 2, 2000)],
+        );
+
+        expect(result.actionType).toBe('[SIMPLE_COUNTER] LWW Update');
+        expect(result.payload).toEqual(
+          jasmine.objectContaining({
+            lwwUpdateMode: 'replace',
+            recreatesEntityAfterDelete: true,
+          }),
+        );
+        // Replayed by the reducer: the field read found no changes in
+        // `{ id, newVal, today }` and left `countOnDay` stale.
+        expect(extractActionPayload(result.payload)).toEqual({
+          ...counter,
+          countOnDay: { [PREV_DAY]: 4, [DAY]: 2 },
+        });
+      });
+
+      it('folds semantic and field updates in order', () => {
+        const rename = counterOp(
+          'r1',
+          'client-b',
+          3000,
+          OpType.Update,
+          ActionType.COUNTER_UPDATE,
+          { simpleCounter: { id: 'counter-1', changes: { title: 'Squats' } } },
+        );
+        const forDate = counterOp(
+          'f1',
+          'client-b',
+          4000,
+          OpType.Update,
+          ActionType.COUNTER_SET_FOR_DATE,
+          { id: 'counter-1', date: PREV_DAY, newVal: 7 },
+        );
+
+        const result = convert(localDelete({ id: 'counter-1', simpleCounter: counter }), [
+          setToday('s1', 2, 2000),
+          rename,
+          forDate,
+        ]);
+
+        for (const op of result) {
+          expect(extractActionPayload(op.payload)).toEqual({
+            ...counter,
+            title: 'Squats',
+            countOnDay: { [PREV_DAY]: 7, [DAY]: 2 },
+          });
+        }
+      });
+
+      it('adds a winning stopwatch duration to the recreated counter', () => {
+        const sync = counterOp(
+          'sync-1',
+          'client-b',
+          2000,
+          OpType.Update,
+          ActionType.COUNTER_SYNC_TIME,
+          { id: 'counter-1', date: DAY, duration: 60000 },
+        );
+        const stopwatch = { ...counter, type: 'StopWatch', countOnDay: { [DAY]: 1000 } };
+
+        const [result] = convert(
+          localDelete({ id: 'counter-1', simpleCounter: stopwatch }),
+          [sync],
+        );
+
+        expect(extractActionPayload(result.payload)).toEqual({
+          ...stopwatch,
+          countOnDay: { [DAY]: 61000 },
+        });
+      });
+
+      it('keeps the field read for a counter update its reducer does not handle', () => {
+        // A future or unknown counter action the reducer ignores must not be
+        // replayed as a no-op: its fields still apply.
+        const unknownUpdate = counterOp(
+          'u1',
+          'client-b',
+          2000,
+          OpType.Update,
+          '[SimpleCounter] Not handled by the reducer' as ActionType,
+          { simpleCounter: { id: 'counter-1', changes: { title: 'Squats' } } },
+        );
+
+        const [result] = convert(
+          localDelete({ id: 'counter-1', simpleCounter: counter }),
+          [unknownUpdate],
+        );
+
+        expect(extractActionPayload(result.payload)).toEqual({
+          ...counter,
+          title: 'Squats',
+        });
+      });
+
+      it('still recreates from an id-only delete of an older client', () => {
+        const [result] = convert(localDelete({ id: 'counter-1' }), [
+          setToday('s1', 2, 2000),
+        ]);
+
+        expect(extractActionPayload(result.payload)).toEqual({
+          id: 'counter-1',
+          countOnDay: { [DAY]: 2 },
+        });
+      });
     });
 
     it('should return remote ops unchanged when no local DELETE exists', () => {
@@ -7906,8 +8414,194 @@ describe('ConflictResolutionService', () => {
         [remoteOp],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
       expect(result).toEqual([remoteOp]);
+    });
+
+    describe('winning syncTimeSpent deltas (#10380)', () => {
+      const DAY = '2026-07-13';
+      const deleted = {
+        id: 'task-1',
+        title: 'Deleted',
+        projectId: 'proj-1',
+        timeSpent: 500,
+        timeSpentOnDay: { [DAY]: 500 },
+        subTaskIds: [],
+        subTasks: [],
+      };
+      const localDelete = (): Operation => ({
+        ...createOpWithTimestamp('local-del', 'client-a', 1000, OpType.Delete),
+        actionType: ActionType.TASK_SHARED_DELETE,
+        payload: { actionPayload: { task: deleted }, entityChanges: [] },
+      });
+      // The shape operation capture records for syncTimeSpent.
+      const delta = (id: string, duration: number, timestamp: number): Operation => ({
+        ...createOpWithTimestamp(id, 'client-b', timestamp),
+        actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+        payload: {
+          actionPayload: { taskId: 'task-1', date: DAY, duration },
+          entityChanges: [
+            {
+              entityType: 'TASK',
+              entityId: 'task-1',
+              opType: OpType.Update,
+              changes: { taskId: 'task-1', date: DAY, duration },
+            },
+          ],
+        },
+      });
+      const rename = (id: string, title: string, timestamp: number): Operation => ({
+        ...createOpWithTimestamp(id, 'client-b', timestamp),
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        payload: {
+          actionPayload: { task: { id: 'task-1', changes: { title } } },
+          entityChanges: [],
+        },
+      });
+      const convert = (remoteOps: Operation[]): Operation[] =>
+        (TestBed.inject(ConflictEntityStateService) as any)._convertToLWWUpdatesIfNeeded(
+          createConflict('task-1', [localDelete()], remoteOps),
+        );
+      const deletedTask: Record<string, unknown> = { ...deleted };
+      delete deletedTask['subTasks'];
+
+      it('adds the delta to the recreated task instead of reading its arguments as fields', () => {
+        const [result] = convert([delta('d1', 2000, 2000)]);
+
+        expect(result.actionType).toBe('[TASK] LWW Update');
+        expect(extractActionPayload(result.payload)).toEqual({
+          ...deletedTask,
+          timeSpent: 2500,
+          timeSpentOnDay: { [DAY]: 2500 },
+        });
+      });
+
+      it('gives each winner of the entity, one conflict per op, the state after all of them', () => {
+        const remoteOps = [
+          delta('d1', 2000, 2000),
+          rename('r1', 'Renamed', 3000),
+          delta('d2', 1500, 4000),
+        ];
+        const conflicts = remoteOps.map((op) =>
+          createConflict('task-1', [localDelete()], [op]),
+        );
+        const convertWinner = TestBed.inject(
+          ConflictEntityStateService,
+        )._remoteWinnerConverter(
+          conflicts.map((conflict) => ({ winner: 'remote' as const, conflict })),
+        );
+
+        const result = conflicts.flatMap(convertWinner);
+
+        expect(result.map((op) => op.id)).toEqual(['d1', 'r1', 'd2']);
+        for (const op of result) {
+          expect(extractActionPayload(op.payload)).toEqual({
+            ...deletedTask,
+            title: 'Renamed',
+            timeSpent: 4000,
+            timeSpentOnDay: { [DAY]: 4000 },
+          });
+        }
+      });
+
+      it('folds only the winners before a restore; later ones apply to the restored task as they are', () => {
+        const restore: Operation = {
+          ...createOpWithTimestamp('restore', 'client-b', 3000),
+          actionType: ActionType.TASK_SHARED_RESTORE,
+          payload: {
+            actionPayload: { task: deletedTask, subTasks: [] },
+            entityChanges: [],
+          },
+        };
+        const later = [delta('d2', 1500, 4000), rename('r1', 'Renamed', 5000)];
+        const remoteOps = [delta('d1', 2000, 2000), restore, ...later];
+        const conflicts = remoteOps.map((op) =>
+          createConflict('task-1', [localDelete()], [op]),
+        );
+        const convertWinner = TestBed.inject(
+          ConflictEntityStateService,
+        )._remoteWinnerConverter(
+          conflicts.map((conflict) => ({ winner: 'remote' as const, conflict })),
+        );
+
+        const [d1, ...rest] = conflicts.flatMap(convertWinner);
+
+        expect(d1.actionType).toBe('[TASK] LWW Update');
+        expect(extractActionPayload(d1.payload)).toEqual({
+          ...deletedTask,
+          timeSpent: 2500,
+          timeSpentOnDay: { [DAY]: 2500 },
+        });
+        expect(rest).toEqual([restore, ...later]);
+      });
+
+      describe('with an older remote op of the entity that lost (#10861)', () => {
+        const convertBesideLost = (
+          lostOp: Operation,
+          localWinOp?: Operation,
+        ): Record<string, unknown> => {
+          const lost = createConflict('task-1', [localDelete()], [lostOp]);
+          const won = createConflict(
+            'task-1',
+            [localDelete()],
+            [delta('d1', 2000, 2000)],
+          );
+          const [result] = TestBed.inject(
+            ConflictEntityStateService,
+          )._remoteWinnerConverter([
+            { winner: 'local', conflict: lost, localWinOp },
+            { winner: 'remote', conflict: won },
+          ])(won);
+          return extractActionPayload(result.payload);
+        };
+        const withWinner = {
+          ...deletedTask,
+          timeSpent: 2500,
+          timeSpentOnDay: { [DAY]: 2500 },
+        };
+
+        it('carries it when it lost to the delete: the other devices keep it', () => {
+          const deleteWin = { ...localDelete(), id: 'delete-win' };
+
+          expect(convertBesideLost(rename('r0', 'Older', 500), deleteWin)).toEqual({
+            ...withWinner,
+            title: 'Older',
+          });
+          expect(convertBesideLost(delta('d0', 700, 500), deleteWin)).toEqual({
+            ...withWinner,
+            timeSpent: 3200,
+            timeSpentOnDay: { [DAY]: 3200 },
+          });
+        });
+
+        it('leaves it out when it lost to a local edit', () => {
+          const editWin = rename('edit-win', 'Mine', 900);
+
+          expect(convertBesideLost(rename('r0', 'Older', 500), editWin)).toEqual(
+            withWinner,
+          );
+        });
+
+        it('leaves it out when it carries the task from before the edit', () => {
+          const move: Operation = {
+            ...rename('m0', '', 500),
+            actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+            payload: {
+              actionPayload: {
+                task: { id: 'task-1', title: 'Stale' },
+                targetProjectId: 'project-2',
+              },
+              entityChanges: [],
+            },
+          };
+
+          expect(convertBesideLost(move, { ...localDelete(), id: 'delete-win' })).toEqual(
+            withWinner,
+          );
+        });
+      });
     });
 
     it('should convert remote UPDATE to LWW Update with merged entity when local DELETE has flat payload', () => {
@@ -7937,7 +8631,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result.length).toBe(1);
       expect(result[0].actionType).toBe('[TASK] LWW Update');
@@ -7985,7 +8681,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result.length).toBe(1);
       expect(result[0].actionType).toBe('[TASK] LWW Update');
@@ -8027,7 +8725,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       const payload = extractActionPayload(result[0].payload);
       expect(payload['notes']).toBe('Some notes');
@@ -8057,7 +8757,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result.length).toBe(1);
       expect(result[0].opType).toBe(OpType.Create);
@@ -8090,7 +8792,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result[0].actionType).toBe(ActionType.TASK_SHARED_MOVE_TO_ARCHIVE);
       expect(result[0].payload).toBe(archivePayload);
@@ -8132,7 +8836,9 @@ describe('ConflictResolutionService', () => {
         [remoteRestore],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result).toEqual([remoteRestore]);
     });
@@ -8160,7 +8866,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result[0].actionType).toBe('test');
       expect(result[0].payload).toEqual({
@@ -8193,7 +8901,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(extractActionPayload(result[0].payload)).toEqual({
         id: 'task-1',
@@ -8222,7 +8932,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result.length).toBe(1);
       // Fallback returns the remote op unchanged — original actionType + payload preserved.
@@ -8251,7 +8963,9 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       // Fallback returns the remote op unchanged — original actionType + payload preserved.
       expect(result[0].actionType).toBe('test');
@@ -8287,103 +9001,14 @@ describe('ConflictResolutionService', () => {
         ],
       );
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       // Merged payload has top-level `id` — required by lwwUpdateMetaReducer
       const payload = extractActionPayload(result[0].payload);
       expect(payload['id']).toBe('task-1');
       expect(typeof payload['id']).toBe('string');
-    });
-  });
-
-  describe('_extractEntityFromPayload', () => {
-    it('should extract entity from flat payload using entity key', () => {
-      const entity = { id: 'task-1', title: 'Test' };
-      const payload = { task: entity };
-
-      const result = (service as any)._extractEntityFromPayload(payload, 'TASK');
-      expect(result).toEqual(entity);
-    });
-
-    it('should extract entity from MultiEntityPayload format', () => {
-      const entity = { id: 'task-1', title: 'Test' };
-      const payload = {
-        actionPayload: { task: entity },
-        entityChanges: [],
-      };
-
-      const result = (service as any)._extractEntityFromPayload(payload, 'TASK');
-      expect(result).toEqual(entity);
-    });
-
-    it('should fall back to payload itself when it has an id property', () => {
-      const payload = { id: 'task-1', title: 'Direct Entity' };
-
-      const result = (service as any)._extractEntityFromPayload(payload, 'TASK');
-      expect(result).toEqual(payload);
-    });
-
-    it('should return undefined when entity key is not found and payload has no id', () => {
-      const payload = { unrelatedKey: 'value' };
-
-      const result = (service as any)._extractEntityFromPayload(payload, 'TASK');
-      expect(result).toBeUndefined();
-    });
-
-    it('should return undefined for null payload values under entity key', () => {
-      const payload = { task: null };
-
-      const result = (service as any)._extractEntityFromPayload(payload, 'TASK');
-      expect(result).toBeUndefined();
-    });
-  });
-
-  describe('_extractUpdateChanges', () => {
-    it('should extract changes from NgRx adapter format (id + changes)', () => {
-      const payload = {
-        task: { id: 'task-1', changes: { title: 'New', notes: 'Updated' } },
-      };
-
-      const result = (service as any)._extractUpdateChanges(payload, 'TASK');
-      expect(result).toEqual({ title: 'New', notes: 'Updated' });
-    });
-
-    it('should extract changes from flat format (exclude id)', () => {
-      const payload = { task: { id: 'task-1', title: 'New', notes: 'Updated' } };
-
-      const result = (service as any)._extractUpdateChanges(payload, 'TASK');
-      expect(result).toEqual({ title: 'New', notes: 'Updated' });
-    });
-
-    it('should handle MultiEntityPayload wrapping NgRx adapter format', () => {
-      const payload = {
-        actionPayload: {
-          task: { id: 'task-1', changes: { title: 'New' } },
-        },
-        entityChanges: [],
-      };
-
-      const result = (service as any)._extractUpdateChanges(payload, 'TASK');
-      expect(result).toEqual({ title: 'New' });
-    });
-
-    it('should handle MultiEntityPayload wrapping flat format', () => {
-      const payload = {
-        actionPayload: {
-          task: { id: 'task-1', title: 'New' },
-        },
-        entityChanges: [],
-      };
-
-      const result = (service as any)._extractUpdateChanges(payload, 'TASK');
-      expect(result).toEqual({ title: 'New' });
-    });
-
-    it('should return empty object when entity key is not in payload', () => {
-      const payload = { wrongKey: { id: 'task-1', title: 'New' } };
-
-      const result = (service as any)._extractUpdateChanges(payload, 'TASK');
-      expect(result).toEqual({});
     });
   });
 
@@ -8425,10 +9050,11 @@ describe('ConflictResolutionService', () => {
             },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
-      const result = (service as any)._extractEntityFromDeleteOperation(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._extractEntityFromDeleteOperation(conflict);
       expect(result).toEqual(taskEntity);
     });
 
@@ -8449,10 +9075,11 @@ describe('ConflictResolutionService', () => {
             payload: { task: taskEntity },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
-      const result = (service as any)._extractEntityFromDeleteOperation(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._extractEntityFromDeleteOperation(conflict);
       expect(result).toEqual(taskEntity);
     });
   });
@@ -8479,7 +9106,11 @@ describe('ConflictResolutionService', () => {
         localFrontierIsEmpty: boolean;
       },
     ): VectorClockComparison => {
-      return (service as any)._adjustForClockCorruption(comparison, entityKey, ctx);
+      return (TestBed.inject(ConflictDetectionService) as any)._adjustForClockCorruption(
+        comparison,
+        entityKey,
+        ctx,
+      );
     };
 
     describe('when NO corruption suspected (normal case)', () => {
@@ -8699,7 +9330,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localOp],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -8737,7 +9367,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localOp],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -8784,7 +9413,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localOp],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
       mockOperationApplier.applyOperations.and.callFake(async (ops, options) => {
@@ -8822,7 +9450,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(clockError);
@@ -8849,7 +9476,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(checkpointError);
@@ -8870,7 +9496,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(dispatchError);
@@ -8895,7 +9520,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(markAppliedError);
@@ -8923,7 +9547,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(markAppliedError);
@@ -9135,7 +9758,6 @@ describe('ConflictResolutionService', () => {
       const conflict: EntityConflict = {
         entityType: 'TASK',
         entityId: 'task-1',
-        suggestedResolution: 'manual',
         localOps: [
           {
             id: 'local-del',
@@ -9166,7 +9788,9 @@ describe('ConflictResolutionService', () => {
         ],
       };
 
-      const result = (service as any)._convertToLWWUpdatesIfNeeded(conflict);
+      const result = (
+        TestBed.inject(ConflictEntityStateService) as any
+      )._convertToLWWUpdatesIfNeeded(conflict);
 
       expect(result.length).toBe(1);
       expect(result[0].actionType).toBe('[TASK] LWW Update');

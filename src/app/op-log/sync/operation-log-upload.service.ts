@@ -1,9 +1,11 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import {
   planRegularOpsAfterFullStateUpload,
   planUploadLastServerSeqUpdate,
 } from '@sp/sync-core';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
+import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
+import { isDownloadReissuable } from './reorder-conflict.util';
 import { LockService } from './lock.service';
 import {
   Operation,
@@ -17,7 +19,12 @@ import {
   isMultiEntityPayload,
 } from '../core/operation.types';
 import { OpLog } from '../../core/log';
-import { LOCK_NAMES, MAX_OPS_PER_UPLOAD_REQUEST } from '../core/operation-log.const';
+import {
+  LOCK_NAMES,
+  MAX_OPS_PER_UPLOAD_REQUEST,
+  DOWNLOAD_PAGE_SIZE,
+  MAX_DOWNLOAD_ITERATIONS,
+} from '../core/operation-log.const';
 import { chunkArray } from '../../util/chunk-array';
 import {
   OperationSyncCapable,
@@ -33,8 +40,10 @@ import {
   UploadOptions,
 } from '../core/types/sync-results.types';
 import { isRetryableUploadError } from '@sp/sync-providers/http';
-import { getSyncErrorCode, handleStorageQuotaError } from './sync-error-utils';
+import { getSyncErrorCode, isStorageQuotaError } from './sync-error-utils';
+import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import {
+  ClientUpdateRequiredSPError,
   DecryptNoPasswordError,
   EncryptNoPasswordError,
 } from '../core/errors/sync-errors';
@@ -46,13 +55,14 @@ import {
 } from '../../features/config/local-only-sync-settings.util';
 import { isLwwUpdateActionType } from '../core/lww-update-action-types';
 import { StateSnapshotService } from '../backup/state-snapshot.service';
-
-// Re-export for consumers that import from this service
-export type {
-  RejectedOpInfo,
-  UploadResult,
-  UploadOptions,
-} from '../core/types/sync-results.types';
+import { isRebasedTimeDeltaReceipt } from '../persistence/acknowledge-operations.util';
+import { isSyncTimeSpentOp } from './fold-sync-time-spent.util';
+import { RepairOperationService } from '../validation/repair-operation.service';
+import {
+  mayHealRejectedSuperSyncFullState,
+  recordRejectedSuperSyncFullStateHeal,
+} from './super-sync-rejected-full-state-heal';
+import { getRepairSummary } from '../validation/repair-summary.util';
 
 /**
  * Handles uploading local pending operations to remote storage.
@@ -71,6 +81,8 @@ export class OperationLogUploadService {
   private encryptionService = inject(OperationEncryptionService);
   private stateSnapshotService = inject(StateSnapshotService);
   private providerManager = inject(SyncProviderManager);
+  private injector = inject(Injector);
+  private storageQuotaNotice = inject(StorageQuotaNoticeService);
 
   async uploadPendingOps(
     syncProvider: OperationSyncCapable,
@@ -97,6 +109,7 @@ export class OperationLogUploadService {
     let hasMorePiggyback = false;
     let selectedPendingOps: OperationLogEntry[] = [];
     const pendingAcknowledgementSeqs: number[] = [];
+    const pendingAcknowledgementOriginals = new Map<string, Operation>();
     const pendingAcknowledgementSeqSet = new Set<number>();
     const acknowledge = async (seqs: number[]): Promise<void> => {
       if (seqs.length === 0) {
@@ -153,13 +166,28 @@ export class OperationLogUploadService {
         await options.preUploadCallback();
       }
 
+      await this._reseedRejectedFullState(syncProvider, options?.fenceEpoch);
+
       // Fix the pending-op set and the file snapshot under the same operation-log
       // boundary. A task-time action applied by reducers while waiting for this
       // lock remains visible to snapshot projection as an in-flight delta.
       const { pendingOps, localStateSnapshot } = await this.lockService.request(
         LOCK_NAMES.OPERATION_LOG,
         async () => {
-          const capturedPendingOps = await this.opLogStore.getUnsynced();
+          // #10377: a pending note or habit order (or #11139 a cross-section
+          // move) that crossed an applied remote op is reissued first; one
+          // whose reissue had to wait never uploads stale, which a file-based
+          // provider would accept.
+          let capturedPendingOps = await this.opLogStore.getUnsynced();
+          if (capturedPendingOps.some(({ op }) => isDownloadReissuable(op))) {
+            const { created, deferredOpIds } = await this.injector
+              .get(SupersededOperationResolverService)
+              .reissueCrossedPendingReorders();
+            if (created > 0) capturedPendingOps = await this.opLogStore.getUnsynced();
+            capturedPendingOps = capturedPendingOps.filter(
+              ({ op }) => !deferredOpIds.includes(op.id),
+            );
+          }
           return {
             pendingOps: capturedPendingOps,
             localStateSnapshot:
@@ -171,14 +199,9 @@ export class OperationLogUploadService {
       );
       selectedPendingOps = pendingOps;
 
-      const rejectedFullState = await this.opLogStore.getLatestRejectedFullStateOpEntry();
-      const latestActiveFullState = rejectedFullState
-        ? await this.opLogStore.getLatestFullStateOpEntry()
-        : undefined;
-      if (
-        rejectedFullState &&
-        (!latestActiveFullState || latestActiveFullState.seq <= rejectedFullState.seq)
-      ) {
+      const { rejectedFullState, latestActiveFullState, isBlocking } =
+        await this._getRejectedFullStateBarrier();
+      if (rejectedFullState && isBlocking) {
         blockedByRejectedFullState = true;
         OpLog.warn(
           `OperationLogUploadService: Upload remains blocked because rejected ` +
@@ -290,17 +313,38 @@ export class OperationLogUploadService {
       // rollback, which would mark it synced without ever uploading it.
       let lastUploadedFullStateOpSeq: number | undefined;
       let droppedFullStateOnExists = false;
+      // BACKUP_IMPORT is an explicit restore and intentionally wipes remote
+      // history. SYNC_IMPORT only does so when explicitly requested. REPAIR
+      // must never wipe first: the server validates its base sequence so a
+      // concurrent remote edit is rejected instead of destroyed.
+      const isCleanSlateFullStateOp = (entry: OperationLogEntry): boolean | undefined =>
+        entry.op.opType === OpType.BackupImport
+          ? true
+          : entry.op.opType === OpType.SyncImport
+            ? entry.op.syncImportReason === 'FORCE_UPLOAD' || options?.isCleanSlate
+            : false;
+      // A clean-slate op replaces everything on the server with a state that
+      // already contains each full-state op appended before it. Sending those
+      // first let a refusal that is not about them (a full account) block the
+      // very upload that frees it, so they are skipped and marked synced with it.
+      const latestCleanSlateSeq = Math.max(
+        -1,
+        ...fullStateOps.filter(isCleanSlateFullStateOp).map((entry) => entry.seq),
+      );
+      const supersededFullStateSeqs = fullStateOps
+        .filter((entry) => entry.seq < latestCleanSlateSeq)
+        .map((entry) => entry.seq);
+      if (supersededFullStateSeqs.length > 0) {
+        OpLog.normal(
+          `OperationLogUploadService: ${supersededFullStateSeqs.length} pending full-state ` +
+            'op(s) superseded by a clean-slate op; uploading only the latter.',
+        );
+      }
       for (const entry of fullStateOps) {
-        // BACKUP_IMPORT is an explicit restore and intentionally wipes remote
-        // history. SYNC_IMPORT only does so when explicitly requested. REPAIR
-        // must never wipe first: the server validates its base sequence so a
-        // concurrent remote edit is rejected instead of destroyed.
-        const isCleanSlateForOp =
-          entry.op.opType === OpType.BackupImport
-            ? true
-            : entry.op.opType === OpType.SyncImport
-              ? entry.op.syncImportReason === 'FORCE_UPLOAD' || options?.isCleanSlate
-              : false;
+        if (entry.seq < latestCleanSlateSeq) {
+          continue;
+        }
+        const isCleanSlateForOp = isCleanSlateFullStateOp(entry);
         const result = await this._uploadFullStateOpAsSnapshot(
           syncProvider,
           entry,
@@ -308,7 +352,11 @@ export class OperationLogUploadService {
           isCleanSlateForOp,
         );
         if (result.accepted) {
-          await acknowledge([entry.seq]);
+          await acknowledge(
+            entry.seq === latestCleanSlateSeq
+              ? [...supersededFullStateSeqs, entry.seq]
+              : [entry.seq],
+          );
           uploadedCount++;
           if (result.serverSeq !== undefined) {
             await syncProvider.setLastServerSeq(result.serverSeq);
@@ -495,8 +543,71 @@ export class OperationLogUploadService {
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Unknown error';
           OpLog.error(`OperationLogUploadService: Upload failed: ${message}`);
-          handleStorageQuotaError(err);
+          this.storageQuotaNotice.handle(err);
           throw err; // Re-throw to propagate the error
+        }
+
+        const ambiguousDeltas = entries.filter(
+          ({ op }) =>
+            syncProvider.providerMode === 'superSyncOps' &&
+            isSyncTimeSpentOp(op) &&
+            response.results.some(
+              (result) => result.opId === op.id && result.errorCode === 'INVALID_OP_ID',
+            ),
+        );
+        if (ambiguousDeltas.length > 0) {
+          // Conflict resolution can rebase a pending delta after a lost upload
+          // response. Recover only a matching authenticated server receipt;
+          // an id collision or different content must keep the normal error.
+          const originals = new Map<string, Operation>();
+          let sinceSeq = 0;
+          for (let page = 0; page < MAX_DOWNLOAD_ITERATIONS; page++) {
+            const receipt = await syncProvider.downloadOps(
+              sinceSeq,
+              undefined,
+              DOWNLOAD_PAGE_SIZE,
+            );
+            const matches = receipt.ops
+              .map(({ op }) => op)
+              .filter((op) => ambiguousDeltas.some((entry) => entry.op.id === op.id));
+            assertOpsEncryptedWhenExpected(matches, isEncryptionEnabled);
+            const decoded = encryptKey
+              ? await this.encryptionService.decryptOperations(matches, encryptKey)
+              : matches;
+            decoded.forEach((op) => originals.set(op.id, syncOpToOperation(op)));
+            if (!receipt.hasMore || originals.size === ambiguousDeltas.length) break;
+            const nextSeq = receipt.ops.at(-1)?.serverSeq;
+            if (nextSeq === undefined || nextSeq <= sinceSeq)
+              throw new Error('Non-progressing time delta receipt lookup');
+            sinceSeq = nextSeq;
+            if (page === MAX_DOWNLOAD_ITERATIONS - 1)
+              throw new Error('Time delta receipt lookup exceeded the download limit');
+          }
+          const recovered = ambiguousDeltas.filter(({ op }) => {
+            const original = originals.get(op.id);
+            return original && isRebasedTimeDeltaReceipt(op, original);
+          });
+          if (recovered.length > 0) {
+            if (options?.deferAcknowledgement) {
+              for (const { op } of recovered)
+                pendingAcknowledgementOriginals.set(op.id, originals.get(op.id)!);
+            } else {
+              await this.lockService.request(LOCK_NAMES.OPERATION_LOG, async () => {
+                this.providerManager.assertSyncEpochUnchanged(
+                  options?.fenceEpoch,
+                  'time delta receipt',
+                );
+                await this.opLogStore.markSynced(
+                  recovered.map(({ seq }) => seq),
+                  originals,
+                );
+              });
+            }
+            const recoveredIds = new Set(recovered.map(({ op }) => op.id));
+            response.results = response.results.map((result) =>
+              recoveredIds.has(result.opId) ? { ...result, accepted: true } : result,
+            );
+          }
         }
 
         // Mark successfully accepted ops as synced
@@ -653,7 +764,13 @@ export class OperationLogUploadService {
       ...(blockedByRejectedFullState ? { blockedByRejectedFullState: true } : {}),
       ...(fullStateUploadDeferred ? { fullStateUploadDeferred: true } : {}),
       ...(options?.deferAcknowledgement
-        ? { selectedPendingOps, pendingAcknowledgementSeqs }
+        ? {
+            selectedPendingOps,
+            pendingAcknowledgementSeqs,
+            ...(pendingAcknowledgementOriginals.size > 0
+              ? { pendingAcknowledgementOriginals }
+              : {}),
+          }
         : {}),
     };
   }
@@ -844,13 +961,141 @@ export class OperationLogUploadService {
       );
       return response;
     } catch (err) {
+      // The server refused this app version, not this op: turning the error into
+      // a result would classify the full-state op as rejected. Re-throw, as for
+      // a missing encryption key, so it stays pending until the app is updated.
+      if (err instanceof ClientUpdateRequiredSPError) {
+        throw err;
+      }
       const message = err instanceof Error ? err.message : 'Unknown error';
       OpLog.error(`OperationLogUploadService: Snapshot upload failed: ${message}`);
-      handleStorageQuotaError(err);
+      this.storageQuotaNotice.handle(err);
+      // #11344/#11352: a file-based remote is plain storage. It cannot judge a
+      // snapshot: the adapter returns its only verdict (REPAIR_STALE) as a
+      // result. A thrown error (auth, permission, a network message the
+      // retryable patterns miss, a target switch) says nothing about the op.
+      // Classifying it as rejected made the snapshot a permanent upload barrier,
+      // so re-throw: the op stays pending and the error reaches the user.
+      const isRetryable = isRetryableUploadError(err instanceof Error ? err : message);
+      if (syncProvider.providerMode === 'fileSnapshotOps' && !isRetryable) {
+        throw err;
+      }
+
+      // A full account is not a verdict on this op either. As a rejection it
+      // let the sync end IN_SYNC with nothing uploaded; re-thrown, as on the
+      // regular-op path, the sync reports the error and the op stays pending.
+      if (isStorageQuotaError(err)) {
+        throw err;
+      }
 
       const errorCode = getSyncErrorCode(err) ?? this._getLegacyErrorCode(message);
 
+      // SuperSync judges a snapshot in the reply body (`accepted: false`), with
+      // a structured errorCode on a non-2xx reply, or with a bare HTTP 400
+      // (validation, decompression). Any other thrown error (rejected token, a
+      // proxy's 404/413/52x, an HTML or malformed body, missing credentials)
+      // says nothing about the op, and a rejected full-state op blocks every
+      // later upload for good. Re-throw so the op stays pending and the error
+      // reaches the user. A 400 stays a rejection: it is deterministic for this
+      // op, and a pending op would also block a newer full-state op (Force
+      // Upload) queued behind it.
+      if (errorCode === undefined && !isRetryable && !/^HTTP 400\b/.test(message)) {
+        throw err;
+      }
+
       return { accepted: false, error: message, errorCode };
+    }
+  }
+
+  /**
+   * The newest rejected local full-state op blocks uploads until a newer
+   * full-state op (higher local seq) supersedes it.
+   */
+  private async _getRejectedFullStateBarrier(): Promise<{
+    rejectedFullState?: OperationLogEntry;
+    latestActiveFullState?: OperationLogEntry;
+    isBlocking: boolean;
+  }> {
+    const rejectedFullState = await this.opLogStore.getLatestRejectedFullStateOpEntry();
+    if (!rejectedFullState) {
+      return { isBlocking: false };
+    }
+    const latestActiveFullState = await this.opLogStore.getLatestFullStateOpEntry();
+    return {
+      rejectedFullState,
+      latestActiveFullState,
+      isBlocking:
+        !latestActiveFullState || latestActiveFullState.seq <= rejectedFullState.seq,
+    };
+  }
+
+  /**
+   * #11352: a file-based remote is plain storage and never rejects a full-state
+   * op on its merits (its only verdict, REPAIR_STALE, is rebased, not kept as a
+   * rejection). A rejection found here is a misclassified upload error from an
+   * older version (#11344), and without a newer full-state op it blocks every
+   * later upload for good. Replace it with a REPAIR of the current state, which
+   * includes every later local change and every remote op applied since. The
+   * adapter writes a REPAIR only on the remote rev this client last downloaded
+   * and applied, so a remote that moved on is not overwritten: it answers
+   * REPAIR_STALE and the shared rebase path downloads first.
+   * A rejected BACKUP_IMPORT or SYNC_IMPORT becomes a REPAIR too: its result is
+   * already in the local state, but receivers replay concurrent work on top
+   * instead of dropping it, since the import never reached them as one.
+   *
+   * #11671: SuperSync can reject a snapshot on its merits, but versions before
+   * v20.1.0 also marked unrelated upload failures as rejections. It heals the
+   * same way, once per device (see super-sync-rejected-full-state-heal.ts), and
+   * only on a server that checks a REPAIR's base sequence, so a REPAIR built on
+   * a stale cursor is answered REPAIR_STALE instead of overwriting newer data.
+   */
+  private async _reseedRejectedFullState(
+    syncProvider: OperationSyncCapable,
+    fenceEpoch: number | undefined,
+  ): Promise<void> {
+    const { rejectedFullState, isBlocking } = await this._getRejectedFullStateBarrier();
+    if (!rejectedFullState || !isBlocking) {
+      return;
+    }
+    const isSuperSync = syncProvider.providerMode === 'superSyncOps';
+    if (isSuperSync && syncProvider.supportsCausalRepairSnapshots?.() !== true) {
+      OpLog.warn(
+        'OperationLogUploadService: Not healing the rejected full-state op; ' +
+          'the server has not confirmed causal REPAIR support in this sync.',
+      );
+      return;
+    }
+    if (isSuperSync && !mayHealRejectedSuperSyncFullState(rejectedFullState.op.id)) {
+      return;
+    }
+    const lastServerSeq = await syncProvider.getLastServerSeq();
+    // On a first connect, ServerMigrationService (run just before) owns this op:
+    // it seeds again, or the user declined to overwrite a non-empty remote (#11344).
+    if (
+      lastServerSeq === 0 &&
+      rejectedFullState.op.syncImportReason === 'SERVER_MIGRATION'
+    ) {
+      return;
+    }
+    this.providerManager.assertSyncEpochUnchanged(
+      fenceEpoch,
+      'rejected full-state reseed',
+    );
+    OpLog.warn(
+      `OperationLogUploadService: Rejected ${rejectedFullState.op.opType} ` +
+        `${rejectedFullState.op.id} blocks uploads; replacing it with a ` +
+        'REPAIR of the current state.',
+    );
+    await this.injector.get(RepairOperationService).rebaseStaleRepair({
+      staleRepairOpId: rejectedFullState.op.id,
+      repairSummary:
+        getRepairSummary(rejectedFullState.op.payload) ??
+        RepairOperationService.createEmptyRepairSummary(),
+      clientId: rejectedFullState.op.clientId,
+      repairBaseServerSeq: lastServerSeq,
+    });
+    if (isSuperSync) {
+      recordRejectedSuperSyncFullStateHeal(rejectedFullState.op.id);
     }
   }
 

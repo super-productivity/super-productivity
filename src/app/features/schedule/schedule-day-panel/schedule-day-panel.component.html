@@ -1,25 +1,82 @@
-<div
-  #dropZone
-  class="schedule-day-drop-zone"
-  (pointerenter)="onDragMove($event)"
-  (mousemove)="onDragMove($event)"
-  (touchmove)="onDragMove($event)"
->
-  @if (hasNoEvents()) {
-    <div class="empty-state">
-      <div class="empty-state-text">
-        {{ T.F.SCHEDULE.DROP_TASKS_HERE_TO_SCHEDULE | translate }}
-      </div>
-    </div>
+<div class="schedule-day-drop-zone">
+  @if (currentPage(); as current) {
+    <swipe-pager
+      #pager
+      [prev]="prevPage() ?? null"
+      [current]="current"
+      [next]="nextPage() ?? null"
+      [trackKey]="pageKey"
+      [isEnabled]="isInBottomSheet && !isDragging()"
+      [(isWarm)]="isPagerWarm"
+      (navigate)="onPagerNavigate($event)"
+    >
+      <ng-template
+        [swipePagerPage]="current"
+        let-page
+        let-isCurrent="isCurrent"
+      >
+        <!-- The bottom sheet covers the task list this hint is about -->
+        @if (page.hasNoEvents && !isInBottomSheet) {
+          <div class="empty-state-anchor">
+            <div class="empty-state">
+              <div class="empty-state-text">
+                {{ T.F.SCHEDULE.DROP_TASKS_HERE_TO_SCHEDULE | translate }}
+              </div>
+              @if (isCurrent && !boardsService.isAllTasksListOpen()) {
+                <button
+                  class="empty-state-btn"
+                  mat-button
+                  color="primary"
+                  (click)="boardsService.openAllTasksList()"
+                >
+                  {{ T.F.SCHEDULE.SHOW_ALL_TASKS | translate }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+        <schedule-week
+          [isInPanel]="true"
+          [events]="page.events"
+          [beyondBudget]="page.beyondBudget"
+          [trays]="page.trays"
+          [daysToShow]="page.daysToShow"
+          [todayDateStr]="todayDateStr()"
+          [workStartEnd]="workStartEnd() || null"
+          [currentTimeRow]="page.day === todayDateStr() ? currentTimeRow() : null"
+          [isTaskDragActive]="isCurrent && isDragging()"
+          [deadlineTasksByDay]="deadlineTasksByDay()"
+        >
+          <button
+            weekHeaderStart
+            mat-icon-button
+            [disabled]="page.day === todayDateStr()"
+            [attr.aria-label]="T.F.SCHEDULE.PREVIOUS_DAY | translate"
+            [matTooltip]="T.F.SCHEDULE.PREVIOUS_DAY | translate"
+            (click)="pager.go(-1)"
+          >
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          <button
+            weekHeaderEnd
+            mat-icon-button
+            [attr.aria-label]="T.F.SCHEDULE.NEXT_DAY | translate"
+            [matTooltip]="T.F.SCHEDULE.NEXT_DAY | translate"
+            (click)="pager.go(1)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+          <!-- On every day, so a task can also be placed on a later one, and on
+               the neighbouring pages too, so their grids line up while swiping. -->
+          @if (overdueTasks().length) {
+            <schedule-day-overdue
+              weekHeaderBelow
+              [tasks]="overdueTasks()"
+              [(isExpanded)]="isOverdueExpanded"
+            ></schedule-day-overdue>
+          }
+        </schedule-week>
+      </ng-template>
+    </swipe-pager>
   }
-  <schedule-week
-    #scheduleWeek
-    [isInPanel]="true"
-    [events]="events()"
-    [beyondBudget]="beyondBudget()"
-    [daysToShow]="daysToShow()"
-    [workStartEnd]="workStartEnd() || null"
-    [currentTimeRow]="currentTimeRow()"
-    [isTaskDragActive]="isDragging()"
-  ></schedule-week>
 </div>

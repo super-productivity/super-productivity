@@ -16,6 +16,9 @@ plugin.log.info('Automation plugin initialized');
 
 const automationManager = new AutomationManager(plugin);
 
+// Stop the time-based rule check when the plugin is disabled or reloaded
+plugin.onUnload?.(() => automationManager.destroy());
+
 // Hook into task creation
 plugin.registerHook('taskCreated' as any, (payload: TaskCreatedPayload) => {
   if (!payload.task) {
@@ -70,6 +73,10 @@ plugin.registerHook('currentTaskChange' as any, (payload: CurrentTaskChangePaylo
     automationManager.onTaskEvent({ type: 'taskStarted', task: current });
   }
 });
+
+// Rules also change through sync. Returning the promise makes the host finish the
+// reload before it notifies the rules UI, which then fetches the new list.
+plugin.registerHook('persistedDataChanged' as any, () => automationManager.reloadRules());
 
 // Register UI commands
 if (plugin.onMessage) {

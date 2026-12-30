@@ -20,7 +20,7 @@ import { createViewEntriesForDay } from './create-view-entries-for-day';
 import { msLeftToday } from '../../../util/ms-left-today';
 import { getTasksWithinAndBeyondBudget } from './get-tasks-within-and-beyond-budget';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
-import { selectTaskRepeatCfgsForExactDay } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { getTaskRepeatCfgsForExactDayCached } from '../../task-repeat-cfg/store/get-task-repeat-cfgs-for-exact-day-cached.util';
 import { Log } from '../../../core/log';
 
 type ScheduleFlowTask = TaskWithoutReminder | TaskWithPlannedForDayIndication;
@@ -33,9 +33,12 @@ export const createScheduleDays = (
   blockerBlocksDayMap: BlockedBlockByDayMap,
   workStartEndCfg: ScheduleWorkStartEndCfg | undefined,
   now: number,
-  realNow?: number, // Actual current time for determining "current week"
+  realNow?: number, // Actual current time for identifying today's column and current week
+  // Date.getDay() numbers (0 = Sunday) that work overflowing an earlier day
+  // skips (#9418). Empty = flow onto every day.
+  weekendDays: number[] = [],
 ): ScheduleDay[] => {
-  let viewEntriesPushedToNextDay: SVEEntryForNextDay[];
+  let viewEntriesPushedToNextDay: SVEEntryForNextDay[] = [];
   let flowTasksLeftAfterDay: ScheduleFlowTask[] = nonScheduledTasks.map((task) => {
     if (task.timeEstimate === 0 && task.timeSpent === 0) {
       return {
@@ -56,6 +59,13 @@ export const createScheduleDays = (
   const currentWeekEnd = new Date(todayMidnight);
   currentWeekEnd.setDate(currentWeekEnd.getDate() + 7);
   const currentWeekEndTime = currentWeekEnd.getTime();
+  const todayIndex = dayDates.findIndex((dayDate) => {
+    const dayStartDate = dateStrToUtcDate(dayDate);
+    dayStartDate.setHours(0, 0, 0, 0);
+    return dayStartDate.getTime() === todayStart;
+  });
+  const nowDayIndex = todayIndex >= 0 ? todayIndex : 0;
+  const nowForDisplayedDay = todayIndex >= 0 ? actualNow : now;
 
   // Check if the first day is within the current week
   // If not, filter out unscheduled tasks before processing any days
@@ -96,13 +106,20 @@ export const createScheduleDays = (
     const isInCurrentWeek =
       dayStartTime >= todayStart && dayStartTime < currentWeekEndTime;
 
-    let startTime = i == 0 ? now : dayStartTime;
+    // Only entries pushed past an earlier day's end (untimed repeat
+    // projections split by blockers) wait for the next work day. Work put on
+    // this day (dueDay, planner, repeats due) still lands, and nothing is
+    // pushed into day 0, so today's tasks never vanish on a weekend.
+    const isDayOff = weekendDays.includes(dayStartDate.getDay());
+
+    const nowForDay = i === nowDayIndex ? nowForDisplayedDay : now;
+    let startTime = i === nowDayIndex ? nowForDay : dayStartTime;
     if (workStartEndCfg && isWorkStartTimeUsable) {
       const startTimeToday = getDateTimeFromClockString(
         workStartEndCfg.startTime,
         dateStrToUtcDate(dayDate),
       );
-      if (startTimeToday > now) {
+      if (startTimeToday > nowForDay) {
         startTime = startTimeToday;
       }
     }
@@ -112,18 +129,16 @@ export const createScheduleDays = (
     // i === 0) only agrees with dayDate while day 0 contains now -- an
     // invariant month view breaks, since its day 0 is the first grid cell and
     // usually lands in the previous month.
-    const nonScheduledRepeatCfgsDueOnDay = selectTaskRepeatCfgsForExactDay.projector(
+    const nonScheduledRepeatCfgsDueOnDay = getTaskRepeatCfgsForExactDayCached(
       unScheduledTaskRepeatCfgs,
-      {
-        dayDate: dayStartTime,
-      },
+      dayStartTime,
     );
 
     const blockerBlocksForDay = blockerBlocksDayMap[dayDate] || [];
 
     const nonScheduledBudgetForDay = getBudgetLeftForDay(
       blockerBlocksForDay,
-      i === 0 ? now : undefined,
+      i === nowDayIndex ? nowForDisplayedDay : undefined,
     );
 
     let viewEntries: SVE[] = [];
@@ -183,13 +198,15 @@ export const createScheduleDays = (
         )
       : nonScheduledRepeatCfgsDueOnDay;
 
+    const entriesCarriedPastDayOff = isDayOff ? viewEntriesPushedToNextDay : [];
+
     viewEntries = createViewEntriesForDay(
       dayDate,
       startTime,
       repeatCfgsToProjectForDay,
       within,
       blockerBlocksForDay,
-      viewEntriesPushedToNextDay,
+      isDayOff ? [] : viewEntriesPushedToNextDay,
     );
     beyondBudgetTasks = dayAssignedBeyondBudgetTasks;
     // For the current week (days within 7 days from today), include all tasks including unscheduled ones
@@ -207,7 +224,7 @@ export const createScheduleDays = (
     ]);
 
     const viewEntriesToRenderForDay: SVE[] = [];
-    viewEntriesPushedToNextDay = [];
+    viewEntriesPushedToNextDay = [...entriesCarriedPastDayOff];
     viewEntries.forEach((entry) => {
       const taskId = getEntryTaskId(entry);
       if (taskId && overBudgetTaskIds.has(taskId)) {
@@ -410,7 +427,7 @@ const uniqueTasksById = <T extends ScheduleFlowTask>(tasks: T[]): T[] => {
   });
 };
 
-const getBudgetLeftForDay = (
+export const getBudgetLeftForDay = (
   blockerBlocksForDay: BlockedBlock[],
   nowIfToday?: number,
 ): number => {

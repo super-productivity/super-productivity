@@ -1,11 +1,14 @@
+import { isTaskSnapshotUnchangedByContent } from './time-preserving-task-snapshot.util';
 import {
-  buildMergedFieldDiffs,
   hasOpaqueChanges,
   isAdditiveTimeOp,
+  isCommutingTimeDeltaCrossing,
   isDisjointMergeEligible,
+  isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
-  MergeSideMeta,
-  noiseTiebreakSide,
+  TIMELESS_OPAQUE_TASK_ACTIONS,
+  touchesCrossEntityTaskFields,
+  writesNoTaskTime,
 } from './conflict-disjoint-merge.util';
 import { ActionType, EntityType, OpType, Operation } from '../core/operation.types';
 
@@ -39,6 +42,23 @@ const convertToSubTaskOp = (over: Partial<Operation> = {}): Operation =>
   });
 
 const DAY = '2026-09-12';
+
+/** Production-shaped convertToMainTask op: the whole subtask before it. */
+const promoteOp = (props: Record<string, unknown> = {}): Operation =>
+  op({
+    id: 'promote',
+    actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+    payload: {
+      actionPayload: {
+        task: { id: 'task-1', title: 'Old', parentId: 'P', tagIds: [], timeSpent: 5 },
+        parentTagIds: [],
+        isPlanForToday: false,
+        today: DAY,
+        ...props,
+      },
+      entityChanges: [],
+    },
+  });
 
 /**
  * Production-shaped syncTimeSpent op as a DIRECT write captures it: the
@@ -330,6 +350,31 @@ describe('conflict-disjoint-merge.util', () => {
       ).toBe(false);
     });
 
+    it('treats two syncTimeSpent deltas as commuting even when one side also renamed (#10214)', () => {
+      expect(
+        isDisjointMergeEligible({
+          localOps: [syncTimeSpentOp(), titleEdit],
+          remoteOps: [deferredSyncTimeSpentOp({ clientId: 'B' })],
+          payloadKey: 'task',
+          entityId: 'task-1',
+        }),
+      ).toBe(true);
+    });
+
+    it('still treats a delta as overlapping an absolute write on a side that also has a delta (#10214)', () => {
+      expect(
+        isDisjointMergeEligible({
+          localOps: [
+            syncTimeSpentOp(),
+            op({ payload: { task: { id: 'task-1', timeSpentOnDay: { [DAY]: 1 } } } }),
+          ],
+          remoteOps: [syncTimeSpentOp({ clientId: 'B' })],
+          payloadKey: 'task',
+          entityId: 'task-1',
+        }),
+      ).toBe(false);
+    });
+
     it('keeps a removeTimeSpent delta ineligible (opaque, whole-entity LWW)', () => {
       expect(
         isDisjointMergeEligible({
@@ -365,138 +410,541 @@ describe('conflict-disjoint-merge.util', () => {
     });
   });
 
-  describe('noiseTiebreakSide', () => {
-    it('picks the greater-timestamp side (local newer)', () => {
-      expect(
-        noiseTiebreakSide(
-          { timestamp: 2000, clientId: 'A' },
-          { timestamp: 1000, clientId: 'Z' },
-        ),
-      ).toBe('local');
+  // #10421, #10408: a resolution row is opaque, but a time-only side commutes
+  // with one that writes no time. Only the row's keys are read.
+  describe('isCommutingTimeDeltaCrossing (resolution rows)', () => {
+    const row = (
+      actionPayload: Record<string, unknown>,
+      extra: Record<string, unknown> = {},
+    ): Operation =>
+      op({
+        id: 'row',
+        actionType: '[TASK] LWW Update' as ActionType,
+        clientId: 'B',
+        payload: { actionPayload, entityChanges: [], lwwUpdateMode: 'patch', ...extra },
+      });
+    const commutes = (localOps: Operation[], remoteOps: Operation[]): boolean =>
+      isCommutingTimeDeltaCrossing({
+        localOps,
+        remoteOps,
+        payloadKey: 'task',
+        entityId: 'task-1',
+      });
+
+    it('is true for time deltas beside a row that writes no time', () => {
+      const notesRow = row({ id: 'task-1', notes: 'B' });
+      expect(commutes([syncTimeSpentOp()], [notesRow])).toBe(true);
+      expect(commutes([syncTimeSpentOp(), deferredSyncTimeSpentOp()], [notesRow])).toBe(
+        true,
+      );
     });
 
-    it('picks the greater-timestamp side (remote newer)', () => {
-      expect(
-        noiseTiebreakSide(
-          { timestamp: 1000, clientId: 'Z' },
-          { timestamp: 2000, clientId: 'A' },
-        ),
-      ).toBe('remote');
+    it('commutes a delta with mixed retained timeless patches and deltas in both directions', () => {
+      const timeless = row({ id: 'task-1', title: 'B' });
+      const rename = op({ payload: { task: { id: 'task-1', changes: { notes: 'A' } } } });
+      const mixed = [timeless, rename, deferredSyncTimeSpentOp()];
+      expect(commutes([syncTimeSpentOp()], mixed)).toBeTrue();
+      expect(commutes(mixed, [syncTimeSpentOp()])).toBeTrue();
     });
 
-    // The equal-timestamp branch: falls back to the greater clientId. This is the
-    // cross-client determinism guarantee — without it two clients could pick
-    // different noise values and diverge.
-    it('breaks an equal-timestamp tie by the greater clientId (local wins)', () => {
-      expect(
-        noiseTiebreakSide(
-          { timestamp: 1000, clientId: 'B' },
-          { timestamp: 1000, clientId: 'A' },
-        ),
-      ).toBe('local');
+    it('does not commute non-time writes on both sides just because one also tracks time', () => {
+      const local = [syncTimeSpentOp(), row({ id: 'task-1', title: 'A' })];
+      const remote = [row({ id: 'task-1', title: 'B' })];
+      expect(commutes(local, remote)).toBeFalse();
+      expect(commutes(remote, local)).toBeFalse();
+      const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'B' } } } });
+      expect(commutes(local, [rename])).toBeFalse();
+      expect(commutes([rename], local)).toBeFalse();
     });
 
-    it('breaks an equal-timestamp tie by the greater clientId (remote wins)', () => {
+    it('reads only keys of a timeless patch when it commutes with a remote delta', () => {
+      const fields = {
+        id: 'task-1',
+        get title(): string {
+          throw new Error('row value read');
+        },
+      };
       expect(
-        noiseTiebreakSide(
-          { timestamp: 1000, clientId: 'A' },
-          { timestamp: 1000, clientId: 'B' },
-        ),
-      ).toBe('remote');
+        commutes([row(fields), deferredSyncTimeSpentOp()], [syncTimeSpentOp()]),
+      ).toBeTrue();
     });
 
-    it('is fully symmetric on equal timestamps: both clients pick the SAME physical side', () => {
-      // X and Y differ only by clientId. Whichever side X is passed as, the result
-      // must always point at the SAME side (the greater clientId, Y here).
-      const x: MergeSideMeta = { timestamp: 1000, clientId: 'A' };
-      const y: MergeSideMeta = { timestamp: 1000, clientId: 'B' };
-      // Client 1 sees X local / Y remote → picks remote (= Y).
-      expect(noiseTiebreakSide(x, y)).toBe('remote');
-      // Client 2 sees Y local / X remote → picks local (= Y).
-      expect(noiseTiebreakSide(y, x)).toBe('local');
+    for (const unsafe of [
+      { actionPayload: { timeSpent: 0 } },
+      { actionPayload: { title: 'B' }, clearedFields: ['timeSpentOnDay'] },
+      { actionPayload: { title: 'B' }, lwwUpdateMode: 'replace' },
+    ]) {
+      it(`refuses mixed source history with ${JSON.stringify(unsafe)} in both directions`, () => {
+        const mixed = [row({}, unsafe), deferredSyncTimeSpentOp()];
+        expect(commutes(mixed, [syncTimeSpentOp()])).toBeFalse();
+        expect(commutes([syncTimeSpentOp()], mixed)).toBeFalse();
+      });
+    }
+
+    // `setOne` rewrites every field, so a replace row writes time whatever
+    // keys it carries.
+    it('is false for any replace row', () => {
+      expect(
+        commutes(
+          [syncTimeSpentOp()],
+          [row({ id: 'task-1', title: 'T' }, { lwwUpdateMode: 'replace' })],
+        ),
+      ).toBe(false);
     });
 
-    it('defaults to local when both identity components are equal', () => {
+    it('is false for a row that writes or clears a time field', () => {
+      expect(commutes([syncTimeSpentOp()], [row({ id: 'task-1', timeSpent: 0 })])).toBe(
+        false,
+      );
       expect(
-        noiseTiebreakSide(
-          { timestamp: 1000, clientId: 'A' },
-          { timestamp: 1000, clientId: 'A' },
+        commutes([syncTimeSpentOp()], [row({ id: 'task-1', timeSpentOnDay: {} })]),
+      ).toBe(false);
+      expect(
+        commutes(
+          [syncTimeSpentOp()],
+          [row({ id: 'task-1', notes: 'B' }, { clearedFields: ['timeSpentOnDay'] })],
         ),
-      ).toBe('local');
+      ).toBe(false);
+    });
+
+    it('is false unless the local side is only time deltas', () => {
+      const notesRow = row({ id: 'task-1', notes: 'B' });
+      const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'A' } } } });
+      expect(commutes([syncTimeSpentOp(), rename], [notesRow])).toBe(false);
+      expect(commutes([removeTimeSpentOp()], [notesRow])).toBe(false);
+    });
+
+    it('is false for a row of several entities or of another task', () => {
+      expect(
+        commutes(
+          [syncTimeSpentOp()],
+          [{ ...row({ id: 'task-1', notes: 'B' }), entityIds: ['task-1', 'task-2'] }],
+        ),
+      ).toBe(false);
+      expect(
+        commutes(
+          [syncTimeSpentOp()],
+          [{ ...row({ id: 'task-2', notes: 'B' }), entityId: 'task-2' }],
+        ),
+      ).toBe(false);
     });
   });
 
-  describe('buildMergedFieldDiffs', () => {
-    const localMeta: MergeSideMeta = { timestamp: 1000, clientId: 'A' };
-    const remoteMeta: MergeSideMeta = { timestamp: 2000, clientId: 'B' };
-
-    it('captures each side verbatim and attributes disjoint real fields to their side', () => {
-      const diffs = buildMergedFieldDiffs(
-        { title: 'Local' },
-        { notes: 'Remote' },
-        localMeta,
-        remoteMeta,
-      );
-
-      expect(diffs).toContain({
-        field: 'title',
-        localVal: 'Local',
-        remoteVal: undefined,
-        localChanged: true,
-        remoteChanged: false,
-        pickedSide: 'local',
+  describe('isCommutingTimeDeltaCrossing (timeless ops, #10378)', () => {
+    /** Production-shaped auto-plan op that tracking an unscheduled task emits. */
+    const planOp = (over: Partial<Operation> = {}): Operation =>
+      op({
+        actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+        entityId: undefined,
+        entityIds: ['task-1'],
+        payload: {
+          actionPayload: { taskIds: ['task-1'], today: DAY, startOfNextDayDiffMs: 0 },
+          entityChanges: [],
+        },
+        ...over,
       });
-      expect(diffs).toContain({
-        field: 'notes',
-        localVal: undefined,
-        remoteVal: 'Remote',
-        localChanged: false,
-        remoteChanged: true,
-        pickedSide: 'remote',
+    const commutes = (localOps: Operation[], remoteOps: Operation[]): boolean =>
+      isCommutingTimeDeltaCrossing({
+        localOps,
+        remoteOps,
+        payloadKey: 'task',
+        entityId: 'task-1',
       });
-      expect(diffs.length).toBe(2);
+
+    it('is true for time deltas beside a tick of the other device, in both directions', () => {
+      const tick = [planOp({ id: 'plan' }), syncTimeSpentOp({ id: 'delta' })];
+      expect(commutes(tick, [syncTimeSpentOp({ id: 'remote' })])).toBe(true);
+      expect(commutes([syncTimeSpentOp({ id: 'local' })], tick)).toBe(true);
+      expect(commutes([deferredSyncTimeSpentOp()], [planOp()])).toBe(true);
     });
 
-    it('resolves a field changed on BOTH sides (only noise can be) via the timestamp tiebreak', () => {
-      const diffs = buildMergedFieldDiffs(
-        { modified: 1111 },
-        { modified: 2222 },
-        localMeta, // ts 1000
-        remoteMeta, // ts 2000 → newer wins
-      );
-
-      expect(diffs.length).toBe(1);
-      expect(diffs[0]).toEqual({
-        field: 'modified',
-        localVal: 1111,
-        remoteVal: 2222,
-        localChanged: true,
-        remoteChanged: true,
-        pickedSide: 'remote',
+    it('is true beside a project move, which writes projectId only (#11685)', () => {
+      const move = op({
+        actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', projectId: 'P-old', timeSpent: 5, timeSpentOnDay: {} },
+            targetProjectId: 'P-new',
+          },
+          entityChanges: [],
+        },
       });
+      expect(mergeChangedFields([move], 'task', 'task-1')).toEqual({
+        projectId: 'P-new',
+      });
+      expect(writesNoTaskTime(move, 'task', 'task-1')).toBe(true);
+      expect(commutes([syncTimeSpentOp()], [move])).toBe(true);
+      expect(commutes([move], [syncTimeSpentOp()])).toBe(true);
+      expect(touchesCrossEntityTaskFields([move], 'task', 'task-1')).toBe(true);
     });
 
-    it('resolves a both-sides field by clientId when timestamps are equal', () => {
-      const diffs = buildMergedFieldDiffs(
-        { modified: 1111 },
-        { modified: 2222 },
-        { timestamp: 1000, clientId: 'B' }, // greater clientId → local wins
-        { timestamp: 1000, clientId: 'A' },
+    it('is true beside a title shortcut unless it types time spent', () => {
+      const typed = (taskChanges: Record<string, unknown>): Operation =>
+        op({
+          actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+          payload: {
+            actionPayload: { task: { id: 'task-1', timeSpent: 5 }, taskChanges },
+            entityChanges: [],
+          },
+        });
+      expect(commutes([syncTimeSpentOp()], [typed({ tagIds: ['t'] })])).toBe(true);
+      expect(commutes([typed({ timeEstimate: 5 })], [syncTimeSpentOp()])).toBe(true);
+      expect(
+        commutes([syncTimeSpentOp()], [typed({ timeSpentOnDay: { ['2026-12-22']: 5 } })]),
+      ).toBe(false);
+    });
+
+    it('is true beside a promoted subtask', () => {
+      expect(commutes([syncTimeSpentOp()], [promoteOp()])).toBe(true);
+      expect(commutes([promoteOp()], [syncTimeSpentOp()])).toBe(true);
+    });
+
+    it('is true beside scheduling for a time, which carries the old task', () => {
+      const schedule = op({
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: {
+              id: 'task-1',
+              title: 'T',
+              timeSpent: 5,
+              timeSpentOnDay: { [DAY]: 5 },
+            },
+            dueWithTime: 1,
+          },
+          entityChanges: [],
+        },
+      });
+      expect(commutes([syncTimeSpentOp()], [schedule])).toBe(true);
+      expect(commutes([schedule], [syncTimeSpentOp()])).toBe(true);
+      // The day of a provider's issue arrives as an ordinary update.
+      const plan = op({ payload: { task: { id: 'task-1', changes: { dueDay: DAY } } } });
+      expect(commutes([schedule, syncTimeSpentOp()], [plan])).toBe(false);
+    });
+
+    it('is true beside a readable edit that writes no time field', () => {
+      const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'A' } } } });
+      expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), rename])).toBe(true);
+    });
+
+    // Both sides hold a non-delta op, so the plans still meet in a conflict.
+    it('is false when neither side is only time deltas', () => {
+      const tick = [planOp({ id: 'plan' }), syncTimeSpentOp({ id: 'delta' })];
+      expect(commutes(tick, [planOp({ id: 'remote-plan' })])).toBe(false);
+    });
+
+    it('is false beside an op that writes or may write time', () => {
+      const timeEdit = op({
+        payload: { task: { id: 'task-1', changes: { timeSpentOnDay: { [DAY]: 1 } } } },
+      });
+      const rounding = op({
+        actionType: '[Task] RoundTimeSpentForDay' as ActionType,
+        entityId: undefined,
+        entityIds: ['task-1'],
+        payload: { actionPayload: { day: DAY, taskIds: ['task-1'] }, entityChanges: [] },
+      });
+      expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), timeEdit])).toBe(
+        false,
       );
-
-      expect(diffs[0].pickedSide).toBe('local');
+      expect(commutes([syncTimeSpentOp()], [rounding])).toBe(false);
+      expect(commutes([syncTimeSpentOp()], [convertToSubTaskOp()])).toBe(false);
+      expect(commutes([syncTimeSpentOp()], [removeTimeSpentOp()])).toBe(false);
+      expect(commutes([syncTimeSpentOp()], [op({ opType: OpType.Delete })])).toBe(false);
     });
 
-    it('returns an empty array when neither side changed anything', () => {
-      expect(buildMergedFieldDiffs({}, {}, localMeta, remoteMeta)).toEqual([]);
+    it('is false for a plan of several tasks or of another task', () => {
+      const bulk = planOp({
+        entityIds: ['task-1', 'task-2'],
+        payload: {
+          actionPayload: { taskIds: ['task-1', 'task-2'], today: DAY },
+          entityChanges: [],
+        },
+      });
+      expect(commutes([syncTimeSpentOp()], [bulk])).toBe(false);
+      expect(writesNoTaskTime(planOp({ entityIds: ['task-2'] }), 'task', 'task-1')).toBe(
+        false,
+      );
+    });
+
+    // A replace row rewrites every field; rows keep their own rule above.
+    it('never reads an LWW row as timeless', () => {
+      const replaceRow = op({
+        actionType: '[TASK] LWW Update' as ActionType,
+        payload: {
+          actionPayload: { id: 'task-1', title: 'T' },
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+        },
+      });
+      expect(writesNoTaskTime(replaceRow, 'task', 'task-1')).toBe(false);
+      expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), replaceRow])).toBe(
+        false,
+      );
     });
   });
 
-  // ── cleared fields (#9776): `changes: { field: undefined }` + out-of-band
-  // `clearedFields`. The author's op keeps the undefined key (structured clone);
-  // the same op after a JSON wire round-trip loses it. Both shapes must extract
-  // the IDENTICAL field set, or the author merges while the receiver falls back
-  // to whole-entity LWW — silent divergence on the same conflict. ──────────────
+  describe('isPlanForTodayBesideDisjointUpdates (#11883)', () => {
+    const planOp = (over: Partial<Operation> = {}): Operation =>
+      op({
+        id: 'plan',
+        actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+        entityId: undefined,
+        entityIds: ['task-1'],
+        payload: {
+          actionPayload: { taskIds: ['task-1'], today: DAY, startOfNextDayDiffMs: 0 },
+          entityChanges: [],
+        },
+        ...over,
+      });
+    const update = (changes: Record<string, unknown>): Operation =>
+      op({
+        id: 'update',
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        payload: { task: { id: 'task-1', changes } },
+      });
+    const done = update({ isDone: true, doneOn: 1 });
+    const commutes = (localOps: Operation[], remoteOps: Operation[]): boolean =>
+      isPlanForTodayBesideDisjointUpdates({
+        localOps,
+        remoteOps,
+        payloadKey: 'task',
+        entityId: 'task-1',
+      });
+
+    it('is true for a done beside an add to Today, in both directions', () => {
+      expect(commutes([planOp()], [done])).toBe(true);
+      expect(commutes([done], [planOp()])).toBe(true);
+      expect(commutes([done, update({ title: 'A' })], [planOp()])).toBe(true);
+    });
+
+    it('is true beside a promoted subtask unless that plans it too', () => {
+      expect(commutes([planOp()], [promoteOp()])).toBe(true);
+      expect(commutes([promoteOp()], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [promoteOp({ isPlanForToday: true })])).toBe(false);
+      expect(commutes([planOp()], [promoteOp({ parentTagIds: undefined })])).toBe(false);
+    });
+
+    it('is true beside the reminder clears a done emits (#12050)', () => {
+      const dismiss = op({
+        id: 'dismiss',
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+      });
+      const clearDeadline = op({
+        id: 'clear-deadline',
+        actionType: ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+        payload: { actionPayload: { taskId: 'task-1' }, entityChanges: [] },
+      });
+      expect(commutes([done, dismiss], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [dismiss])).toBe(true);
+      expect(commutes([done, clearDeadline], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [clearDeadline])).toBe(true);
+      expect(commutes([done, dismiss, clearDeadline], [planOp()])).toBe(true);
+    });
+
+    it('is false for a reminder clear of another task', () => {
+      const dismissOther = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        entityId: 'task-2',
+        payload: { actionPayload: { id: 'task-2' }, entityChanges: [] },
+      });
+      expect(commutes([planOp()], [done, dismissOther])).toBe(false);
+    });
+
+    it('is false for an LWW or multi-task reminder clear', () => {
+      const lwwDismiss = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        payload: {
+          actionPayload: { id: 'task-1', remindAt: undefined },
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      const bulkDismiss = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        entityId: undefined,
+        entityIds: ['task-1', 'task-2'],
+        payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+      });
+      expect(commutes([planOp()], [done, lwwDismiss])).toBe(false);
+      expect(commutes([planOp()], [done, bulkDismiss])).toBe(false);
+    });
+
+    it('is true beside the time deltas tracking emits (#12050)', () => {
+      expect(commutes([planOp(), syncTimeSpentOp()], [done])).toBe(true);
+      expect(commutes([done], [planOp(), syncTimeSpentOp()])).toBe(true);
+      expect(commutes([done, syncTimeSpentOp()], [planOp(), syncTimeSpentOp()])).toBe(
+        true,
+      );
+      expect(commutes([planOp()], [syncTimeSpentOp()])).toBe(true);
+    });
+
+    it('is true when the add to Today side also edits other fields (#12050)', () => {
+      const rename = update({ title: 'A' });
+      expect(commutes([planOp(), rename], [done])).toBe(true);
+      expect(commutes([done], [planOp(), rename])).toBe(true);
+      expect(commutes([planOp(), done], [rename])).toBe(true);
+    });
+
+    it('is false when both sides write one field', () => {
+      expect(commutes([planOp(), update({ title: 'B' })], [update({ title: 'A' })])).toBe(
+        false,
+      );
+      expect(commutes([planOp(), done], [update({ isDone: false })])).toBe(false);
+    });
+
+    it('is false without an add to Today', () => {
+      expect(commutes([syncTimeSpentOp()], [done])).toBe(false);
+      expect(commutes([update({ title: 'A' })], [done])).toBe(false);
+    });
+
+    it('is false when the edit writes a field the add to Today writes', () => {
+      for (const field of ['dueDay', 'remindAt', 'dueWithTime']) {
+        expect(commutes([planOp()], [update({ isDone: true, [field]: undefined })]))
+          .withContext(field)
+          .toBe(false);
+      }
+    });
+
+    it('is false for a plan of several tasks or of another task', () => {
+      const bulk = planOp({ entityIds: ['task-1', 'task-2'] });
+      expect(commutes([bulk], [done])).toBe(false);
+      expect(commutes([planOp({ entityIds: ['task-2'] })], [done])).toBe(false);
+    });
+
+    it('is true beside a disjoint single-task LWW patch row in both directions (#12280)', () => {
+      const notesPatch = op({
+        id: 'notes-patch',
+        actionType: '[TASK] LWW Update' as ActionType,
+        payload: {
+          actionPayload: { id: 'task-1', notes: 'B15' },
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      const clearedNotesPatch = op({
+        id: 'cleared-notes-patch',
+        actionType: '[TASK] LWW Update' as ActionType,
+        payload: {
+          actionPayload: { id: 'task-1' },
+          clearedFields: ['notes'],
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      expect(commutes([planOp()], [notesPatch])).toBe(true);
+      expect(commutes([notesPatch], [planOp()])).toBe(true);
+      expect(
+        commutes([planOp(), syncTimeSpentOp(), update({ title: 'C17' })], [notesPatch]),
+      ).toBe(true);
+      expect(commutes([planOp()], [clearedNotesPatch])).toBe(true);
+    });
+
+    it('is false for replace, recreate, overlapping, or malformed LWW rows (#12280)', () => {
+      const lww = (
+        actionPayload: unknown,
+        extra: Record<string, unknown> = {},
+      ): Operation =>
+        op({
+          actionType: '[TASK] LWW Update' as ActionType,
+          payload: {
+            actionPayload,
+            entityChanges: [],
+            lwwUpdateMode: 'patch',
+            ...extra,
+          },
+        });
+      expect(
+        commutes(
+          [planOp()],
+          [lww({ id: 'task-1', isDone: true }, { lwwUpdateMode: 'replace' })],
+        ),
+      ).toBe(false);
+      expect(
+        commutes(
+          [planOp()],
+          [lww({ id: 'task-1', notes: 'B15' }, { recreatesEntityAfterDelete: true })],
+        ),
+      ).toBe(false);
+      expect(
+        commutes([planOp()], [lww({ id: 'task-1' }, { clearedFields: ['dueDay'] })]),
+      ).toBe(false);
+      expect(
+        commutes([planOp()], [lww({ id: 'task-1' }, { clearedFields: ['remindAt'] })]),
+      ).toBe(false);
+      expect(
+        commutes([planOp(), syncTimeSpentOp()], [lww({ id: 'task-1', timeSpent: 1000 })]),
+      ).toBe(false);
+      expect(
+        commutes(
+          [planOp(), update({ title: 'C17' })],
+          [lww({ id: 'task-1', title: 'B' })],
+        ),
+      ).toBe(false);
+      expect(commutes([planOp()], [lww({ id: 'task-1', modified: 1 })])).toBe(false);
+      expect(commutes([planOp()], [lww(null)])).toBe(false);
+      expect(commutes([planOp()], [lww(['bad'])])).toBe(false);
+    });
+
+    it('is false beside deletes, opaque moves, or another add to Today', () => {
+      expect(commutes([planOp()], [op({ opType: OpType.Delete })])).toBe(false);
+      expect(commutes([planOp()], [convertToSubTaskOp()])).toBe(false);
+      expect(commutes([planOp()], [planOp({ id: 'other-plan' })])).toBe(false);
+    });
+  });
+
+  describe('touchesCrossEntityTaskFields', () => {
+    const edit = (task: Record<string, unknown>): Operation =>
+      op({ payload: { task: { id: 'task-1', ...task } } });
+    const touches = (ops: Operation[]): boolean =>
+      touchesCrossEntityTaskFields(ops, 'task', 'task-1');
+
+    it('is false for time deltas and edits of fields only task ops write', () => {
+      expect(touches([syncTimeSpentOp(), deferredSyncTimeSpentOp()])).toBe(false);
+      expect(touches([syncTimeSpentOp(), edit({ title: 'T', notes: 'N' })])).toBe(false);
+    });
+
+    it('is true for a field that ops of other entity types also write', () => {
+      for (const field of ['tagIds', 'projectId', 'parentId', 'dueDay', 'dueWithTime']) {
+        expect(touches([syncTimeSpentOp(), edit({ [field]: 'x' })]))
+          .withContext(field)
+          .toBe(true);
+      }
+    });
+
+    it('is true when an op cannot be read as task fields', () => {
+      expect(touches([convertToSubTaskOp()])).toBe(true);
+      const plannerMove = op({
+        entityType: 'PLANNER' as EntityType,
+        payload: { actionPayload: {}, entityChanges: [] },
+      });
+      expect(touches([syncTimeSpentOp(), plannerMove])).toBe(true);
+    });
+
+    it('is true for a timeless opaque action only if it may change the plan', () => {
+      const timeless = (actionType: string, actionPayload = {}): Operation =>
+        op({
+          actionType: actionType as ActionType,
+          payload: { actionPayload, entityChanges: [] },
+        });
+      const planning: string[] = [
+        ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+        ActionType.TASK_SHARED_PLAN_DEADLINE_FOR_TODAY,
+        ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME,
+        ActionType.TASK_SHARED_UNSCHEDULE,
+      ];
+      for (const actionType of TIMELESS_OPAQUE_TASK_ACTIONS) {
+        expect(touches([timeless(actionType)]))
+          .withContext(actionType)
+          .toBe(planning.includes(actionType));
+      }
+      // A deadline today also plans the task.
+      const { TASK_SHARED_SET_DEADLINE: setDeadline } = ActionType;
+      expect(touches([timeless(setDeadline, { autoPlanToday: DAY })])).toBe(true);
+    });
+  });
+
   describe('cleared fields', () => {
     /** Author-side shape: undefined key survives IndexedDB structured clone. */
     const authorClearOp = (): Operation =>
@@ -556,5 +1004,89 @@ describe('conflict-disjoint-merge.util', () => {
       expect(mergeChangedFields([junkOp], 'task', 'task-1')).toEqual({});
       expect(hasOpaqueChanges([junkOp], 'task', 'task-1')).toBe(true);
     });
+  });
+});
+
+describe('isTaskSnapshotUnchangedByContent', () => {
+  const snapshot = op({
+    payload: {
+      lwwUpdateMode: 'replace',
+      entityChanges: [],
+      actionPayload: {
+        id: 'task-1',
+        title: 'retained',
+        notes: 'kept',
+        created: 1000,
+        priority: 1,
+        dueDay: DAY,
+        timeSpent: 3000,
+      },
+    },
+  });
+  const update = (changes: Record<string, unknown>, entityId = 'task-1'): Operation =>
+    op({
+      entityId,
+      actionType: ActionType.TASK_SHARED_UPDATE,
+      payload: { task: { id: entityId, changes } },
+    });
+
+  it('proves equal plain content is a no-op without changing the replacement', () => {
+    const before = JSON.stringify(snapshot);
+    expect(
+      isTaskSnapshotUnchangedByContent(
+        snapshot,
+        update({ title: 'retained', notes: 'kept', priority: 1 }),
+      ),
+    ).toBeTrue();
+    expect(JSON.stringify(snapshot)).toBe(before);
+  });
+
+  it('refuses actual content differences, clears, scheduling and completion', () => {
+    for (const changes of [
+      { title: 'different' },
+      { notes: undefined },
+      { dueDay: DAY },
+      { isDone: false },
+      { timeSpent: 3000 },
+    ]) {
+      expect(isTaskSnapshotUnchangedByContent(snapshot, update(changes))).toBeFalse();
+    }
+  });
+
+  it('refuses creation identity changes and metadata beyond display arrival time', () => {
+    // created identifies a repeat occurrence; an unchanged replacement must
+    // never be moved after an edit that changes that persisted value.
+    for (const changes of [{ created: 2000 }, { lastModified: 2000 }]) {
+      expect(isTaskSnapshotUnchangedByContent(snapshot, update(changes))).toBeFalse();
+    }
+    expect(
+      isTaskSnapshotUnchangedByContent(snapshot, update({ modified: 2000 })),
+    ).toBeTrue();
+  });
+
+  it('allows content on another task, but never its scheduling mutations', () => {
+    expect(
+      isTaskSnapshotUnchangedByContent(snapshot, update({ title: 'other' }, 'task-2')),
+    ).toBeTrue();
+    expect(
+      isTaskSnapshotUnchangedByContent(snapshot, update({ dueDay: DAY }, 'task-2')),
+    ).toBeFalse();
+  });
+
+  it('never reads incoming resolution values, even equal ones', () => {
+    for (const mode of ['patch', 'replace']) {
+      expect(
+        isTaskSnapshotUnchangedByContent(
+          snapshot,
+          op({
+            payload: {
+              lwwUpdateMode: mode,
+              entityChanges: [],
+              actionPayload: { title: 'retained' },
+            },
+          }),
+        ),
+      ).toBeFalse();
+    }
   });
 });

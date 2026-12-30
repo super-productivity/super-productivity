@@ -3,7 +3,7 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import type { NativeHttpResponse } from '@sp/sync-providers/http';
 import {
   PluginHttpService,
@@ -17,7 +17,11 @@ describe('PluginHttpService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [PluginHttpService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        PluginHttpService,
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+      ],
     });
     service = TestBed.inject(PluginHttpService);
     httpMock = TestBed.inject(HttpTestingController);
@@ -71,6 +75,38 @@ describe('PluginHttpService', () => {
       await expectAsync(http.get('ftp://evil.com/file')).toBeRejectedWithError(
         /Unsupported URL scheme/,
       );
+    });
+
+    it('should omit the URL from invalid-URL errors', async () => {
+      const http = service.createHttpHelper(noopHeaders);
+      let caught: Error | undefined;
+      try {
+        await http.get(
+          'git.acme-corp.example/api/v1/repos/acme-corp/secret-project/issues/12',
+        );
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/Invalid URL/);
+      expect(caught?.message).not.toContain('git.acme-corp.example');
+      expect(caught?.message).not.toContain('secret-project');
+    });
+
+    it('should omit the parsed scheme from unsupported-scheme errors', async () => {
+      const http = service.createHttpHelper(noopHeaders);
+      let caught: Error | undefined;
+      try {
+        await http.get(
+          'git.acme-corp.example:3000/api/v1/repos/acme-corp/secret-project/issues/12',
+        );
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/Unsupported URL scheme/);
+      expect(caught?.message).not.toContain('git.acme-corp.example');
+      expect(caught?.message).not.toContain('secret-project');
     });
   });
 
@@ -158,6 +194,19 @@ describe('PluginHttpService', () => {
         /private\/local/,
       );
     });
+
+    it('should omit the hostname from private/local network errors', async () => {
+      const http = service.createHttpHelper(noopHeaders);
+      let caught: Error | undefined;
+      try {
+        await http.get('https://10.42.17.88/api');
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/private\/local/);
+      expect(caught?.message).not.toContain('10.42.17.88');
+    });
   });
 
   describe('timeout clamping', () => {
@@ -210,7 +259,7 @@ describe('PluginHttpService - native WebDAV/CalDAV method routing (#8558)', () =
     TestBed.configureTestingModule({
       providers: [
         PluginHttpService,
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PLUGIN_HTTP_IS_NATIVE, useValue: true },
         { provide: PLUGIN_HTTP_NATIVE_EXECUTOR, useValue: nativeHttp },
@@ -283,6 +332,21 @@ describe('PluginHttpService - native WebDAV/CalDAV method routing (#8558)', () =
     await expectAsync(promise).toBeResolved();
     expect(nativeHttp).not.toHaveBeenCalled();
   });
+
+  // Android's HttpURLConnection (behind CapacitorHttp) accepts PATCH, and
+  // HttpClient keeps the JSON body and error body the providers rely on (#8579).
+  it('does NOT reroute PATCH — it stays on HttpClient with its JSON body', async () => {
+    const http = service.createHttpHelper(authHeaders);
+    const url = 'https://api.github.com/repos/o/r/issues/1';
+    const promise = http.patch(url, { state: 'closed' });
+    await new Promise((r) => setTimeout(r, 0));
+    const req = httpMock.expectOne(url);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ state: 'closed' });
+    req.flush({ ok: true });
+    await expectAsync(promise).toBeResolved();
+    expect(nativeHttp).not.toHaveBeenCalled();
+  });
 });
 
 describe('PluginHttpService - blockRedirects (PluginAPI.request path)', () => {
@@ -292,7 +356,11 @@ describe('PluginHttpService - blockRedirects (PluginAPI.request path)', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [PluginHttpService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        PluginHttpService,
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+      ],
     });
     service = TestBed.inject(PluginHttpService);
     httpMock = TestBed.inject(HttpTestingController);
@@ -462,7 +530,7 @@ describe('PluginHttpService - blockRedirects falls back to HttpClient on native'
     TestBed.configureTestingModule({
       providers: [
         PluginHttpService,
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PLUGIN_HTTP_IS_NATIVE, useValue: true },
       ],
@@ -482,5 +550,24 @@ describe('PluginHttpService - blockRedirects falls back to HttpClient on native'
     req.flush({ ok: true });
     await expectAsync(promise).toBeResolved();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-2xx with an Error whose message has the status, as on web', async () => {
+    const http = service.createHttpHelper(() => ({}), { blockRedirects: true });
+    const promise = http.get('https://api.example.com/data');
+    await new Promise((r) => setTimeout(r, 0));
+    httpMock
+      .expectOne('https://api.example.com/data')
+      .flush({ message: 'nope' }, { status: 429, statusText: 'Too Many Requests' });
+
+    const error = await promise.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toEqual(
+      jasmine.objectContaining({
+        message: '[PluginHttp] Request failed with status 429',
+        status: 429,
+        error: { message: 'nope' },
+      }),
+    );
   });
 });

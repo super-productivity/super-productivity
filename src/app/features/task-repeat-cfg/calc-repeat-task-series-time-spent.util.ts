@@ -9,13 +9,14 @@ export interface RepeatTaskSeriesTimeSpent {
 
 export const calcRepeatTaskSeriesTimeSpent = (
   tasks: Task[],
-  now: Date = new Date(),
+  /** The app's day, see DateService.getLogicalTodayDate(). */
+  today: Date,
 ): RepeatTaskSeriesTimeSpent => {
-  const weekStart = getIsoWeekStart(now);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const weekStart = getIsoWeekStart(today);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
   const weekStartStr = getDbDateStr(weekStart);
   const monthStartStr = getDbDateStr(monthStart);
-  const todayStr = getDbDateStr(now);
+  const todayStr = getDbDateStr(today);
 
   let total = 0;
   let thisWeek = 0;

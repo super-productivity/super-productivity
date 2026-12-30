@@ -12,10 +12,15 @@ import { SnackService } from '../../core/snack/snack.service';
 import { ImmediateUploadService } from '../sync/immediate-upload.service';
 import { ActionType, OpType } from '../core/operation.types';
 import { PersistentAction } from '../core/persistent-action.interface';
-import { COMPACTION_THRESHOLD } from '../core/operation-log.const';
+import {
+  COMPACTION_THRESHOLD,
+  MAX_COMPACTION_FAILURES,
+} from '../core/operation-log.const';
+import { OperationWriteCutoffError } from '../core/errors/sync-errors';
 import {
   bufferDeferredAction,
   clearDeferredActions,
+  DEFERRED_ACTIONS_RELOAD_WARNING_THRESHOLD,
   getDeferredActions,
 } from './operation-capture.meta-reducer';
 import { ClientIdService } from '../../core/util/client-id.service';
@@ -23,6 +28,7 @@ import { reducerFailureGuardMetaReducer } from '../../root-store/meta/reducer-fa
 import { OperationCaptureService } from './operation-capture.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { T } from '../../t.const';
+import { SnackParams } from '../../core/snack/snack.model';
 import { updateGlobalConfigSection } from '../../features/config/store/global-config.actions';
 
 describe('OperationLogEffects', () => {
@@ -126,6 +132,73 @@ describe('OperationLogEffects', () => {
   afterEach(() => {
     // Clean up deferred actions buffer after each test
     clearDeferredActions();
+  });
+
+  describe('notifyStuckDeferredBuffer$ (#8297)', () => {
+    beforeEach(() => {
+      // devError (dev build) alerts and throws when confirm() returns true.
+      if (!jasmine.isSpy(window.alert)) {
+        spyOn(window, 'alert');
+      }
+      const confirmSpy = jasmine.isSpy(window.confirm)
+        ? (window.confirm as jasmine.Spy)
+        : spyOn(window, 'confirm');
+      confirmSpy.and.returnValue(false);
+    });
+
+    afterEach(() => {
+      (window.confirm as jasmine.Spy).and.returnValue(true);
+    });
+
+    it('should show one sticky error once the deferred buffer looks stuck', () => {
+      const actions = Array.from(
+        { length: DEFERRED_ACTIONS_RELOAD_WARNING_THRESHOLD },
+        () => createPersistentAction(ActionType.TASK_SHARED_UPDATE),
+      );
+      actions.forEach((a) => bufferDeferredAction(a));
+      actions$ = of(actions[actions.length - 1], actions[0]);
+
+      effects.notifyStuckDeferredBuffer$.subscribe();
+
+      expect(mockSnackService.open).toHaveBeenCalledTimes(1);
+      expect(mockSnackService.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: 'ERROR',
+          msg: T.F.SYNC.S.DEFERRED_ACTIONS_STUCK,
+          config: { duration: 0 },
+        }),
+      );
+    });
+
+    it('should close the notice once the deferred buffer drains', async () => {
+      const actions = Array.from(
+        { length: DEFERRED_ACTIONS_RELOAD_WARNING_THRESHOLD },
+        () => createPersistentAction(ActionType.TASK_SHARED_UPDATE),
+      );
+      actions.forEach((a) => bufferDeferredAction(a));
+      actions$ = of(actions[actions.length - 1]);
+      effects.notifyStuckDeferredBuffer$.subscribe();
+      const { showWhile$ } = mockSnackService.open.calls.mostRecent()
+        .args[0] as SnackParams;
+      const shown: unknown[] = [];
+      (showWhile$ as Observable<unknown>).subscribe((v) => shown.push(v));
+
+      await effects.processDeferredActions();
+      // The settle ping runs on the serialization chain, one tick after `run`.
+      await Promise.resolve();
+
+      expect(shown).toEqual([true, false]);
+    });
+
+    it('should stay quiet below the threshold', () => {
+      const action = createPersistentAction(ActionType.TASK_SHARED_UPDATE);
+      bufferDeferredAction(action);
+      actions$ = of(action);
+
+      effects.notifyStuckDeferredBuffer$.subscribe();
+
+      expect(mockSnackService.open).not.toHaveBeenCalled();
+    });
   });
 
   describe('persistOperation$', () => {
@@ -848,6 +921,87 @@ describe('OperationLogEffects', () => {
     });
   });
 
+  describe('persist-failed snack when IndexedDB is missing (#11994)', () => {
+    // iOS Lockdown Mode removes the `indexedDB` global. The startup dialog
+    // already explains that; a "please reload" snack on every edit cannot help.
+    const failAppend = (): void => {
+      mockOpLogStore.appendWithVectorClockOverwrite.and.rejectWith(
+        new ReferenceError("Can't find variable: indexedDB"),
+      );
+      actions$ = of(createPersistentAction(ActionType.TASK_SHARED_UPDATE));
+    };
+    // Swap the descriptor (spyOnProperty needs an accessor). Restored in
+    // afterEach so a hung or failed test cannot leak the missing global.
+    let originalIdb: PropertyDescriptor | undefined;
+    let didRemoveIdb = false;
+    const removeIndexedDbGlobal = (): void => {
+      originalIdb = Object.getOwnPropertyDescriptor(window, 'indexedDB');
+      didRemoveIdb = true;
+      Object.defineProperty(window, 'indexedDB', {
+        value: undefined,
+        configurable: true,
+      });
+    };
+    afterEach(() => {
+      if (!didRemoveIdb) {
+        return;
+      }
+      didRemoveIdb = false;
+      if (originalIdb) {
+        Object.defineProperty(window, 'indexedDB', originalIdb);
+      } else {
+        Reflect.deleteProperty(window, 'indexedDB');
+      }
+    });
+    const persistFailedSnackShown = (): boolean =>
+      mockSnackService.open.calls
+        .allArgs()
+        .some(([p]) => (p as { msg?: string }).msg === T.F.SYNC.S.PERSIST_FAILED);
+
+    it('should still show the reload snack when IndexedDB exists', (done) => {
+      failAppend();
+      effects.persistOperation$.subscribe({
+        complete: () => {
+          expect(persistFailedSnackShown()).toBe(true);
+          done();
+        },
+      });
+    });
+
+    it('should warn once, with OK instead of reload, when the indexedDB global is missing', (done) => {
+      removeIndexedDbGlobal();
+      failAppend();
+      // Two failed writes in one session: the user needs to learn once that
+      // edits are not kept, not be nagged on every change.
+      actions$ = of(
+        createPersistentAction(ActionType.TASK_SHARED_UPDATE),
+        createPersistentAction(ActionType.TASK_SHARED_UPDATE),
+      );
+      effects.persistOperation$.subscribe({
+        complete: () => {
+          const msgs = mockSnackService.open.calls
+            .allArgs()
+            .map(
+              ([p]) =>
+                p as { msg?: string; actionStr?: string; config?: { duration?: number } },
+            );
+          expect(persistFailedSnackShown()).toBe(false);
+          const storageOff = msgs.filter((m) => m.msg === T.F.SYNC.S.PERSIST_STORAGE_OFF);
+          expect(storageOff.length).toBe(1);
+          // Sticky + actionable is what SnackService protects from being
+          // replaced by e.g. TASK_CREATED; the action is a plain OK, not Reload.
+          expect(storageOff[0].actionStr).toBe(T.G.OK);
+          expect(storageOff[0].config?.duration).toBe(0);
+          // The divergence is still recorded; only the useless prompt is dropped.
+          expect(
+            mockOperationCaptureService.markUnrecoveredPersistFailure,
+          ).toHaveBeenCalled();
+          done();
+        },
+      });
+    });
+  });
+
   describe('compaction failures', () => {
     it('should track compaction failures', (done) => {
       // Counter starts at threshold - 1, after increment it reaches threshold
@@ -892,6 +1046,28 @@ describe('OperationLogEffects', () => {
         );
       });
       expect(errorCalls.length).toBe(0);
+    }));
+
+    it('should not escalate compaction that lost the write cutoff to dispatch activity', fakeAsync(() => {
+      mockOpLogStore.getCompactionCounter.and.resolveTo(COMPACTION_THRESHOLD - 1);
+      mockCompactionService.compact.and.callFake(() =>
+        Promise.reject(new OperationWriteCutoffError(5)),
+      );
+      actions$ = of(
+        ...Array.from({ length: MAX_COMPACTION_FAILURES + 1 }, () =>
+          createPersistentAction(ActionType.TASK_SHARED_UPDATE),
+        ),
+      );
+
+      effects.persistOperation$.subscribe();
+      tick(100);
+
+      expect(mockCompactionService.compact).toHaveBeenCalledTimes(
+        MAX_COMPACTION_FAILURES + 1,
+      );
+      expect(mockSnackService.open).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.F.SYNC.S.COMPACTION_FAILED }),
+      );
     }));
 
     it('should keep the threshold counter when compaction safely skips', fakeAsync(() => {
@@ -1202,7 +1378,7 @@ describe('OperationLogEffects', () => {
       expect(mockSnackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
           type: 'ERROR',
-          msg: T.F.SYNC.S.STORAGE_QUOTA_EXCEEDED,
+          msg: T.F.SYNC.S.DEVICE_STORAGE_FULL,
         }),
       );
     });
@@ -1230,17 +1406,17 @@ describe('OperationLogEffects', () => {
       expect(mockSnackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
           type: 'ERROR',
-          msg: T.F.SYNC.S.STORAGE_QUOTA_EXCEEDED,
+          msg: T.F.SYNC.S.DEVICE_STORAGE_FULL,
         }),
       );
       // 2. Dedupe: even though the retry loop calls handleQuotaExceeded 3
-      //    times, STORAGE_QUOTA_EXCEEDED snack must fire ONLY ONCE.
+      //    times, DEVICE_STORAGE_FULL snack must fire ONLY ONCE.
       //    Without the dedupe (lastStorageQuotaSnackAt window) the user
       //    would see 3 identical sticky snacks per quota event.
       const storageQuotaSnackCalls = mockSnackService.open.calls
         .allArgs()
         .filter(
-          ([arg]) => (arg as { msg?: string })?.msg === T.F.SYNC.S.STORAGE_QUOTA_EXCEEDED,
+          ([arg]) => (arg as { msg?: string })?.msg === T.F.SYNC.S.DEVICE_STORAGE_FULL,
         );
       expect(storageQuotaSnackCalls.length).toBe(1);
       // 3. The retry loop saw the throw and actually retried — appendWith*

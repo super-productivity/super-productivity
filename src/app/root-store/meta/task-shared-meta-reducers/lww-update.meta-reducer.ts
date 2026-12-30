@@ -1,5 +1,5 @@
 import { Action, ActionReducer, MetaReducer } from '@ngrx/store';
-import { EntityAdapter } from '@ngrx/entity';
+import { EntityAdapter, Update } from '@ngrx/entity';
 import { RootState } from '../../root-state';
 import {
   getEntityConfig,
@@ -14,6 +14,7 @@ import {
   projectAdapter,
 } from '../../../features/project/store/project.reducer';
 import { Project } from '../../../features/project/project.model';
+import { NOTE_FEATURE_NAME } from '../../../features/note/store/note.reducer';
 import { TAG_FEATURE_NAME, tagAdapter } from '../../../features/tag/store/tag.reducer';
 import { Tag } from '../../../features/tag/tag.model';
 import { TODAY_TAG } from '../../../features/tag/tag.const';
@@ -21,6 +22,10 @@ import {
   TASK_FEATURE_NAME,
   taskAdapter,
 } from '../../../features/tasks/store/task.reducer';
+import {
+  moveParentTimeWithSubTasks,
+  reCalcTimeEstimateForParentIfParent,
+} from '../../../features/tasks/store/task.reducer.util';
 import { Task } from '../../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../../features/project/project.const';
 import { RECREATE_FALLBACK } from '../../../op-log/core/recreate-fallback.const';
@@ -37,32 +42,23 @@ import {
 import { withLocalOnlySyncSettings } from '../../../features/config/local-only-sync-settings.util';
 import { SyncConfig } from '../../../features/config/global-config.model';
 import { LwwUpdateMode } from '../../../op-log/core/operation.types';
+import { ENVELOPE_SHADOWED_KEYS } from '../../../op-log/core/persistent-action.interface';
 
 /**
- * Updates project.taskIds arrays when a task's project membership changes via LWW Update.
+ * Removes a task that an LWW Update made (or kept) a subtask from its old
+ * project's taskIds and backlogTaskIds: subtasks are listed under their parent,
+ * not the project.
  *
- * When LWW conflict resolution updates a task's projectId or parentId, we must
- * also update the corresponding project.taskIds arrays to maintain consistency:
- * - Remove task from old project's taskIds if it moved away or became a subtask
- * - Add task to new project's taskIds if it is now a root task
- *
- * This is necessary because the original moveToOtherProject action updates both
- * the task and project entities atomically, but LWW Update only syncs the TASK
- * entity state.
+ * This is necessary because the original actions update both the task and
+ * project entities atomically, but LWW Update only syncs the TASK entity state.
+ * Root tasks go through repairTaskProjectForLww instead.
  */
 const syncProjectTaskIds = (
   state: RootState,
   taskId: string,
   oldProjectId: string | undefined,
-  newProjectId: string | undefined,
-  oldIsSubTask: boolean,
-  newIsSubTask: boolean,
 ): RootState => {
   let projectState = state[PROJECT_FEATURE_NAME];
-  const shouldRemoveFromOldProject =
-    !!oldProjectId && (oldProjectId !== newProjectId || newIsSubTask);
-  const shouldAddToNewProject =
-    !!newProjectId && !newIsSubTask && (oldProjectId !== newProjectId || oldIsSubTask);
 
   // Remove from old project's taskIds. The id equality check rejects
   // inherited Object.prototype members that a bare entities[id] lookup
@@ -73,7 +69,7 @@ const syncProjectTaskIds = (
   const oldProject =
     oldProjectCandidate?.id === oldProjectId ? oldProjectCandidate : undefined;
 
-  if (shouldRemoveFromOldProject && oldProjectId && oldProject) {
+  if (oldProjectId && oldProject) {
     const filteredTaskIds = oldProject.taskIds.filter((id) => id !== taskId);
     const filteredBacklogTaskIds = oldProject.backlogTaskIds.filter(
       (id) => id !== taskId,
@@ -95,40 +91,10 @@ const syncProjectTaskIds = (
         projectState,
       );
     }
-  } else if (shouldRemoveFromOldProject && oldProjectId) {
+  } else if (oldProjectId) {
     // Old project was deleted before LWW update arrived - benign race condition
     OpLog.warn(
       `lwwUpdateMetaReducer: syncProjectTaskIds: old project ${oldProjectId} not found for task ${taskId}`,
-    );
-  }
-
-  // Add to the new project's taskIds. Archived projects remain valid owners:
-  // the archive operation can race with this task update during replay.
-  const newProjectCandidate = newProjectId
-    ? (projectState.entities[newProjectId] as Project | undefined)
-    : undefined;
-  const newProject =
-    newProjectCandidate && newProjectCandidate.id === newProjectId
-      ? newProjectCandidate
-      : undefined;
-
-  if (shouldAddToNewProject && newProjectId && newProject) {
-    // Only add if not already present
-    if (!newProject.taskIds.includes(taskId)) {
-      projectState = projectAdapter.updateOne(
-        {
-          id: newProjectId,
-          changes: {
-            taskIds: [...newProject.taskIds, taskId],
-          },
-        },
-        projectState,
-      );
-    }
-  } else if (shouldAddToNewProject && newProjectId) {
-    // New project was deleted before LWW update arrived - benign race condition
-    OpLog.warn(
-      `lwwUpdateMetaReducer: syncProjectTaskIds: new project ${newProjectId} not found for task ${taskId}`,
     );
   }
 
@@ -387,6 +353,44 @@ const syncParentSubTaskIds = (
 };
 
 /**
+ * Updates the totals a parent stores for its subtasks. The task reducers keep
+ * them in step for ordinary edits, but an LWW row writes only the subtask, so
+ * every receiver kept the old totals (#12609).
+ *
+ * As in those reducers, tracked time alone does not change a parent's estimate:
+ * recalculating it here would part receivers from the device that tracked.
+ */
+const syncParentTotals = (
+  before: RootState,
+  after: RootState,
+  taskId: string,
+): RootState => {
+  const tasksBefore = before[TASK_FEATURE_NAME];
+  let taskState = after[TASK_FEATURE_NAME];
+  const oldTask = tasksBefore.entities[taskId];
+  const newTask = taskState.entities[taskId];
+  const isMoved = oldTask?.parentId !== newTask?.parentId;
+  const isTimeWritten = isMoved || oldTask?.timeSpentOnDay !== newTask?.timeSpentOnDay;
+  const isEstimateChanged =
+    isMoved ||
+    oldTask?.timeEstimate !== newTask?.timeEstimate ||
+    oldTask?.isDone !== newTask?.isDone;
+
+  for (const parentId of new Set([oldTask?.parentId, newTask?.parentId])) {
+    const parent = parentId ? taskState.entities[parentId] : undefined;
+    // A parent deleted before the row arrived is a benign race.
+    if (!parentId || parent?.id !== parentId) continue;
+    if (isTimeWritten) {
+      taskState = moveParentTimeWithSubTasks(parentId, tasksBefore, taskState);
+    }
+    if (isEstimateChanged) {
+      taskState = reCalcTimeEstimateForParentIfParent(parentId, taskState);
+    }
+  }
+  return { ...after, [TASK_FEATURE_NAME]: taskState };
+};
+
+/**
  * Filters orphaned taskIds (and backlogTaskIds for PROJECT) from entity data
  * before applying LWW updates. This prevents TAG and PROJECT entities from
  * referencing tasks that no longer exist in the store.
@@ -427,6 +431,117 @@ const filterOrphanedTaskIdsFromEntityData = (
     },
   );
   return cleaned ?? entityData;
+};
+
+/**
+ * A NOTE recreated by an LWW Update (a local delete lost to a remote edit,
+ * #10380) rejoins the lists `deleteNote` removed it from: its project's
+ * `noteIds` and, when pinned, `todayOrder`. It is appended, so its position
+ * there may differ from the other devices (order only, accepted on #10393).
+ * Like `deleteNote` and the TASK recreate, this writes PROJECT without
+ * declaring it (a rule 13 exception decided on #10393).
+ */
+const restoreRecreatedNoteMembership = (
+  state: RootState,
+  note: Record<string, unknown>,
+): RootState => {
+  const noteId = note['id'] as string;
+  let nextState = state;
+  const projectId = note['projectId'];
+  const project =
+    typeof projectId === 'string'
+      ? (state[PROJECT_FEATURE_NAME].entities[projectId] as Project | undefined)
+      : undefined;
+  if (project && !project.noteIds.includes(noteId)) {
+    nextState = {
+      ...nextState,
+      [PROJECT_FEATURE_NAME]: projectAdapter.updateOne(
+        { id: project.id, changes: { noteIds: [...project.noteIds, noteId] } },
+        nextState[PROJECT_FEATURE_NAME],
+      ),
+    };
+  }
+  const noteState = nextState[NOTE_FEATURE_NAME];
+  if (note['isPinnedToToday'] === true && !noteState.todayOrder.includes(noteId)) {
+    nextState = {
+      ...nextState,
+      [NOTE_FEATURE_NAME]: {
+        ...noteState,
+        todayOrder: [...noteState.todayOrder, noteId],
+      },
+    };
+  }
+  return nextState;
+};
+
+/**
+ * An LWW Update that replaces an existing NOTE keeps `todayOrder` in step with
+ * the winner's `isPinnedToToday`, the list `updateNote` maintains locally
+ * (#10379): a pinned note absent from it is prepended, as `updateNote` does,
+ * and an unpinned one is removed. A note that stays pinned keeps its position.
+ */
+const syncExistingNoteTodayOrder = (
+  state: RootState,
+  note: Record<string, unknown>,
+): RootState => {
+  const noteId = note['id'] as string;
+  const noteState = state[NOTE_FEATURE_NAME];
+  const isListed = noteState.todayOrder.includes(noteId);
+  if (note['isPinnedToToday'] === true && !isListed) {
+    return {
+      ...state,
+      [NOTE_FEATURE_NAME]: {
+        ...noteState,
+        todayOrder: [noteId, ...noteState.todayOrder],
+      },
+    };
+  }
+  if (note['isPinnedToToday'] === false && isListed) {
+    return {
+      ...state,
+      [NOTE_FEATURE_NAME]: {
+        ...noteState,
+        todayOrder: noteState.todayOrder.filter((id) => id !== noteId),
+      },
+    };
+  }
+  return state;
+};
+
+/**
+ * An LWW Update that replaces an existing NOTE keeps `noteIds` in step with
+ * the winner's `projectId`, as `moveNoteToOtherProject` does locally (#11656):
+ * the owner lists the note, appended if absent, and no other project does.
+ * `moveToEnd` appends it even when listed: a note re-homed to the Inbox goes
+ * last, as the retargeted move on the other device puts it. This writes
+ * PROJECT without declaring it, a recorded rule 13 exception
+ * (docs/sync-and-op-log/contributor-sync-model.md).
+ */
+const syncExistingNoteProjectMembership = (
+  state: RootState,
+  note: Record<string, unknown>,
+  moveToEnd: boolean,
+): RootState => {
+  const noteId = note['id'] as string;
+  const projectState = state[PROJECT_FEATURE_NAME];
+  const updates: Update<Project>[] = [];
+  for (const id of projectState.ids as string[]) {
+    const { noteIds } = projectState.entities[id] as Project;
+    const isOwner = id === note['projectId'];
+    const isMisplaced =
+      !noteIds.includes(noteId) || (moveToEnd && noteIds.at(-1) !== noteId);
+    if (isOwner && isMisplaced) {
+      const others = noteIds.filter((n) => n !== noteId);
+      updates.push({ id, changes: { noteIds: [...others, noteId] } });
+    } else if (!isOwner && noteIds.includes(noteId)) {
+      updates.push({ id, changes: { noteIds: noteIds.filter((n) => n !== noteId) } });
+    }
+  }
+  if (!updates.length) return state;
+  return {
+    ...state,
+    [PROJECT_FEATURE_NAME]: projectAdapter.updateMany(updates, projectState),
+  };
 };
 
 /**
@@ -575,8 +690,9 @@ export const lwwUpdateMetaReducer: MetaReducer = (
     }
 
     // Extract entity data from action (exclude 'type' and 'meta').
-    // NOTE: This assumes no entity state has top-level 'type' or 'meta' keys.
-    // If a singleton or adapter state gains such a key, it would be silently dropped.
+    // Entity fields named 'type'/'meta' are shadowed by the envelope: adapter
+    // entities restore them from meta.lwwShadowedFields (below), array items
+    // keep theirs by merging, a singleton with such a key would still lose it.
     const actionAny = action as unknown as Record<string, unknown>;
     const actionMeta = actionAny['meta'] as
       | {
@@ -584,6 +700,7 @@ export const lwwUpdateMetaReducer: MetaReducer = (
           isApplyingFromOtherClient?: boolean;
           recreatesEntityAfterDelete?: boolean;
           projectMoveFootprint?: readonly string[];
+          lwwShadowedFields?: Readonly<Record<string, unknown>>;
         }
       | undefined;
     let entityData: Record<string, unknown> = {};
@@ -697,6 +814,15 @@ export const lwwUpdateMetaReducer: MetaReducer = (
       return reducer(state, action);
     }
 
+    // The sender's own `type`/`meta` fields (SimpleCounter.type), which the
+    // action envelope shadows; convertOpToAction carries them in meta.
+    const shadowedFields = actionMeta?.lwwShadowedFields;
+    for (const key of ENVELOPE_SHADOWED_KEYS) {
+      if (shadowedFields && Object.hasOwn(shadowedFields, key)) {
+        entityData[key] = shadowedFields[key];
+      }
+    }
+
     // Sanitize date string fields to prevent corrupted data from sync (#6908)
     if (entityType === 'TASK') {
       for (const field of ['dueDay', 'deadlineDay'] as const) {
@@ -786,6 +912,22 @@ export const lwwUpdateMetaReducer: MetaReducer = (
       }
     }
 
+    // A winning note can name a project this client deleted, e.g. a move that
+    // beat a local edit (#11656). It goes to the Inbox, where a move replayed
+    // after the delete puts it too (#10744); independent of local state, so
+    // every device agrees.
+    let isNoteRehomed = false;
+    if (
+      entityType === 'NOTE' &&
+      existingEntity &&
+      typeof entityData['projectId'] === 'string' &&
+      !getProjectOrUndefined(rootState, entityData['projectId']) &&
+      getProjectOrUndefined(rootState, INBOX_PROJECT.id)
+    ) {
+      entityData['projectId'] = INBOX_PROJECT.id;
+      isNoteRehomed = true;
+    }
+
     // Marked patch rows reconcile relationships after a full replacement. If
     // pagination/conflict resolution delivers one without that replacement,
     // it must not synthesize a partial TASK/PROJECT from relationship fields.
@@ -865,13 +1007,27 @@ export const lwwUpdateMetaReducer: MetaReducer = (
               `produced a partial merged entity on its happy path.`,
           );
         }
-        // Spread does not skip null/undefined-valued keys; strip them so they
-        // can't clobber a backfilled default.
-        const stripped: Record<string, unknown> = { modified: Date.now() };
-        for (const k of Object.keys(entityData)) {
-          if (entityData[k] != null) stripped[k] = entityData[k];
+        // A whole entity (a delete snapshot) needs no backfill and must not
+        // gain optional fields the original lacks (#11496). `null` counts as
+        // missing, as for the warn above, unless the field's default is `null`
+        // itself (`icon`): a `type: null` payload still gets the #7330 backfill.
+        const isWholeEntity =
+          fallback.wholeEntityKeys?.every(
+            (k) =>
+              entityData[k] != null ||
+              (entityData[k] === null && fallback.defaults[k] === null),
+          ) ?? false;
+        if (isWholeEntity) {
+          entityToAdd = { ...entityData, modified: Date.now() };
+        } else {
+          // Spread does not skip null/undefined-valued keys; strip them so they
+          // can't clobber a backfilled default.
+          const stripped: Record<string, unknown> = { modified: Date.now() };
+          for (const k of Object.keys(entityData)) {
+            if (entityData[k] != null) stripped[k] = entityData[k];
+          }
+          entityToAdd = { ...fallback.defaults, ...stripped };
         }
-        entityToAdd = { ...fallback.defaults, ...stripped };
 
         // INBOX_PROJECT may legitimately be missing from state (corrupted
         // import, partial migration). Mirror normalizeRestoredTask's guard at
@@ -901,6 +1057,17 @@ export const lwwUpdateMetaReducer: MetaReducer = (
         // `modified` is for UI display of "when this client last saw this change"
         modified: Date.now(),
       };
+      // An op that carried no `type`/`meta` of its own keeps the existing
+      // values: a replace must not drop them (SimpleCounter.type would fail
+      // validation and repair would reset e.g. a Stopwatch habit).
+      for (const key of ENVELOPE_SHADOWED_KEYS) {
+        if (
+          !Object.prototype.hasOwnProperty.call(entityData, key) &&
+          Object.prototype.hasOwnProperty.call(existingEntity, key)
+        ) {
+          entityWithLocalModified[key] = existingEntity[key];
+        }
+      }
       updatedFeatureState =
         actionMeta?.lwwUpdateMode === 'replace'
           ? (adapter as EntityAdapter<any>).setOne(
@@ -926,12 +1093,21 @@ export const lwwUpdateMetaReducer: MetaReducer = (
       }
     ).entities?.[entityId];
 
+    if (entityType === 'NOTE' && updatedEntity) {
+      updatedState = existingEntity
+        ? syncExistingNoteProjectMembership(
+            syncExistingNoteTodayOrder(updatedState, updatedEntity),
+            updatedEntity,
+            isNoteRehomed,
+          )
+        : restoreRecreatedNoteMembership(updatedState, updatedEntity);
+    }
+
     // For TASK entities, sync related entities when relationships change
     if (entityType === 'TASK' && updatedEntity) {
       // Sync project.taskIds when projectId changes
       const oldProjectId = existingEntity?.projectId as string | undefined;
       let newProjectId = updatedEntity.projectId as string | undefined;
-      const oldIsSubTask = !!existingEntity?.parentId;
       const newParentId = updatedEntity.parentId as string | undefined;
       const newIsSubTask = !!newParentId;
 
@@ -972,14 +1148,7 @@ export const lwwUpdateMetaReducer: MetaReducer = (
           authFootprint,
         );
       } else {
-        updatedState = syncProjectTaskIds(
-          updatedState,
-          entityId,
-          oldProjectId,
-          newProjectId,
-          oldIsSubTask,
-          newIsSubTask,
-        );
+        updatedState = syncProjectTaskIds(updatedState, entityId, oldProjectId);
       }
 
       // Sync tag.taskIds when tagIds changes
@@ -1010,6 +1179,7 @@ export const lwwUpdateMetaReducer: MetaReducer = (
         oldParentId,
         newParentId,
       );
+      updatedState = syncParentTotals(rootState, updatedState, entityId);
     }
 
     return reducer(updatedState, action);

@@ -9,11 +9,13 @@ import {
   IssueProviderPluginDefinition,
   PluginFieldMapping,
   PluginHttp,
+  PluginIssue,
 } from './plugin-issue-provider.model';
 import { Task } from '../../features/tasks/task.model';
 import { TagService } from '../../features/tag/tag.service';
 import { TODAY_TAG } from '../../features/tag/tag.const';
-import { sortTagLabels } from './plugin-tag-utils';
+import { extractPluginSyncValues } from './plugin-sync-values';
+import { getSyncDirectionMapping, isPushableMapping } from './plugin-sync-direction.util';
 import { withPluginOAuthTokenKey } from '../oauth/plugin-oauth-token-key.util';
 
 const normalizeSyncDirectionForCapabilities = (
@@ -27,8 +29,9 @@ const normalizeSyncDirectionForCapabilities = (
 const convertMapping = (
   pm: PluginFieldMapping,
   tagService: TagService,
-  isPushSupported: boolean,
+  isPushSupportedByPlugin: boolean,
 ): FieldMapping => {
+  const isPushSupported = isPushSupportedByPlugin && isPushableMapping(pm);
   if (pm.taskField === 'tagIds') {
     return {
       taskField: pm.taskField,
@@ -65,6 +68,7 @@ const convertMapping = (
     ),
     toIssueValue: pm.toIssueValue,
     toTaskValue: pm.toTaskValue,
+    ...(pm.isDirectEditPush ? { isDirectEditPush: true } : {}),
     ...(pm.mutuallyExclusive
       ? { mutuallyExclusive: pm.mutuallyExclusive as (keyof Task)[] }
       : {}),
@@ -84,12 +88,12 @@ export const createPluginSyncAdapter = (
   pluginId: string,
 ): IssueSyncAdapter<IssueProviderPluginType> => {
   const isPushSupported = !!definition.updateIssue;
-  const fieldMappings: FieldMapping[] = (definition.fieldMappings ?? []).map((pm) =>
+  const pluginMappings = definition.fieldMappings ?? [];
+  const fieldMappings: FieldMapping[] = pluginMappings.map((pm) =>
     convertMapping(pm, tagService, isPushSupported),
   );
-
-  const tagIssueFields = new Set(
-    fieldMappings.filter((m) => m.taskField === 'tagIds').map((m) => m.issueField),
+  const clearableIssueFields = new Set(
+    pluginMappings.filter((pm) => pm.isDirectEditPush).map((pm) => pm.issueField),
   );
 
   const createHttp = (cfg: IssueProviderPluginType): PluginHttp =>
@@ -109,12 +113,12 @@ export const createPluginSyncAdapter = (
       }
       const VALID_DIRECTIONS = new Set(['off', 'pullOnly', 'pushOnly', 'both']);
       const result: FieldSyncConfig = {};
-      for (const m of fieldMappings) {
-        const direction = twoWay[m.taskField];
+      for (const m of pluginMappings) {
+        const direction = twoWay[getSyncDirectionMapping(m, pluginMappings).taskField];
         if (direction && VALID_DIRECTIONS.has(direction)) {
           result[m.taskField] = normalizeSyncDirectionForCapabilities(
             direction as SyncDirection,
-            isPushSupported,
+            isPushSupported && isPushableMapping(m),
           ) as FieldSyncConfig[keyof FieldSyncConfig];
         }
       }
@@ -139,38 +143,24 @@ export const createPluginSyncAdapter = (
         throw new Error('Plugin does not implement updateIssue');
       }
       const http = createHttp(cfg);
-      await definition.updateIssue(issueId, changes, cfg.pluginConfig, http);
+      // A cleared date is `undefined` here, which a plugin can't tell from a
+      // field that is not in the change once it was serialized.
+      const pluginChanges = Object.fromEntries(
+        Object.entries(changes).map(([key, value]) => [
+          key,
+          value === undefined && clearableIssueFields.has(key) ? null : value,
+        ]),
+      );
+      await definition.updateIssue(issueId, pluginChanges, cfg.pluginConfig, http);
     },
 
-    extractSyncValues: (issue: Record<string, unknown>): Record<string, unknown> => {
-      const data = definition.extractSyncValues
-        ? definition.extractSyncValues(
-            issue as Parameters<
-              NonNullable<IssueProviderPluginDefinition['extractSyncValues']>
-            >[0],
-          )
-        : issue;
-
-      const result: Record<string, unknown> = {};
-      for (const m of fieldMappings) {
-        const value = Object.prototype.hasOwnProperty.call(data, m.issueField)
-          ? data[m.issueField]
-          : issue[m.issueField];
-        if (value === undefined) {
-          continue;
-        }
-        if (tagIssueFields.has(m.issueField)) {
-          result[m.issueField] = sortTagLabels(value);
-        } else {
-          result[m.issueField] = value;
-        }
-      }
-      return result;
-    },
+    extractSyncValues: (issue: Record<string, unknown>): Record<string, unknown> =>
+      extractPluginSyncValues(definition, issue as PluginIssue),
 
     createIssue: async (
       title: string,
       cfg: IssueProviderPluginType,
+      ctx?: { taskId: string },
     ): Promise<{
       issueId: string;
       issueNumber?: number;
@@ -180,7 +170,7 @@ export const createPluginSyncAdapter = (
         throw new Error('Plugin does not implement createIssue');
       }
       const http = createHttp(cfg);
-      const result = await definition.createIssue(title, cfg.pluginConfig, http);
+      const result = await definition.createIssue(title, cfg.pluginConfig, http, ctx);
       return {
         issueId: result.issueId,
         issueNumber: result.issueNumber,

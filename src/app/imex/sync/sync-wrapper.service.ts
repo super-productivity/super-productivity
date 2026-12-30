@@ -12,7 +12,6 @@ import {
 } from 'rxjs/operators';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
-  SyncAlreadyInProgressError,
   LockAcquisitionTimeoutError,
   LocalDataConflictError,
   WebCryptoNotAvailableError,
@@ -20,11 +19,11 @@ import {
   HttpNotOkAPIError,
   EmptyRemoteBodySPError,
   InvalidFilePrefixError,
+  isBadServerResponseError,
   JsonParseError,
   LegacySyncFormatDetectedError,
   IncompleteRemoteOperationsError,
   PlaintextWhenEncryptionExpectedError,
-  SyncDataCorruptedError,
   UploadRevToMatchMismatchAPIError,
   ForceUploadFailedError,
   ForceUploadPendingOpsError,
@@ -40,7 +39,6 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { SnackService } from '../../core/snack/snack.service';
 import {
   AuthFailSPError,
-  CanNotMigrateMajorDownError,
   ConflictData,
   ConflictReason,
   DecryptError,
@@ -49,7 +47,6 @@ import {
   EncryptNoPasswordError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
-  PotentialCorsError,
   SyncProviderId,
   SyncStatus,
   toSyncProviderId,
@@ -58,21 +55,27 @@ import { SyncProviderManager } from '../../op-log/sync-providers/provider-manage
 import { LegacyPfDbService } from '../../core/persistence/legacy-pf-db.service';
 import { T } from '../../t.const';
 import { getSyncErrorStr } from './get-sync-error-str';
-import { getErrorTxt } from '../../util/get-error-text';
+import { showSetupHint } from './show-setup-hint';
 import { escapeHtml } from '../../util/escape-html';
-import { DialogGetAndEnterAuthCodeComponent } from './dialog-get-and-enter-auth-code/dialog-get-and-enter-auth-code.component';
 import { DialogConflictResolutionResult } from './sync.model';
 import { DialogSyncConflictComponent } from './dialog-sync-conflict/dialog-sync-conflict.component';
-import { ReminderService } from '../../features/reminder/reminder.service';
 
 import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error/dialog-handle-decrypt-error.component';
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password/dialog-enter-encryption-password.component';
 import { SyncLog } from '../../core/log';
+import { SuperSyncEncryptionPromptService } from './super-sync-encryption-prompt.service';
+import { getEffectiveSyncCfg } from './get-effective-sync-cfg.util';
+import { SyncProviderAuthService } from './sync-provider-auth.service';
+import { SyncUploadRejectionNoticeService } from './sync-upload-rejection-notice.service';
 import { promiseTimeout } from '../../util/promise-timeout';
 import { devError } from '../../util/dev-error';
 import { alertDialog, confirmDialog } from '../../util/native-dialogs';
 import { UserInputWaitStateService } from './user-input-wait-state.service';
 import { SYNC_WAIT_TIMEOUT_MS } from './sync.const';
+import {
+  isSyncIncompatibleVersionError,
+  SyncIncompatibleVersionNoticeService,
+} from './sync-incompatible-version-notice.service';
 import { SuperSyncStatusService } from '../../op-log/sync/super-sync-status.service';
 import { SuperSyncWebSocketService } from '../../op-log/sync/super-sync-websocket.service';
 import { WsTriggeredDownloadService } from '../../op-log/sync/ws-triggered-download.service';
@@ -88,31 +91,9 @@ import { isSuperSyncWebSocketAccess } from '@sp/sync-providers/super-sync';
 import { isTransientNetworkError } from '@sp/sync-providers/http';
 import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
 import type { UploadOutcome } from '../../op-log/core/types/sync-results.types';
+import { forceUploadConfirmKey, ForceUploadTriggerSource } from './force-upload-trigger';
 
 type CompletedUploadOutcome = Extract<UploadOutcome, { kind: 'completed' }>;
-
-/**
- * Identifies which error or UI path triggered a destructive forceUpload.
- * Logged on every invocation so a future sync-stuck incident can be traced
- * back to its origin without diff-archaeology.
- */
-export type ForceUploadTriggerSource =
-  | 'EmptyRemoteBodySPError'
-  | 'InvalidFilePrefixError'
-  | 'JsonParseError'
-  | 'LegacySyncFormatDetectedError'
-  | 'DecryptError'
-  | 'unknown';
-
-/**
- * When the post-sync SuperSync encryption prompt fires while another dialog is
- * still open (typically the sync-config dialog still playing its close animation
- * right after first-time setup), defer rather than drop the prompt: poll until
- * dialogs clear, up to this bound, then re-check state.
- * See `_promptSuperSyncEncryptionIfNeeded` (#8670 regression).
- */
-const ENCRYPTION_PROMPT_DIALOG_WAIT_MS = 8000;
-const ENCRYPTION_PROMPT_DIALOG_POLL_MS = 100;
 
 @Injectable({
   providedIn: 'root',
@@ -125,8 +106,9 @@ export class SyncWrapperService {
   private _snackService = inject(SnackService);
   private _matDialog = inject(MatDialog);
 
-  private _reminderService = inject(ReminderService);
   private _userInputWaitState = inject(UserInputWaitStateService);
+  private _incompatibleVersionNotice = inject(SyncIncompatibleVersionNoticeService);
+  private _uploadRejectionNotice = inject(SyncUploadRejectionNoticeService);
   private _superSyncStatusService = inject(SuperSyncStatusService);
   private _superSyncWsService = inject(SuperSyncWebSocketService);
   private _wsDownloadService = inject(WsTriggeredDownloadService);
@@ -141,11 +123,13 @@ export class SyncWrapperService {
   // For click-time resolution of SuperSyncEncryptionSetupService only — it
   // injects this service, so a constructor-time inject would be circular.
   private _injector = inject(Injector);
+  private _encryptionPrompt = inject(SuperSyncEncryptionPromptService);
+  private _providerAuth = inject(SyncProviderAuthService);
 
   syncState$ = this._providerManager.syncStatus$;
 
   syncCfg$: Observable<SyncConfig> = this._globalConfigService.cfg$.pipe(
-    map((cfg) => cfg?.sync),
+    map((cfg) => getEffectiveSyncCfg(cfg?.sync)),
   );
   syncProviderId$: Observable<SyncProviderId | null> = this.syncCfg$.pipe(
     map((cfg) => toSyncProviderId(cfg.syncProvider)),
@@ -154,7 +138,7 @@ export class SyncWrapperService {
   private _destroyRef = inject(DestroyRef);
 
   // Disconnect WebSocket when sync provider changes away from SuperSync or sync is disabled
-  private _wsProviderCleanup = this.syncProviderId$
+  private _wsProviderCleanup = this._providerManager.activeProviderId$
     .pipe(distinctUntilChanged(), takeUntilDestroyed(this._destroyRef))
     .subscribe((providerId) => {
       if (providerId !== SyncProviderId.SuperSync) {
@@ -166,8 +150,7 @@ export class SyncWrapperService {
    * Sync interval in milliseconds.
    * - When WebSocket is connected: 5 minutes (health check only)
    * - When WebSocket is disconnected: 1 minute for SuperSync
-   * - Other providers: user-configured value
-   * - Return 0 when manual sync only is enabled to disable automatic triggers
+   * - Other providers: user-configured value, or 0 (no automatic triggers) for manual sync only
    */
   syncInterval$: Observable<number> = combineLatest([
     this.syncCfg$,
@@ -260,9 +243,6 @@ export class SyncWrapperService {
   clearEncryptionDialogSuppression(): void {
     this._suppressEncryptionDialogs = false;
   }
-
-  // Expose shared user input wait state for other services (e.g., SyncTriggerService)
-  isWaitingForUserInput$ = this._userInputWaitState.isWaitingForUserInput$;
 
   afterCurrentSyncDoneOrSyncDisabled$: Observable<unknown> = this.isEnabledAndReady$.pipe(
     switchMap((isEnabled) =>
@@ -459,7 +439,7 @@ export class SyncWrapperService {
    * Called after a successful SuperSync sync cycle.
    */
   async connectWebSocket(): Promise<void> {
-    const providerId = await firstValueFrom(this.syncProviderId$);
+    const providerId = await firstValueFrom(this._providerManager.activeProviderId$);
     if (providerId !== SyncProviderId.SuperSync) {
       return;
     }
@@ -480,15 +460,15 @@ export class SyncWrapperService {
       );
       return;
     }
-    const wsParams = await provider.getWebSocketParams();
-    if (!wsParams) {
+    const ws = await provider.getWebSocketParams();
+    if (!ws) {
       SyncLog.warn(
         'SyncWrapperService: No WebSocket params available from SuperSync provider',
       );
       return;
     }
 
-    await this._superSyncWsService.connect(wsParams.baseUrl, wsParams.accessToken);
+    await this._superSyncWsService.connect(ws.baseUrl, ws.accessToken, provider);
     this._wsDownloadService.start();
   }
 
@@ -600,13 +580,11 @@ export class SyncWrapperService {
       // Perform actual sync: download first, then upload
       SyncLog.log('SyncWrapperService: Starting op-log sync...');
 
-      // Detect provider switch: force fresh download to trigger conflict dialog
-      const lastSyncedProvider = this._providerManager.getLastSyncedProviderId();
-      const isProviderSwitch =
-        lastSyncedProvider !== null && lastSyncedProvider !== providerId;
-      if (isProviderSwitch) {
+      // Detect a switch of provider or account: force fresh download to trigger conflict dialog
+      const isTargetSwitch = await this._providerManager.isSyncTargetSwitch(rawProvider!);
+      if (isTargetSwitch) {
         SyncLog.warn(
-          `SyncWrapperService: Provider switch detected (${lastSyncedProvider} → ${providerId}). ` +
+          `SyncWrapperService: Sync target switch detected (now ${providerId}). ` +
             'Forcing download from seq 0 for fresh state comparison.',
         );
       }
@@ -622,9 +600,10 @@ export class SyncWrapperService {
       const downloadResult = await this._opLogSyncService.downloadRemoteOps(
         syncCapableProvider,
         {
-          forceFromSeq0: isProviderSwitch || undefined,
+          forceFromSeq0: isTargetSwitch || undefined,
           isNeverSynced: isNeverSyncedAtSyncStart,
           fenceEpoch,
+          keepDecryptedPrefix: true,
         },
       );
       // Auth is confirmed working if download didn't throw AuthFailSPError.
@@ -708,7 +687,7 @@ export class SyncWrapperService {
         if (
           isUserTriggered &&
           !isEncryptionRequiredSnackSuppressed &&
-          !this._shouldPromptEncryptionAfterSetupSync
+          !this._encryptionPrompt.isArmedForSetupSync
         ) {
           this._snackService.open({
             msg: T.F.SYNC.S.ENCRYPTION_REQUIRED_FOR_SUPERSYNC,
@@ -916,13 +895,9 @@ export class SyncWrapperService {
         this._consecutiveSuperSyncAuthFailures = 0;
       }
 
-      if (error instanceof PotentialCorsError) {
-        this._snackService.open({
-          msg: T.F.SYNC.S.ERROR_CORS,
-          type: 'ERROR',
-          // a bit longer since it is a long message
-          config: { duration: 12000 },
-        });
+      if (
+        showSetupHint(error, isUserTriggered, this._snackService, this._providerManager)
+      ) {
         return 'HANDLED_ERROR';
       } else if (error instanceof IncompleteRemoteOperationsError) {
         this._providerManager.setSyncStatus('ERROR');
@@ -1010,6 +985,18 @@ export class SyncWrapperService {
           actionStr: T.F.SYNC.S.BTN_FORCE_OVERWRITE,
         });
         return 'HANDLED_ERROR';
+      } else if (isBadServerResponseError(error)) {
+        // A bad RESPONSE (login, proxy or error page), not a bad stored file: no
+        // overwrite offer, and background syncs show only the error status.
+        this._providerManager.setSyncStatus('ERROR');
+        if (isUserTriggered) {
+          this._snackService.open({
+            msg: T.F.SYNC.S.ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA,
+            type: 'ERROR',
+            config: { duration: 12000 },
+          });
+        }
+        return 'HANDLED_ERROR';
       } else if (
         // InvalidFilePrefixError: the remote file's head is not `pf_[C][E]<v>__`,
         // so it is rejected before the decrypt/decompress/JSON stages — but the
@@ -1028,20 +1015,6 @@ export class SyncWrapperService {
         error instanceof JsonParseError ||
         error instanceof InvalidFilePrefixError
       ) {
-        // A markup head is a bad RESPONSE (WebDAV multistatus, proxy or
-        // captive-portal page), not a bad stored file: the remote file is
-        // likely intact, so offering force-overwrite would invite clobbering
-        // healthy remote data over a transient network/login problem. Surface
-        // the real cause without the overwrite action instead.
-        if (error instanceof InvalidFilePrefixError && error.headShape === 'markup') {
-          this._providerManager.setSyncStatus('ERROR');
-          this._snackService.open({
-            msg: T.F.SYNC.S.ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA,
-            type: 'ERROR',
-            config: { duration: 12000 },
-          });
-          return 'HANDLED_ERROR';
-        }
         // Remote JSON is unparseable (e.g. truncated write, encoding issue).
         // Force overwrite is safe: local data is intact, remote cannot be parsed.
         // Issues: #5574, #4616, #9627.
@@ -1058,16 +1031,8 @@ export class SyncWrapperService {
           actionStr: T.F.SYNC.S.BTN_FORCE_OVERWRITE,
         });
         return 'HANDLED_ERROR';
-      } else if (error instanceof SyncDataCorruptedError) {
-        // Remote file format version is incompatible (could be older or newer than local).
-        // Do NOT offer force-upload: if remote is newer, overwriting would destroy newer data.
-        // Users should ensure all devices run the same app version.
-        this._providerManager.setSyncStatus('ERROR');
-        this._snackService.open({
-          msg: T.F.SYNC.S.ERROR_SYNC_VERSION_MISMATCH,
-          type: 'ERROR',
-          config: { duration: 12000 },
-        });
+      } else if (isSyncIncompatibleVersionError(error)) {
+        this._incompatibleVersionNotice.show(error);
         return 'HANDLED_ERROR';
       } else if (error instanceof LegacySyncFormatDetectedError) {
         // Remote has v16.x pfapi files (__meta_) but no sync-data.json. Usual cause:
@@ -1106,16 +1071,6 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof DecryptError) {
         this._handleDecryptionError();
-        return 'HANDLED_ERROR';
-      } else if (error instanceof CanNotMigrateMajorDownError) {
-        // Log warning instead of alert - user can't do anything about version mismatch during import
-        SyncLog.warn(
-          'Remote model version newer than local - app update may be required',
-        );
-        return 'HANDLED_ERROR';
-      } else if (error instanceof SyncAlreadyInProgressError) {
-        // Silently ignore concurrent sync attempts (using proper error class)
-        SyncLog.log('Sync already in progress, skipping concurrent sync attempt');
         return 'HANDLED_ERROR';
       } else if (error instanceof LockAcquisitionTimeoutError) {
         SyncLog.err(
@@ -1253,14 +1208,11 @@ export class SyncWrapperService {
         });
         return 'HANDLED_ERROR';
       } else if (error instanceof UploadRevToMatchMismatchAPIError) {
-        // Another client uploaded between our download and upload — self-healing.
-        // The next sync cycle will download their ops first, then upload successfully.
-        // Do not show an error snackbar; just mark as UNKNOWN_OR_CHANGED so the
-        // next sync cycle triggers and resolves the state.
+        // Usually a concurrent upload the next cycle heals; streaks surface (#10808).
         SyncLog.log(
           'SyncWrapperService: Concurrent upload detected, will retry on next sync cycle',
         );
-        this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
+        this._uploadRejectionNotice.onUploadRejected();
         return 'HANDLED_ERROR';
       } else if (error instanceof FileSyncTargetChangedError) {
         // The file sync target (provider/account/folder) changed while this
@@ -1285,13 +1237,13 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof PlaintextWhenEncryptionExpectedError) {
         // GHSA-vrc7-775g-ggqc: the remote is plaintext but encryption is enabled
-        // on this device, so we refused it (fail closed). This persists until the
-        // user acts (or an attacker stops tampering), so — like the transient
-        // branches above — only surface the snack on an explicit sync to avoid
-        // spamming every auto-sync cycle; the ERROR status keeps the sync
-        // indicator honest meanwhile. The message points to the only safe remedy
-        // (deliberately disabling encryption in Sync settings), never an
-        // auto-adopt action.
+        // on this device, so we refused it (fail closed) until the user acts (or
+        // an attacker stops tampering). Like the transient branches above, the
+        // snack shows only on an explicit sync; the ERROR status keeps the sync
+        // indicator honest meanwhile. The message points to the only safe remedy,
+        // deliberately disabling encryption in Sync settings (never auto-adopt),
+        // which reads this flag to tell the stop apart from other sync failures.
+        this._providerManager.isRemoteRejectedAsUnencrypted = true;
         this._providerManager.setSyncStatus('ERROR');
         if (isUserTriggered) {
           this._snackService.open({
@@ -1367,7 +1319,7 @@ export class SyncWrapperService {
   }
 
   async forceUpload(triggerSource: ForceUploadTriggerSource = 'unknown'): Promise<void> {
-    if (!this._c(this._translateService.instant(T.F.SYNC.C.FORCE_UPLOAD))) {
+    if (!this._c(this._translateService.instant(forceUploadConfirmKey(triggerSource)))) {
       return;
     }
 
@@ -1398,8 +1350,7 @@ export class SyncWrapperService {
         // this flow's own writes pass the fence; only a FURTHER config change
         // (e.g. provider switch mid-force-upload) aborts it. The delegate
         // fences the coordinator's provider I/O; its local writes are not
-        // threaded — shortcut: flag+guard exclusion covers them, epoch
-        // threading through SyncImportConflictCoordinator is the upgrade path.
+        // threaded: flag+guard exclusion covers them.
         const fenceEpoch = this._providerManager.syncEpoch;
         const rawProvider = this._providerManager.getActiveProvider();
         const syncCapableProvider = await this._wrappedProvider.getOperationSyncCapable(
@@ -1416,6 +1367,7 @@ export class SyncWrapperService {
 
         const forceUploadResult =
           await this._opLogSyncService.forceUploadLocalState(syncCapableProvider);
+        this._providerManager.setLastSyncedProviderId(rawProvider!.id);
         this._providerManager.setSyncStatus(
           forceUploadResult.hasUnresolvedOps ? 'UNKNOWN_OR_CHANGED' : 'IN_SYNC',
         );
@@ -1461,98 +1413,7 @@ export class SyncWrapperService {
     providerId: SyncProviderId,
     force = false,
   ): Promise<{ wasConfigured: boolean }> {
-    const provider = await this._providerManager.getProviderById(providerId);
-
-    if (!provider) {
-      return { wasConfigured: false };
-    }
-
-    if (!provider.getAuthHelper) {
-      return { wasConfigured: false };
-    }
-
-    if (!force && (await provider.isReady())) {
-      SyncLog.warn('Provider already configured');
-      return { wasConfigured: false };
-    }
-
-    try {
-      const { authUrl, codeVerifier, verifyCodeChallenge } =
-        await provider.getAuthHelper();
-      if (authUrl && codeVerifier && verifyCodeChallenge) {
-        const authCode = await this._matDialog
-          .open(DialogGetAndEnterAuthCodeComponent, {
-            restoreFocus: true,
-            data: {
-              providerName: provider.id,
-              url: authUrl,
-            },
-          })
-          .afterClosed()
-          .toPromise();
-        if (authCode) {
-          const r = await verifyCodeChallenge(authCode);
-          // Preserve existing config (especially encryptKey) when updating auth
-          const existingConfig = await provider.privateCfg.load();
-          await this._providerManager.setProviderConfig(provider.id, {
-            ...existingConfig,
-            ...r,
-          });
-          // NOTE: exec sync afterward; promise not awaited
-          setTimeout(() => {
-            this.sync();
-          }, 1000);
-          return { wasConfigured: true };
-        } else {
-          return { wasConfigured: false };
-        }
-      }
-    } catch (error) {
-      SyncLog.err(`Failed to configure auth for provider ${providerId}:`, error);
-      const httpErr = error instanceof HttpNotOkAPIError ? error : null;
-      const httpStatus = httpErr?.response.status;
-      const isTokenExchangeError = httpStatus === 400;
-      const isAuthServiceUnavailable =
-        httpStatus !== undefined && httpStatus >= 500 && httpStatus < 600;
-      // Dropbox recommends retaining this response ID for support investigations.
-      // https://developers.dropbox.com/error-handling-guide#logging
-      const providerRequestId =
-        providerId === SyncProviderId.Dropbox
-          ? httpErr?.response.headers.get('X-Dropbox-Request-Id')
-          : null;
-      // A OneDrive token-exchange 400 is almost always a misconfigured
-      // Microsoft Entra app registration (typically "Allow public client
-      // flows" disabled), not a mistyped/expired code — the authorize step
-      // already succeeded. Point the user at the registration fix and surface
-      // the Azure error detail (AADSTSxxxxx, carried on the UI-only `.detail`)
-      // so it is self-diagnosable.
-      let msg: string;
-      let translateParams: { [key: string]: string } | undefined;
-      if (isTokenExchangeError && providerId === SyncProviderId.OneDrive) {
-        msg = T.F.SYNC.S.ONEDRIVE_AUTH_FAILED;
-        translateParams = { error: httpErr?.detail || getErrorTxt(error) };
-      } else if (isTokenExchangeError) {
-        msg = T.F.SYNC.S.INVALID_AUTH_CODE;
-      } else if (isAuthServiceUnavailable) {
-        translateParams = { status: String(httpStatus) };
-        if (providerRequestId) {
-          msg = T.F.SYNC.S.AUTH_SERVICE_UNAVAILABLE_WITH_REFERENCE;
-          translateParams.reference = escapeHtml(providerRequestId);
-        } else {
-          msg = T.F.SYNC.S.AUTH_SERVICE_UNAVAILABLE;
-        }
-      } else {
-        msg = T.F.SYNC.S.AUTH_SETUP_FAILED;
-      }
-      this._snackService.open({
-        msg,
-        translateParams,
-        type: 'ERROR',
-        config: { duration: 0 },
-      });
-      return { wasConfigured: false };
-    }
-    return { wasConfigured: false };
+    return this._providerAuth.configureIfNecessary(providerId, force, () => this.sync());
   }
 
   private async _openSyncCfgDialog(): Promise<void> {
@@ -1644,9 +1505,6 @@ export class SyncWrapperService {
         if (result?.isReSync) {
           this._suppressEncryptionDialogs = false;
           this.sync();
-        } else if (result?.isForceUpload) {
-          this._suppressEncryptionDialogs = false;
-          this.forceUpload('DecryptError');
         } else {
           // User cancelled — suppress future dialogs so they can navigate to settings
           this._suppressEncryptionDialogs = true;
@@ -1661,7 +1519,7 @@ export class SyncWrapperService {
 
   /**
    * Offers whole-dataset replacement when automatic merging cannot proceed.
-   * Unknown remote metadata keeps the dialog's overwrite confirmation mandatory.
+   * Unknown remote metadata forces the overwrite confirm, except in the first-sync choice.
    */
   private async _handleDataConflict(
     error: LocalDataConflictError | UnsupportedMultiEntityConflictError,
@@ -1674,14 +1532,14 @@ export class SyncWrapperService {
         error instanceof LocalDataConflictError ? error : undefined;
       const unsyncedCount =
         snapshotConflict?.unsyncedCount ?? (await this._opLogStore.getUnsynced()).length;
+      // #9391: LocalDataConflictError w/ 0 pending ops = fresh client w/ store data.
+      const countUnknown = !!snapshotConflict && !unsyncedCount;
       const vcEntry = await this._opLogStore.getVectorClockEntry();
       const localClock = vcEntry?.clock;
       const localLastUpdate = vcEntry?.lastUpdate || Date.now();
 
       const conflictData: ConflictData = {
-        reason: snapshotConflict
-          ? ConflictReason.NoLastSync
-          : ConflictReason.BothNewerLastSync,
+        reason: snapshotConflict?.conflictReason ?? ConflictReason.BothNewerLastSync,
         remote: {
           lastUpdate: snapshotConflict?.remoteLastModified ?? null,
           // A user whose first encounter is a manual sync never sees the snack,
@@ -1692,12 +1550,12 @@ export class SyncWrapperService {
           revMap: {},
           crossModelVersion: 1,
           mainModelData: snapshotConflict?.remoteSnapshotState ?? {},
-          isFullData: !!snapshotConflict,
+          isFullData: !!snapshotConflict?.remoteSnapshotState,
           vectorClock: snapshotConflict?.remoteVectorClock,
         },
         local: {
           lastUpdate: localLastUpdate,
-          lastUpdateAction: `${unsyncedCount} local changes pending`,
+          lastUpdateAction: countUnknown ? '?' : `${unsyncedCount} local changes pending`,
           revMap: {},
           crossModelVersion: 1,
           // Op-log errors lack a last-synced timestamp; the dialog shows Never.
@@ -1706,7 +1564,7 @@ export class SyncWrapperService {
           vectorClock: localClock,
           lastSyncedVectorClock: snapshotConflict?.lastSyncedVectorClock ?? null,
         },
-        localUnsyncedOpsCount: unsyncedCount,
+        localUnsyncedOpsCount: countUnknown ? undefined : unsyncedCount,
       };
 
       SyncLog.log('SyncWrapperService: Opening data conflict dialog', {
@@ -1736,8 +1594,6 @@ export class SyncWrapperService {
           this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
           return 'HANDLED_ERROR';
         }
-        this._providerManager.setSyncStatus('IN_SYNC');
-        return SyncStatus.InSync;
       } else if (resolution === 'USE_REMOTE') {
         // Read the validation latch after the forced download (#7330).
         SyncLog.log(
@@ -1752,14 +1608,16 @@ export class SyncWrapperService {
           this._providerManager.setSyncStatus('ERROR');
           return 'HANDLED_ERROR';
         }
-        this._providerManager.setSyncStatus('IN_SYNC');
-        return SyncStatus.InSync;
       } else {
         this._snackService.open({
           msg: T.F.SYNC.S.LOCAL_DATA_REPLACE_CANCELLED,
         });
         return 'HANDLED_ERROR';
       }
+      // Both sides are equal now, so the next sync is no provider switch (#12690).
+      this._providerManager.setLastSyncedProviderId(rawProvider!.id);
+      this._providerManager.setSyncStatus('IN_SYNC');
+      return SyncStatus.InSync;
     } catch (resolutionError) {
       if (resolutionError instanceof FileSyncTargetChangedError) {
         // Target switched during USE_LOCAL force upload; the guarded write was
@@ -1855,191 +1713,18 @@ export class SyncWrapperService {
   private _passwordDialog?: MatDialogRef<any, Record<string, unknown>>;
 
   /**
-   * Reference to the encryption-required dialog to prevent multiple opens.
-   * Uses Record<string, unknown> because dialog component is dynamically imported.
-   */
-
-  private _encryptionRequiredDialog?: MatDialogRef<any, Record<string, unknown>>;
-
-  /**
-   * Synchronous guard to prevent TOCTOU race in _promptSuperSyncEncryptionIfNeeded.
-   * The async import() between checking _encryptionRequiredDialog and opening the dialog
-   * creates a window where concurrent calls can both pass the guard.
-   */
-  private _isOpeningEncryptionDialog = false;
-
-  /**
-   * One-shot flag: the legacy post-sync setup modal only fires for the fresh-setup
-   * sync (the sync triggered right after the config dialog enables SuperSync).
-   * Established/returning unencrypted accounts are nudged by the calm, dismissible
-   * SuperSyncEncryptionMigrationBannerService instead, so the per-sync modal must
-   * NOT fire for them — otherwise both would prompt at startup. Set by the config
-   * dialog via markPromptEncryptionAfterSetupSync(); consumed on the first
-   * post-sync prompt evaluation for SuperSync (see _promptSuperSyncEncryptionIfNeeded).
-   */
-  private _shouldPromptEncryptionAfterSetupSync = false;
-
-  /**
    * Called by the sync config dialog immediately after (re)enabling SuperSync from
    * a disabled state, so the setup encryption modal fires once for that setup sync.
    */
   markPromptEncryptionAfterSetupSync(): void {
-    this._shouldPromptEncryptionAfterSetupSync = true;
+    this._encryptionPrompt.markPromptAfterSetupSync();
   }
 
-  /**
-   * After a successful sync, checks if SuperSync is active without encryption.
-   * If so, opens the encryption dialog. Data has already been synced, so no data loss.
-   */
-  private async _promptSuperSyncEncryptionIfNeeded(): Promise<void> {
-    SyncLog.log(
-      '_promptSuperSyncEncryptionIfNeeded called, _isOpeningEncryptionDialog=',
-      this._isOpeningEncryptionDialog,
-      ', _encryptionRequiredDialog=',
-      !!this._encryptionRequiredDialog,
-      ', openDialogs=',
-      this._matDialog.openDialogs.length,
-    );
-    const providerId = await firstValueFrom(this.syncProviderId$);
-    if (providerId !== SyncProviderId.SuperSync) {
-      return;
-    }
-
-    const provider = this._providerManager.getActiveProvider();
-    if (!provider) {
-      return;
-    }
-
-    // Established/returning unencrypted accounts are owned by the calm migration
-    // banner (SuperSyncEncryptionMigrationBannerService); only the fresh-setup sync
-    // that armed the flag fires this dead-end modal, so the two never both prompt.
-    // Consume the one-shot flag HERE (not at dialog-open) so it can't leak to a
-    // later, unrelated sync via one of the early-returns below. A failed setup sync
-    // returns HANDLED_ERROR and never reaches this method, so the arming survives
-    // and retries on the next successful sync. Tradeoff: if the modal-open is later
-    // blocked (another dialog open / TOCTOU guard below), the flag is already spent
-    // and this modal won't retry — acceptable because the migration banner catches
-    // the still-unencrypted account on the next app start (seq is now > 0).
-    // TODO(#8670): once the mandatory-encryption upload guard lands, retire this
-    // modal + flag entirely and let the banner own all cohorts.
-    if (!this._shouldPromptEncryptionAfterSetupSync) {
-      SyncLog.log(
-        'Skipping legacy setup encryption modal — migration banner owns established nudge',
-      );
-      return;
-    }
-    this._shouldPromptEncryptionAfterSetupSync = false;
-
-    const cfg = (await provider.privateCfg.load()) as
-      | { isEncryptionEnabled?: boolean; encryptKey?: string }
-      | undefined;
-    if (cfg?.isEncryptionEnabled && cfg?.encryptKey) {
-      SyncLog.log('SuperSync encryption already enabled, skipping');
-      return;
-    }
-
-    SyncLog.log(
-      'SuperSync encryption not enabled — prompting user, openDialogs=',
-      this._matDialog.openDialogs.length,
-      ', _isOpeningEncryptionDialog=',
-      this._isOpeningEncryptionDialog,
-      ', _encryptionRequiredDialog=',
-      !!this._encryptionRequiredDialog,
-    );
-
-    // If our own encryption prompt is already open or being opened, there is
-    // nothing to do — and we must not wait on it below.
-    if (this._encryptionRequiredDialog || this._isOpeningEncryptionDialog) {
-      SyncLog.log('Encryption prompt already open/opening — skipping');
-      return;
-    }
-
-    // A transiently-open dialog — typically the sync-config dialog still playing
-    // its close animation right after first-time setup — must only DEFER this
-    // prompt, never drop it. With the E2EE-mandatory upload guard (GHSA-9v8x) the
-    // initial sync finishes almost instantly (upload is skipped until a key
-    // exists), so it can now beat the config dialog's close animation; a one-shot
-    // skip here then leaves SuperSync enabled with no encryption configured and no
-    // prompt shown (#8670 regression). Wait (bounded) for open dialogs to clear,
-    // then re-check state before prompting. A competing dialog that is still open
-    // after the wait (e.g. an enter-password flow the user is interacting with) is
-    // left alone — the next sync re-runs this check.
-    if (this._matDialog.openDialogs.length > 0) {
-      SyncLog.log('Dialog open — deferring encryption prompt until it closes');
-      const waitStart = Date.now();
-      while (
-        this._matDialog.openDialogs.length > 0 &&
-        Date.now() - waitStart < ENCRYPTION_PROMPT_DIALOG_WAIT_MS
-      ) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, ENCRYPTION_PROMPT_DIALOG_POLL_MS),
-        );
-      }
-      if (this._matDialog.openDialogs.length > 0) {
-        SyncLog.log('Dialog still open after wait — skipping encryption prompt');
-        return;
-      }
-      // Provider/encryption state can change during the wait: the closing dialog
-      // may switch providers, disable SuperSync, or configure encryption itself
-      // (e.g. an enter-password flow). Re-validate the active provider and its
-      // config before prompting — otherwise we could open the disableClose setup
-      // dialog for a provider that is no longer active, trapping the user.
-      const providerIdAfterWait = await firstValueFrom(this.syncProviderId$);
-      if (providerIdAfterWait !== SyncProviderId.SuperSync) {
-        SyncLog.log('Provider changed while waiting — skipping encryption prompt');
-        return;
-      }
-      const providerAfterWait = this._providerManager.getActiveProvider();
-      if (!providerAfterWait) {
-        return;
-      }
-      const cfgAfterWait = (await providerAfterWait.privateCfg.load()) as
-        | { isEncryptionEnabled?: boolean; encryptKey?: string }
-        | undefined;
-      if (cfgAfterWait?.isEncryptionEnabled && cfgAfterWait?.encryptKey) {
-        SyncLog.log('Encryption enabled while waiting — skipping prompt');
-        return;
-      }
-    }
-
-    if (!this._encryptionRequiredDialog && !this._isOpeningEncryptionDialog) {
-      this._isOpeningEncryptionDialog = true;
-      SyncLog.log('Opening encryption dialog (guard passed)');
-      try {
-        const { DialogEnableEncryptionComponent } =
-          await import('./dialog-enable-encryption/dialog-enable-encryption.component');
-
-        // Double-check after async import: another call might have opened a dialog
-        if (this._encryptionRequiredDialog || this._matDialog.openDialogs.length > 0) {
-          SyncLog.log('Dialog appeared during import — aborting');
-          return;
-        }
-
-        this._encryptionRequiredDialog = this._matDialog.open(
-          DialogEnableEncryptionComponent,
-          {
-            disableClose: true,
-            data: { providerType: 'supersync', initialSetup: true },
-          },
-        );
-
-        this._encryptionRequiredDialog.afterClosed().subscribe((result) => {
-          this._encryptionRequiredDialog = undefined;
-          if (result?.success) {
-            this.sync();
-          }
-        });
-      } finally {
-        this._isOpeningEncryptionDialog = false;
-      }
-    } else {
-      SyncLog.log(
-        'Skipping encryption dialog — guard blocked: _encryptionRequiredDialog=',
-        !!this._encryptionRequiredDialog,
-        ', _isOpeningEncryptionDialog=',
-        this._isOpeningEncryptionDialog,
-      );
-    }
+  private _promptSuperSyncEncryptionIfNeeded(): Promise<void> {
+    return this._encryptionPrompt.promptIfNeeded({
+      getProviderId: () => firstValueFrom(this.syncProviderId$),
+      onEncryptionEnabled: () => this.sync(),
+    });
   }
 
   private _openConflictDialog$(

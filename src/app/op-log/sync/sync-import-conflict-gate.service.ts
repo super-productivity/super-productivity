@@ -1,17 +1,29 @@
 import { inject, Injectable } from '@angular/core';
+import { Store } from '@ngrx/store';
+import { firstValueFrom } from 'rxjs';
 import { takeInterpretableOpPrefix } from './remote-op-block.util';
+import {
+  SyncImportConflictChange,
+  summarizePendingOps,
+} from './sync-import-conflict-change-summary.util';
+import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import {
   ActionType,
+  extractFullStateFromPayload,
   FULL_STATE_OP_TYPES,
   Operation,
   OperationLogEntry,
   OpType,
 } from '../core/operation.types';
 import { OperationWriteFlushService } from './operation-write-flush.service';
+import { VectorClockService } from './vector-clock.service';
+import { mergeVectorClocks, VectorClock } from '../../core/util/vector-clock';
+import { MAX_VECTOR_CLOCK_SIZE } from '@sp/sync-core';
 import { SyncImportConflictData } from './dialog-sync-import-conflict/dialog-sync-import-conflict.component';
 import { isExampleTaskCreateOp } from '../validation/is-example-task-op.util';
 import { OpLog } from '../../core/log';
+import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
 
 /**
  * Enabling/configuring sync on a never-synced client necessarily writes the
@@ -49,6 +61,31 @@ const isCausalRepair = (op: Operation): boolean =>
   op.opType === OpType.Repair && op.repairBaseServerSeq !== undefined;
 
 /**
+ * Whether the clocks this device knows cover every count in the REPAIR's clock
+ * (the author's own count minus the REPAIR itself). An entry missing locally
+ * reads as 0, and a REPAIR clock at the size cap may have lost entries the
+ * server pruned, so both err toward asking, never toward skipping.
+ *
+ * An author count further ahead also asks. It is either edits the author had
+ * not uploaded yet, which its upload folds into the snapshot and never sends
+ * on their own, or a counter spent on a rejected op such as a stale REPAIR
+ * that was rebuilt. The two look the same, and skipping the first would lose
+ * those edits, so both ask: a rebuilt REPAIR may ask needlessly (#12203).
+ * So may the author's next REPAIR after one this device skipped, as a skipped
+ * REPAIR never reaches the local clock.
+ */
+const clocksCoverRepair = (repair: Operation, knownClocks: VectorClock[]): boolean => {
+  if (Object.keys(repair.vectorClock).length >= MAX_VECTOR_CLOCK_SIZE) {
+    return false;
+  }
+  const known = knownClocks.reduce((acc, clock) => mergeVectorClocks(acc, clock), {});
+  return Object.entries(repair.vectorClock).every(
+    ([clientId, count]) =>
+      (known[clientId] ?? 0) >= (clientId === repair.clientId ? count - 1 : count),
+  );
+};
+
+/**
  * Decides whether an incoming full-state operation would discard meaningful local work.
  *
  * This service intentionally stops at detection: it reads pending local ops and builds
@@ -62,6 +99,8 @@ const isCausalRepair = (op: Operation): boolean =>
 export class SyncImportConflictGateService {
   private opLogStore = inject(OperationLogStoreService);
   private writeFlushService = inject(OperationWriteFlushService);
+  private vectorClockService = inject(VectorClockService);
+  private store = inject(Store);
 
   /**
    * Every pending op is user work unless it is an onboarding example-task create,
@@ -114,6 +153,10 @@ export class SyncImportConflictGateService {
    *        the live set mid-upload: a local SYNC_IMPORT deleted on
    *        SYNC_IMPORT_EXISTS, full-state ops perma-rejected by the server, and a
    *        concurrent tab marking ops synced between lock release and this read.
+   * @param options.assumeRepairPrefixHeld - Skip the causal-REPAIR prefix check
+   *        (#12203). Only for the pre-apply recheck, which sees the filtered
+   *        batch without the prefix and only blocks the apply; the next cycle's
+   *        full gate check then runs the prefix check on the whole download.
    */
   async checkIncomingFullStateConflict(
     incomingOps: Operation[],
@@ -121,6 +164,7 @@ export class SyncImportConflictGateService {
       flushPendingWrites?: boolean;
       isNeverSynced?: boolean;
       preCapturedPendingOps?: OperationLogEntry[];
+      assumeRepairPrefixHeld?: boolean;
     } = {},
   ): Promise<IncomingFullStateConflictGateResult> {
     // Only the prefix this client can process may prompt: processRemoteOps
@@ -128,9 +172,10 @@ export class SyncImportConflictGateService {
     // op after it — or one whose own syncImportReason is unknown — must not
     // open a conflict dialog the user cannot evaluate and this client will
     // refuse anyway.
-    const fullStateOp = takeInterpretableOpPrefix(incomingOps).find((op) =>
+    const fullStateOps = takeInterpretableOpPrefix(incomingOps).filter((op) =>
       FULL_STATE_OP_TYPES.has(op.opType),
     );
+    const fullStateOp = fullStateOps[0];
 
     if (!fullStateOp) {
       return {
@@ -200,14 +245,26 @@ export class SyncImportConflictGateService {
     // concurrent work), force-download would discard this device's pending work,
     // and cancel just re-prompts next cycle. Defer the repair instead — this
     // device keeps its work, and its own post-sync repair pass fixes the same
-    // shared corruption locally. (#9773)
+    // shared corruption locally. (#9773) Only if this device holds the ops the
+    // repair covers; otherwise skipping it would lose them (#12203).
     if (isCausalRepair(fullStateOp)) {
-      OpLog.normal(
-        `SyncImportConflictGateService: Deferring incoming causal REPAIR ` +
-          `${fullStateOp.id} from client ${fullStateOp.clientId}; ` +
-          `${pendingOps.length} pending local op(s) stay put.`,
+      if (
+        options.assumeRepairPrefixHeld ||
+        (await this._holdsRepairPrefix(fullStateOp, incomingOps))
+      ) {
+        OpLog.normal(
+          `SyncImportConflictGateService: Deferring incoming causal REPAIR ` +
+            `${fullStateOp.id} from client ${fullStateOp.clientId}; ` +
+            `${pendingOps.length} pending local op(s) stay put.`,
+        );
+        return { ...result, deferredRepairOpId: fullStateOp.id };
+      }
+      // Skipping it would drop remote ops this device never received, so the
+      // user decides instead; the cursor stays put until they do (#12203).
+      OpLog.warn(
+        `SyncImportConflictGateService: Incoming causal REPAIR ${fullStateOp.id} ` +
+          `covers ops this device lacks; asking instead of deferring.`,
       );
-      return { ...result, deferredRepairOpId: fullStateOp.id };
     }
 
     return {
@@ -218,8 +275,79 @@ export class SyncImportConflictGateService {
         syncImportReason: fullStateOp.syncImportReason,
         scenario: 'INCOMING_IMPORT',
         isNeverSynced,
+        // The last full-state op is the state that gets applied. 0 counts as
+        // unknown: tasks added after an empty snapshot are missed, and 0 would
+        // make any device look vastly bigger than the account.
+        accountTaskCount:
+          countAllTasks(extractFullStateFromPayload(fullStateOps.at(-1)?.payload)) ||
+          undefined,
+        ...(await this._buildLocalChanges(pendingOps)),
       },
     };
+  }
+
+  /**
+   * Deferring a causal REPAIR is only safe when this device already holds every
+   * op the repair was built from (#9773). The server stops resending that prefix
+   * once it is pruned or too long, leaving the REPAIR as its only copy (#12203).
+   * Held ops show in this device's clock, in the ops sent ahead of the REPAIR,
+   * and in the last full-state op it applied: applying one resets the local
+   * clock to a few entries, but its snapshot holds everything its clock counts.
+   */
+  private async _holdsRepairPrefix(
+    repair: Operation,
+    incomingOps: Operation[],
+  ): Promise<boolean> {
+    const opsAhead = incomingOps.slice(0, Math.max(incomingOps.indexOf(repair), 0));
+    const lastFullState = (await this.opLogStore.getLatestFullStateOpEntry())?.op;
+    return clocksCoverRepair(repair, [
+      await this.vectorClockService.getCurrentVectorClock(),
+      ...(lastFullState ? [lastFullState.vectorClock] : []),
+      ...opsAhead.map((op) => op.vectorClock),
+    ]);
+  }
+
+  /**
+   * Lists what the user would lose. Update ops usually carry only the changed
+   * fields, so a task that was merely ticked off has no title in the op — fill
+   * those from the live task state instead of showing a bare id.
+   */
+  private async _buildLocalChanges(
+    pendingOps: OperationLogEntry[],
+  ): Promise<Pick<SyncImportConflictData, 'localChanges' | 'automaticChangeCount'>> {
+    const summary = summarizePendingOps(pendingOps);
+    if (!summary) {
+      return {};
+    }
+    const { changes, automaticOpCount } = summary;
+    const withCount = (
+      localChanges: SyncImportConflictChange[],
+    ): Pick<SyncImportConflictData, 'localChanges' | 'automaticChangeCount'> => ({
+      ...(localChanges.length ? { localChanges } : {}),
+      ...(automaticOpCount ? { automaticChangeCount: automaticOpCount } : {}),
+    });
+
+    if (!changes.some((c) => c.entityType === 'TASK' && c.entityId && !c.label)) {
+      return withCount(changes);
+    }
+
+    try {
+      const tasks = await firstValueFrom(this.store.select(selectTaskEntities));
+      return withCount(
+        changes.map((change) => {
+          const title =
+            change.entityType === 'TASK' && change.entityId && !change.label
+              ? tasks[change.entityId]?.title
+              : undefined;
+          return title ? { ...change, label: title } : change;
+        }),
+      );
+    } catch (e) {
+      // Titles are cosmetic; failing to read them must never keep the user from
+      // resolving the conflict, so fall back to the unlabelled rows.
+      OpLog.warn('SyncImportConflictGateService: could not resolve task titles', e);
+      return withCount(changes);
+    }
   }
 
   private _mergePendingOps(

@@ -5,65 +5,15 @@
       [@fade]
     >
       <div class="metrics-header">
-        <h1 class="mat-h1">
+        <h1>
           {{ metricsTitle() | translate }}
         </h1>
         <share-button
           [payload]="sharePayload()"
-          [tooltip]="'Share your productivity stats'"
+          [tooltip]="T.F.METRIC.CMP.SHARE_STATS | translate"
         />
       </div>
-      <!--  <h2>Basic Metrics</h2>-->
-      <p>
-        <i>{{ sm.start }} – {{ sm.end }}</i>
-      </p>
-      <div class="material-table">
-        <table>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.TIME_SPENT | translate }}</th>
-            <td>{{ sm.timeSpent | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.TIME_ESTIMATED | translate }}</th>
-            <td>{{ sm.timeEstimate | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.TASKS_DONE_CREATED | translate }}</th>
-            <td>{{ sm.nrOfCompletedTasks }} / {{ sm.nrOfAllTasks }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.DAYS_WORKED | translate }}</th>
-            <td>{{ sm.daysWorked }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TASKS_PER_DAY_WORKED | translate }}</th>
-            <td>{{ sm.avgTasksPerDay | number: '1.0-1' }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_BREAKS_PER_DAY | translate }}</th>
-            <td>{{ sm.avgBreakNr | number: '1.0-1' }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_DAY | translate }}</th>
-            <td>{{ sm.avgTimeSpentOnDay | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_TASK | translate }}</th>
-            <td>{{ sm.avgTimeSpentOnTask | msToString }}</td>
-          </tr>
-          <tr>
-            <th>
-              {{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_TASK | translate }}
-              <br />{{ T.F.METRIC.CMP.COUNTING_SUBTASKS | translate }}
-            </th>
-            <td>{{ sm.avgTimeSpentOnTaskIncludingSubTasks | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_ON_BREAKS | translate }}</th>
-            <td>{{ sm.avgBreakTime | msToString }}</td>
-          </tr>
-        </table>
-      </div>
+      <metric-summary [metrics]="sm" />
     </section>
   }
 
@@ -74,23 +24,21 @@
   @if (isShowingAllTasks()) {
     @if (metricService.hasData()) {
       <section class="metric-metrics">
-        <h1>{{ T.F.METRIC.CMP.GLOBAL_METRICS | translate }}</h1>
         <section class="line-charts">
-          @if (productivityBreakdownChartData(); as breakdownChart) {
-            @if (breakdownChart) {
+          @if (evaluationData(); as evaluation) {
+            @if (evaluation.labels?.length) {
               <section>
-                <h3>{{ T.F.METRIC.CMP.PRODUCTIVITY_BREAKDOWN_OVER_TIME | translate }}</h3>
+                <h3>{{ T.F.METRIC.CMP.EVALUATION_OVER_TIME | translate }}</h3>
                 <lazy-chart
                   [type]="lineChartType"
-                  [datasets]="breakdownChart.datasets"
-                  [labels]="breakdownChart.labels"
+                  [datasets]="evaluation.datasets"
+                  [labels]="evaluation.labels"
                   [legend]="true"
-                  [options]="lineChartOptions"
+                  [options]="evaluationChartOptions"
                   height="400px"
-                  [shareFileName]="'productivity-sustainability-breakdown.png'"
+                  [shareFileName]="'impact-energy-over-time.png'"
                   [enableTimeframeSelector]="true"
-                >
-                </lazy-chart>
+                ></lazy-chart>
               </section>
             }
           }
@@ -114,7 +62,6 @@
         </section>
       </section>
       <section class="metric-metrics">
-        <h2>{{ T.F.METRIC.CMP.SIMPLE_COUNTERS | translate }}</h2>
         <section class="line-charts">
           @if (simpleClickCounterData(); as simpleCounterClickData) {
             <section>
@@ -154,8 +101,14 @@
       </section>
     } @else {
       <p class="no-data-msg">
-        {{ T.F.METRIC.CMP.NO_ADDITIONAL_DATA_YET | translate }}
+        {{ T.F.METRIC.CMP.NO_EVALUATION_DATA_YET | translate }}
       </p>
+      <button
+        mat-stroked-button
+        (click)="openDailySummary()"
+      >
+        {{ dailySummaryBtnLabel() | translate }}
+      </button>
     }
   }
 </div>

@@ -9,13 +9,17 @@ import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from '../sync/sync-session-validation.service';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
 import { Operation } from '../core/operation.types';
-import { incrementVectorClock, mergeVectorClocks } from '../../core/util/vector-clock';
+import {
+  compareVectorClocks,
+  incrementVectorClock,
+  mergeVectorClocks,
+  VectorClockComparison,
+} from '../../core/util/vector-clock';
 import { OpLog } from '../../core/log';
 import { AppDataComplete } from '../model/model-config';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
-import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 import { normalizeGlobalConfigStartOfNextDay } from '../../features/config/normalize-start-of-next-day-config';
 import {
@@ -29,6 +33,12 @@ import { TaskTimeSyncService } from '../../features/tasks/task-time-sync.service
 interface SnapshotHydrationHooks {
   /** Remote operations already represented by a file-based snapshot. */
   snapshotIncludedOps?: readonly Operation[];
+  /**
+   * Keep pending local ops instead of rejecting them (#10972): they are moved
+   * past the snapshot baseline and the caller re-applies them to live state.
+   * `discardOpIds` are rejected in the same transaction instead.
+   */
+  keepPendingOps?: { discardOpIds: readonly string[] };
   /** Runs synchronously after downloaded archive replacement commits. */
   afterArchiveReplacement?: () => void;
   /** Runs synchronously after the snapshot baseline transaction commits. */
@@ -63,7 +73,6 @@ export class SyncHydrationService {
   private validateStateService = inject(ValidateStateService);
   private sessionValidation = inject(SyncSessionValidationService);
   private snackService = inject(SnackService);
-  private archiveDbAdapter = inject(ArchiveDbAdapter);
   private lockService = inject(LockService);
   private taskTimeSyncService = inject(TaskTimeSyncService);
 
@@ -174,11 +183,9 @@ export class SyncHydrationService {
         });
       }
 
-      // Store-owned pruning (#9096): preserves the current client and — for
-      // the file-snapshot bootstrap branch, where no SYNC_IMPORT is created
-      // and a previously stored full-state op stays the filter baseline — the
-      // latest full-state author. Must run after getOrGenerateClientId() so
-      // the id is persisted for the store's lookup.
+      // Store-owned pruning (#9096): preserves the current client and the latest
+      // full-state author. Must run after getOrGenerateClientId() so the id is
+      // persisted for the store's lookup.
       const newClock = await this.opLogStore.pruneClockForStorage(
         incrementVectorClock(mergedClock, clientId),
       );
@@ -242,7 +249,17 @@ export class SyncHydrationService {
       // against it; there is no cache-only or ops-only restart state.
       {
         // Reject superseded local ops atomically with the state replacement.
-        const rejectOpIds = unsyncedOpsToReject.map((entry) => entry.op.id);
+        const pendingOpIds = unsyncedOpsToReject.map((entry) => entry.op.id);
+        // A kept op the snapshot already contains (uploaded, but not marked
+        // synced before a crash) must not be replayed on top of it again.
+        const discardOpIds = hooks?.keepPendingOps?.discardOpIds ?? [];
+        const keepOpIds = hooks?.keepPendingOps
+          ? unsyncedOpsToReject
+              .filter(({ op }) => !isOpInSnapshot(op, remoteVectorClock))
+              .filter(({ op }) => !discardOpIds.includes(op.id))
+              .map(({ op }) => op.id)
+          : [];
+        const rejectOpIds = pendingOpIds.filter((id) => !keepOpIds.includes(id));
         const appendResult = await this.opLogStore.commitFileSnapshotBaseline({
           state: dataToLoad,
           lastAppliedOpSeq: lastSeq,
@@ -250,8 +267,10 @@ export class SyncHydrationService {
           compactedAt: Date.now(),
           snapshotIncludedOps: hooks?.snapshotIncludedOps ?? [],
           ...(rejectOpIds.length ? { rejectOpIds } : {}),
-          ...(downloadedArchiveYoung ? { archiveYoung: downloadedArchiveYoung } : {}),
-          ...(downloadedArchiveOld ? { archiveOld: downloadedArchiveOld } : {}),
+          ...(keepOpIds.length ? { keepOpIds } : {}),
+          // Store the repaired archives the file supplied, matching the loaded state (#12190).
+          ...(downloadedArchiveYoung ? { archiveYoung: dataToLoad.archiveYoung } : {}),
+          ...(downloadedArchiveOld ? { archiveOld: dataToLoad.archiveOld } : {}),
         });
         if (downloadedArchiveYoung || downloadedArchiveOld) {
           hooks?.afterArchiveReplacement?.();
@@ -268,7 +287,7 @@ export class SyncHydrationService {
         // Notify the user only after the rejection durably committed with the
         // new baseline — never before, so a failed commit leaves both the old
         // state and the still-uploadable local ops intact.
-        if (rejectOpIds.length > 0) {
+        if (rejectOpIds.length > 0 && !hooks?.keepPendingOps) {
           OpLog.normal(
             `SyncHydrationService: Rejected ${rejectOpIds.length} local pending op(s) ` +
               `(superseded after file-based sync snapshot)`,
@@ -308,3 +327,15 @@ export class SyncHydrationService {
     }
   }
 }
+
+const isOpInSnapshot = (
+  op: Operation,
+  snapshotClock?: Record<string, number>,
+): boolean => {
+  if (!snapshotClock) return false;
+  const comparison = compareVectorClocks(op.vectorClock, snapshotClock);
+  return (
+    comparison === VectorClockComparison.LESS_THAN ||
+    comparison === VectorClockComparison.EQUAL
+  );
+};

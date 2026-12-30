@@ -8,9 +8,9 @@ import kotlin.io.encoding.Base64
 
 /**
  * Cache for Argon2id-derived keys, keyed by the salt embedded in each
- * ciphertext. The JS side derives one salt per (device, process session), so
+ * ciphertext. The JS side derives one salt per device (older versions: per start), so
  * ops arrive with a small set of recurring salts — caching turns the
- * seconds-per-derivation KDF into a one-time cost per remote session.
+ * seconds-per-derivation KDF into a one-time cost per salt.
  *
  * Keys derive from the E2EE password, so any implementation must be cleared
  * when the password changes (BackgroundSyncCredentialStore does this).

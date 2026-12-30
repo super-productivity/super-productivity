@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
 import { of } from 'rxjs';
 import { RemoteOpsProcessingService } from './remote-ops-processing.service';
+import { RowlessCatchUpService } from './rowless-catch-up.service';
 import {
   SchemaMigrationService,
   MIN_SUPPORTED_SCHEMA_VERSION,
@@ -12,6 +14,7 @@ import { SyncProviderManager } from '../sync-providers/provider-manager.service'
 import { VectorClockService } from './vector-clock.service';
 import { OperationApplierService } from '../apply/operation-applier.service';
 import { ConflictResolutionService } from './conflict-resolution.service';
+import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
 import { LockService } from './lock.service';
@@ -70,7 +73,8 @@ describe('RemoteOpsProcessingService', () => {
   };
 
   beforeEach(() => {
-    storeSpy = jasmine.createSpyObj('Store', ['select']);
+    storeSpy = jasmine.createSpyObj('Store', ['select', 'selectSignal']);
+    storeSpy.selectSignal.and.returnValue(signal(null));
     storeSpy.select.and.returnValue(
       of({
         isEnabled: true,
@@ -104,7 +108,6 @@ describe('RemoteOpsProcessingService', () => {
       'getLatestFullStateOpEntry',
       'getOpById',
       'markRejected',
-      'clearFullStateOps',
       'clearFullStateOpsExcept',
       'getVectorClock',
     ]);
@@ -129,8 +132,6 @@ describe('RemoteOpsProcessingService', () => {
     // By default, both durable clock transitions succeed
     opLogStoreSpy.mergeRemoteOpClocks.and.resolveTo();
     opLogStoreSpy.markReducersCommittedAndMergeClocks.and.resolveTo();
-    // By default, clearFullStateOps returns 0 (no ops cleared)
-    opLogStoreSpy.clearFullStateOps.and.resolveTo(0);
     // By default, clearFullStateOpsExcept returns 0 (no ops cleared)
     opLogStoreSpy.clearFullStateOpsExcept.and.resolveTo(0);
     vectorClockServiceSpy = jasmine.createSpyObj('VectorClockService', [
@@ -232,7 +233,6 @@ describe('RemoteOpsProcessingService', () => {
               entityId,
               localOps: localOpsForEntity,
               remoteOps: [remoteOp],
-              suggestedResolution: 'manual',
             });
           }
         }
@@ -407,65 +407,130 @@ describe('RemoteOpsProcessingService', () => {
       ]);
     });
 
-    it('should log conflict identities without logging operation payloads', async () => {
-      const localOp = {
-        id: 'local-op',
-        entityType: 'TASK',
-        entityId: 'task-1',
-        payload: { title: 'private local title' },
-      } as Operation;
-      const remoteOp = {
-        id: 'remote-op',
-        entityType: 'TASK',
-        entityId: 'task-1',
-        payload: { title: 'private remote title' },
-        schemaVersion: 1,
-      } as Operation;
-      spyOn(service, 'detectConflicts').and.resolveTo({
-        nonConflicting: [],
-        conflicts: [
-          {
-            entityType: 'TASK',
-            entityId: 'task-1',
-            localOps: [localOp],
-            remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
-          },
-        ],
-      });
-      conflictResolutionServiceSpy.autoResolveConflictsLWW.and.resolveTo({
-        localWinOpsCreated: 0,
-      });
-      vectorClockServiceSpy.getEntityFrontier.and.resolveTo(new Map());
-      const warnSpy = spyOn(OpLog, 'warn');
+    for (const rebaseKeptTimeDeltas of [false, true]) {
+      it(`should log only conflict identities and forward the rebase policy (${rebaseKeptTimeDeltas})`, async () => {
+        const localOp = {
+          id: 'local-op',
+          entityType: 'TASK',
+          entityId: 'task-1',
+          payload: { title: 'private local title' },
+        } as Operation;
+        const remoteOp = {
+          id: 'remote-op',
+          entityType: 'TASK',
+          entityId: 'task-1',
+          payload: { title: 'private remote title' },
+          schemaVersion: 1,
+        } as Operation;
+        spyOn(service, 'detectConflicts').and.resolveTo({
+          nonConflicting: [],
+          conflicts: [
+            {
+              entityType: 'TASK',
+              entityId: 'task-1',
+              localOps: [localOp],
+              remoteOps: [remoteOp],
+            },
+          ],
+        });
+        conflictResolutionServiceSpy.autoResolveConflictsLWW.and.resolveTo({
+          localWinOpsCreated: 0,
+        });
+        vectorClockServiceSpy.getEntityFrontier.and.resolveTo(new Map());
+        const warnSpy = spyOn(OpLog, 'warn');
 
-      await service.processRemoteOps([remoteOp]);
+        await service.processRemoteOps([remoteOp], {
+          rebaseKeptTimeDeltas,
+          fenceEpoch: 37,
+        });
+        const resolutionOptions =
+          conflictResolutionServiceSpy.autoResolveConflictsLWW.calls.mostRecent().args[2];
+        expect(resolutionOptions?.rebaseKeptTimeDeltas).toBe(
+          rebaseKeptTimeDeltas ? true : undefined,
+        );
+        if (rebaseKeptTimeDeltas) {
+          const assertFence = spyOn(
+            TestBed.inject(SyncProviderManager),
+            'assertSyncEpochUnchanged',
+          ).and.throwError('epoch changed');
+          expect(() => resolutionOptions?.assertFence?.('kept time deltas')).toThrowError(
+            'epoch changed',
+          );
+          expect(assertFence).toHaveBeenCalledWith(37, 'kept time deltas');
+        } else {
+          expect(resolutionOptions?.assertFence).toBeUndefined();
+        }
 
-      const summary = warnSpy.calls
-        .allArgs()
-        .find(([message]) => String(message).includes('Detected 1 conflicts'))?.[1];
-      expect(summary).toEqual({
-        conflicts: [
-          {
-            entityType: 'TASK',
-            entityId: 'task-1',
-            localOpIds: ['local-op'],
-            remoteOpIds: ['remote-op'],
-            suggestedResolution: 'manual',
-          },
-        ],
+        const summary = warnSpy.calls
+          .allArgs()
+          .find(([message]) => String(message).includes('Detected 1 conflicts'))?.[1];
+        expect(summary).toEqual({
+          conflicts: [
+            {
+              entityType: 'TASK',
+              entityId: 'task-1',
+              localOpIds: ['local-op'],
+              remoteOpIds: ['remote-op'],
+            },
+          ],
+        });
+        expect(JSON.stringify(summary)).not.toContain('private');
       });
-      expect(JSON.stringify(summary)).not.toContain('private');
-    });
+    }
 
-    // Producer freeze (journal half) for the conflict-review rollback: this is
-    // the only production entry point into autoResolveConflictsLWW, so if the
-    // flag is ever dropped the stable fleet silently starts persisting the
-    // discarded side of every conflict verbatim again. Delete that half of this
-    // test with the freeze. The disjoint-merge half is pinned the OTHER way:
-    // freezing it made concurrent disjoint-field edits lose one side by
-    // whole-entity LWW (#9095), so the merge must stay enabled here.
-    it('should freeze the journal producer but keep disjoint merge enabled on the production resolve path', async () => {
+    // #10377: a pending reorder that crossed an applied remote op is reissued
+    // before it can upload stale, on every provider.
+    for (const withConflict of [false, true]) {
+      it(`reissues crossed pending reorders after the ${withConflict ? 'LWW' : 'plain'} apply`, async () => {
+        const remoteOp = {
+          id: 'remote-order',
+          entityType: 'NOTE',
+          entityId: 'note-1',
+          payload: {},
+          schemaVersion: 1,
+        } as Operation;
+        spyOn(service, 'detectConflicts').and.resolveTo({
+          nonConflicting: [remoteOp],
+          conflicts: withConflict
+            ? [
+                {
+                  entityType: 'TASK',
+                  entityId: 'task-1',
+                  localOps: [{ id: 'local-op' } as Operation],
+                  remoteOps: [{ id: 'other-remote' } as Operation],
+                },
+              ]
+            : [],
+        });
+        const callOrder: string[] = [];
+        conflictResolutionServiceSpy.autoResolveConflictsLWW.and.callFake(async () => {
+          callOrder.push('apply');
+          return { localWinOpsCreated: 1 };
+        });
+        spyOn(service, 'applyNonConflictingOps').and.callFake(async () => {
+          callOrder.push('apply');
+          return [];
+        });
+        spyOn(service, 'validateAfterSync').and.resolveTo(true);
+        const reissue = spyOn(
+          TestBed.inject(SupersededOperationResolverService),
+          'reissueCrossedPendingReorders',
+        ).and.callFake(async () => {
+          callOrder.push('reissue');
+          return { created: 2, deferredOpIds: [] };
+        });
+        vectorClockServiceSpy.getEntityFrontier.and.resolveTo(new Map());
+
+        const result = await service.processRemoteOps([remoteOp]);
+
+        expect(reissue).toHaveBeenCalledOnceWith();
+        expect(callOrder).toEqual(['apply', 'reissue']);
+        expect(result.localWinOpsCreated).toBe(withConflict ? 3 : 2);
+      });
+    }
+
+    // Disjoint-field merging must remain enabled (#9095).
+    it('should keep disjoint merge enabled on the production resolve path', async () => {
       const localOp = {
         id: 'local-op',
         entityType: 'TASK',
@@ -487,7 +552,6 @@ describe('RemoteOpsProcessingService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ],
       });
@@ -501,9 +565,7 @@ describe('RemoteOpsProcessingService', () => {
       expect(conflictResolutionServiceSpy.autoResolveConflictsLWW).toHaveBeenCalledWith(
         jasmine.any(Array),
         jasmine.any(Array),
-        jasmine.objectContaining({
-          disableConflictJournal: true,
-        }),
+        jasmine.objectContaining({}),
       );
       const resolveOptions =
         conflictResolutionServiceSpy.autoResolveConflictsLWW.calls.mostRecent().args[2];
@@ -1266,6 +1328,47 @@ describe('RemoteOpsProcessingService', () => {
       expect(backupServiceSpy.captureRecoveryPointIfMeaningful).not.toHaveBeenCalled();
     });
 
+    describe('rowless catch-up', () => {
+      const importOp: Operation = {
+        id: 'sync-import-catch-up',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const isAllowedOnLastApply = (spy: jasmine.Spy): unknown =>
+        spy.calls.mostRecent().args[2];
+
+      it('is allowed for an ordinary download', async () => {
+        const applySpy = spyOn(
+          TestBed.inject(RowlessCatchUpService),
+          'apply',
+        ).and.callThrough();
+
+        await service.processRemoteOps([importOp]);
+
+        expect(isAllowedOnLastApply(applySpy)).toBe(true);
+      });
+
+      it('is not allowed for the rebuild from server data, which recovers via rows', async () => {
+        const applySpy = spyOn(
+          TestBed.inject(RowlessCatchUpService),
+          'apply',
+        ).and.callThrough();
+
+        await service.processRemoteOps([importOp], {
+          skipConflictDetection: true,
+          skipRecoveryPoint: true,
+        });
+
+        expect(isAllowedOnLastApply(applySpy)).toBe(false);
+      });
+    });
+
     it('should propagate an already-held operation-log lock through full-state apply and validation', async () => {
       const syncImportOp: Operation = {
         id: 'sync-import-under-lock',
@@ -1287,6 +1390,7 @@ describe('RemoteOpsProcessingService', () => {
 
       expect(applySpy).toHaveBeenCalledWith([syncImportOp], true, {
         skipDeferredActionDrain: true,
+        isRowlessCatchUpAllowed: true,
       });
       expect(validationSpy).toHaveBeenCalledWith(true);
       expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
@@ -1934,14 +2038,12 @@ describe('RemoteOpsProcessingService', () => {
           entityId: 'task-1',
           localOps: [createOp({ id: 'local-1', entityId: 'task-1' })],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
         {
           entityType: 'TASK',
           entityId: 'task-2',
           localOps: [createOp({ id: 'local-2', entityId: 'task-2' })],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
       conflictResolutionServiceSpy.checkOpForConflicts.and.resolveTo({

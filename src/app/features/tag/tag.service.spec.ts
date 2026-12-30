@@ -4,7 +4,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Store } from '@ngrx/store';
 import { Tag, TagState } from './tag.model';
 import { DEFAULT_TAG } from './tag.const';
-import { deleteTag, deleteTags, updateTag, updateTagOrder } from './store/tag.actions';
+import { deleteTag, deleteTags, updateTag } from './store/tag.actions';
 import {
   selectAllTags,
   selectAllTagsWithoutMyDay,
@@ -274,6 +274,20 @@ describe('TagService', () => {
             id: 'tag-1',
             changes: { title: 'Updated Title', color: '#ffffff' },
           },
+          isSkipSnack: undefined,
+        }),
+      );
+    });
+
+    it('should pass isSkipSnack through to the action', () => {
+      const dispatchSpy = spyOn(store, 'dispatch');
+
+      service.updateTag('tag-1', { title: 'Updated Title' }, true);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        updateTag({
+          tag: { id: 'tag-1', changes: { title: 'Updated Title' } },
+          isSkipSnack: true,
         }),
       );
     });
@@ -292,18 +306,6 @@ describe('TagService', () => {
             changes: { color: '#123456' },
           },
         }),
-      );
-    });
-  });
-
-  describe('updateOrder', () => {
-    it('should dispatch updateTagOrder action', () => {
-      const dispatchSpy = spyOn(store, 'dispatch');
-
-      service.updateOrder(['tag-2', 'tag-1']);
-
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        updateTagOrder({ ids: ['tag-2', 'tag-1'] }),
       );
     });
   });

@@ -6,10 +6,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   escapeHtml,
+  getServerHelmetConfig,
   sanitizeRequestUrlForLog,
   SERVER_HELMET_CONFIG,
   SERVER_TRUST_PROXY,
 } from '../src/server';
+import { parseTrustProxy } from '../src/config';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -116,6 +118,29 @@ describe('Server Security Configuration', () => {
       expect(cspHeader).toContain("script-src 'self'");
       expect(cspHeader).toContain("object-src 'none'");
       expect(cspHeader).toContain("frame-ancestors 'none'");
+    });
+
+    const getCspFor = async (publicUrl: string): Promise<string> => {
+      await app.register(helmet, getServerHelmetConfig(publicUrl));
+      app.get('/test', async () => ({ status: 'ok' }));
+      await app.ready();
+      const response = await app.inject({ method: 'GET', url: '/test' });
+      return String(response.headers['content-security-policy']);
+    };
+
+    it('should keep upgrade-insecure-requests for an https public URL', async () => {
+      const csp = await getCspFor('https://sync.example.com');
+      expect(csp).toContain('upgrade-insecure-requests');
+      expect(csp).toContain("default-src 'self'");
+    });
+
+    // #10023: upgrading same-origin assets to https breaks plain-HTTP LAN deployments
+    it('should drop upgrade-insecure-requests for an http public URL', async () => {
+      const csp = await getCspFor('http://192.168.1.210:1999');
+      expect(csp).not.toContain('upgrade-insecure-requests');
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("frame-ancestors 'none'");
     });
 
     it('should include X-Frame-Options header', async () => {
@@ -262,6 +287,23 @@ describe('Server Security Configuration', () => {
     it('should not use the hop-count form disabled by GHSA-3m5p-2c4r-xxw2', () => {
       expect(typeof SERVER_TRUST_PROXY).not.toBe('number');
     });
+
+    // The default deliberately leaves CGNAT (100.64.0.0/10) out, so a Tailscale
+    // sidecar's headers are ignored unless the operator opts in via TRUST_PROXY.
+    it('should ignore X-Forwarded-For from a CGNAT peer by default', async () => {
+      expect(await getIpForPeer('100.64.0.1')).toBe('100.64.0.1');
+    });
+
+    it('should resolve the forwarded client IP for a CGNAT peer once TRUST_PROXY names its range', async () => {
+      await app.close();
+      app = Fastify({
+        trustProxy: parseTrustProxy('loopback,uniquelocal,100.64.0.0/10'),
+      });
+      app.get('/test', async (req) => ({ ip: req.ip }));
+      await app.ready();
+
+      expect(await getIpForPeer('100.64.0.1')).toBe('203.0.113.9');
+    });
   });
 });
 
@@ -338,14 +380,20 @@ describe('Email Verification Page', () => {
     }
   });
 
-  it('should await verifyEmail before sending response', async () => {
-    // Mock the verifyEmail function to track if it was awaited
-    let verifyEmailCompleted = false;
+  it('should render a confirmation page without verifying on GET (#9032)', async () => {
+    let verifyEmailCalled = false;
+    let previewCalled = false;
     vi.doMock('../src/auth', () => ({
+      getVerificationPreview: vi.fn().mockImplementation(async () => {
+        previewCalled = true;
+        return {
+          kind: 'passkey',
+          email: 'me@example.com',
+          matchCode: 'AB2-DEF',
+        };
+      }),
       verifyEmail: vi.fn().mockImplementation(async () => {
-        // Simulate async work
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        verifyEmailCompleted = true;
+        verifyEmailCalled = true;
         return true;
       }),
     }));
@@ -361,14 +409,19 @@ describe('Email Verification Page', () => {
       url: '/verify-email?token=valid-token',
     });
 
-    // The response should only be sent after verifyEmail completes
+    // GET must not consume the token; the explicit POST confirm does.
     expect(response.statusCode).toBe(200);
-    expect(verifyEmailCompleted).toBe(true);
-    expect(response.body).toContain('Email Verified');
+    expect(previewCalled).toBe(true);
+    expect(verifyEmailCalled).toBe(false);
+    expect(response.body).toContain('Verify your SuperSync account');
+    expect(response.body).toContain('AB2-DEF');
+    expect(response.body).toContain('Only confirm if this code matches');
+    expect(response.body).not.toContain('Email Verified!');
   });
 
   it('should handle verification errors properly', async () => {
     vi.doMock('../src/auth', () => ({
+      getVerificationPreview: vi.fn().mockResolvedValue(null),
       verifyEmail: vi.fn().mockRejectedValue(new Error('Invalid verification token')),
     }));
 
@@ -385,6 +438,34 @@ describe('Email Verification Page', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain('Verification failed');
+  });
+
+  it('should not leak internal error detail when the preview lookup throws', async () => {
+    vi.doMock('../src/auth', () => ({
+      getVerificationPreview: vi
+        .fn()
+        .mockRejectedValue(
+          new Error(
+            'PrismaClientValidationError: Invalid `prisma.user.findUnique()` host=internal-db.example',
+          ),
+        ),
+      verifyEmail: vi.fn(),
+    }));
+
+    const { pageRoutes } = await import('../src/pages');
+
+    app = Fastify();
+    await app.register(pageRoutes, { prefix: '/' });
+    await app.ready();
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/verify-email?token=sometoken',
+    });
+
+    expect(response.statusCode).toBe(400);
+    // Nothing of the thrown error, and no claim that the link itself is bad.
+    expect(response.body).toBe('Verification failed. Please try again.');
   });
 
   it('should return 400 when token is missing', async () => {

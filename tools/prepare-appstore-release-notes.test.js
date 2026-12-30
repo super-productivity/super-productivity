@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   EMOJI_PATTERN,
+  MAX_CHARS,
   buildAppStoreReleaseNotes,
   stripEmoji,
   stripOtherPlatformLines,
@@ -117,7 +118,7 @@ test('does not treat substrings (e.g. snapshot, windowing) as platforms', () => 
 test('end-to-end: produces clean plain-text What’s New without platform names', () => {
   // Mirrors the real build/release-notes.md shape that Apple rejected for 18.12.0.
   const markdown = [
-    'For all current downloads, package links, and platform-specific notes: [check the wiki](https://example.com/wiki).',
+    'For all current downloads, package links, and platform-specific notes: [see the docs](https://example.com/docs/).',
     '',
     '### Features',
     '',
@@ -133,7 +134,7 @@ test('end-to-end: produces clean plain-text What’s New without platform names'
   const text = buildAppStoreReleaseNotes(markdown);
 
   // Footer link and markdown stripped.
-  assert.doesNotMatch(text, /check the wiki/i);
+  assert.doesNotMatch(text, /downloads|see the docs/i);
   assert.doesNotMatch(text, /\(https?:\/\//);
   assert.doesNotMatch(text, /\*\*/);
   // No third-party platform references survive.
@@ -157,7 +158,7 @@ test('strips the emoji App Store Connect rejected for 18.20.0', () => {
 
   assertNoEmoji(text);
   // The note itself survives, with the gap the emoji left closed up.
-  assert.match(text, /• Cannot connect to CalDAV Todo issue provider \(#9530\)/);
+  assert.match(text, /• Cannot connect to CalDAV Todo issue provider$/);
 });
 
 test('strips emoji anywhere in the notes, keeping non-emoji symbols', () => {
@@ -228,6 +229,21 @@ test('leaves emoji-free notes byte-for-byte unchanged', () => {
 test('toPlainText converts markdown bullets/links/emphasis to plain text', () => {
   const result = toPlainText('### Fixes\n\n- **scope:** fixed a [thing](https://x.y)');
   assert.equal(result, 'Fixes\n\n• scope: fixed a thing');
+});
+
+test('toPlainText drops references to issues and pull requests', () => {
+  const result = toPlainText('- Start faster. (#1)\n- Fix #2 on boards (#30, #31)');
+  assert.equal(result, '• Start faster.\n• Fix #2 on boards');
+});
+
+test('ends notes that are too long on a whole line', () => {
+  const bullet = '- A change that matters to Apple users and is about sixty chars.';
+  const markdown = ['### Changes', '', ...Array(100).fill(bullet)].join('\n');
+
+  const text = buildAppStoreReleaseNotes(markdown);
+
+  assert.ok(text.length <= MAX_CHARS, `got ${text.length} chars`);
+  assert.ok(text.endsWith('chars.'), 'ends on a whole line');
 });
 
 test('truncateToMaxChars never splits a surrogate pair', () => {

@@ -1,6 +1,7 @@
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { GenericConfigFormSection } from './global-config.model';
 import { T } from '../../t.const';
+import { IMEX_FORM } from './form-cfgs/imex-form.const';
 
 /** A single search hit — everything needed to render the row and jump to it. */
 export interface SettingsSearchTarget {
@@ -14,6 +15,15 @@ export interface SettingsSearchTarget {
   /** Translation key of the field label that matched, when it wasn't the title. */
   matchedLabelKey?: string;
 }
+
+/** Index of the Time & Tracking tab in the config page's `mat-tab-group`. */
+export const SETTINGS_TIME_TRACKING_TAB_INDEX = 2;
+
+/** Index of the Plugins tab in the config page's `mat-tab-group`. */
+export const SETTINGS_PLUGINS_TAB_INDEX = 4;
+
+/** Index of the Sync & Backup tab, the last one in the config page's `mat-tab-group`. */
+export const SETTINGS_SYNC_BACKUP_TAB_INDEX = 5;
 
 /** Tab order must mirror the `mat-tab-group` in `config-page.component.html`. */
 export interface SettingsSearchTab {
@@ -52,6 +62,13 @@ const CUSTOM_TARGETS: readonly SettingsSearchTarget[] = [
     tabIndex: 0,
     scrollSelector: '.wallpaper-select',
   },
+  // The App Features switch, repeated atop the Time & Tracking tab.
+  {
+    labelKey: T.GCF.APP_FEATURES.TIME_TRACKING,
+    tabLabelKey: T.PS.TABS.TIME_TRACKING,
+    tabIndex: SETTINGS_TIME_TRACKING_TAB_INDEX,
+    scrollSelector: '.time-tracking-switch',
+  },
   {
     labelKey: T.GCF.SOUND.TITLE,
     tabLabelKey: T.PS.TABS.TASKS,
@@ -61,14 +78,37 @@ const CUSTOM_TARGETS: readonly SettingsSearchTarget[] = [
   {
     labelKey: T.PS.PLUGINS,
     tabLabelKey: T.PS.TABS.PLUGINS,
-    tabIndex: 4,
+    tabIndex: SETTINGS_PLUGINS_TAB_INDEX,
     scrollSelector: '.plugin-section',
   },
   {
     labelKey: T.PS.SYNC.SET_UP_SYNC,
     tabLabelKey: T.PS.TABS.SYNC_BACKUP,
-    tabIndex: 5,
+    tabIndex: SETTINGS_SYNC_BACKUP_TAB_INDEX,
     scrollSelector: '.sync-summary',
+  },
+  // The importer buttons live inside the Import/Export custom section, whose
+  // title and help never name the source apps — switching users search for them.
+  {
+    labelKey: T.FILE_IMEX.IMPORT_FROM_TODOIST,
+    tabLabelKey: T.PS.TABS.SYNC_BACKUP,
+    tabIndex: SETTINGS_SYNC_BACKUP_TAB_INDEX,
+    scrollSelector: `.section-${IMEX_FORM.key}`,
+    sectionKey: IMEX_FORM.key,
+  },
+  {
+    labelKey: T.FILE_IMEX.IMPORT_FROM_TICKTICK,
+    tabLabelKey: T.PS.TABS.SYNC_BACKUP,
+    tabIndex: SETTINGS_SYNC_BACKUP_TAB_INDEX,
+    scrollSelector: `.section-${IMEX_FORM.key}`,
+    sectionKey: IMEX_FORM.key,
+  },
+  {
+    labelKey: T.FILE_IMEX.IMPORT_FROM_MS_TODO,
+    tabLabelKey: T.PS.TABS.SYNC_BACKUP,
+    tabIndex: SETTINGS_SYNC_BACKUP_TAB_INDEX,
+    scrollSelector: `.section-${IMEX_FORM.key}`,
+    sectionKey: IMEX_FORM.key,
   },
 ];
 
@@ -91,17 +131,23 @@ export const searchSettings = (
   if (!q) {
     return [];
   }
-  const has = (key?: string): boolean =>
-    !!key && translate(key).toLowerCase().includes(q);
+  const has = (key: unknown): boolean =>
+    typeof key === 'string' && !!key && translate(key).toLowerCase().includes(q);
 
   return tabs.flatMap((tab, tabIndex) => {
     const isTabMatch = has(tab.labelKey);
     const sectionTargets = tab.sections.flatMap((section) => {
-      const matchedLabelKey = _allFields(section.items)
+      const labelledFields = _allFields(section.items)
         // `props` is the modern name, `templateOptions` the legacy alias — both
         // are in use across the config sections.
-        .map((field) => (field.props ?? field.templateOptions)?.label)
-        .find((val: unknown): val is string => typeof val === 'string' && has(val));
+        .map((field) => field.props ?? field.templateOptions)
+        .filter((props) => !!props?.label);
+      // Descriptions say what a switch is for ("calendar", "Pomodoro", "GitHub"),
+      // but a field named like the query is the better hit.
+      const matchedLabelKey = (
+        labelledFields.find((props) => has(props?.label)) ??
+        labelledFields.find((props) => has(props?.description))
+      )?.label;
       const isMatch = isTabMatch || has(section.title) || has(section.help);
       if (!isMatch && !matchedLabelKey) {
         return [];

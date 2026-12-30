@@ -7,7 +7,7 @@ import { PluginRunner } from './plugin-runner';
 import { PluginHooksService } from './plugin-hooks';
 import { PluginSecurityService } from './plugin-security';
 import { Hooks, PluginBaseCfg, PluginInstance, PluginManifest } from './plugin-api.model';
-import { PluginState } from './plugin-state.model';
+import { getUploadedPluginIds, PluginState } from './plugin-state.model';
 import { GlobalThemeService } from '../core/theme/global-theme.service';
 import { IS_ANDROID_WEB_VIEW } from '../util/is-android-web-view';
 import { IS_ELECTRON } from '../app.constants';
@@ -16,6 +16,7 @@ import { PluginUserPersistenceService } from './plugin-user-persistence.service'
 import { PluginCacheService } from './plugin-cache.service';
 import {
   MAX_PLUGIN_CODE_SIZE,
+  MAX_PLUGIN_INDEX_HTML_SIZE,
   MAX_PLUGIN_MANIFEST_SIZE,
   MAX_PLUGIN_TRANSLATIONS_TOTAL_SIZE,
   MAX_PLUGIN_ZIP_SIZE,
@@ -43,60 +44,7 @@ import {
   logSkippedPluginTranslations,
   readPluginTranslationsFromZip,
 } from './util/read-plugin-translations-from-zip.util';
-
-// Each plugin's `id` (from its manifest.json, distinct from the asset path
-// here) becomes the entityId prefix for all data it persists via
-// `persistDataSynced` — keyed entries land under `<pluginId>:<key>` in IDB,
-// the op-log, and on the sync wire. Once a plugin ships, renaming its id
-// orphans every user's stored data: there is no automatic re-keying. Treat
-// pluginIds as permanent for any plugin that has ever been published.
-const BUNDLED_PLUGIN_PATHS = [
-  'assets/bundled-plugins/yesterday-tasks-plugin',
-  'assets/bundled-plugins/sync-md',
-  'assets/bundled-plugins/api-test-plugin',
-  'assets/bundled-plugins/procrastination-buster',
-  'assets/bundled-plugins/automations',
-  'assets/bundled-plugins/github-issue-provider',
-  'assets/bundled-plugins/clickup-issue-provider',
-  'assets/bundled-plugins/gitea-issue-provider',
-  'assets/bundled-plugins/linear-issue-provider',
-  'assets/bundled-plugins/trello-issue-provider',
-  'assets/bundled-plugins/azure-devops-issue-provider',
-  'assets/bundled-plugins/brain-dump',
-  'assets/bundled-plugins/voice-reminder',
-  'assets/bundled-plugins/google-calendar-provider',
-  'assets/bundled-plugins/caldav-calendar-provider',
-  'assets/bundled-plugins/doc-mode',
-  'assets/bundled-plugins/todoist-import',
-] as const;
-
-// Reserved ids: an uploaded plugin may not reuse a bundled plugin's manifest id (it would
-// let unverified code impersonate a built-in — and, with nodeExecution now openable to
-// uploaded plugins, claim a bundled dir's "verified built-in" consent dialog in the main
-// process, which decides bundled-vs-uploaded by on-disk dir). This set MUST contain the
-// manifest id of every entry in BUNDLED_PLUGIN_PATHS; the invariant is guarded by
-// electron/bundled-plugin-ids.test.cjs (a filesystem-reading node test, since a browser
-// Karma spec cannot read the manifests) so the two lists cannot silently drift again.
-const BUNDLED_PLUGIN_IDS = new Set<string>([
-  'ai-productivity-prompts',
-  'api-test-plugin',
-  'automations',
-  'azure-devops-issue-provider',
-  'brain-dump',
-  'caldav-calendar-provider',
-  'clickup-issue-provider',
-  'doc-mode',
-  'gitea-issue-provider',
-  'github-issue-provider',
-  'google-calendar-provider',
-  'linear-issue-provider',
-  'procrastination-buster',
-  'sync-md',
-  'todoist-import',
-  'trello-issue-provider',
-  'voice-reminder',
-  'yesterday-tasks',
-]);
+import { BUNDLED_PLUGIN_IDS, DISCOVERED_PLUGIN_PATHS } from './bundled-plugins.const';
 
 /**
  * Thrown by `_fireOnReady` when the user explicitly DENIES a nodeExecution consent
@@ -136,6 +84,7 @@ export class PluginService implements OnDestroy {
   private readonly _snackService = inject(SnackService);
 
   private _isInitialized = false;
+  private _initRun: Promise<void> | null = null;
   private _loadedPlugins: PluginInstance[] = [];
   private _pluginPaths: Map<string, string> = new Map(); // Store plugin ID -> path mapping
   private _pluginIndexHtml: Map<string, string> = new Map(); // Store plugin ID -> index.html content
@@ -163,33 +112,29 @@ export class PluginService implements OnDestroy {
       PluginLog.err(this._translateService.instant(T.PLUGINS.ALREADY_INITIALIZED));
       return;
     }
+    // One shared run: a concurrent second run (startup vs. an early-opened plugin view)
+    // reloaded every enabled plugin, dropping an open iframe view's API calls meanwhile.
+    this._initRun ??= this._runInitialization().finally(() => (this._initRun = null));
+    return this._initRun;
+  }
 
+  // Callers log failures; a failed run leaves _isInitialized false, so a later call retries.
+  private async _runInitialization(): Promise<void> {
     PluginLog.log('Initializing plugin system...');
+    // Only load manifests, not the actual plugin code
+    await this._discoverBuiltInPlugins();
+    await this._discoverUploadedPlugins();
 
-    try {
-      // Only load manifests, not the actual plugin code
-      await this._discoverBuiltInPlugins();
-      await this._discoverUploadedPlugins();
+    // Load all enabled plugins on startup
+    await this._loadEnabledPlugins();
 
-      // Load all enabled plugins on startup
-      await this._loadEnabledPlugins();
-
-      this._isInitialized = true;
-      PluginLog.log('Plugin system initialized successfully');
-    } catch (error) {
-      PluginLog.err('Failed to initialize plugin system:', error);
-      throw error;
-    }
+    this._isInitialized = true;
+    PluginLog.log('Plugin system initialized successfully');
   }
 
   private async _discoverBuiltInPlugins(): Promise<void> {
-    const pluginPaths = [
-      ...BUNDLED_PLUGIN_PATHS,
-      'assets/bundled-plugins/ai-productivity-prompts', // discover-only
-    ];
-
     // Only load manifests for discovery
-    for (const path of pluginPaths) {
+    for (const path of DISCOVERED_PLUGIN_PATHS) {
       try {
         const manifestUrl = `${path}/manifest.json`;
         const manifest = await this._http.get<PluginManifest>(manifestUrl).toPromise();
@@ -255,21 +200,21 @@ export class PluginService implements OnDestroy {
           this._pluginPaths.set(manifest.id, path);
 
           // Load icon if available
+          const iconUrl = `${path}/${manifest.icon || 'icon.svg'}`;
           try {
-            const iconUrl = `${path}/${manifest.icon || 'icon.svg'}`;
             const icon = await this._http
               .get(iconUrl, { responseType: 'text' })
               .toPromise();
             if (icon) {
               state.icon = icon;
               this._pluginIcons.set(manifest.id, icon);
+              // Also register it as `plugin-<id>-icon`, as both uploaded paths do.
+              this._registerPluginIcon(manifest.id, icon);
               this._updatePluginIcons();
             }
           } catch (e) {
             // Icon is optional - silently ignore 404s and other errors
-            PluginLog.debug(
-              `Icon not found for plugin ${manifest.id}: ${path}/${manifest.icon || 'icon.svg'}`,
-            );
+            PluginLog.debug(`Icon not found for plugin ${manifest.id}: ${iconUrl}`);
           }
         }
       } catch (error) {
@@ -811,11 +756,8 @@ export class PluginService implements OnDestroy {
       platform = 'android';
     }
 
-    const darkModeValue = this._globalThemeService.darkMode();
-    const isDark = darkModeValue === 'dark';
-
     return {
-      theme: isDark ? 'dark' : 'light',
+      theme: this._globalThemeService.isDarkTheme() ? 'dark' : 'light',
       appVersion: environment.version,
       platform,
       isDev: !environment.production,
@@ -1145,11 +1087,10 @@ export class PluginService implements OnDestroy {
         manifest.iFrame === true && extractedFiles['index.html'] !== undefined;
       if (hasIndexHtml) {
         const indexHtmlBytes = extractedFiles['index.html'];
-        // Reuse the manifest size limit for index.html.
-        if (indexHtmlBytes.length > MAX_PLUGIN_MANIFEST_SIZE) {
+        if (indexHtmlBytes.length > MAX_PLUGIN_INDEX_HTML_SIZE) {
           throw new Error(
             this._translateService.instant(T.PLUGINS.INDEX_HTML_TOO_LARGE, {
-              maxSize: (MAX_PLUGIN_MANIFEST_SIZE / 1024).toFixed(1),
+              maxSize: (MAX_PLUGIN_INDEX_HTML_SIZE / 1024).toFixed(1),
             }),
           );
         }
@@ -1566,13 +1507,7 @@ export class PluginService implements OnDestroy {
    * "replacing code under an id always re-asks" true on every removal path.
    */
   async clearUploadedPluginsFromMemory(): Promise<void> {
-    const states = this._pluginStates();
-    const uploadedIds: string[] = [];
-    for (const [pluginId, state] of states.entries()) {
-      if (state.type === 'uploaded') {
-        uploadedIds.push(pluginId);
-      }
-    }
+    const uploadedIds = getUploadedPluginIds(this._pluginStates());
     for (const pluginId of uploadedIds) {
       this._teardownPluginRuntime(pluginId);
       this._pluginPaths.delete(pluginId);

@@ -1,5 +1,5 @@
 /**
- * Tests for no-multi-entity-effect ESLint rule (heuristic, warn)
+ * Tests for no-multi-entity-effect ESLint rule (heuristic; configured as an error)
  */
 const { RuleTester } = require('eslint');
 const rule = require('./no-multi-entity-effect');
@@ -122,5 +122,4 @@ ruleTester.run('no-multi-entity-effect', rule, {
   ],
 });
 
-// eslint-disable-next-line no-console
 console.log('no-multi-entity-effect: all RuleTester cases passed');

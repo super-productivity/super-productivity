@@ -74,10 +74,10 @@ export class OperationLogCompactionService {
       }
       // Compaction can only ever prune synced ops (the rejected-op branch of
       // the delete predicate is likewise reached via sync flows), so a log
-      // that has never synced holds nothing prunable — without this gate a
+      // that holds no synced op has nothing prunable — without this gate a
       // local-only client past the threshold would pay a full snapshot write
       // + op-store scan on EVERY boot and delete nothing, forever.
-      if (!(await this.opLogStore.hasSyncedOps())) {
+      if (!(await this.opLogStore.hasSyncedRows())) {
         OpLog.normal(
           `OperationLogCompactionService: op-log has ${opCount} ops but none are ` +
             'synced — skipping startup compaction (nothing is prunable)',
@@ -220,6 +220,9 @@ export class OperationLogCompactionService {
         return false;
       }
 
+      // Another tab may have raised this client's counter in place, which
+      // this tab's cached clock misses: read the durable clock in step 2.
+      this.opLogStore.clearVectorClockCache();
       // 1. Get current state from NgRx store
       const currentState = this.stateSnapshot.getStateSnapshotForOperationLog();
       this.checkCompactionTimeout(startTime, `${label}state snapshot`);

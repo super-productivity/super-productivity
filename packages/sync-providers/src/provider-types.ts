@@ -11,6 +11,7 @@ export interface SyncProviderAuthHelper {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    accountId?: string;
   }>;
 }
 
@@ -43,6 +44,18 @@ export interface SyncProviderBase<
    * can change underneath it — e.g. SuperSync's token-derived cursor key.
    */
   invalidateCredentialCache?(): void;
+  /**
+   * Whether the configured account was synced on this device before, but another
+   * account of the same provider since. Implement when switching accounts keeps
+   * the provider id, so that the host can't see the switch itself (#12709).
+   */
+  isReturnToEarlierAccount?(): Promise<boolean>;
+  /**
+   * Whether this device last synced with another account of the same provider,
+   * known here or not. Unlike `isReturnToEarlierAccount`, it also holds for a
+   * first visit and after a backup import, which clears the stored cursors.
+   */
+  isOtherAccountThanLastSynced?(): Promise<boolean>;
 }
 
 export interface FileRevResponse {
@@ -76,7 +89,14 @@ export interface FileSyncProvider<
     isForceOverwrite?: boolean,
   ): Promise<FileRevResponse>;
   removeFile(targetPath: string): Promise<void>;
-  listFiles?(targetPath: string): Promise<string[]>;
+  /**
+   * Throws unless the storage itself answers. Implement it when something in front
+   * of the storage can report a file as missing while the storage is down, e.g. a
+   * reverse proxy (#12876). It may create the sync folder to find out. Called only
+   * before this device replaces a remote that looks empty or forgets its place there,
+   * so ordinary syncs do not pay for it.
+   */
+  assertStorageAnswers?(): Promise<void>;
 }
 
 export const isFileSyncProvider = <
@@ -159,6 +179,18 @@ export interface FileSnapshotOpDownloadResponse extends OpDownloadResponseBase {
    * applied on top of the snapshot before the download cursor is committed.
    */
   snapshotAppliedOpIds?: string[];
+  /**
+   * The remote file no longer carries uploads this client already saw there,
+   * and no full-state replacement explains it: a writer on a stale copy lost
+   * them (#10916). Hydrating `snapshotState` would delete them locally too.
+   */
+  ownUploadsMissing?: boolean;
+  /**
+   * The remote only appended to the file this client last committed: no
+   * full-state replacement since (#10972). Its snapshot is a catch-up past
+   * trimmed ops, so pending local ops may be kept on top of it.
+   */
+  snapshotExtendsLastSeen?: boolean;
 }
 
 export type OpDownloadResponse =
@@ -223,6 +255,8 @@ export interface OperationSyncCapable<
     repairBaseServerSeq?: number,
   ): Promise<SnapshotUploadResponse>;
   deleteAllData(): Promise<{ success: boolean }>;
+  /** See {@link FileSyncProvider.assertStorageAnswers}. */
+  assertStorageAnswers?(): Promise<void>;
   getEncryptKey?(): Promise<string | undefined>;
   /**
    * Whether the host has flagged encryption as enabled, independent of whether a

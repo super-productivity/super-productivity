@@ -2,9 +2,10 @@ import { inject, Pipe, PipeTransform } from '@angular/core';
 import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from 'src/app/t.const';
-import { getDbDateStr, isDBDateStr } from '../../util/get-db-date-str';
-import { formatMonthDay } from '../../util/format-month-day.util';
+import { isDBDateStr } from '../../util/get-db-date-str';
+import { formatMonthDayWithYearIfNeeded } from '../../util/format-month-day.util';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { DateService } from '../../core/date/date.service';
 
 @Pipe({
   name: 'localDateStr',
@@ -13,10 +14,16 @@ import { DateTimeFormatService } from '../../core/date-time-format/date-time-for
 export class LocalDateStrPipe implements PipeTransform {
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private translateService = inject(TranslateService);
+  private _dateService = inject(DateService);
 
+  /**
+   * @param todayStr the app's today; pass a signal value such as
+   * `todayDateStr()` so the pure pipe re-runs when the day changes. Defaults to
+   * DateService's today (honours the start-of-next-day setting).
+   */
   transform(
     value: string | null | undefined,
-    todayStr: string = getDbDateStr(),
+    todayStr: string = this._dateService.todayStr(),
   ): string | null {
     if (typeof value !== 'string' || !isDBDateStr(value)) {
       return null;
@@ -29,8 +36,16 @@ export class LocalDateStrPipe implements PipeTransform {
     }
 
     const d = dateStrToUtcDate(value);
-    // Use the configured locale if available, otherwise fall back to default
-    const locale = this._dateTimeFormatService.currentLocale();
-    return formatMonthDay(d, locale);
+    // ISO 8601 users get month-first dates; everyone else the configured locale (#11348)
+    const monthDayLocale = this._dateTimeFormatService.monthDayLocale();
+    // The year follows the app's today; an invalid today string (e.g. '', which
+    // never shows "Today") falls back to DateService's
+    const today = isDBDateStr(todayStr) ? todayStr : this._dateService.todayStr();
+    return formatMonthDayWithYearIfNeeded(
+      d,
+      this._dateTimeFormatService.currentLocale(),
+      dateStrToUtcDate(today),
+      monthDayLocale,
+    );
   }
 }

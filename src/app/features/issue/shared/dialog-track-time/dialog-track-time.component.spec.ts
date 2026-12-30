@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Store } from '@ngrx/store';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { DateService } from '../../../../core/date/date.service';
 import { SnackService } from '../../../../core/snack/snack.service';
@@ -65,12 +65,9 @@ describe('DialogTrackTimeComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogTrackTimeComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogTrackTimeComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: MAT_DIALOG_DATA,
           useFactory: createDialogData,
@@ -118,5 +115,34 @@ describe('DialogTrackTimeComponent', () => {
     expect(component.selectedDefaultTimeMode).toBe(
       JiraWorklogExportDefaultTime.TimeYesterday,
     );
+  });
+
+  describe('saving the default time', () => {
+    const checkDefaultTime = (): void => {
+      component.defaultTimeCheckboxContent = {
+        label: 'label',
+        value: JiraWorklogExportDefaultTime.TimeToday,
+        isChecked: true,
+      };
+    };
+
+    it('should write the config key on the provider when no callback is given', async () => {
+      checkDefaultTime();
+      await component.submit();
+
+      expect(TestBed.inject(Store).dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should use saveDefaultTime instead of the store when given', async () => {
+      const saveDefaultTime = jasmine.createSpy('saveDefaultTime');
+      component.data.saveDefaultTime = saveDefaultTime;
+      checkDefaultTime();
+      await component.submit();
+
+      expect(saveDefaultTime).toHaveBeenCalledWith(
+        JiraWorklogExportDefaultTime.TimeToday,
+      );
+      expect(TestBed.inject(Store).dispatch).not.toHaveBeenCalled();
+    });
   });
 });

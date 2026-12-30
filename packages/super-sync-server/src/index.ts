@@ -1,7 +1,11 @@
 import 'dotenv/config';
+// Must stay before every import that reads JWT_SECRET or DATABASE_URL.
+import './load-runtime-secrets';
 import { createServer } from './server';
 import * as path from 'path';
 import { Logger } from './logger';
+import { prisma } from './db';
+import { warnOnPendingMigrations } from './migration-status';
 
 // Create server instance with config overrides
 // The server will load additional config from environment variables
@@ -54,6 +58,10 @@ start()
     Logger.info('');
     Logger.info('Press Ctrl+C to stop the server');
     Logger.info('');
+    void warnOnPendingMigrations(
+      prisma,
+      path.join(process.cwd(), 'prisma', 'migrations'),
+    );
   })
   .catch((err: any) => {
     // Provide user-friendly error messages for common errors

@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { SelectTaskComponent } from './select-task.component';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { Task } from '../task.model';
@@ -64,8 +64,9 @@ describe('SelectTaskComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [SelectTaskComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [SelectTaskComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: mockStore },
         { provide: WorkContextService, useValue: mockWorkContextService },
         {
@@ -143,6 +144,22 @@ describe('SelectTaskComponent', () => {
 
       const result = component.filteredTasks();
       expect(result.map((task) => task.id)).toEqual(['task-1', 'task-3']);
+    });
+
+    it('should filter tasks by short syntax for a project hidden from the menu (#11190)', () => {
+      projectsSubject.next([
+        { id: 'project-1', title: 'Work', isHiddenFromMenu: true } as Project,
+        { id: 'project-2', title: 'Home' } as Project,
+      ]);
+      tasksSubject.next([
+        { ...validTask, id: 'task-1', title: 'Write report', projectId: 'project-1' },
+        { ...validTask, id: 'task-2', title: 'Write report', projectId: 'project-2' },
+      ]);
+
+      component.taskSelectCtrl.setValue('write +wor');
+      fixture.detectChanges();
+
+      expect(component.filteredTasks().map((task) => task.id)).toEqual(['task-1']);
     });
 
     it('should treat project short syntax as literal search text when disabled', () => {

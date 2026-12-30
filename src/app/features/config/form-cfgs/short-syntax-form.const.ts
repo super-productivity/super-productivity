@@ -1,3 +1,4 @@
+import { DOCS_URL } from '../../../app.constants';
 import { T } from '../../../t.const';
 import { ConfigFormSection, ShortSyntaxConfig } from '../global-config.model';
 
@@ -5,6 +6,7 @@ export const SHORT_SYNTAX_FORM_CFG: ConfigFormSection<ShortSyntaxConfig> = {
   title: T.GCF.SHORT_SYNTAX.TITLE,
   key: 'shortSyntax',
   help: T.GCF.SHORT_SYNTAX.HELP,
+  docsUrl: `${DOCS_URL}reference/short-syntax/`,
   items: [
     {
       key: 'isEnableProject',
@@ -32,6 +34,17 @@ export const SHORT_SYNTAX_FORM_CFG: ConfigFormSection<ShortSyntaxConfig> = {
       type: 'checkbox',
       templateOptions: {
         label: T.GCF.SHORT_SYNTAX.IS_ENABLE_DEADLINE,
+      },
+    },
+    {
+      key: 'isEnablePriority',
+      type: 'checkbox',
+      // Display-only seed for paths where the key can still be absent —
+      // hydration itself per-key-merges DEFAULT_GLOBAL_CONFIG.shortSyntax in
+      // the reducer. shortSyntax() treats missing as ON, so show it checked.
+      defaultValue: true,
+      templateOptions: {
+        label: T.GCF.SHORT_SYNTAX.IS_ENABLE_PRIORITY,
       },
     },
     {

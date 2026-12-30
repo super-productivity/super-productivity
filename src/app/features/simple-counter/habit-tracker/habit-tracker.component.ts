@@ -11,9 +11,14 @@ import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { SimpleCounterService } from '../simple-counter.service';
 import { DateService } from '../../../core/date/date.service';
+import {
+  getAvoidDayCleanCheck,
+  getAvoidStartDayStr,
+  isAvoidHabit,
+} from '../get-simple-counter-streak-duration';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { T } from '../../../t.const';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
@@ -26,6 +31,7 @@ import { moveItemInArray } from '../../../util/move-item-in-array';
 import { dragDelayForTouch } from '../../../util/input-intent';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 
 interface HabitDay {
   str: string;
@@ -39,7 +45,7 @@ interface HabitDay {
   standalone: true,
   imports: [
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     MatButtonModule,
     MatIconModule,
     MatTooltipModule,
@@ -72,6 +78,15 @@ export class HabitTrackerComponent {
   dragDelayForTouch = dragDelayForTouch;
 
   dayOffset = signal(0);
+
+  private _avoidDayCleanChecks = computed(() => {
+    const todayStr = this._globalTrackingIntervalService.todayDateStr();
+    return new Map(
+      this.simpleCounters()
+        .filter((counter) => isAvoidHabit(counter))
+        .map((counter) => [counter.id, getAvoidDayCleanCheck(counter, todayStr)]),
+    );
+  });
 
   days = computed(() => {
     const days: HabitDay[] = [];
@@ -137,6 +152,7 @@ export class HabitTrackerComponent {
 
   private _longPressTimer?: number;
   private _isLongPress = false;
+  private _isEditDialogOpen = false;
   private _pendingLongPressAction?: { counter: SimpleCounter; date: string };
 
   onCellClick(counter: SimpleCounter, date: string, dow: number): void {
@@ -146,6 +162,16 @@ export class HabitTrackerComponent {
     if (this._isLongPress) {
       this._isLongPress = false;
       return;
+    }
+    // An avoid streak starts at the first entry; a tap before it would move the
+    // start back and turn the days in between into clean days.
+    if (isAvoidHabit(counter)) {
+      const startDayStr =
+        getAvoidStartDayStr(counter.countOnDay || {}) ??
+        this._globalTrackingIntervalService.todayDateStr();
+      if (date < startDayStr) {
+        return;
+      }
     }
 
     const currentValue = this.getVal(counter, date);
@@ -157,9 +183,17 @@ export class HabitTrackerComponent {
       // Simple completion habits toggle, so a mis-click can be undone by clicking
       // again (#9970). Goal-based counters keep incrementing past their goal;
       // exact corrections there go through the right-click/long-press dialog.
-      const newVal =
-        this.isSimpleCompletion(counter) && currentValue > 0 ? 0 : currentValue + 1;
-      this._simpleCounterService.setCounterForDate(counter.id, date, newVal);
+      if (this.isSimpleCompletion(counter)) {
+        const newVal = currentValue > 0 ? 0 : 1;
+        this._simpleCounterService.setCounterForDate(counter.id, date, newVal);
+      } else {
+        this._simpleCounterService.setCounterForDate(
+          counter.id,
+          date,
+          currentValue + 1,
+          1,
+        );
+      }
     } else {
       // For StopWatch or others, open dialog on left click
       this.openEditDialog(counter, date);
@@ -206,15 +240,23 @@ export class HabitTrackerComponent {
   }
 
   openEditDialog(counter: SimpleCounter, date: string): void {
+    // Android fires a context menu during a long press, so both would open it.
+    if (this._isEditDialogOpen) {
+      return;
+    }
+    this._isEditDialogOpen = true;
     const counterCopy = {
       ...counter,
       countOnDay: { ...counter.countOnDay },
     };
 
-    this._matDialog.open(DialogSimpleCounterEditComponent, {
-      data: { simpleCounter: counterCopy, selectedDate: date },
-      restoreFocus: true,
-    });
+    this._matDialog
+      .open(DialogSimpleCounterEditComponent, {
+        data: { simpleCounter: counterCopy, selectedDate: date },
+        restoreFocus: true,
+      })
+      .afterClosed()
+      .subscribe(() => (this._isEditDialogOpen = false));
   }
 
   isDayEnabled(counter: SimpleCounter, dow: number): boolean {
@@ -236,8 +278,18 @@ export class HabitTrackerComponent {
     return (
       counter.type === SimpleCounterType.ClickCounter &&
       !!counter.isTrackStreaks &&
+      // in avoid mode a click is a slip, not a completion
+      !isAvoidHabit(counter) &&
       (!counter.streakMinValue || counter.streakMinValue === 1)
     );
+  }
+
+  isDone(counter: SimpleCounter, day: string): boolean {
+    const isAvoidDayClean = this._avoidDayCleanChecks().get(counter.id);
+    if (isAvoidDayClean) {
+      return isAvoidDayClean(day);
+    }
+    return this.getVal(counter, day) >= (counter.streakMinValue || 1);
   }
 
   getVal(counter: SimpleCounter, day: string): number {
@@ -285,6 +337,7 @@ export class HabitTrackerComponent {
     };
 
     this._matDialog.open(DialogSimpleCounterEditSettingsComponent, {
+      autoFocus: DIALOG_AUTO_FOCUS_TYPING,
       data: { simpleCounter: newHabit },
       restoreFocus: true,
       width: '600px',

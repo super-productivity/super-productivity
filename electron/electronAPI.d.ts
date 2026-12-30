@@ -12,16 +12,21 @@ import {
   TaskWidgetConfig,
 } from '../src/app/features/config/global-config.model';
 import { KeyboardConfig } from './shared-with-frontend/keyboard-config.model';
-import { AppDataCompleteLegacy } from '../src/app/imex/sync/sync.model';
 import { Task } from '../src/app/features/tasks/task.model';
 import { LocalBackupMeta } from '../src/app/imex/local-backup/local-backup.model';
-import { AppDataComplete } from '../src/app/op-log/model/model-config';
 import { PluginNodeExecutionElectronApi } from './shared-with-frontend/plugin-node-execution.model';
 import {
   LocalRestApiRequestPayload,
   LocalRestApiResponsePayload,
+  LocalRestApiState,
 } from './shared-with-frontend/local-rest-api.model';
 import { ElectronDistChannel } from './shared-with-frontend/get-dist-channel';
+import { CertTrustElectronApi } from './shared-with-frontend/cert-trust-hosts';
+import {
+  AssistantAccessCredentialResult,
+  AssistantAccessScope,
+  AssistantAccessState,
+} from './shared-with-frontend/assistant-access.model';
 import { JiraElectronApi } from './shared-with-frontend/jira-request.model';
 
 export interface ElectronAPI {
@@ -56,8 +61,6 @@ export interface ElectronAPI {
   }): Promise<{ rev: string; dataStr: string | undefined } | Error>;
 
   fileSyncRemove(args: { relativePath: string }): Promise<unknown | Error>;
-
-  fileSyncListFiles(args: { relativePath?: string }): Promise<string[] | Error>;
 
   checkDirExists(args: { relativePath?: string }): Promise<true | Error>;
 
@@ -221,7 +224,7 @@ export interface ElectronAPI {
 
   flashFrame(): void;
 
-  showOrFocus(): void;
+  showOrFocus(opts?: { isReminder?: boolean }): void;
 
   lockScreen(): void;
 
@@ -233,14 +236,32 @@ export interface ElectronAPI {
 
   setDoneRegisterBeforeClose(id: string): void;
 
+  cancelBeforeClose(): void;
+
   setProgressBar(args: {
     progress: number;
     progressBarMode: 'normal' | 'paused' | 'none';
   }): void;
+  setDueTaskBadge(count: number, iconDataUrl?: string): void;
 
   sendAppSettingsToElectron(globalCfg: GlobalConfigState): void;
 
   sendSettingsUpdate(globalCfg: GlobalConfigState): void;
+
+  // This device's OS login item (#5572). Both resolve to what the OS reports, and
+  // to false on builds without login item support.
+  getOpenAtLogin(): Promise<boolean>;
+
+  setOpenAtLogin(isOpenAtLogin: boolean): Promise<boolean>;
+
+  /** Whether this build can install an update itself (Windows installer, one user). */
+  isSelfUpdateSupported(): Promise<boolean>;
+
+  /** Resolves to the version that is ready to install, or null if it failed. */
+  downloadUpdate(): Promise<string | null>;
+
+  /** Quits, installs and reopens. False if there is no downloaded update. */
+  installUpdate(): Promise<boolean>;
 
   updateTaskWidgetSettings(cfg: TaskWidgetConfig): void;
 
@@ -250,18 +271,18 @@ export interface ElectronAPI {
 
   showFullScreenBlocker(args: { msg?: string; takeABreakCfg: TakeABreakConfig }): void;
 
-  backupAppData(args: {
-    data: AppDataCompleteLegacy | AppDataComplete;
-    maxBackupFiles?: number | null;
-  }): Promise<void>;
+  /** `data` is the snapshot as JSON, serialized in the renderer. */
+  backupAppData(args: { data: string; maxBackupFiles?: number | null }): Promise<void>;
 
   updateCurrentTask(
     task: Task | null,
     isPomodoroEnabled: boolean,
     currentPomodoroSessionTime: number,
-    isFocusModeEnabled?: boolean,
-    currentFocusSessionTime?: number,
-    focusModeMode?: string,
+    isFocusModeEnabled: boolean,
+    currentFocusSessionTime: number,
+    focusModeMode: string,
+    focusTimerProgress: number | undefined,
+    isFocusTimerRunning: boolean,
   );
 
   updateTodayTasks(
@@ -271,6 +292,8 @@ export interface ElectronAPI {
   onSwitchTask(listener: (taskId: string) => void): void;
 
   consumeJiraApi(): JiraElectronApi | null;
+
+  consumeCertTrustApi(): CertTrustElectronApi | null;
 
   consumePluginNodeExecutionApi(): PluginNodeExecutionElectronApi | null;
 
@@ -285,4 +308,10 @@ export interface ElectronAPI {
   sendLocalRestApiResponse(payload: LocalRestApiResponsePayload): void;
   getLocalRestApiToken(): Promise<string>;
   regenerateLocalRestApiToken(): Promise<string>;
+  getLocalRestApiState(): Promise<LocalRestApiState>;
+  setLocalRestApiEnabled(isEnabled: boolean): Promise<LocalRestApiState>;
+  getAssistantAccessState(): Promise<AssistantAccessState>;
+  setAssistantAccessEnabled(isEnabled: boolean): Promise<AssistantAccessState>;
+  setAssistantAccessScopes(scopes: AssistantAccessScope[]): Promise<AssistantAccessState>;
+  rotateAssistantAccessCredential(): Promise<AssistantAccessCredentialResult>;
 }

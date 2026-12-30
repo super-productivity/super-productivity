@@ -1,9 +1,9 @@
-import { Locator, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { cssSelectors } from '../constants/selectors';
 import { waitForAngularStability } from '../utils/waits';
 
-const { TASK, FIRST_TASK, TASK_DONE_BTN, TASK_TEXTAREA, SUB_TASK } = cssSelectors;
+const { TASK, FIRST_TASK, TASK_DONE_BTN, SUB_TASK } = cssSelectors;
 
 export class TaskPage extends BasePage {
   constructor(page: Page, testPrefix: string = '') {
@@ -108,15 +108,17 @@ export class TaskPage extends BasePage {
    * Edit task title
    */
   async editTaskTitle(task: Locator, newTitle: string): Promise<void> {
-    const titleElement = this.getTaskTitle(task);
-    await titleElement.waitFor({ state: 'visible' });
-    await titleElement.click();
+    // By id: a row that was found by its title is lost once the new one is typed.
+    const taskId = await task.getAttribute('data-task-id');
+    await this.getTaskTitle(task).first().click();
 
-    const textarea = task.locator(TASK_TEXTAREA);
-    await textarea.waitFor({ state: 'visible', timeout: 3000 });
-    await textarea.clear();
-    await this.page.waitForTimeout(50);
-    await textarea.fill(newTitle);
+    const textarea = this.page.locator(`task[data-task-id="${taskId}"] textarea`).first();
+    // The app moves the cursor to the end a moment after the click. If that comes
+    // in the middle of fill(), the new title ends up behind the old one.
+    await expect(async () => {
+      await textarea.fill(newTitle);
+      await expect(textarea).toHaveValue(newTitle, { timeout: 100 });
+    }).toPass({ timeout: 10000 });
     await this.page.keyboard.press('Tab'); // Blur to save
     await waitForAngularStability(this.page);
   }
@@ -126,12 +128,17 @@ export class TaskPage extends BasePage {
    */
   async openTaskDetail(task: Locator): Promise<void> {
     await task.waitFor({ state: 'visible' });
-    await task.hover();
     const showDetailBtn = this.page.getByRole('button', {
       name: 'Show/hide task panel',
     });
-    await showDetailBtn.waitFor({ state: 'visible', timeout: 3000 });
-    await showDetailBtn.click();
+    // The button only renders while the row is hovered. Right after a reload
+    // the list can still shift (e.g. the overdue panel settling), moving the
+    // row out from under the pointer so the button disappears mid-click —
+    // re-hover and retry instead of waiting on a detached button.
+    await expect(async () => {
+      await task.hover();
+      await showDetailBtn.click({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
     await this.page.waitForTimeout(300);
   }
 
@@ -227,16 +234,10 @@ export class TaskPage extends BasePage {
    * Check if task has a specific tag
    */
   async taskHasTag(task: Locator, tagName: string): Promise<boolean> {
-    const tags = this.getTaskTags(task);
-    const tagCount = await tags.count();
-
-    for (let i = 0; i < tagCount; i++) {
-      const tagText = await tags.nth(i).textContent();
-      if (tagText?.includes(tagName)) {
-        return true;
-      }
-    }
-    return false;
+    // One snapshot of all tags: count() + nth(i).textContent() would wait out its
+    // whole timeout on a tag that a re-render removed in between.
+    const tagTexts = await this.getTaskTags(task).allTextContents();
+    return tagTexts.some((tagText) => tagText.includes(tagName));
   }
 
   /**

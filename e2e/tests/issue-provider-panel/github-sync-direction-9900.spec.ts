@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 // #9900: refreshing a plugin issue used the import mapping and then raw issue
 // fields, overwriting task fields even when their sync direction was off.
@@ -32,7 +33,7 @@ test('GitHub refresh respects disabled title sync while still pulling status', a
   });
 
   await page.locator('.e2e-toggle-issue-provider-panel').click();
-  await page.locator('mat-tab-group .mat-mdc-tab:last-child').click();
+  await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
   await dialog.locator('input[id*="repo"]').fill('e2e/repro');
@@ -42,7 +43,7 @@ test('GitHub refresh respects disabled title sync while still pulling status', a
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  await page.locator('mat-tab-group .mat-mdc-tab').first().click();
+  await page.locator('issue-panel .mat-mdc-tab').first().click();
   await page.locator('issue-provider-tab input[name="search"]').fill('Original issue');
   await page
     .locator('issue-preview-item', { hasText: 'Original issue' })
@@ -57,6 +58,7 @@ test('GitHub refresh respects disabled title sync while still pulling status', a
 
   refreshed = true;
   await task.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Update issue data' }).click();
 
   // A pulled status change proves the refresh completed. The same response's

@@ -1,3 +1,5 @@
+import { TaskPriorityIndicatorComponent } from '../task-priority-indicator/task-priority-indicator.component';
+import { TASK_PRIORITY_LABEL_KEY, TASK_PRIORITY_LEVELS } from '../task-priority.const';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -6,6 +8,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -26,7 +29,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { TranslateService, TranslateStore } from '@ngx-translate/core';
 import { getPluralKey } from '../../../util/get-plural-key';
 import { T } from '../../../t.const';
-import { TaskMultiSelectService } from '../task-multi-select.service';
+import { BulkSubmenu, TaskMultiSelectService } from '../task-multi-select.service';
 import { TaskBulkActionService } from '../task-bulk-action.service';
 import { TaskFocusService } from '../task-focus.service';
 import { ProjectService } from '../../project/project.service';
@@ -41,6 +44,7 @@ import { getCommonProjectId } from '../task-bulk-action.util';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { isTouchActive } from '../../../util/input-intent';
 import { MenuTouchFixDirective } from '../task-context-menu/menu-touch-fix.directive';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 const EMPTY_KB = {} as KeyboardConfig;
 
@@ -56,6 +60,7 @@ const EMPTY_KB = {} as KeyboardConfig;
   styleUrl: './task-multi-select-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProjectTitlePipe,
     MatMenu,
     MatMenuContent,
     MatMenuItem,
@@ -68,6 +73,7 @@ const EMPTY_KB = {} as KeyboardConfig;
     TranslatePipe,
     SelectOptionRowComponent,
     MenuTouchFixDirective,
+    TaskPriorityIndicatorComponent,
   ],
 })
 export class TaskMultiSelectBarComponent {
@@ -89,6 +95,8 @@ export class TaskMultiSelectBarComponent {
   };
 
   readonly T = T;
+  readonly PRIORITY_LEVELS = TASK_PRIORITY_LEVELS;
+  readonly PRIORITY_LABEL_KEY = TASK_PRIORITY_LABEL_KEY;
   readonly ESTIMATE_OPTIONS = ESTIMATE_OPTIONS;
   readonly DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
 
@@ -128,6 +136,13 @@ export class TaskMultiSelectBarComponent {
   readonly menuPosition = signal<{ x: number; y: number }>({ x: 0, y: 0 });
   readonly positionedTrigger = viewChild('positionedTrigger', { read: MatMenuTrigger });
   readonly actionsTrigger = viewChild('actionsTrigger', { read: MatMenuTrigger });
+  private readonly _estimateTrigger = viewChild('estimateTrigger', {
+    read: MatMenuTrigger,
+  });
+  private readonly _tagTrigger = viewChild('tagTrigger', { read: MatMenuTrigger });
+  private readonly _projectTrigger = viewChild('projectTrigger', {
+    read: MatMenuTrigger,
+  });
 
   constructor() {
     // Lifecycle of the selection: it belongs to one view, so it clears on
@@ -146,6 +161,12 @@ export class TaskMultiSelectBarComponent {
       .subscribe(() => this.multiSelect.clear());
 
     effect(() => {
+      if (!this.multiSelect.isSelecting()) {
+        untracked(() => this._onSelectionEnded());
+      }
+    });
+
+    effect(() => {
       const request = this.multiSelect.menuOpenRequest();
       if (!request) {
         return;
@@ -155,8 +176,20 @@ export class TaskMultiSelectBarComponent {
       // Let the trigger element move to its new position first; a clear in
       // between (Esc) must not open an empty menu.
       setTimeout(() => {
-        if (this.multiSelect.isActive()) {
-          this.positionedTrigger()?.openMenu();
+        if (!this.multiSelect.isActive()) {
+          return;
+        }
+        this.positionedTrigger()?.openMenu();
+        // A submenu shortcut (tags, project, estimate) goes straight to that
+        // submenu, as it does for a single task. If the selection can't use it
+        // (no trigger rendered), the bulk menu stays open instead.
+        if (request.submenu) {
+          const submenuTriggers: Record<BulkSubmenu, MatMenuTrigger | undefined> = {
+            estimate: this._estimateTrigger(),
+            tags: this._tagTrigger(),
+            project: this._projectTrigger(),
+          };
+          submenuTriggers[request.submenu]?.openMenu();
         }
       });
     });
@@ -164,6 +197,32 @@ export class TaskMultiSelectBarComponent {
 
   clear(): void {
     this.multiSelect.clear();
+  }
+
+  /**
+   * The selection can end while the bulk menu is open, e.g. when a tag toggle
+   * removes every selected task from the current tag's view. The bar and its
+   * `actionsTrigger` are then removed, and Material disposes that trigger's menu
+   * without emitting `closed`: a submenu it opened stays on screen (#11943) and
+   * `onMenuClosed()` never runs. Do its work here. A menu opened at a row
+   * (`positionedTrigger`) stays open and closes on its own.
+   */
+  private _onSelectionEnded(): void {
+    if (this.positionedTrigger()?.menuOpen) {
+      return;
+    }
+    for (const trigger of [
+      this._estimateTrigger(),
+      this._tagTrigger(),
+      this._projectTrigger(),
+    ]) {
+      trigger?.closeMenu();
+    }
+    if (this._taskFocusService.closeActiveTaskContextMenu() === this._closeBulkMenu) {
+      this._taskFocusService.closeActiveTaskContextMenu.set(null);
+      this._taskFocusService.isTaskContextMenuOpen.set(false);
+    }
+    this.bulk.onSelectionEnded();
   }
 
   /**
@@ -181,6 +240,7 @@ export class TaskMultiSelectBarComponent {
       this._taskFocusService.closeActiveTaskContextMenu.set(null);
       this._taskFocusService.isTaskContextMenuOpen.set(false);
     }
+    this.bulk.onBulkMenuClosed();
     // Return keyboard focus to the anchor row so shortcuts keep working.
     const anchorId = this.multiSelect.anchorId();
     // A menu item may have opened a dialog; leave focus inside it.

@@ -39,10 +39,25 @@ export const skipOnboardingForE2E = (): void => {
  * that must be dismissed before the app shell becomes interactive.
  */
 const dismissBlockingDialogs = async (page: Page, maxAttempts = 3): Promise<void> => {
+  const dialogConfirmBtn = page.locator('dialog-confirm button[e2e="confirmBtn"]');
+  // A rendered route without a loader or confirmation dialog needs no grace period.
+  // Require routed content: the empty shell can appear before startup dialogs.
+  const readyRoute = page.locator(
+    'body:not(:has(.loading-full-page-wrapper:visible)):not(:has(dialog-confirm:visible)) ' +
+      '.route-wrapper > :not(router-outlet):visible',
+  );
   for (let i = 0; i < maxAttempts; i++) {
     try {
-      const dialogConfirmBtn = page.locator('dialog-confirm button[e2e="confirmBtn"]');
-      await dialogConfirmBtn.waitFor({ state: 'visible', timeout: 2000 });
+      // After dismissing a dialog, preserve the grace period for chained dialogs.
+      const nextReadyElement =
+        i === 0
+          ? dialogConfirmBtn.filter({ visible: true }).or(readyRoute)
+          : dialogConfirmBtn;
+      await nextReadyElement.first().waitFor({
+        state: 'visible',
+        timeout: 2000,
+      });
+      if (!(await dialogConfirmBtn.isVisible())) return;
       await dialogConfirmBtn.click();
       await page.waitForTimeout(500);
     } catch {
@@ -71,27 +86,6 @@ export const waitForAngularStability = async (
 };
 
 /**
- * Dismisses the onboarding preset selection screen if present.
- * Sets the localStorage flag to skip it without altering app feature config.
- */
-const dismissOnboardingPresets = async (page: Page): Promise<void> => {
-  try {
-    const isVisible = await page
-      .locator('onboarding-preset-selection')
-      .waitFor({ state: 'visible', timeout: 2000 })
-      .then(() => true)
-      .catch(() => false);
-    if (isVisible) {
-      await page.evaluate(skipOnboardingForE2E);
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(500);
-    }
-  } catch {
-    // Preset selection not present, ignore
-  }
-};
-
-/**
  * Shared helper to wait until the application shell and Angular are ready.
  * Optimized for speed - removed networkidle wait and redundant checks.
  *
@@ -110,9 +104,6 @@ export const waitForAppReady = async (
   // Handle any blocking dialogs (pre-migration, confirmation, etc.)
   // These dialogs block app until dismissed
   await dismissBlockingDialogs(page);
-
-  // Dismiss onboarding preset selection if present (blocks entire UI)
-  await dismissOnboardingPresets(page);
 
   // Wait for the loading screen to disappear (if visible).
   // The app shows `.loading-full-page-wrapper` while syncing/importing data.
@@ -189,32 +180,13 @@ export const waitForAppReady = async (
 };
 
 /**
- * Wait for UI to settle after an action (e.g., adding a task).
- * Uses Angular stability as the primary signal rather than fixed timeouts.
- * Falls back to a minimal timeout if Angular stability check fails.
- */
-export const waitForUISettle = async (page: Page): Promise<void> => {
-  if (page.isClosed()) {
-    return;
-  }
-  try {
-    await waitForAngularStability(page, 2000);
-  } catch {
-    // Fall back to minimal fixed timeout if stability check fails
-    if (!page.isClosed()) {
-      await page.waitForTimeout(200);
-    }
-  }
-};
-
-/**
  * Wait for local state changes to persist before triggering sync.
  * This ensures IndexedDB writes have completed after UI state changes.
  * Uses Angular stability + networkidle as indicators that async operations have settled.
  *
  * Note: IndexedDB writes happen asynchronously outside of Angular's zone and network
- * requests, so we add an explicit delay after stability checks to ensure persistence
- * completes before operations like page reload.
+ * requests, so the app is asked whether its writes are done before operations like
+ * page reload.
  */
 export const waitForStatePersistence = async (page: Page): Promise<void> => {
   // Check if page is still open
@@ -225,14 +197,34 @@ export const waitForStatePersistence = async (page: Page): Promise<void> => {
   await waitForAngularStability(page, 3000).catch(() => {});
   // Wait for any pending network requests to complete
   await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
-  // Additional delay for IndexedDB writes to complete (they happen outside Angular zone)
-  // The operation log effects use concatMap which serializes writes, but the actual
-  // IndexedDB transaction may still be pending when Angular reports stability.
-  // Reduced from 500ms to 200ms as a minimal safety buffer - Angular stability check
-  // already ensures most async work is complete.
   if (!page.isClosed()) {
+    // A field that saves with a delay has not changed anything yet.
     await page.waitForTimeout(200);
+    // On a busy machine the writes themselves have taken up to 0.6 s. Don't wait for
+    // ever: they need a lock that a sync keeps for as long as a test holds it open.
+    await Promise.race([flushPendingWrites(page), page.waitForTimeout(2000)]).catch(
+      () => {},
+    );
   }
+};
+
+/**
+ * Wait until every captured op is written to IndexedDB. Ops are written
+ * asynchronously, so a reload right after a change can drop the last ones.
+ * Needs the E2E helpers that non-production builds expose in `main.ts`.
+ */
+export const flushPendingWrites = async (page: Page): Promise<void> => {
+  await page.evaluate(async () => {
+    const helpers = (
+      window as unknown as {
+        __e2eTestHelpers?: { flushPendingWrites: () => Promise<unknown> };
+      }
+    ).__e2eTestHelpers;
+    if (!helpers) {
+      throw new Error('E2E test helpers are not exposed');
+    }
+    await helpers.flushPendingWrites();
+  });
 };
 
 /**
@@ -244,6 +236,9 @@ export const waitForStatePersistence = async (page: Page): Promise<void> => {
  * *above* ends up once the panel settles. Material opens that item's submenu on
  * the resulting `mouseenter` and closes the one we just opened, which is how the
  * "Toggle Tags" submenu got replaced by the estimate submenu mid-test (#9880).
+ *
+ * In the panel's first frame the animation is pending and `transform` still reads
+ * `none`, so the running animations are checked too.
  *
  * On touch contexts it also waits out the touch guard, which silently drops
  * taps on a menu item within 300ms of its panel opening (#4436, see
@@ -265,9 +260,39 @@ export const waitForMenuSettled = async (page: Page, timeout = 5000): Promise<vo
           const openTime = Number(panel.getAttribute('data-menu-open-time') ?? 0);
           return (
             (transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)') &&
+            panel.getAnimations().length === 0 &&
             Date.now() - openTime >= 300
           );
         })
+      );
+    },
+    undefined,
+    { timeout },
+  );
+};
+
+/**
+ * Wait until every open dialog has finished its open animation.
+ *
+ * A dialog grows from 80% to full size, and Playwright's stability check can pass
+ * before the first frame of that. The press then lands on the button while the
+ * release misses it, because the button has moved: no click fires and the dialog
+ * stays open.
+ *
+ * Call this after opening a dialog and before clicking anything inside it.
+ */
+export const waitForDialogSettled = async (page: Page, timeout = 5000): Promise<void> => {
+  await page.waitForFunction(
+    () => {
+      const dialogs = Array.from(document.querySelectorAll('mat-dialog-container'));
+      return (
+        dialogs.length > 0 &&
+        dialogs.every(
+          (dialog) =>
+            dialog.classList.contains('mdc-dialog--open') &&
+            !dialog.classList.contains('mdc-dialog--opening') &&
+            !dialog.querySelector('.mdc-dialog__container')?.getAnimations().length,
+        )
       );
     },
     undefined,

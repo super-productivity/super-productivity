@@ -36,15 +36,19 @@ export enum GROUP_OPTION_TYPE {
   project = 'project',
   scheduledDate = 'scheduledDate',
   deadline = 'deadline',
+  priority = 'priority',
 }
 
 // === FILTER ===
 
 export interface FilterOption extends BaseOption<FILTER_OPTION_TYPE> {
   preset: FILTER_SCHEDULE | FILTER_TIME | FILTER_PRIORITY | string | null;
+  tagIds?: string[];
+  tagFilterMode?: 'OR' | 'AND';
 }
 
 export enum FILTER_OPTION_TYPE {
+  folder = 'folder',
   tag = 'tag',
   project = 'project',
   scheduledDate = 'scheduledDate',
@@ -70,11 +74,11 @@ export enum FILTER_TIME {
   MIN_120 = '7200000',
 }
 
-/** Values must equal the `TaskPriority` strings — they are matched against `task.priority`. */
+/** Values are `TaskPriority` levels as strings; the filter compares `+value` to the semantic task priority. */
 export enum FILTER_PRIORITY {
-  high = 'high',
-  medium = 'medium',
-  low = 'low',
+  high = '3',
+  medium = '2',
+  low = '1',
 }
 
 export enum FILTER_COMMON {
@@ -170,6 +174,10 @@ const groupOptions: GroupOption[] = [
     type: GROUP_OPTION_TYPE.deadline,
     label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_DEADLINE,
   },
+  {
+    type: GROUP_OPTION_TYPE.priority,
+    label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY,
+  },
 ];
 
 const filterOptions: FilterOption[] = [
@@ -183,6 +191,11 @@ const filterOptions: FilterOption[] = [
     type: FILTER_OPTION_TYPE.project,
     preset: null,
     label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_PROJECT,
+  },
+  {
+    type: FILTER_OPTION_TYPE.folder,
+    preset: null,
+    label: T.F.PROJECT_FOLDER.SELECT.LABEL,
   },
   {
     type: FILTER_OPTION_TYPE.scheduledDate,
@@ -296,9 +309,10 @@ const priorityPresets: BaseOption<FILTER_COMMON | FILTER_PRIORITY>[] = [
     type: FILTER_COMMON.NOT_SPECIFIED,
     label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_NOT_SPECIFIED,
   },
-  { type: FILTER_PRIORITY.high, label: T.F.TASK.CMP.PRIORITY_HIGH },
-  { type: FILTER_PRIORITY.medium, label: T.F.TASK.CMP.PRIORITY_MEDIUM },
+  // Lowest first, like the priority menus.
   { type: FILTER_PRIORITY.low, label: T.F.TASK.CMP.PRIORITY_LOW },
+  { type: FILTER_PRIORITY.medium, label: T.F.TASK.CMP.PRIORITY_MEDIUM },
+  { type: FILTER_PRIORITY.high, label: T.F.TASK.CMP.PRIORITY_HIGH },
 ];
 
 export const OPTIONS = {

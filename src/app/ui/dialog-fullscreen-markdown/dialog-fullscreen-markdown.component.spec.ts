@@ -1,7 +1,7 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { MarkdownModule } from 'ngx-markdown';
 import { EMPTY, of, Subject } from 'rxjs';
 import { ClipboardImageService } from '../../core/clipboard-image/clipboard-image.service';
@@ -37,9 +37,9 @@ describe('DialogFullscreenMarkdownComponent', () => {
         DialogFullscreenMarkdownComponent,
         MarkdownModule.forRoot(),
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         {
           provide: MatDialogRef,
           useValue: {
@@ -155,6 +155,24 @@ describe('DialogFullscreenMarkdownComponent', () => {
         nativeElement: mockTextarea,
       } as any);
     });
+
+    for (const eventInit of [
+      { isComposing: true, keyCode: 13 },
+      { isComposing: false, keyCode: 229 },
+    ]) {
+      it(`keeps a list unchanged during IME confirmation (${eventInit.keyCode})`, () => {
+        mockTextarea.value = '- 日本';
+        mockTextarea.setSelectionRange(4, 4);
+        const event = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          cancelable: true,
+          ...eventInit,
+        });
+        component.keydownHandler(event);
+        expect(mockTextarea.value).toBe('- 日本');
+        expect(event.defaultPrevented).toBeFalse();
+      });
+    }
 
     it('should call close() on Ctrl+Enter', () => {
       spyOn(component, 'close');
@@ -395,6 +413,38 @@ describe('DialogFullscreenMarkdownComponent', () => {
   });
 
   describe('close with discard', () => {
+    it('detects changes against the original content, including clearing and reverting', () => {
+      const original = component.data.content;
+      expect(component.hasUnsavedChanges).toBe(false);
+
+      component.data.content = '';
+      expect(component.hasUnsavedChanges).toBe(true);
+
+      component.data.content = original;
+      expect(component.hasUnsavedChanges).toBe(false);
+    });
+
+    it('treats a recovered draft as unsaved even before further editing', () => {
+      dialogData.originalContent = 'Persisted note';
+      const recoveredComponent = TestBed.createComponent(
+        DialogFullscreenMarkdownComponent,
+      ).componentInstance;
+
+      expect(recoveredComponent.hasUnsavedChanges).toBe(true);
+    });
+
+    it('closes an already-confirmed discard without opening another confirmation', () => {
+      const confirmDialogSpy = spyOn(component['_matDialog'], 'open');
+      component.data.content = 'Edited note';
+
+      component.closeAfterConfirmedDiscard();
+
+      expect(confirmDialogSpy).not.toHaveBeenCalled();
+      expect(component._matDialogRef.close).toHaveBeenCalledOnceWith({
+        action: 'DISCARD',
+      });
+    });
+
     it('should close without confirmation when the content is unmodified', () => {
       const confirmDialogSpy = spyOn(component['_matDialog'], 'open');
 

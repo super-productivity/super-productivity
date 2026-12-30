@@ -98,7 +98,7 @@ describe('TagListComponent', () => {
     const pluginRegistryMock = {
       registrationVersion: () => 0,
       hasProvider: () => false,
-      getIcon: () => 'extension',
+      getSvgIcon: () => undefined,
       getHumanReadableName: () => 'Plugin',
     };
 
@@ -362,6 +362,25 @@ describe('TagListComponent', () => {
 
       const tags = component.tags();
       expect(tags.length).toBe(0);
+    });
+  });
+
+  describe('project tag click', () => {
+    it('should leave the project chip a label so clicks reach the row', () => {
+      projectState$.next({
+        ids: ['proj-1'],
+        entities: { 'proj-1': createMockProject('proj-1', 'My Project') },
+      });
+      workContext$.next({ activeId: 'TODAY', activeType: WorkContextType.TAG });
+      fixture.componentRef.setInput('task', createMockTask({ projectId: 'proj-1' }));
+      fixture.detectChanges();
+      const rowClick = jasmine.createSpy('rowClick');
+      fixture.nativeElement.addEventListener('click', rowClick);
+      const projectChip: HTMLElement = fixture.nativeElement.querySelector('tag');
+      projectChip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+      expect(rowClick).toHaveBeenCalledTimes(1);
+      expect(getComputedStyle(projectChip).pointerEvents).toBe('none');
     });
   });
 

@@ -5,11 +5,9 @@ import { expect, test } from '../../fixtures/test.fixture';
  * screen by the lower side" — the reporter sees a blank strip over the add-task
  * bar's action-chip row and none of the entries.
  *
- * Cause: `:host-context(.isTouchPrimary).global` pins the global add-task bar to
- * the bottom of the screen, but the mention list only ever opened *downwards*
- * from the caret, so the list rendered past the bottom edge. The mat-autocomplete
- * panel next to it already has a touch rule that flips it above the input
- * (`.isTouchPrimary .add-task-bar-panel`); the mention list had no equivalent.
+ * `:host-context(.isTouchPrimary).global` pins the global add-task bar to the
+ * bottom of the screen, above the on-screen keyboard. What a typed `+` or `#` can
+ * become has to show within what is left, together with the title being typed.
  *
  * Headless Chromium reports a fine pointer, so `InputIntentService` classifies
  * it as `mouseOnly` and never sets the body class — the test sets it directly,
@@ -22,7 +20,7 @@ import { expect, test } from '../../fixtures/test.fixture';
 // bar floats just above the keyboard, leaving almost no room below it.
 const PHONE_WITH_KEYBOARD = { width: 390, height: 330 };
 
-test.describe('Add-task-bar mention dropdown', () => {
+test.describe('Add-task-bar choices for a typed value', () => {
   test('should stay inside the viewport when the bar is pinned to the bottom', async ({
     page,
     workViewPage,
@@ -30,7 +28,6 @@ test.describe('Add-task-bar mention dropdown', () => {
   }) => {
     await workViewPage.waitForTaskList();
 
-    // Enough projects that the `+` list cannot fit in the strip below the bar
     for (const name of ['Alpha', 'Beta', 'Gamma']) {
       await projectPage.createProject(name);
     }
@@ -51,29 +48,19 @@ test.describe('Add-task-bar mention dropdown', () => {
     await input.click();
     await page.keyboard.type('test task +');
 
-    const list = page.locator('mention-list ul');
-    await expect(list).toBeVisible();
+    const choices = page.locator('add-task-bar.global add-task-bar-panel .choice');
+    await expect(choices.first()).toBeVisible();
+    expect(await choices.count()).toBeGreaterThan(1);
 
-    const geometry = await page.evaluate(() => {
-      const ul = document.querySelector('mention-list ul') as HTMLElement;
-      const bar = document.querySelector('add-task-bar.global') as HTMLElement;
-      const items = Array.from(ul.querySelectorAll('li')).map(
-        (li) => li.getBoundingClientRect().top,
-      );
-      return {
-        viewportHeight: window.innerHeight,
-        barTop: bar.getBoundingClientRect().top,
-        listBottom: ul.getBoundingClientRect().bottom,
-        itemCount: items.length,
-        itemsBelowFold: items.filter((top) => top >= window.innerHeight).length,
-      };
-    });
+    // guard the premise: the bar really is pinned to the bottom
+    const bar = (await page.locator('add-task-bar.global').boundingBox())!;
+    expect(bar.y + bar.height).toBeGreaterThan(PHONE_WITH_KEYBOARD.height - 20);
 
-    // guard the premise: the bar really is pinned to the bottom half
-    expect(geometry.barTop).toBeGreaterThan(geometry.viewportHeight / 2);
-    expect(geometry.itemCount).toBeGreaterThan(1);
-
-    expect(geometry.itemsBelowFold).toBe(0);
-    expect(geometry.listBottom).toBeLessThanOrEqual(geometry.viewportHeight);
+    await expect(input).toBeInViewport({ ratio: 1 });
+    await expect(choices.first()).toBeInViewport({ ratio: 1 });
+    // The rest can be reached by scrolling
+    await choices.last().scrollIntoViewIfNeeded();
+    await expect(choices.last()).toBeInViewport({ ratio: 1 });
+    await expect(input).toBeInViewport({ ratio: 1 });
   });
 });

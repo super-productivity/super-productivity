@@ -14,6 +14,8 @@ import {
   ForceUploadPendingOpsError,
 } from '../core/errors/sync-errors';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
+import { SyncLocalStateService } from './sync-local-state.service';
+import { OperationLogDownloadService } from './operation-log-download.service';
 
 type SyncImportConflictActions = {
   useLocal: () => Promise<ForceUploadResult>;
@@ -32,17 +34,34 @@ export class SyncImportConflictCoordinatorService {
   private serverMigrationService = inject(ServerMigrationService);
   private uploadService = inject(OperationLogUploadService);
   private opLogStore = inject(OperationLogStoreService);
+  private syncLocalStateService = inject(SyncLocalStateService);
+  private downloadService = inject(OperationLogDownloadService);
 
   async handleSyncImportConflict(
+    syncProvider: OperationSyncCapable,
     dialogData: SyncImportConflictData,
     logPrefix: string,
     actions: SyncImportConflictActions,
   ): Promise<SyncImportConflictResolution> {
-    const resolution =
-      await this.syncImportConflictDialogService.showConflictDialog(dialogData);
+    // Synced before, but holds no position in this SuperSync account: its synced
+    // data came from elsewhere, so the account may have none of it (#12900).
+    const isNewToAccount =
+      dialogData.scenario === 'INCOMING_IMPORT' &&
+      !dialogData.isNeverSynced &&
+      syncProvider.providerMode === 'superSyncOps' &&
+      (await syncProvider.getLastServerSeq()) === 0;
+    const resolution = await this.syncImportConflictDialogService.showConflictDialog(
+      isNewToAccount ? { ...dialogData, isNewToAccount } : dialogData,
+    );
 
     switch (resolution) {
       case 'USE_LOCAL':
+        // #9256: the force upload deletes remote ops this device could not
+        // decrypt (a kept prefix can raise this dialog); declining is CANCEL.
+        if (!this.syncLocalStateService.confirmOverwriteOfUndecryptableRemoteOps()) {
+          OpLog.normal(`${logPrefix}: USE_LOCAL declined over undecryptable remote ops.`);
+          return 'CANCEL';
+        }
         OpLog.normal(`${logPrefix}: User chose USE_LOCAL. Force uploading local state.`);
         if ((await actions.useLocal()).hasUnresolvedOps) {
           throw new ForceUploadPendingOpsError(
@@ -105,6 +124,8 @@ export class SyncImportConflictCoordinatorService {
       );
     }
 
+    // The clean slate deleted the server ops this device could not decrypt.
+    this.downloadService.clearUndecryptableRemoteOps();
     OpLog.normal('SyncImportConflictCoordinatorService: Force upload complete.');
     return { hasUnresolvedOps: uploadResult.rejectedCount > 0 };
   }

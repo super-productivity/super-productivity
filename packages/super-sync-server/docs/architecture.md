@@ -22,7 +22,7 @@ For the client and whole-system context, start with the
 - Upload conflicts are detected server-side and returned as rejections. The
   client resolves them by producing or applying subsequent operations.
 - All HTTP sync routes require bearer authentication. The WebSocket endpoint
-  verifies the same full-access, 365-day JWT from the `token` query parameter;
+  verifies the same full-access JWT from the `token` query parameter;
   it sends only lightweight “new operations available” notifications, while
   payloads still move over HTTP.
 
@@ -110,7 +110,12 @@ This serialization mechanism is a load-bearing decision; see
   neither advances nor reads it.
 - Normal sync bootstraps from operation rows. `GET /ops` can fast-forward to the
   latest causal full-state operation; clients do not download the server's
-  cached snapshot blob.
+  cached snapshot blob. A device that synced before is not fast-forwarded past
+  a causal `REPAIR` that is at most 10,000 operations ahead, while the
+  operations between its cursor and that `REPAIR` are retained and hold no
+  other full-state operation (an import or any `REPAIR`): a client with
+  unsynced edits drops an incoming causal `REPAIR` and relies on having
+  applied those operations.
 - The snapshot cache is an optional server-replay optimization for plaintext
   data. Encrypted full-state uploads remain operations but cannot become a
   server-readable state cache.
@@ -134,14 +139,19 @@ This serialization mechanism is a load-bearing decision; see
   separate bounded cleanup policy.
 - Routine incremental sync does not create periodic full-state boundaries.
   Adding a client cadence requires a compatibility design (#9962): every
-  release before v18.21.2 treats `REPAIR` as a reset and discards concurrent
-  edits. Reusing current repair semantics alone cannot safely enable automatic
-  checkpoints for accounts with those clients. The prerequisite is in place:
+  release before v18.15.0 filters concurrent edits across `REPAIR` as a reset.
+  Later fixes to the incoming-REPAIR conflict gate (v18.21.0) and failed-heal
+  progress (v18.21.2) mean the filter change alone is not a safe version cutoff.
+  Reusing current repair semantics alone cannot safely enable automatic
+  checkpoints for accounts with older clients. Diagnostic reporting is in place:
   clients report their version on download, `sync_devices.app_version` stores
-  it, and `checkpoint-gate.ts` decides per account whether every device seen
-  inside retention is at or above the cut (a device with no reported version
-  counts as old). The daily cleanup logs the fleet-wide roll-up as
-  `Cleanup [checkpoint-gate]`; no client uploads checkpoints yet.
+  it, and `checkpoint-gate.ts` counts accounts whose observed device versions
+  meet a conservative v18.21.2 cutoff. Missing/invalid versions on downloads
+  clear remembered versions immediately, while heartbeats preserve them.
+  Unknown versions count as old. The daily `Cleanup [checkpoint-gate]` roll-up
+  is diagnostic only: returning devices, asynchronous reporting and clients
+  arriving during checkpoint acceptance prevent it from authorizing cadence.
+  No client uploads automatic periodic checkpoints yet.
 - Server-generated restore is unavailable when the required replay range
   contains encrypted operations.
 

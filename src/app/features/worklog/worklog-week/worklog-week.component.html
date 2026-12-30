@@ -1,9 +1,8 @@
-<!--<pre><code>{{(worklogService.currentWeek$|async|json)}}</code></pre>-->
-
-@if (worklogService.currentWeek$ | async; as currentWeek) {
-  <div>
+@let week = currentWeek();
+@if (week) {
+  <div [@.disabled]="!isAnimationEnabled()">
     <div class="days">
-      @for (day of currentWeek!.ent | keyvalue: sortDays; track day.key; let i = $index) {
+      @for (day of week.ent | keyvalue: sortDays; track day.key; let i = $index) {
         <div class="day">
           <div class="material-table">
             <div
@@ -23,21 +22,21 @@
               </div>
               <div class="center-box">
                 <div class="title">
-                  <h3 class="mat-h3">{{ day.value.dayStr }} {{ day.key }}.</h3>
+                  <h3>{{ day.value.dayStr }} {{ day.key }}.</h3>
                   @if (!visibility[i]) {
                     <div
                       [@expandFade]
                       class="icon-indicator-bar"
                     >
-                      <strong>∑ {{ day.value.timeSpent | msToClockString }}</strong>
+                      <strong>∑ {{ day.value.timeSpent | msToString }}</strong>
                       &nbsp;
                       <mat-icon>list</mat-icon>
                       <strong>{{ day.value.logEntries.length }}</strong>
                       @if (day.value.workStart) {
                         <em
                           ><span class="spacer"></span
-                          >{{ day.value.workStart | momentFormat: 'HH:mm' }} -
-                          {{ day.value.workEnd | momentFormat: 'HH:mm' }}</em
+                          >{{ day.value.workStart | shortTime }} -
+                          {{ day.value.workEnd | shortTime }}</em
                         >
                       }
                       <div class="simple-counter-items">
@@ -101,7 +100,6 @@
                     "
                     [dateStr]="day.value.dateStr"
                     [entry]="logEntry"
-                    [hasActionsColumn]="false"
                     [showRepeatIcon]="false"
                     worklogTaskRow
                   ></tr>
@@ -133,6 +131,6 @@
       </button>
     </div>
   </div>
-} @else {
+} @else if (week === null) {
   <div class="no-data">{{ T.F.WORKLOG.WEEK.NO_DATA | translate }}</div>
 }

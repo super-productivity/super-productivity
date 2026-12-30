@@ -9,7 +9,7 @@ import { IS_NATIVE_PLATFORM, IS_ANDROID_NATIVE } from '../../util/is-native-plat
 import { PluginLog } from '../../core/log';
 import {
   validateOAuthRedirectUri,
-  WEB_OAUTH_CALLBACK_PATH,
+  getWebOAuthCallbackPath,
 } from './validate-redirect-uri.util';
 
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
@@ -99,14 +99,14 @@ export class PluginOAuthService {
       return redirectUri;
     }
     if (IS_NATIVE_PLATFORM) {
-      // Scheme must match the platform's app identifier:
+      // Google's platform clients: the scheme must match the platform's app identifier.
       // Android: applicationId from build.gradle
       // iOS: bundle ID (matches Capacitor appId)
       return IS_ANDROID_NATIVE
         ? 'com.superproductivity.superproductivity:/plugin-oauth-callback'
         : 'com.super-productivity.app:/plugin-oauth-callback';
     }
-    return `${window.location.origin}${WEB_OAUTH_CALLBACK_PATH}`;
+    return `${window.location.origin}${getWebOAuthCallbackPath(document.baseURI)}`;
   }
 
   async buildAuthUrl(
@@ -157,6 +157,7 @@ export class PluginOAuthService {
       isElectron: IS_ELECTRON,
       isNative: IS_NATIVE_PLATFORM,
       origin: window.location.origin,
+      callbackPath: getWebOAuthCallbackPath(document.baseURI),
     });
   }
 
@@ -258,6 +259,9 @@ export class PluginOAuthService {
     params: Record<string, string>,
   ): Promise<T> {
     this._validateHttpsUrl(tokenUrl, 'tokenUrl');
+    // On Android/iOS this goes out through native HTTP, because Capacitor patches XHR
+    // (`CapacitorHttp.enabled`). Keep it that way: the WebView's own requests carry an
+    // `Origin` header, which Microsoft rejects for native redirects (#9546).
     const body = new URLSearchParams(params);
     const headers = new HttpHeaders().set(
       'Content-Type',

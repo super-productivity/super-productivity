@@ -7,6 +7,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 import { RestorePoint } from '../../op-log/sync-providers/provider.interface';
 import { T } from '../../t.const';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { SyncLog } from '../../core/log';
 
 describe('SuperSyncRestoreService', () => {
@@ -53,43 +54,6 @@ describe('SuperSyncRestoreService', () => {
     });
 
     service = TestBed.inject(SuperSyncRestoreService);
-  });
-
-  describe('isAvailable', () => {
-    it('should return true when SuperSync is active and ready', async () => {
-      mockProvider.isReady.and.returnValue(Promise.resolve(true));
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(true);
-      expect(mockProvider.isReady).toHaveBeenCalled();
-    });
-
-    it('should return false when SuperSync is not ready', async () => {
-      mockProvider.isReady.and.returnValue(Promise.resolve(false));
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(false);
-    });
-
-    it('should return false when SuperSync is not the active provider', async () => {
-      mockProviderManager.getActiveProvider = jasmine.createSpy().and.returnValue({
-        id: SyncProviderId.WebDAV,
-      });
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(false);
-    });
-
-    it('should return false when no provider is active', async () => {
-      mockProviderManager.getActiveProvider = jasmine.createSpy().and.returnValue(null);
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(false);
-    });
   });
 
   describe('getRestorePoints', () => {
@@ -295,6 +259,18 @@ describe('SuperSyncRestoreService', () => {
       });
     });
 
+    it('should explain an unrepairable server snapshot instead of the generic error (#8279)', async () => {
+      const error = new BackupRepairFailedError();
+      mockBackupService.importCompleteBackup.and.rejectWith(error);
+
+      await expectAsync(service.restoreToPoint(100)).toBeRejectedWith(error);
+
+      expect(mockSnackService.open).toHaveBeenCalledWith({
+        type: 'ERROR',
+        msg: T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE,
+      });
+    });
+
     it('should show an encryption-specific message when the server blocks restore (#8107)', async () => {
       // Server can't replay E2E-encrypted ops → 400 whose reason mentions
       // encryption (embedded in the thrown message by the provider).
@@ -435,15 +411,6 @@ describe('SuperSyncRestoreService', () => {
   describe('service instantiation', () => {
     it('should instantiate without errors', () => {
       expect(service).toBeTruthy();
-    });
-
-    it('should use injected services for operations', async () => {
-      // Access the service multiple times
-      await service.isAvailable();
-      await service.isAvailable();
-
-      // The same mocks are used for both calls
-      expect(mockProviderManager.getActiveProvider).toHaveBeenCalledTimes(2);
     });
   });
 });

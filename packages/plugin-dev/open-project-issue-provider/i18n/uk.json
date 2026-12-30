@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Хост (наприклад: https://www.openproject.org/)",
+    "TOKEN": "Токен доступу",
+    "HOW_TO_GET_TOKEN": "Як отримати токен?",
+    "PROJECT_ID": "ID проекту",
+    "PROJECT_ID_DESC": "Можна знайти як частину URL-адреси при перегляді проекту в браузері.",
+    "SCOPE": "Скоуп",
+    "SCOPE_ALL": "Усі",
+    "SCOPE_CREATED": "Створені мною",
+    "SCOPE_ASSIGNED": "Призначені мені",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Показувати діалог відстеження часу для звітування в OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Вимагає увімкнення модуля відстеження часу для проекту OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Показувати діалог відстеження часу, коли підзавдання завершені",
+    "DEFAULT_TIME": "Стандартне значення часу для діалогу",
+    "DEFAULT_TIME_ALL_TIME": "Заповнити весь витрачений на завдання час",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Заповнити весь витрачений час мінус зареєстрований час",
+    "DEFAULT_TIME_TODAY": "Заповнити лише час, витрачений сьогодні",
+    "DEFAULT_TIME_YESTERDAY": "Заповнити лише час, витрачений вчора",
+    "TRANSITION_ON_START": "Статус для початку завдання",
+    "TRANSITION_ON_DONE": "Статус для завершення завдання",
+    "TRANSITION_DO_NOT": "Не переходити",
+    "TRANSITION_ALWAYS_ASK": "Завжди відкривати діалог"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Підсумок",
+    "TYPE": "Тип",
+    "STATUS": "Статус",
+    "PRIORITY": "Пріоритет",
+    "AUTHOR": "Автор",
+    "ASSIGNEE": "Виконавець",
+    "TIME_SPENT": "Витрачений час",
+    "DESCRIPTION": "Опис",
+    "ATTACHMENTS": "Вкладення"
+  }
+}

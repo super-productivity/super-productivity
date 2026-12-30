@@ -25,6 +25,7 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
         [class.isActive]="isShowScheduleDayPanel()"
         (click)="layoutService.toggleScheduleDayPanel()"
         mat-icon-button
+        [attr.aria-label]="T.MH.SCHEDULE | translate"
         matTooltip="{{ T.MH.SCHEDULE | translate }}"
       >
         <mat-icon>schedule</mat-icon>
@@ -37,6 +38,7 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
         [class.isActive]="isShowIssuePanel()"
         (click)="layoutService.toggleAddTaskPanel()"
         mat-icon-button
+        [attr.aria-label]="T.MH.TOGGLE_SHOW_ISSUE_PANEL | translate"
         matTooltip="{{ T.MH.TOGGLE_SHOW_ISSUE_PANEL | translate }} {{
           kb()?.toggleIssuePanel ? '[' + kb()?.toggleIssuePanel + ']' : ''
         }}"
@@ -51,6 +53,7 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
         [class.isActive]="isShowNotes()"
         (click)="layoutService.toggleNotes()"
         mat-icon-button
+        [attr.aria-label]="T.MH.TOGGLE_SHOW_NOTES | translate"
         matTooltip="{{ T.MH.TOGGLE_SHOW_NOTES | translate }} {{
           kb()?.openProjectNotes ? '[' + kb()?.openProjectNotes + ']' : ''
         }}"
@@ -67,11 +70,11 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 
       .panel-btn {
         position: relative;
-        transition: all 0.2s ease;
+        transition: all var(--transition-duration-m) ease;
         overflow: visible !important;
 
         .mat-icon {
-          transition: transform 0.2s ease;
+          transition: transform var(--transition-duration-m) ease;
           display: block;
         }
 
@@ -111,7 +114,7 @@ export class DesktopPanelButtonsComponent {
     () => this._configService.appFeatures().isIssuesPanelEnabled,
   );
   readonly isScheduleDayPanelEnabled = computed(
-    () => this._configService.appFeatures().isScheduleDayPanelEnabled,
+    () => this._configService.appFeatures().isSchedulerEnabled,
   );
   readonly isProjectNotesEnabled = computed(
     () => this._configService.appFeatures().isProjectNotesEnabled,

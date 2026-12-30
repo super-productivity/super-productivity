@@ -12,6 +12,7 @@ import { lazyInject } from '../../util/lazy-inject';
 import { SyncLog } from '../../core/log';
 import { AuthFailSPError, MissingCredentialsSPError } from '../sync-exports';
 import {
+  ClientUpdateRequiredSPError,
   ForceUploadFailedError,
   ForceUploadPendingOpsError,
   IncompleteRemoteOperationsError,
@@ -216,6 +217,14 @@ export class WsTriggeredDownloadService implements OnDestroy {
           return false;
         }
 
+        // The full sync may have to ask first which side to keep (#12709).
+        if (await this._providerManager.isLocalDataFromOtherTarget(rawProvider)) {
+          SyncLog.log(
+            'WsTriggeredDownloadService: Sync target switch pending, leaving it to the full sync',
+          );
+          return false;
+        }
+
         const localServerSeq = await syncCapableProvider.getLastServerSeq();
         if (localServerSeq >= latestSeq) {
           SyncLog.log(
@@ -230,6 +239,7 @@ export class WsTriggeredDownloadService implements OnDestroy {
 
         const result = await this._syncService.downloadRemoteOps(syncCapableProvider, {
           fenceEpoch,
+          keepDecryptedPrefix: true,
         });
 
         SyncLog.log(`WsTriggeredDownloadService: Download complete. kind=${result.kind}`);
@@ -335,6 +345,13 @@ export class WsTriggeredDownloadService implements OnDestroy {
         }
         if (err instanceof AuthFailSPError || err instanceof MissingCredentialsSPError) {
           SyncLog.warn('WsTriggeredDownloadService: Auth failure during download', err);
+          this.stop();
+          return false;
+        }
+        if (err instanceof ClientUpdateRequiredSPError) {
+          // The server refuses this app version until it is updated, so a retry
+          // cannot succeed. The regular sync shows the update notice.
+          SyncLog.warn('WsTriggeredDownloadService: Server requires an app update');
           this.stop();
           return false;
         }

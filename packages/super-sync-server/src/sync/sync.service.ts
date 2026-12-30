@@ -232,6 +232,8 @@ export class SyncService {
               where: { userId },
               create: { userId, lastSeq: 0 },
               update: {},
+              // Not the snapshot cache blob the full row carries.
+              select: { userId: true },
             });
             const rows = await tx.$queryRaw<
               Array<{
@@ -265,6 +267,7 @@ export class SyncService {
               await tx.userSyncState.update({
                 where: { userId },
                 data: { latestStateReplacementSeq },
+                select: { userId: true },
               });
               uploadDbRoundtrips++;
             }
@@ -367,6 +370,7 @@ export class SyncService {
               where: { userId },
               create: { userId, lastSeq: 0 },
               update: {}, // No-op update to ensure it exists
+              select: { userId: true },
             });
             uploadDbRoundtrips++;
           }
@@ -440,6 +444,7 @@ export class SyncService {
               data: {
                 latestStateReplacementSeq: latestAcceptedStateReplacementSeq,
               },
+              select: { userId: true },
             });
             uploadDbRoundtrips++;
           }
@@ -652,14 +657,15 @@ export class SyncService {
 
   /**
    * Keeps the device row alive for the device list. Called from the download
-   * ROUTE only — not from `getOpsSinceWithSeq`, whose other callers (the
+   * route and WebSocket heartbeat, not from `getOpsSinceWithSeq`, whose callers (the
    * upload handler's piggyback and dedup-retry reads) run right after the
    * upload already upserted `lastSeenAt`, so a touch there is a
    * guaranteed-suppressed extra statement per upload. Fire-and-forget and
    * deliberately outside any transaction: this is advisory metadata for a UI
    * list and must never fail, slow, or lengthen the lock window of a sync.
+   * Downloads pass a version or null; heartbeats omit it to preserve the version.
    */
-  touchDevice(userId: number, clientId: string, appVersion?: string): void {
+  touchDevice(userId: number, clientId: string, appVersion?: string | null): void {
     void this.deviceService
       .touchDevice(userId, clientId, appVersion)
       .catch((err) =>

@@ -1,5 +1,4 @@
 import {
-  ComponentFactoryResolver,
   Directive,
   ElementRef,
   EventEmitter,
@@ -29,6 +28,7 @@ import {
   MentionNode,
   TextInputElement,
 } from './mention-types';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 // Custom types for mention events
 interface CustomKeyboardEvent extends KeyboardEvent {
@@ -61,7 +61,6 @@ const KEY_BUFFERED = 229;
     '(input)': 'inputHandler($event)',
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '(blur)': 'blurHandler($event)',
-    autocomplete: 'off',
   },
   standalone: true,
 })
@@ -170,7 +169,6 @@ export class MentionDirective implements OnChanges {
   private lastKeyCode: number = 0;
 
   private readonly _element = inject(ElementRef);
-  private readonly _componentResolver = inject(ComponentFactoryResolver);
   private readonly _viewContainerRef = inject(ViewContainerRef);
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -281,7 +279,7 @@ export class MentionDirective implements OnChanges {
   ): boolean | undefined {
     this.lastKeyCode = event.keyCode || 0;
 
-    if (event.isComposing || event.keyCode === KEY_BUFFERED) {
+    if (isImeKeyEvent(event)) {
       return undefined;
     }
 
@@ -506,9 +504,7 @@ export class MentionDirective implements OnChanges {
     this.listShownChange.emit(true);
 
     if (this.searchList == null) {
-      const componentFactory =
-        this._componentResolver.resolveComponentFactory(MentionListComponent);
-      const componentRef = this._viewContainerRef.createComponent(componentFactory);
+      const componentRef = this._viewContainerRef.createComponent(MentionListComponent);
       this.searchList = componentRef.instance;
       this.searchList.itemTemplate = this.mentionListTemplate;
       componentRef.instance['itemClick'].subscribe(() => {

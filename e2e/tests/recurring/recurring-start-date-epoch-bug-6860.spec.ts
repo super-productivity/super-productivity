@@ -75,7 +75,7 @@ test.describe('Recurring Task - Start Date Epoch Bug (#6860)', () => {
     // 5. Verify the date input/val does not show epoch
     const dateVal = repeatDialog.locator('.planned-date-val');
     await expect(dateVal).toBeVisible();
-    const valText = await dateVal.innerText();
+    const valText = await dateVal.inputValue();
     expect(valText).not.toBe('');
     expect(valText).not.toContain('1970');
 
@@ -90,8 +90,9 @@ test.describe('Recurring Task - Start Date Epoch Bug (#6860)', () => {
   }) => {
     // Fix today to May 1, 2026 so the hardcoded 15/06/2026 start date stays a
     // selectable (enabled) future day in the datepicker.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIXED_TODAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Create a task

@@ -14,20 +14,13 @@ export interface OneDrivePrivateCfg {
   accessToken?: string;
   refreshToken?: string;
   tokenExpiresAt?: number;
-}
-
-export interface OneDriveItem {
-  id: string;
-  name: string;
-  eTag?: string;
-  folder?: Record<string, unknown>;
-  file?: Record<string, unknown>;
-}
-
-export interface OneDriveListResponse {
-  value?: OneDriveItem[];
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  '@odata.nextLink'?: string;
+  /**
+   * Whose sign-in the tokens belong to, so a new sign-in to the same account is
+   * not taken for another sync target (#12731). Must always be written together
+   * with them. It is the ID of the app folder, because the scope doesn't cover the
+   * user's profile. Absent when unknown, and then asked for at a token refresh.
+   */
+  accountId?: string;
 }
 
 export interface OneDriveTokenResponse {

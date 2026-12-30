@@ -41,6 +41,42 @@ const TABS: SettingsSearchTab[] = [
   },
 ];
 
+const APP_FEATURES_TABS: SettingsSearchTab[] = [
+  {
+    labelKey: 'PS.TABS.General',
+    sections: [
+      {
+        title: 'GCF.APP_FEATURES.App Features',
+        key: 'appFeatures',
+        items: [
+          {
+            key: 'isIssuesPanelEnabled',
+            templateOptions: {
+              label: 'GCF.APP_FEATURES.Issues panel',
+              description: 'GCF.APP_FEATURES.A side panel to search issues',
+            },
+          },
+          {
+            key: 'isBoardsEnabled',
+            templateOptions: {
+              label: 'GCF.APP_FEATURES.Views',
+              description: 'GCF.APP_FEATURES.Saved views, like a Kanban board',
+            },
+          },
+          {
+            key: 'isSearchEnabled',
+            props: {
+              label: 'GCF.APP_FEATURES.Search',
+              description: 'GCF.APP_FEATURES.Find any task',
+            },
+          },
+          { props: { description: 'GCF.APP_FEATURES.Unnamed note' } },
+        ],
+      },
+    ],
+  },
+];
+
 describe('searchSettings', () => {
   it('should return nothing for an empty query', () => {
     expect(searchSettings(TABS, '   ', translate)).toEqual([]);
@@ -72,6 +108,21 @@ describe('searchSettings', () => {
     expect(hit.matchedLabelKey).toBe('GCF.IDLE.Only when tracking');
   });
 
+  it('should find a switch by what its description says and name the switch', () => {
+    const [hit] = searchSettings(APP_FEATURES_TABS, 'kanban', translate);
+    expect(hit.sectionKey).toBe('appFeatures');
+    expect(hit.matchedLabelKey).toBe('GCF.APP_FEATURES.Views');
+  });
+
+  it('should prefer a field with a matching name over one that only describes it', () => {
+    const [hit] = searchSettings(APP_FEATURES_TABS, 'search', translate);
+    expect(hit.matchedLabelKey).toBe('GCF.APP_FEATURES.Search');
+  });
+
+  it('should skip a description without a label, which could not be named', () => {
+    expect(searchSettings(APP_FEATURES_TABS, 'unnamed', translate)).toEqual([]);
+  });
+
   it('should match a label nested inside a fieldGroup', () => {
     const [hit] = searchSettings(TABS, 'server url', translate);
     expect(hit.sectionKey).toBe('sync');
@@ -96,6 +147,32 @@ describe('searchSettings', () => {
     const [hit] = searchSettings(TABS, 'appearance', translate);
     expect(hit.scrollSelector).toBe('.appearance-section');
     expect(hit.tabIndex).toBe(0);
+  });
+
+  it('should find the Todoist and TickTick importers and expand Import/Export', () => {
+    // Pad to the real tab count: the importer targets live on Sync & Backup (index 5).
+    const allTabs: SettingsSearchTab[] = [0, 1, 2, 3, 4, 5].map((i) => ({
+      labelKey: `PS.TABS.Tab ${i}`,
+      sections: [],
+    }));
+    for (const query of ['todoist', 'TickTick']) {
+      const [hit] = searchSettings(allTabs, query, translate);
+      expect(hit.tabIndex).toBe(5);
+      expect(hit.sectionKey).toBe('IMEX_YEAH');
+      expect(hit.scrollSelector).toBe('.section-IMEX_YEAH');
+    }
+  });
+
+  it('should find the time tracking switch atop the Time & Tracking tab', () => {
+    const allTabs: SettingsSearchTab[] = [0, 1, 2, 3, 4, 5].map((i) => ({
+      labelKey: `PS.TABS.Tab ${i}`,
+      sections: [],
+    }));
+    const hits = searchSettings(allTabs, 'time_tracking', translate);
+    expect(hits.map((hit) => [hit.tabIndex, hit.scrollSelector])).toContain([
+      2,
+      '.time-tracking-switch',
+    ]);
   });
 
   it('should return an empty array when nothing matches', () => {

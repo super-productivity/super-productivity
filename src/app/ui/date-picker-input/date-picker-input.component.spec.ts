@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DatePickerInputComponent } from './date-picker-input.component';
 import { provideNativeDateAdapter } from '@angular/material/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 
 describe('DatePickerInputComponent', () => {
@@ -9,8 +9,12 @@ describe('DatePickerInputComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [DatePickerInputComponent, TranslateModule.forRoot()],
-      providers: [provideNativeDateAdapter(), provideMockStore()],
+      imports: [DatePickerInputComponent],
+      providers: [
+        provideTranslateService(),
+        provideNativeDateAdapter(),
+        provideMockStore(),
+      ],
     });
     const fixture = TestBed.createComponent(DatePickerInputComponent);
     component = fixture.componentInstance;
@@ -131,6 +135,24 @@ describe('DatePickerInputComponent', () => {
     it('should set innerValue to null for non-string non-Date values', () => {
       component.writeValue(12345);
       expect(component.innerValue()).toBeNull();
+    });
+  });
+
+  describe('hint', () => {
+    // A formly `date` field's description (e.g. "The last day is included."
+    // for the repeat dialog's end date) is shown through this input.
+    it('should show the hint below the field', () => {
+      const fixture = TestBed.createComponent(DatePickerInputComponent);
+      fixture.componentRef.setInput('hint', 'The last day is included.');
+      fixture.detectChanges();
+      const hint = (fixture.nativeElement as HTMLElement).querySelector('mat-hint');
+      expect(hint?.textContent?.trim()).toBe('The last day is included.');
+    });
+
+    it('should render no hint without one', () => {
+      const fixture = TestBed.createComponent(DatePickerInputComponent);
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).querySelector('mat-hint')).toBeNull();
     });
   });
 });

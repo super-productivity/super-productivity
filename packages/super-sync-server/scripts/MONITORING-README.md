@@ -34,6 +34,10 @@ npm run monitor:dev -- usage
 # View usage history/trends
 npm run monitor:dev -- usage-history --tail 20
 
+# Storage used vs quota, 30-day growth and projected time to quota
+npm run monitor:dev -- quota
+npm run monitor:dev -- quota --limit 50
+
 # Active user counts and recent activity
 npm run monitor:dev -- active-users
 npm run monitor:dev -- active-users --threshold 5 --limit 50
@@ -46,6 +50,43 @@ npm run monitor:dev -- ops --user 29
 npm run monitor:dev -- logs --tail 200
 npm run monitor:dev -- logs --search "error"
 npm run monitor:dev -- logs --error
+```
+
+`quota` lists accounts by numeric id only, never by email. Its first table
+counts every account above 50, 75 and 90 percent of its own quota (and at or
+over it), from the `users` counters alone. The projection tables cover the
+accounts with a device heartbeat in the last 30 days (an upload bumps it, so no
+other account grew), highest quota use first, capped at `MONITOR_SCOPE_USERS`
+(default 200; the header says when the cap bound). For those it estimates the
+bytes uploaded over the 30 days: the window's operation count from sequence
+numbers (one `(user_id, received_at, server_seq)` index descent for the first
+operation in the window, `last_seq` for the newest) times their average size
+from the newest 100 operations. Full-state operations (an import or a repair)
+are the exception: one can outweigh every other operation in the window, so
+the newest 100 of them in the window are summed exactly and only the remaining
+operations are averaged; an account with more than 100 in the window is
+underestimated. It then projects the time to quota at that rate. The projection
+assumes no pruning, the routine case because incremental sync creates no
+full-state boundary; pruning makes real times longer, a one-off import counts
+as if it recurred every 30 days, and the averaged part can be off in either
+direction. Its `operations` work is `users x tail`, like the reports below;
+summing every operation in the window instead hit `statement_timeout` on the
+hosted instance with 1,000 accounts (2026-11-11).
+
+The lookups stay `users x tail` only through two indexes,
+`operations_user_id_received_at_server_seq_idx` and
+`operations_user_id_full_state_server_seq_idx`; without them they scan whole
+histories, longest first. The report checks both in the catalog before it
+touches `operations`. When one is missing or invalid, or the growth query
+times out anyway, it prints `Projection skipped: …` after the first table and
+exits normally (see
+[statement_timeout](#postgresql-canceled-this-query-because-it-exceeded-statement_timeout)).
+
+In production, run it through the container wrapper, which forwards
+`MONITOR_SCOPE_USERS` and `MONITOR_STATEMENT_TIMEOUT_MS` into the container:
+
+```bash
+MONITOR_SCOPE_USERS=1000 ./scripts/docker-monitor.sh quota --limit 50
 ```
 
 ### 2. Storage Analysis (`analyze-storage.ts`)
@@ -234,9 +275,10 @@ disk — `DELETE` returns space to PostgreSQL for reuse, not to the OS; only
 `VACUUM FULL` or `pg_repack` does that, both needing a maintenance window. Dumps
 shrink immediately either way, since `pg_dump` writes live rows only.
 
-The daily sweep fires ~10s after the app starts and then every 24h, so the
-**restart time picks the hour it runs**. Restart at a quiet hour — and not during
-the backup window — if the sweep is heavy.
+The daily sweep fires ~10s after the app starts and then every 24h, so by default the
+**restart time picks the hour it runs**. If the sweep is heavy, set
+`OLD_OPS_CLEANUP_HOUR_UTC` (0-23) to run it at a quiet hour instead — and not during
+the backup window.
 
 ## Output Files
 
@@ -352,7 +394,13 @@ Checks 0–5 detect the outage once containers or `/health` fail. Checks 6–8 i
 the database through the app container and catch the precursor while the server
 can still answer. This also works when `POSTGRES_SERVICE=` selects an external
 database. A failed/malformed probe and a missing `connection_limit` are themselves
-alertable problems, so the new checks cannot silently become inert.
+alertable problems, so the new checks cannot silently become inert. One exception:
+a failed probe is not alerted while a `pg_dump` younger than 6h runs on the host
+(`ps -C pg_dump`). On a slow disk the nightly backup starves the probe into a
+timeout while `/health` (check 4, a `SELECT 1` through the app) stays green, and
+check 4 still covers database liveness during the dump. The price: checks 6–8 are
+blind while the probe keeps failing, and such a run does not count toward recovery,
+so an open incident stays open until the probe answers again.
 
 Check 7 counts connections that are **busy** — `active`, or holding an open
 transaction — not connections the pool has open. Prisma keeps its connections
@@ -572,6 +620,19 @@ themselves as `application_name = 'supersync-monitor'`, which is also how
 WHERE payload_bytes = 0)` answers it through a partial index in one probe.
   `npm run migrate-payload-bytes` fixes it; it is safe to run online (batched,
   primary-key updates, no table lock) but it is a long backfill, not a quick fix.
+- **`quota`: check its two indexes first.** Its growth query is `users x tail`
+  only while `operations_user_id_received_at_server_seq_idx` and
+  `operations_user_id_full_state_server_seq_idx` are valid. Without either it
+  scans whole histories. Measured with 1,000 scoped accounts, 8 of them with
+  1.5M operations each, on 2026-12-01: about 15k page reads with both indexes,
+  400k without the second and 1.9M without the first. The report checks the
+  indexes itself and names a missing or invalid one. To check by hand:
+  `SELECT indexrelid::regclass, indisvalid FROM pg_index WHERE indexrelid IN
+(to_regclass('operations_user_id_received_at_server_seq_idx'),
+to_regclass('operations_user_id_full_state_server_seq_idx'))` (a missing index
+  returns no row). Rebuild an invalid one with `REINDEX INDEX CONCURRENTLY
+<name>`; create a missing one with the `CREATE INDEX CONCURRENTLY` statement
+  from its migration (`20260828000001` and `20260512000000`).
 - **Raise `MONITOR_STATEMENT_TIMEOUT_MS` before shrinking the sample.** These
   scripts do not inherit the operator's request-path timeout: `monitoring-db.ts`
   appends its own (default 300000ms) to the connection string, because a budget

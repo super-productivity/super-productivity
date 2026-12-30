@@ -1,10 +1,11 @@
 import { INBOX_PROJECT } from '../../project/project.const';
-import { TimeSpentOnDay, TaskReminderOptionId } from '../task.model';
+import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
 import { ShortSyntaxRepeat } from '../short-syntax';
+import { T } from '../../../t.const';
 
 // The recurrence the bar will apply on submit. A preset or an interval creates
-// the config directly; DIALOG is the menu's "Custom recurring config" entry,
+// the config directly; DIALOG is the menu's "Custom…" entry,
 // which defers everything to the repeat dialog and therefore carries no config
 // of its own. Keeping it a separate variant is what lets a syntax-parsed
 // interval be a CUSTOM config without also opening that dialog.
@@ -27,7 +28,90 @@ export interface AddTaskBarState {
   deadlineDate?: string | null;
   deadlineTime?: string | null;
   deadlineRemindOption?: TaskReminderOptionId | null;
+  priority?: TaskPriority | null;
 }
+
+/** A value of the new task that the bar can set. */
+export type AddTaskBarField =
+  | 'project'
+  | 'due'
+  | 'tags'
+  | 'estimate'
+  | 'priority'
+  | 'deadline'
+  | 'repeat';
+
+/** The fields in the order of their buttons. */
+export const ADD_TASK_BAR_FIELDS: Record<
+  AddTaskBarField,
+  { labelKey: string; icon: string; shortcut?: string; clearLabelKey?: string }
+> = {
+  project: {
+    labelKey: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PROJECT,
+    icon: 'folder',
+    shortcut: 'Ctrl+4',
+  },
+  due: {
+    labelKey: T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
+    icon: 'event',
+    shortcut: 'Ctrl+5',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DATE,
+  },
+  tags: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.TAGS_BUTTON,
+    icon: 'label',
+    shortcut: 'Ctrl+6',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_TAGS,
+  },
+  estimate: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.ESTIMATE_BUTTON,
+    icon: 'hourglass_empty',
+    shortcut: 'Ctrl+7',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_ESTIMATE,
+  },
+  priority: {
+    labelKey: T.F.TASK.CMP.PRIORITY,
+    icon: 'priority_high',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_PRIORITY,
+  },
+  deadline: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.DEADLINE_BUTTON,
+    icon: 'flag',
+    shortcut: 'Ctrl+9',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DEADLINE,
+  },
+  repeat: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.REPEAT_BUTTON,
+    icon: 'repeat',
+    shortcut: 'Ctrl+8',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_REPEAT,
+  },
+};
+
+/** One button in the panel of choices. */
+export interface AddTaskBarChoice {
+  /** Unique within the panel. */
+  id: string;
+  label: string;
+  /** The new task already has this value. */
+  isSet?: boolean;
+  /** Sets the value, or takes a set one off again. */
+  pick?: () => void;
+  /** The panel stays open after the pick, e.g. to add a time to a day. */
+  isKeepOpen?: boolean;
+  /** Text that completes a value while it is typed, without its symbol. */
+  typedAs?: string;
+  /** Opens this field's dialog instead of setting a value. */
+  dialog?: 'due' | 'deadline';
+  icon?: string;
+  isEmoji?: boolean;
+  color?: string;
+  priority?: TaskPriority;
+  /** The folder of a project or tag. */
+  folder?: string;
+  shortcut?: string;
+}
+
 const M = 60 * 1000;
 const H = 60 * M;
 export const ESTIMATE_OPTIONS = [
@@ -59,13 +143,16 @@ export const INITIAL_ADD_TASK_BAR_STATE: AddTaskBarState = {
   deadlineDate: null,
   deadlineTime: null,
   deadlineRemindOption: null,
+  priority: null,
 };
 
+// Every entry must be a phrase shortSyntax() parses to a date that is not in
+// the past, or picking it leaves the text in the title and schedules nothing.
+// mention-config.service.spec.ts runs each entry through the parser.
 export const CHRONO_SUGGESTIONS: string[] = [
   // Relative Days
   'today',
   'tomorrow',
-  'yesterday',
   'tonight',
   'this morning',
   'this afternoon',
@@ -73,10 +160,8 @@ export const CHRONO_SUGGESTIONS: string[] = [
 
   // Relative Weeks
   'next week',
-  'last week',
   'this week',
   'next weekend',
-  'last weekend',
 
   // Days of Week
   'monday',
@@ -88,15 +173,13 @@ export const CHRONO_SUGGESTIONS: string[] = [
   'sunday',
   'next monday',
   'next friday',
-  'last monday',
-  'last friday',
 
-  // Months
+  // Months (a bare "may" is not read as the month)
   'january',
   'february',
   'march',
   'april',
-  'may',
+  'may 1',
   'june',
   'july',
   'august',
@@ -105,7 +188,6 @@ export const CHRONO_SUGGESTIONS: string[] = [
   'november',
   'december',
   'next january',
-  'last december',
 
   // Relative Time
   'in 5 minutes',
@@ -131,17 +213,12 @@ export const CHRONO_SUGGESTIONS: string[] = [
   'at 9pm',
   'at midnight',
 
-  // Special
   'now',
-  'asap',
-  'later',
-  'soon',
-  'end of day',
-  'end of week',
-  'end of month',
-  'end of year',
+];
 
-  // Recurrence
+// Recurrence phrases are only parsed when creating a task in the add task bar,
+// so they are offered for its due-date trigger alone.
+export const REPEAT_SUGGESTIONS: string[] = [
   'daily',
   'weekly',
   'monthly',

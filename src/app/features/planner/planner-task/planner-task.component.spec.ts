@@ -1,9 +1,10 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 import { PlannerTaskComponent } from './planner-task.component';
 import { TaskService } from '../../tasks/task.service';
+import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { DEFAULT_TASK, TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { DoneToggleComponent } from '../../../ui/done-toggle/done-toggle.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
@@ -11,12 +12,15 @@ import { RenderLinksPipe } from '../../../ui/pipes/render-links.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { MatDialog } from '@angular/material/dialog';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import { DateService } from '../../../core/date/date.service';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DateAdapter } from '@angular/material/core';
 import { TaskMultiSelectService } from '../../tasks/task-multi-select.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { PlannerActions } from '../store/planner.actions';
+import { plannerInitialState, plannerReducer } from '../store/planner.reducer';
 import {
   moveTaskDownInTodayList,
   moveTaskToBottomInTodayList,
@@ -25,6 +29,7 @@ import {
 } from '../../work-context/store/work-context-meta.actions';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { TODAY_TAG } from '../../tag/tag.const';
+import { InlineInputComponent } from '../../../ui/inline-input/inline-input.component';
 
 const makeTask = (overrides: Partial<TaskCopy> = {}): TaskCopy =>
   ({
@@ -37,15 +42,21 @@ const makeTask = (overrides: Partial<TaskCopy> = {}): TaskCopy =>
 
 describe('PlannerTaskComponent', () => {
   let currentTaskId: WritableSignal<string | null>;
-  let taskServiceMock: { toggleDoneWithAnimation: jasmine.Spy };
+  let taskServiceMock: {
+    toggleDoneWithAnimation: jasmine.Spy;
+    scheduleForTodayById: jasmine.Spy;
+  };
+  let taskSchedulingMock: { scheduleTask: jasmine.Spy };
   let storeMock: jasmine.SpyObj<Store>;
   let matDialogMock: jasmine.SpyObj<MatDialog>;
   let config: typeof DEFAULT_GLOBAL_CONFIG;
   let logicalToday: Date;
+  let startOfNextDayDiffMs: number;
   let firstDayOfWeek: number;
   let multiSelectMock: {
     selectedIds: WritableSignal<Set<string>>;
     isActive: WritableSignal<boolean>;
+    isTouchSelectionMode: WritableSignal<boolean>;
     toggle: jasmine.Spy;
     selectRange: jasmine.Spy;
     clear: jasmine.Spy;
@@ -78,7 +89,6 @@ describe('PlannerTaskComponent', () => {
         'setSelectedId',
         'setCurrentId',
         'scheduleForTodayById',
-        'scheduleTask',
         'remove',
         'toggleDoneWithAnimation',
         'update',
@@ -87,14 +97,17 @@ describe('PlannerTaskComponent', () => {
       getByIdLive$: () => of(null),
       getByIdWithSubTaskData$: () => of(null),
     };
+    taskSchedulingMock = jasmine.createSpyObj('TaskSchedulingService', ['scheduleTask']);
     config = DEFAULT_GLOBAL_CONFIG;
     logicalToday = new Date(2026, 8, 12);
+    startOfNextDayDiffMs = 0;
     firstDayOfWeek = 1;
-    storeMock = jasmine.createSpyObj('Store', ['dispatch']);
+    storeMock = jasmine.createSpyObj('Store', ['dispatch', 'selectSignal']);
     matDialogMock = jasmine.createSpyObj('MatDialog', ['open']);
     multiSelectMock = {
       selectedIds: signal(new Set<string>()),
       isActive: signal(false),
+      isTouchSelectionMode: signal(false),
       toggle: jasmine.createSpy('toggle'),
       selectRange: jasmine.createSpy('selectRange'),
       clear: jasmine.createSpy('clear'),
@@ -105,10 +118,12 @@ describe('PlannerTaskComponent', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [PlannerTaskComponent, TranslateModule.forRoot()],
+      imports: [PlannerTaskComponent],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskServiceMock },
+        { provide: TaskSchedulingService, useValue: taskSchedulingMock },
         {
           provide: GlobalConfigService,
           useValue: {
@@ -123,6 +138,8 @@ describe('PlannerTaskComponent', () => {
           useValue: {
             getLogicalTodayDate: () => new Date(logicalToday),
             todayStr: () => '2026-09-12',
+            isToday: (date: number) => getDbDateStr(date) === '2026-09-12',
+            getStartOfNextDayDiffMs: () => startOfNextDayDiffMs,
           },
         },
         {
@@ -145,7 +162,14 @@ describe('PlannerTaskComponent', () => {
         // `done-toggle` stays REAL: the planner's modifier-click behaviour is a
         // property of how this template configures that shared component, so
         // stubbing it would test nothing (see the spec at the bottom).
-        imports: [DoneToggleComponent, MsToStringPipe, RenderLinksPipe, TranslatePipe],
+        // Inline estimates also need the real input and its duration value accessor.
+        imports: [
+          DoneToggleComponent,
+          InlineInputComponent,
+          MsToStringPipe,
+          RenderLinksPipe,
+          TranslatePipe,
+        ],
         schemas: [NO_ERRORS_SCHEMA],
       },
     });
@@ -195,7 +219,12 @@ describe('PlannerTaskComponent', () => {
         component.onKeydown(event);
 
         expect(storeMock.dispatch).toHaveBeenCalledWith(
-          PlannerActions.planTaskForDay({ task, day: expectedDay, isShowSnack: true }),
+          PlannerActions.planTaskForDay({
+            task,
+            day: expectedDay,
+            isShowSnack: true,
+            isIndirectDateChange: true,
+          }),
         );
         expect(event.defaultPrevented).toBeTrue();
       });
@@ -213,11 +242,12 @@ describe('PlannerTaskComponent', () => {
 
       component.onKeydown(moveDayEvent(component, 'ArrowRight'));
 
-      expect(taskServiceMock['scheduleTask']).toHaveBeenCalledWith(
+      expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
         task,
         new Date(2026, 0, 1, 23, 15).getTime(),
         'm30',
         false,
+        true,
       );
     });
 
@@ -226,20 +256,51 @@ describe('PlannerTaskComponent', () => {
       ['ArrowRight', new Date(2026, 8, 15, 1, 0).getTime()],
     ] as const) {
       it(`moves a timed task from its scheduled date with ${key} when its displayed logical day differs`, () => {
+        // 01:00 on Sep 14 is the late night of Sep 13 with a 04:00 day start (#12012)
+        startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
         const dueWithTime = new Date(2026, 8, 14, 1, 0).getTime();
         const task = makeTask({ dueWithTime, remindAt: undefined });
         const { component } = create(task, true, '2026-09-13');
 
         component.onKeydown(moveDayEvent(component, key));
 
-        expect(taskServiceMock['scheduleTask']).toHaveBeenCalledWith(
+        expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
           task,
           expectedDate,
           TaskReminderOptionId.DoNotRemind,
           false,
+          true,
         );
       });
     }
+
+    // On the spring-forward Sunday a time just after the day start is less
+    // than the offset past midnight, yet it belongs to that Sunday
+    it('moves a time just after the day start from its own day on a spring-forward day', () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const dayStartHour = gap.missingHour + 2;
+      startOfNextDayDiffMs = dayStartHour * 60 * 60 * 1000;
+      const due = new Date(gap.sunday);
+      due.setHours(dayStartHour, 30, 0, 0);
+      const expected = new Date(due);
+      expected.setDate(expected.getDate() + 1);
+      const task = makeTask({ dueWithTime: due.getTime(), remindAt: undefined });
+      const { component } = create(task, true, getDbDateStr(gap.sunday));
+
+      component.onKeydown(moveDayEvent(component, 'ArrowRight'));
+
+      expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
+        task,
+        expected.getTime(),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+        true,
+      );
+    });
 
     it('leaves the move-day shortcut untouched in an input and for opt-out cards', () => {
       const optedIn = create(makeTask(), true, '2026-01-01').component;
@@ -271,6 +332,32 @@ describe('PlannerTaskComponent', () => {
 
       expect(storeMock.dispatch).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('plans a task for today unless it is done or due today, which would only cost its reminder', () => {
+      config = {
+        ...DEFAULT_GLOBAL_CONFIG,
+        keyboard: { ...DEFAULT_GLOBAL_CONFIG.keyboard, taskScheduleToday: 'T' },
+      };
+      const at3pm = (day: number): number => new Date(2026, 8, day, 15).getTime();
+
+      for (const [changes, isPlanned] of [
+        [{}, true],
+        [{ dueDay: '2026-09-11' }, true],
+        [{ dueWithTime: at3pm(11) }, true],
+        [{ dueDay: '2026-09-12' }, false],
+        [{ dueWithTime: at3pm(12), remindAt: at3pm(12) }, false],
+        [{ isDone: true }, false],
+      ] as const) {
+        taskServiceMock.scheduleForTodayById.calls.reset();
+        const { component } = create(makeTask(changes));
+
+        component.onTaskShortcut(shortcutEvent('t'));
+
+        expect(taskServiceMock.scheduleForTodayById.calls.allArgs())
+          .withContext(JSON.stringify(changes))
+          .toEqual(isPlanned ? [['t1']] : []);
+      }
     });
 
     it('plans an all-day task for tomorrow with the existing Planner action', () => {
@@ -348,10 +435,11 @@ describe('PlannerTaskComponent', () => {
 
       component.onTaskShortcut(shortcutEvent('m'));
 
-      expect(taskServiceMock['scheduleTask']).toHaveBeenCalledWith(
+      expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
         task,
         new Date(2026, 8, 13, 14, 45).getTime(),
         'm30',
+        false,
         false,
       );
     });
@@ -372,10 +460,11 @@ describe('PlannerTaskComponent', () => {
 
       component.onTaskShortcut(shortcutEvent('m'));
 
-      expect(taskServiceMock['scheduleTask']).toHaveBeenCalledWith(
+      expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
         task,
         new Date(2026, 8, 13, 14, 45).getTime(),
         TaskReminderOptionId.m30,
+        false,
         false,
       );
     });
@@ -391,10 +480,11 @@ describe('PlannerTaskComponent', () => {
 
       component.onTaskShortcut(shortcutEvent('m'));
 
-      expect(taskServiceMock['scheduleTask']).toHaveBeenCalledWith(
+      expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
         task,
         new Date(2026, 8, 13, 14, 45).getTime(),
         TaskReminderOptionId.DoNotRemind,
+        false,
         false,
       );
     });
@@ -588,7 +678,7 @@ describe('PlannerTaskComponent', () => {
       spyOn(next, 'focus');
       spyOn(moved, 'focus');
       host.focus();
-      taskServiceMock['scheduleTask'].and.callFake(() => {
+      taskSchedulingMock.scheduleTask.and.callFake(() => {
         component.ngOnDestroy();
         host.remove();
       });
@@ -697,6 +787,8 @@ describe('PlannerTaskComponent', () => {
       const { fixture, component } = create(makeTask(), true);
       scope.appendChild(fixture.nativeElement);
       spyOn(add, 'focus');
+      fixture.nativeElement.focus();
+      expect(document.activeElement).toBe(fixture.nativeElement);
 
       component.onTaskShortcut(shortcutEvent('s'));
       fixture.nativeElement.remove();
@@ -707,52 +799,156 @@ describe('PlannerTaskComponent', () => {
       scope.remove();
     }));
 
-    for (const [name, expectedAction] of [
-      ['up', moveTaskUpInTodayList],
-      ['down', moveTaskDownInTodayList],
-      ['top', moveTaskToTopInTodayList],
-      ['bottom', moveTaskToBottomInTodayList],
-    ] as const) {
-      it(`uses Today ordering semantics for an all-day move ${name}`, () => {
-        const scope = document.createElement('planner-day');
-        scope.setAttribute('data-planner-selection-scope', '2026-09-12');
-        const normal = document.createElement('div');
-        normal.className = 'normal-tasks';
-        scope.appendChild(normal);
-        document.body.appendChild(scope);
-        const first = document.createElement('planner-task');
-        first.setAttribute('data-task-id', 'first');
-        first.setAttribute('data-task-selectable', 'true');
-        normal.appendChild(first);
-        const { component } = create(makeTask(), true, '2026-09-12');
-        const middle = document.createElement('planner-task');
-        middle.setAttribute('data-task-id', 't1');
-        middle.setAttribute('data-task-selectable', 'true');
-        normal.appendChild(middle);
-        (
-          component as unknown as { _elementRef: { nativeElement: HTMLElement } }
-        )._elementRef.nativeElement = middle;
-        const last = document.createElement('planner-task');
-        last.setAttribute('data-task-id', 'last');
-        last.setAttribute('data-task-selectable', 'true');
-        normal.appendChild(last);
-        (
-          component as unknown as {
-            _reorderAllDay: (direction: 'up' | 'down' | 'top' | 'bottom') => void;
-          }
-        )._reorderAllDay(name);
+    // #8583: Enter in the delete confirm deletes the task.
+    it('focuses the confirm button of the delete dialog', () => {
+      config = {
+        ...DEFAULT_GLOBAL_CONFIG,
+        tasks: { ...DEFAULT_GLOBAL_CONFIG.tasks, isConfirmBeforeDelete: true },
+        keyboard: {
+          ...DEFAULT_GLOBAL_CONFIG.keyboard,
+          taskDelete: 'D',
+          taskToggleDone: 'C',
+        },
+      };
+      matDialogMock.open.and.returnValue({ afterClosed: () => new Subject() } as never);
+      const { component } = create(makeTask(), true);
 
-        expect(storeMock.dispatch).toHaveBeenCalledWith(
-          expectedAction({
-            taskId: 't1',
-            workContextType: WorkContextType.TAG,
-            workContextId: TODAY_TAG.id,
-            doneTaskIds: ['first', 't1', 'last'],
-          }),
-        );
-        scope.remove();
+      component.onTaskShortcut(shortcutEvent('d'));
+
+      expect(matDialogMock.open).toHaveBeenCalledWith(
+        jasmine.anything(),
+        jasmine.objectContaining({
+          data: jasmine.objectContaining({ isFocusConfirm: true }),
+        }),
+      );
+    });
+
+    describe('reordering all-day cards', () => {
+      const TODAY = '2026-09-12';
+      const TOMORROW = '2026-09-13';
+      let scope: HTMLElement;
+
+      beforeEach(() => {
+        scope = document.createElement('planner-day');
+        scope.setAttribute('data-planner-selection-scope', TODAY);
+        scope.innerHTML = '<div class="normal-tasks"></div>';
+        document.body.appendChild(scope);
       });
-    }
+      afterEach(() => scope.remove());
+
+      /** Presses the shortcut on the card `t1` among the cards of a day. */
+      const reorder = (
+        day: string,
+        ids: readonly string[],
+        direction: 'up' | 'down' | 'top' | 'bottom',
+      ): void => {
+        const { component } = create(makeTask(), true, day);
+        for (const id of ids) {
+          const row = document.createElement('planner-task');
+          row.setAttribute('data-task-id', id);
+          row.setAttribute('data-task-selectable', 'true');
+          scope.firstElementChild!.appendChild(row);
+          if (id === 't1') {
+            (
+              component as unknown as { _elementRef: { nativeElement: HTMLElement } }
+            )._elementRef.nativeElement = row;
+          }
+        }
+        (
+          component as unknown as { _reorderAllDay: (d: typeof direction) => void }
+        )._reorderAllDay(direction);
+      };
+
+      for (const [name, expectedAction] of [
+        ['up', moveTaskUpInTodayList],
+        ['down', moveTaskDownInTodayList],
+        ['top', moveTaskToTopInTodayList],
+        ['bottom', moveTaskToBottomInTodayList],
+      ] as const) {
+        it(`uses Today ordering semantics for a move ${name}`, () => {
+          reorder(TODAY, ['first', 't1', 'last'], name);
+
+          expect(storeMock.dispatch).toHaveBeenCalledWith(
+            expectedAction({
+              taskId: 't1',
+              workContextType: WorkContextType.TAG,
+              workContextId: TODAY_TAG.id,
+              doneTaskIds: ['first', 't1', 'last'],
+            }),
+          );
+        });
+      }
+
+      // The stored list also has tasks that the day doesn't show.
+      for (const [name, expected] of [
+        ['up', 'at1bc'],
+        ['down', 'abct1'],
+        ['top', 't1abc'],
+        ['bottom', 'abct1'],
+      ] as const) {
+        it(`moves a card of another day ${name} among the shown ones`, () => {
+          const storedIds = ['hidden1', 'a', 'hidden2', 'b', 't1', 'hidden3', 'c'];
+          const state = { ...plannerInitialState, days: { [TOMORROW]: storedIds } };
+          storeMock.selectSignal.and.returnValue(signal(state));
+
+          reorder(TOMORROW, ['a', 'b', 't1', 'c'], name);
+
+          const action = storeMock.dispatch.calls.mostRecent().args[0] as unknown;
+          const ids = plannerReducer(state, action as Action).days[TOMORROW];
+          expect(ids.filter((id) => !id.startsWith('hidden')).join('')).toBe(expected);
+        });
+      }
+    });
+  });
+
+  describe('touch selection', () => {
+    it('selects planner cards by tapping their title or host without opening details', () => {
+      const { fixture, component } = create(makeTask(), true);
+      multiSelectMock.isTouchSelectionMode.set(true);
+      fixture.detectChanges();
+
+      expect(component.isTouchSelecting()).toBeTrue();
+      expect(fixture.nativeElement.querySelector('done-toggle')).toBeNull();
+      expect(fixture.nativeElement.querySelector('swipe-block').canSwipe).toBeFalse();
+
+      for (const target of [
+        fixture.nativeElement.querySelector('.title'),
+        fixture.nativeElement,
+      ]) {
+        multiSelectMock.toggle.calls.reset();
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(multiSelectMock.toggle).toHaveBeenCalledOnceWith('t1');
+      }
+      fixture.nativeElement.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      expect(TestBed.inject(TaskService).setSelectedId).not.toHaveBeenCalled();
+      expect(taskServiceMock.toggleDoneWithAnimation).not.toHaveBeenCalled();
+
+      multiSelectMock.isTouchSelectionMode.set(false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('done-toggle')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('swipe-block').canSwipe).toBeTrue();
+    });
+
+    it('does not open details when tapping the host deselects the last task', () => {
+      multiSelectMock.isTouchSelectionMode.set(true);
+      multiSelectMock.toggle.and.callFake(() =>
+        multiSelectMock.isTouchSelectionMode.set(false),
+      );
+      const { fixture } = create(makeTask(), true);
+      fixture.nativeElement.click();
+      expect(multiSelectMock.toggle).toHaveBeenCalledOnceWith('t1');
+      expect(TestBed.inject(TaskService).setSelectedId).not.toHaveBeenCalled();
+    });
+
+    it('keeps opted-out cards outside touch selection mode', () => {
+      multiSelectMock.isTouchSelectionMode.set(true);
+      const { fixture, component } = create(makeTask());
+      expect(component.isTouchSelecting()).toBeFalse();
+      expect(fixture.nativeElement.querySelector('done-toggle')).not.toBeNull();
+      fixture.nativeElement.querySelector('.title').click();
+      expect(multiSelectMock.toggle).not.toHaveBeenCalled();
+      expect(TestBed.inject(TaskService).setSelectedId).toHaveBeenCalledWith('t1');
+    });
   });
 
   it('intercepts a modifier click before an embedded control activates', () => {
@@ -887,6 +1083,85 @@ describe('PlannerTaskComponent', () => {
   });
 
   describe('timeEstimate', () => {
+    it('does not overwrite an externally updated estimate when the same duration is pasted inline', fakeAsync(() => {
+      const hour = 60 * 60 * 1000;
+      const task = makeTask({ timeEstimate: 0, timeSpent: 0 });
+      const { fixture, component } = create(task);
+      tick();
+      const input = fixture.nativeElement.querySelector(
+        'inline-input input',
+      ) as HTMLInputElement;
+      const update = taskServiceMock['update'] as jasmine.Spy;
+
+      input.focus();
+      input.value = '1h';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.blur();
+      expect(update).toHaveBeenCalledOnceWith(task.id, { timeEstimate: hour });
+      fixture.componentRef.setInput('task', { ...task, timeEstimate: hour });
+      fixture.detectChanges();
+      tick();
+
+      // The estimation dialog can update this task while Planner retains its row.
+      fixture.componentRef.setInput('task', { ...task, timeEstimate: 2 * hour });
+      fixture.detectChanges();
+      tick();
+      expect(fixture.nativeElement.querySelector('inline-input input')).toBe(input);
+      expect(input.value).toBe('2h');
+      update.calls.reset();
+
+      input.focus();
+      input.value = '2h';
+      input.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          inputType: 'insertFromPaste',
+          data: '2h',
+        }),
+      );
+      input.blur();
+
+      expect(update.calls.allArgs()).toEqual([]);
+      expect(component.timeEstimate()).toBe(2 * hour);
+      expect(input.value).toBe('2h');
+    }));
+
+    it('does not save an inline estimate typed before an external update replaced it', fakeAsync(() => {
+      const hour = 60 * 60 * 1000;
+      const task = makeTask({ timeEstimate: 0, timeSpent: 0 });
+      const { fixture, component } = create(task);
+      tick();
+      const input = fixture.nativeElement.querySelector(
+        'inline-input input',
+      ) as HTMLInputElement;
+      const update = taskServiceMock['update'] as jasmine.Spy;
+
+      input.focus();
+      input.value = '1h';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+
+      // A sync op or another window updates the estimate while the field is focused.
+      fixture.componentRef.setInput('task', { ...task, timeEstimate: 2 * hour });
+      fixture.detectChanges();
+      tick();
+      expect(fixture.nativeElement.querySelector('inline-input input')).toBe(input);
+      expect(input.value).toBe('2h');
+
+      input.value = '2h';
+      input.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          inputType: 'insertFromPaste',
+          data: '2h',
+        }),
+      );
+      input.blur();
+
+      expect(update.calls.allArgs()).toEqual([]);
+      expect(component.timeEstimate()).toBe(2 * hour);
+      expect(input.value).toBe('2h');
+    }));
+
     it('returns the raw estimate when the task has subTaskIds', () => {
       const { component } = create(
         makeTask({ timeEstimate: 5000, timeSpent: 2000, subTaskIds: ['s1'] }),
@@ -933,7 +1208,7 @@ describe('PlannerTaskComponent', () => {
 
   describe('priority indicator', () => {
     it('renders the shared indicator only when the task has a priority', () => {
-      const withPriority = create(makeTask({ priority: 'high' }));
+      const withPriority = create(makeTask({ priority: 3 }));
       expect(
         withPriority.fixture.nativeElement.querySelector('task-priority-indicator'),
       ).toBeTruthy();

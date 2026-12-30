@@ -1,6 +1,7 @@
 export {
   AdditionalLogErrorBase,
   AuthFailSPError,
+  ClientUpdateRequiredSPError,
   EmptyRemoteBodySPError,
   extractErrorMessage,
   FileHashCreationAPIError,
@@ -17,4 +18,5 @@ export {
   UploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError,
   WebDavSyncFolderUnusableSPError,
+  WebPageResponseSPError,
 } from './errors/index';

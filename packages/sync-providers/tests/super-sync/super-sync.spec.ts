@@ -10,8 +10,11 @@ import {
 } from 'vitest';
 import {
   AuthFailSPError,
+  ClientUpdateRequiredSPError,
+  InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
+  WebPageResponseSPError,
 } from '../../src/errors';
 import {
   isRetryableUploadError,
@@ -31,9 +34,14 @@ import type {
 import {
   PROVIDER_ID_SUPER_SYNC,
   SUPER_SYNC_DEFAULT_BASE_URL,
+  SuperSyncCaptureUnsupportedError,
   SuperSyncProvider,
   type SuperSyncDeps,
   type SuperSyncDeviceListResponse,
+  type SuperSyncCaptureClaimResult,
+  type SuperSyncCaptureGrantList,
+  type SuperSyncCaptureTokenResult,
+  type SuperSyncCaptureConnectCodeResult,
   type SuperSyncReplaceTokenResult,
   type SuperSyncPrivateCfg,
   type SuperSyncResponseValidators,
@@ -108,12 +116,17 @@ const createStorageMock = (): {
   const getLastServerSeq = vi.fn().mockReturnValue(null);
   const setLastServerSeq = vi.fn();
   const removeLastServerSeq = vi.fn();
+  let lastSyncedAccount: ReturnType<SuperSyncStorage['getLastSyncedAccount']> = null;
   return {
     port: {
       getLastServerSeq: (key: string) => getLastServerSeq(key) as number | null,
       setLastServerSeq: (key: string, value: number) =>
         setLastServerSeq(key, value) as void,
       removeLastServerSeq: (key: string) => removeLastServerSeq(key) as void,
+      getLastSyncedAccount: () => lastSyncedAccount,
+      setLastSyncedAccount: (value) => {
+        lastSyncedAccount = value;
+      },
     },
     getLastServerSeq,
     setLastServerSeq,
@@ -130,6 +143,10 @@ const createValidatorsPassthrough = (): SuperSyncResponseValidators => ({
   validateDeleteAllData: (data) => data as { success: boolean },
   validateDevices: (data) => data as SuperSyncDeviceListResponse,
   validateReplaceToken: (data) => data as SuperSyncReplaceTokenResult,
+  validateCaptureClaim: (data) => data as SuperSyncCaptureClaimResult,
+  validateCaptureGrants: (data) => data as SuperSyncCaptureGrantList,
+  validateCaptureConnectCode: (data) => data as SuperSyncCaptureConnectCodeResult,
+  validateCaptureToken: (data) => data as SuperSyncCaptureTokenResult,
 });
 
 const createLoggerSpy = (): {
@@ -494,6 +511,56 @@ describe('SuperSyncProvider', () => {
     });
   });
 
+  describe('getWebSocketTicket', () => {
+    it('POSTs with the token in the header and returns the ticket', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(okResponse({ ticket: 'tkt.sig', expiresInMs: 30000 }));
+
+      expect(await provider.getWebSocketTicket('client/1')).toBe('tkt.sig');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://sync.example.com/api/sync/ws-ticket?clientId=client%2F1');
+      expect(url).not.toContain('test-access-token');
+      expect(options.method).toBe('POST');
+      expect(options.body).toBe('{}');
+      expect((options.headers as Headers).get('Authorization')).toBe(
+        'Bearer test-access-token',
+      );
+    });
+
+    it('returns null on a server without tickets (404)', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(404, 'Not Found', ''));
+
+      expect(await provider.getWebSocketTicket('client-1')).toBeNull();
+    });
+
+    it('throws AuthFailSPError on 401', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(
+        errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Token expired' })),
+      );
+
+      await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
+        AuthFailSPError,
+      );
+    });
+
+    it('throws InvalidDataSPError when the response has no ticket', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(okResponse({}));
+
+      await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
+        InvalidDataSPError,
+      );
+    });
+  });
+
   describe('uploadOps', () => {
     it('uploads operations successfully', async () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
@@ -774,6 +841,133 @@ describe('SuperSyncProvider', () => {
     });
   });
 
+  describe('agent task capture', () => {
+    const call = (
+      fetchMock: ReturnType<typeof vi.fn>,
+      index = 0,
+    ): { url: string; method?: string; body?: unknown } => {
+      const [url, options] = fetchMock.mock.calls[index] as [string, RequestInit];
+      return {
+        url,
+        method: options.method,
+        body: options.body ? JSON.parse(options.body as string) : undefined,
+      };
+    };
+
+    it('registers the key and reports a switched-off account as disabled', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock
+        .mockResolvedValueOnce(okResponse({ status: 'unchanged', discarded: 0 }))
+        .mockResolvedValueOnce(
+          errorResponse(409, 'Conflict', JSON.stringify({ error: 'capture_disabled' })),
+        );
+
+      expect(await provider.registerCaptureKey('spki')).toBe('unchanged');
+      expect(await provider.registerCaptureKey('spki')).toBe('disabled');
+      expect(call(fetchMock)).toEqual({
+        url: 'https://sync.example.com/api/capture/key',
+        method: 'PUT',
+        body: { publicKey: 'spki' },
+      });
+    });
+
+    it('claims and acks with the device id', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      const claim = { status: 'ok', items: [] };
+      fetchMock
+        .mockResolvedValueOnce(okResponse(claim))
+        .mockResolvedValueOnce(okResponse({ deleted: 1 }));
+
+      expect(await provider.claimCaptures('dev-1', 'fp')).toEqual(claim);
+      await provider.ackCaptures('dev-1', [{ itemId: 'i', taskId: 't' }]);
+      expect(call(fetchMock, 0)).toEqual({
+        url: 'https://sync.example.com/api/capture/claim',
+        method: 'POST',
+        body: { deviceId: 'dev-1', fingerprint: 'fp' },
+      });
+      expect(call(fetchMock, 1).body).toEqual({
+        deviceId: 'dev-1',
+        acks: [{ itemId: 'i', taskId: 't' }],
+      });
+    });
+
+    it('does not replace a connection code by retrying a lost response', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      await expect(provider.createCaptureConnectCode()).rejects.toThrow();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(call(fetchMock).url).toBe(
+        'https://sync.example.com/api/capture/connect-code',
+      );
+      expect(call(fetchMock).body).toEqual({});
+    });
+
+    it('reports connection-code support missing on an older server', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(404, 'Not Found', ''));
+      await expect(provider.createCaptureConnectCode()).rejects.toBeInstanceOf(
+        SuperSyncCaptureUnsupportedError,
+      );
+    });
+
+    it('creates a token without retrying a lost response', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+      await expect(provider.createCaptureToken('Claude')).rejects.toThrow();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(call(fetchMock).body).toEqual({ clientName: 'Claude' });
+    });
+
+    it('revokes with discard and treats an unknown grant as revoked', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValueOnce(
+        errorResponse(404, 'Not Found', JSON.stringify({ error: 'Not found' })),
+      );
+
+      await provider.revokeCaptureGrant('g/1', true);
+      expect(call(fetchMock)).toMatchObject({
+        url: 'https://sync.example.com/api/capture/grants/g%2F1?discard=1',
+        method: 'DELETE',
+      });
+    });
+
+    it('lets capture be switched off on a server without capture (404)', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(404, 'Not Found', ''));
+
+      expect(await provider.listCaptureGrants()).toEqual({ grants: [] });
+      expect(await provider.claimCaptures('dev-1', 'fp')).toEqual({
+        status: 'unsupported',
+      });
+      await expect(provider.registerCaptureKey('pub')).rejects.toBeInstanceOf(
+        SuperSyncCaptureUnsupportedError,
+      );
+      await expect(provider.createCaptureToken('Claude')).rejects.toBeInstanceOf(
+        SuperSyncCaptureUnsupportedError,
+      );
+      await provider.disableCaptureKey();
+      expect(call(fetchMock, 4)).toMatchObject({
+        url: 'https://sync.example.com/api/capture/key',
+        method: 'DELETE',
+      });
+    });
+
+    it('builds the MCP URL from the configured server, without a trailing slash', async () => {
+      const { provider, cfgStore } = buildProvider();
+      cfgStore.load.mockResolvedValue({ ...testConfig, baseUrl: 'https://own.example/' });
+
+      expect(await provider.getCaptureMcpUrl()).toBe('https://own.example/mcp');
+    });
+  });
+
   describe('signOutAllOtherDevices', () => {
     const replaceTokenResponse = { token: 'fresh-token' };
 
@@ -1021,7 +1215,9 @@ describe('SuperSyncProvider', () => {
     it('does NOT retry auth failures', async () => {
       const { provider, cfgStore, fetchMock, webRequestRetryDelay } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(errorResponse(401, 'Unauthorized', ''));
+      fetchMock.mockResolvedValue(
+        errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Token expired' })),
+      );
 
       await expect(provider.downloadOps(0, 'client-1')).rejects.toBeInstanceOf(
         AuthFailSPError,
@@ -1179,7 +1375,11 @@ describe('SuperSyncProvider', () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(
-        errorResponse(401, 'Unauthorized', 'Invalid or expired token'),
+        errorResponse(
+          401,
+          'Unauthorized',
+          JSON.stringify({ error: 'Invalid or expired token' }),
+        ),
       );
 
       await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(AuthFailSPError);
@@ -1188,7 +1388,9 @@ describe('SuperSyncProvider', () => {
     it('throws AuthFailSPError on 403', async () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(errorResponse(403, 'Forbidden', 'Account deleted'));
+      fetchMock.mockResolvedValue(
+        errorResponse(403, 'Forbidden', JSON.stringify({ error: 'Account deleted' })),
+      );
 
       await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(AuthFailSPError);
     });
@@ -1197,7 +1399,7 @@ describe('SuperSyncProvider', () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
       const sensitiveBody =
-        '{"taskId":"abc","title":"secret task title","accessToken":"leak"}';
+        '{"error":"Token expired","taskId":"abc","title":"secret task title","accessToken":"leak"}';
       fetchMock.mockResolvedValue(errorResponse(401, 'Unauthorized', sensitiveBody));
 
       let caught: AuthFailSPError | undefined;
@@ -1226,7 +1428,11 @@ describe('SuperSyncProvider', () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(
-        errorResponse(401, 'Unauthorized', 'Account not found'),
+        errorResponse(
+          401,
+          'Unauthorized',
+          JSON.stringify({ error: 'Account not found' }),
+        ),
       );
 
       await expect(
@@ -1237,7 +1443,9 @@ describe('SuperSyncProvider', () => {
     it('throws AuthFailSPError for uploadSnapshot on 401', async () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(errorResponse(401, 'Unauthorized', 'Invalid token'));
+      fetchMock.mockResolvedValue(
+        errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Invalid token' })),
+      );
 
       await expect(
         provider.uploadSnapshot(
@@ -1252,18 +1460,181 @@ describe('SuperSyncProvider', () => {
       ).rejects.toBeInstanceOf(AuthFailSPError);
     });
 
-    it('includes HTTP status code in AuthFailSPError message', async () => {
+    it("shows the server's reason in the AuthFailSPError message", async () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
       cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(errorResponse(403, 'Forbidden', 'Access denied'));
+      fetchMock.mockResolvedValue(
+        errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Token expired' })),
+      );
 
-      try {
-        await provider.downloadOps(0);
-        expect.fail('Expected AuthFailSPError to be thrown');
-      } catch (e) {
-        expect(e).toBeInstanceOf(AuthFailSPError);
-        expect((e as AuthFailSPError).message).toContain('403');
-      }
+      await expect(provider.downloadOps(0)).rejects.toThrow('Token expired');
+    });
+  });
+
+  // A proxy or firewall that answers for the server says nothing about the
+  // sign-in; counted as a refusal, three of them sign the device out.
+  describe("answers that are not the server's (#12732)", () => {
+    const BLOCK_PAGE = '<html><body>Access blocked: secret task title</body></html>';
+
+    it.each([
+      ['a web page', 403, BLOCK_PAGE],
+      ['a web page', 401, BLOCK_PAGE],
+      ['plain text', 401, 'Unauthorized'],
+      ['an empty body', 403, ''],
+      ['JSON without the error field', 403, '{"message":"Forbidden"}'],
+      ['JSON null', 403, 'null'],
+    ])('reads %s with status %i as no answer (web)', async (_, status, body) => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(status, '', body));
+
+      const error = await provider.downloadOps(0).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(WebPageResponseSPError);
+      expect((error as Error).message).not.toContain('secret task title');
+      expect(isRetryableUploadError(error as Error)).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads a web page with status 200 as no answer (web)', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(new Response(BLOCK_PAGE, { status: 200 }));
+
+      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
+        WebPageResponseSPError,
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a connection lost while reading the body a network error', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new TypeError('network error')),
+      } as unknown as Response);
+
+      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
+        NetworkUnavailableSPError,
+      );
+    });
+
+    it.each([200, 401, 403])(
+      'reads a web page with status %i as no answer (native)',
+      async (status) => {
+        const ctx = buildProvider({ isNativePlatform: true });
+        ctx.cfgStore.load.mockResolvedValue(testConfig);
+        ctx.nativeHttpExecutor.mockResolvedValue({
+          status,
+          headers: {},
+          data: BLOCK_PAGE,
+        });
+
+        await expect(ctx.provider.downloadOps(0)).rejects.toBeInstanceOf(
+          WebPageResponseSPError,
+        );
+      },
+    );
+  });
+
+  describe('client update required (minimum app version)', () => {
+    const updateRequiredBody = JSON.stringify({
+      error: 'client_update_required',
+      errorCode: 'CLIENT_UPDATE_REQUIRED',
+    });
+
+    it('throws ClientUpdateRequiredSPError on a download refusal, without retrying', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(
+        errorResponse(426, 'Upgrade Required', updateRequiredBody),
+      );
+
+      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
+        ClientUpdateRequiredSPError,
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('never treats the refusal as an auth failure, even with a 403 status', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(403, 'Forbidden', updateRequiredBody));
+
+      const error = await provider.downloadOps(0).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ClientUpdateRequiredSPError);
+      expect(error).not.toBeInstanceOf(AuthFailSPError);
+    });
+
+    it('keeps a fixed message that no retry or network classifier matches', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(
+        errorResponse(
+          503,
+          'Service Unavailable',
+          JSON.stringify({
+            error: 'secret task title',
+            errorCode: 'CLIENT_UPDATE_REQUIRED',
+          }),
+        ),
+      );
+
+      const error = (await provider
+        .uploadOps([createMockOperation()], 'client-1')
+        .catch((e: unknown) => e)) as Error;
+
+      expect(error).toBeInstanceOf(ClientUpdateRequiredSPError);
+      expect(error.message).not.toContain('secret task title');
+      expect(isRetryableUploadError(error)).toBe(false);
+    });
+
+    it('throws ClientUpdateRequiredSPError on the native path', async () => {
+      const ctx = buildProvider({ isNativePlatform: true });
+      ctx.cfgStore.load.mockResolvedValue(testConfig);
+      ctx.nativeHttpExecutor.mockResolvedValue({
+        status: 426,
+        headers: {},
+        data: { error: 'client_update_required', errorCode: 'CLIENT_UPDATE_REQUIRED' },
+      });
+
+      await expect(
+        ctx.provider.uploadOps([createMockOperation()], 'client-1'),
+      ).rejects.toBeInstanceOf(ClientUpdateRequiredSPError);
+    });
+
+    it('sends the app version on uploads and resets, not only on downloads', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider({ appVersion: '19.2.0' });
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValueOnce(okResponse({ results: [], latestSeq: 0 }));
+      fetchMock.mockResolvedValueOnce(okResponse({ success: true }));
+
+      await provider.uploadOps([createMockOperation()], 'client-1');
+      await provider.deleteAllData();
+
+      const urls = fetchMock.mock.calls.map(([url]) => url as string);
+      expect(urls).toEqual([
+        'https://sync.example.com/api/sync/ops?appVersion=19.2.0',
+        'https://sync.example.com/api/sync/data?appVersion=19.2.0',
+      ]);
+    });
+
+    it('sends the app version on the native path', async () => {
+      const ctx = buildProvider({ isNativePlatform: true, appVersion: '19.2.0' });
+      ctx.cfgStore.load.mockResolvedValue(testConfig);
+      ctx.nativeHttpExecutor.mockResolvedValue({
+        status: 200,
+        headers: {},
+        data: { results: [], latestSeq: 0 },
+      });
+
+      await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+
+      const [request] = ctx.nativeHttpExecutor.mock.calls[0] as [NativeHttpRequestConfig];
+      expect(request.url).toBe('https://sync.example.com/api/sync/ops?appVersion=19.2.0');
     });
   });
 
@@ -1490,6 +1861,290 @@ describe('SuperSyncProvider', () => {
       await provider.getLastServerSeq();
 
       expect(cfgStore.load.mock.calls.length).toBeGreaterThan(loadCallsBefore);
+    });
+  });
+
+  // #12689: a new token for the same account must not restart at seq 0.
+  describe('cursor across tokens of one account', () => {
+    const BASE_URL = 'https://sync.example.com';
+
+    /** Unsigned, but shaped like the tokens the server issues. */
+    const createToken = (claims: Record<string, unknown>): string =>
+      ['header', JSON.stringify(claims), 'signature']
+        .map((part) => Buffer.from(part).toString('base64url'))
+        .join('.');
+    const oldToken = createToken({ userId: 7, email: 'jö@example.com', iat: 1 });
+    const newToken = createToken({ userId: 7, email: 'jö@example.com', iat: 2 });
+
+    /** The key that versions up to v20.4 stored the cursor under. */
+    const releasedKey = (token: string, baseUrl = BASE_URL): string =>
+      `super_sync_last_server_seq_${`${baseUrl}|${token}`
+        .split('')
+        .reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
+        .toString(16)}`;
+
+    const buildWithStore = (
+      initialCfg: SuperSyncPrivateCfg,
+    ): BuildProviderResult & { stored: Map<string, number> } => {
+      const built = buildProvider();
+      const stored = new Map<string, number>();
+      built.storage.getLastServerSeq.mockImplementation(
+        (key: string) => stored.get(key) ?? null,
+      );
+      built.storage.setLastServerSeq.mockImplementation((key: string, seq: number) => {
+        stored.set(key, seq);
+      });
+      built.storage.removeLastServerSeq.mockImplementation((key: string) => {
+        stored.delete(key);
+      });
+      let cfg = initialCfg;
+      built.cfgStore.load.mockImplementation(async () => cfg);
+      built.cfgStore.setComplete.mockImplementation(async (next: SuperSyncPrivateCfg) => {
+        cfg = next;
+      });
+      return { ...built, stored };
+    };
+
+    it('keeps the cursor when a new token for the same account is saved', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('keeps the cursor when the sign-in drops the trailing slash of the URL', async () => {
+      const { provider } = buildWithStore({
+        baseUrl: `${BASE_URL}/`,
+        accessToken: oldToken,
+      });
+      await provider.setLastServerSeq(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('starts at 0 for another account and for another server', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+
+      await provider.setPrivateCfg({
+        baseUrl: BASE_URL,
+        accessToken: createToken({ userId: 8 }),
+      });
+      expect(await provider.getLastServerSeq()).toBe(0);
+
+      await provider.setPrivateCfg({
+        baseUrl: 'https://other.example.com',
+        accessToken: newToken,
+      });
+      expect(await provider.getLastServerSeq()).toBe(0);
+    });
+
+    // #12709: the device must be asked which side to keep, so the cursor that
+    // tells a return from a first join has to survive the other account.
+    describe('return to an earlier account', () => {
+      const otherAccount = {
+        baseUrl: BASE_URL,
+        accessToken: createToken({ userId: 8 }),
+      };
+
+      it.each([
+        ['the same token', { baseUrl: BASE_URL, accessToken: oldToken }],
+        ['a new token', { baseUrl: BASE_URL, accessToken: newToken }],
+      ])('is reported with %s until the account is synced', async (_label, cfg) => {
+        const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+        await provider.setLastServerSeq(42);
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+        await provider.setPrivateCfg(otherAccount);
+        await provider.setLastServerSeq(5);
+
+        await provider.setPrivateCfg(cfg);
+        // Reading the cursor must not end the switch.
+        expect(await provider.getLastServerSeq()).toBe(42);
+        expect(await provider.isReturnToEarlierAccount()).toBe(true);
+
+        await provider.setLastServerSeq(43);
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+      });
+
+      it('is reported for the same user id on another server', async () => {
+        const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+        await provider.setLastServerSeq(42);
+        await provider.setPrivateCfg({
+          baseUrl: 'https://other.example.com',
+          accessToken: newToken,
+        });
+        await provider.setLastServerSeq(5);
+
+        await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: oldToken });
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(true);
+      });
+
+      it('is reported when only a released version stored the cursor', async () => {
+        const { provider, stored } = buildWithStore(otherAccount);
+        stored.set(releasedKey(oldToken), 42);
+        stored.set(releasedKey(otherAccount.accessToken), 5);
+
+        await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: oldToken });
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(true);
+      });
+
+      it('is not reported when the account is joined for the first time', async () => {
+        const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+        await provider.setLastServerSeq(42);
+
+        await provider.setPrivateCfg(otherAccount);
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+        expect(await provider.isOtherAccountThanLastSynced()).toBe(true);
+        await provider.setLastServerSeq(1);
+        expect(await provider.isOtherAccountThanLastSynced()).toBe(false);
+      });
+
+      it('is not reported when one token is used on two addresses of a server', async () => {
+        const home = { baseUrl: 'http://192.168.0.2:1900', accessToken: oldToken };
+        const away = { baseUrl: BASE_URL, accessToken: oldToken };
+        const { provider } = buildWithStore(home);
+        await provider.setLastServerSeq(42);
+        await provider.setPrivateCfg(away);
+        await provider.setLastServerSeq(43);
+
+        await provider.setPrivateCfg(home);
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+      });
+    });
+
+    it('keeps the cursor when another account was entered but never synced', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+      await provider.setPrivateCfg({
+        baseUrl: BASE_URL,
+        accessToken: createToken({ userId: 8 }),
+      });
+      expect(await provider.getLastServerSeq()).toBe(0);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('takes over the cursor of a released version and keeps it readable there', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+
+      expect(stored.get(releasedKey(oldToken))).toBe(42);
+      expect([...stored.values()]).toEqual([42, 42]);
+    });
+
+    it('takes it over when the new token is saved before any sync ran', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('takes it over when rejected credentials are cleared before any sync ran', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+
+      await provider.clearAuthCredentials();
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('writes every new cursor where a released version reads it', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+
+      await provider.setLastServerSeq(42);
+      expect(stored.get(releasedKey(oldToken))).toBe(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+      await provider.getLastServerSeq();
+      expect(stored.get(releasedKey(newToken))).toBe(42);
+    });
+
+    it.each([
+      ['ahead, after going back to a released version', 50, 50],
+      ['behind, left over from an earlier sign-in', 5, 42],
+    ])(
+      'continues at the higher cursor when the token entry is %s',
+      async (_l, seq, expected) => {
+        const { provider, stored } = buildWithStore({
+          baseUrl: BASE_URL,
+          accessToken: oldToken,
+        });
+        await provider.setLastServerSeq(42);
+        stored.set(releasedKey(oldToken), seq);
+        provider.invalidateCredentialCache();
+
+        expect(await provider.getLastServerSeq()).toBe(expected);
+        expect(stored.get(releasedKey(oldToken))).toBe(expected);
+      },
+    );
+
+    it('keeps the cursor when signing out other devices', async () => {
+      const { provider, fetchMock, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+      fetchMock.mockResolvedValue(okResponse({ token: newToken }));
+
+      await provider.signOutAllOtherDevices();
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+      expect(stored.has(releasedKey(oldToken))).toBe(false);
+      expect(stored.get(releasedKey(newToken))).toBe(42);
+    });
+
+    it('starts at 0 after deleteAllData, also right after the update', async () => {
+      const { provider, fetchMock, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+      fetchMock.mockResolvedValue(okResponse({ success: true }));
+
+      await provider.deleteAllData();
+      expect(stored.size).toBe(0);
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(0);
+    });
+
+    it.each([
+      ['no payload', 'opaque-token'],
+      ['a payload that is no JSON', 'a.b.c'],
+      ['no user id', createToken({ email: 'a@example.com' })],
+    ])('keys the cursor on the token when it has %s', async (_label, accessToken) => {
+      const { provider, stored } = buildWithStore({ baseUrl: BASE_URL, accessToken });
+
+      await provider.setLastServerSeq(42);
+
+      expect([...stored.entries()]).toEqual([[releasedKey(accessToken), 42]]);
     });
   });
 
@@ -1965,6 +2620,60 @@ describe('SuperSyncProvider', () => {
     });
 
     /**
+     * #10219: on Android, CapacitorHttp rejects with an `Error` whose `.code` is
+     * the Java exception class (`SSLHandshakeException`, …) and whose name is
+     * plain "Error". The class name is the only safe detail that tells a
+     * certificate failure from anything else, so it must reach the log and the
+     * message; the hostname in `.message` must still not.
+     */
+    it('keeps the native error code of a foreign native error (Android exception class)', async () => {
+      const ctx = buildProvider({ isNativePlatform: true });
+      const { logger, spy } = createLoggerSpy();
+      ctx.deps.logger = logger;
+      ctx.cfgStore.load.mockResolvedValue(testConfig);
+      const androidError = Object.assign(
+        new Error('Trust anchor for certification path not found: sync.example.com'),
+        { code: 'SSLHandshakeException' },
+      );
+      ctx.nativeHttpExecutor.mockRejectedValue(androidError);
+
+      let caught: Error | undefined;
+      try {
+        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught?.message).toBe(
+        'SuperSync native request failed: SSLHandshakeException',
+      );
+      expect(JSON.stringify(spy.error.mock.calls)).toContain(
+        '"errorCode":"SSLHandshakeException"',
+      );
+      expect(JSON.stringify(spy.error.mock.calls)).not.toContain('sync.example.com');
+      expect(caught!.message).not.toContain('sync.example.com');
+    });
+
+    it('ignores a native error code that is not a plain identifier', async () => {
+      const ctx = buildProvider({ isNativePlatform: true });
+      const { logger, spy } = createLoggerSpy();
+      ctx.deps.logger = logger;
+      ctx.cfgStore.load.mockResolvedValue(testConfig);
+      const oddError = Object.assign(new Error('boom'), {
+        code: 'refused by sync.example.com',
+      });
+      ctx.nativeHttpExecutor.mockRejectedValue(oddError);
+
+      let caught: Error | undefined;
+      try {
+        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught?.message).toBe('SuperSync native request failed: Error');
+      expect(JSON.stringify(spy.error.mock.calls)).not.toContain('sync.example.com');
+    });
+
+    /**
      * Regression: an earlier version of `_handleNativeRequestError`
      * used `error.message.startsWith('HTTP ')` to detect our own
      * thrown HTTP errors. That heuristic would have let a foreign
@@ -2163,7 +2872,7 @@ describe('SuperSyncProvider', () => {
      */
     it('captures no task id / title / token in logger meta or thrown Error.message', async () => {
       const sensitive =
-        '{"taskId":"abc","title":"secret task title","accessToken":"leak"}';
+        '{"error":"Token expired","taskId":"abc","title":"secret task title","accessToken":"leak"}';
       const { logger, spy } = createLoggerSpy();
       const ctx = buildProvider();
       ctx.deps.logger = logger;

@@ -237,6 +237,13 @@ describeWithDb('Clean-slate upload atomicity (PostgreSQL)', () => {
     'rejects deleted restore targets (prior sequence: %i, replacement: %s)',
     async (initialSeq, uploadReplacement) => {
       const service = new SyncService();
+      if (initialSeq > 0) {
+        // The replay budget counts from the first retained op, so keep one at seq 1.
+        const [first] = await service.uploadOps(TEST_USER_ID, CLIENT_ID, [
+          makeOp({ id: 'restore-reset-first', entityId: 'first-task' }),
+        ]);
+        expect(first.serverSeq).toBe(1);
+      }
       await prisma.userSyncState.update({
         where: { userId: TEST_USER_ID },
         data: { lastSeq: initialSeq },

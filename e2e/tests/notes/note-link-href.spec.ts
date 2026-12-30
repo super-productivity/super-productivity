@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Both note renderers resolve a link target through the same helper
@@ -63,6 +64,7 @@ test.describe('note link hrefs', () => {
     const lockBtn = page
       .locator('.mat-mdc-menu-content button')
       .filter({ has: page.locator('mat-icon:has-text("lock_open")') });
+    await waitForMenuSettled(page);
     await lockBtn.click();
 
     const wwwAnchor = note.locator(`a:has-text("${unique}-www")`);

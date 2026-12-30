@@ -1,5 +1,6 @@
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { stringToMs } from '../ui/duration/string-to-ms.pipe';
+import { isImeKeyEvent } from './is-ime-key-event';
 
 export const adjustToLiveFormlyForm = (
   items: FormlyFieldConfig[],
@@ -18,12 +19,12 @@ export const adjustToLiveFormlyForm = (
     // `updateOn: 'blur'` is load-bearing, not a nicety. formly runs with
     // `extras: { immutable: true }` (formly-config.module.ts), so a new `[model]`
     // object identity replaces the root field config and formly re-creates every
-    // rendered field. `ConfigFormComponent` binds `[model]="cfg()"` and the store
-    // returns a fresh object per update, so committing per keystroke destroys the
-    // focused element mid-edit — losing any state the browser keeps on the node
-    // itself. For `time` that ate the first digit of every hour typed (#9548).
-    // The general fix is for the config form to ignore an incoming `cfg` that
-    // deep-equals what it just emitted; until then, input-like types opt in here.
+    // rendered field. The store returns a fresh object per update, so committing
+    // per keystroke destroyed the focused element mid-edit — losing any state the
+    // browser keeps on the node itself. For `time` that ate the first digit of
+    // every hour typed (#9548). `ConfigFormComponent` now keeps its model when
+    // the section comes back unchanged (#8447), but replaces it when the reducer
+    // normalizes a value, so input-like types still opt in here.
     //
     // The cost is not always visible state loss. `image-input` is a plain text
     // input used for the project/tag background image, and the settings dialog
@@ -45,6 +46,7 @@ export const adjustToLiveFormlyForm = (
         templateOptions: {
           ...item.templateOptions,
           keydown: (field: FormlyFieldConfig, event: KeyboardEvent) => {
+            if (isImeKeyEvent(event)) return;
             const target = event.target as HTMLInputElement | HTMLTextAreaElement | null;
             if (event.key === 'Enter' && target?.tagName !== 'TEXTAREA') {
               event.preventDefault();

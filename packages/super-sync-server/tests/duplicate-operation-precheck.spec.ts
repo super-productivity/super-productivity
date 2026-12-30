@@ -498,10 +498,12 @@ describe('Duplicate Operation Pre-check', () => {
       expect(tx.userSyncState.update).toHaveBeenNthCalledWith(1, {
         where: { userId: 1 },
         data: { lastSeq: { increment: 1 } },
+        select: { lastSeq: true },
       });
       expect(tx.userSyncState.update).toHaveBeenNthCalledWith(2, {
         where: { userId: 1 },
         data: { lastSeq: { decrement: 1 } },
+        select: { userId: true },
       });
       expect(tx.syncDevice.upsert).not.toHaveBeenCalled();
       expect(prisma.syncDevice.upsert).toHaveBeenCalled();
@@ -576,6 +578,7 @@ describe('Duplicate Operation Pre-check', () => {
       expect(tx.userSyncState.update).toHaveBeenNthCalledWith(2, {
         where: { userId: 1 },
         data: { lastSeq: { decrement: 1 } },
+        select: { userId: true },
       });
       expect(tx.syncDevice.upsert).not.toHaveBeenCalled();
       expect(prisma.syncDevice.upsert).toHaveBeenCalled();

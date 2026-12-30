@@ -15,6 +15,7 @@ let mockIsMinimizeToTray = false;
 let mockEnsureIndicator = false;
 let mockIsMac = false;
 let mockWasMaximizedBeforeHide = false;
+let mockWasFullScreen = false;
 
 const installMocks = () => {
   Module._load = function patchedLoad(request, parent, isMain) {
@@ -32,6 +33,9 @@ const installMocks = () => {
           mockWasMaximizedBeforeHide = value;
         },
       };
+    }
+    if (request === './window-full-screen-state') {
+      return { getWasFullScreen: () => mockWasFullScreen };
     }
     if (request === './task-widget/task-widget') {
       return {
@@ -74,11 +78,16 @@ const makeWin = (state) => {
   const calls = [];
   const win = {
     calls,
-    _state: { maximized: false, ...state },
+    _state: { maximized: false, fullScreen: false, ...state },
     isVisible: () => win._state.visible,
     isMinimized: () => win._state.minimized,
     isFocused: () => win._state.focused,
     isMaximized: () => win._state.maximized,
+    isFullScreen: () => win._state.fullScreen,
+    setFullScreen: (flag) => {
+      calls.push(`setFullScreen(${flag})`);
+      win._state = { ...win._state, fullScreen: flag };
+    },
     isDestroyed: () => false,
     minimize: () => {
       calls.push('minimize');
@@ -93,7 +102,17 @@ const makeWin = (state) => {
       calls.push('restore');
       // Windows emits unmaximize synchronously, and main-window clears the saved flag.
       if (win._state.maximized) mockWasMaximizedBeforeHide = false;
-      win._state = { ...win._state, maximized: false, minimized: false };
+      // X11 restore() also leaves full screen; on an on-screen window that
+      // clears the saved flag the same way.
+      if (win._state.fullScreen && win._state.visible && !win._state.minimized) {
+        mockWasFullScreen = false;
+      }
+      win._state = {
+        ...win._state,
+        maximized: false,
+        fullScreen: false,
+        minimized: false,
+      };
     },
     show: () => {
       calls.push('show');
@@ -119,6 +138,7 @@ test.beforeEach(() => {
   mockEnsureIndicator = false;
   mockIsMac = false;
   mockWasMaximizedBeforeHide = false;
+  mockWasFullScreen = false;
   Date.now = () => mockNow;
 });
 
@@ -262,6 +282,70 @@ test('showOrFocus preserves a hidden maximized window when restore clears the sa
   assert.equal(win.isMaximized(), true);
 });
 
+test('showOrFocus re-enters full screen after re-maximizing a hidden window', () => {
+  // A --start-minimized window skipped full screen at creation, and hide()
+  // can drop it on some platforms; the saved flag brings it back.
+  mockWasMaximizedBeforeHide = true;
+  mockWasFullScreen = true;
+  const { showOrFocus } = loadModule();
+  const win = makeWin({ visible: false, minimized: false, focused: false });
+
+  showOrFocus(win);
+
+  assert.deepEqual(win.calls, ['restore', 'show', 'maximize', 'setFullScreen(true)']);
+  assert.equal(win.isFullScreen(), true);
+});
+
+test('showOrFocus does not restore a visible full-screen window out of full screen', () => {
+  mockWasMaximizedBeforeHide = true;
+  mockWasFullScreen = true;
+  const { showOrFocus } = loadModule();
+  const win = makeWin({
+    visible: true,
+    minimized: false,
+    focused: false,
+    fullScreen: true,
+  });
+
+  showOrFocus(win);
+
+  // No restore() (it would leave full screen) and no maximize() (it leaves
+  // full screen on X11).
+  assert.deepEqual(win.calls, ['show']);
+  assert.equal(win.isFullScreen(), true);
+});
+
+test('showOrFocus re-enters full screen for a minimized full-screen window', () => {
+  mockWasFullScreen = true;
+  const { showOrFocus } = loadModule();
+  const win = makeWin({
+    visible: true,
+    minimized: true,
+    focused: false,
+    fullScreen: true,
+  });
+
+  showOrFocus(win);
+
+  assert.deepEqual(win.calls, ['restore', 'show', 'setFullScreen(true)']);
+  assert.equal(win.isFullScreen(), true);
+});
+
+test('showOrFocus leaves a window that is already full screen alone', () => {
+  mockWasFullScreen = true;
+  const { showOrFocus } = loadModule();
+  const win = makeWin({
+    visible: true,
+    minimized: false,
+    focused: false,
+    fullScreen: true,
+  });
+
+  showOrFocus(win);
+
+  assert.ok(!win.calls.includes('setFullScreen(true)'));
+});
+
 test('showOrFocus restores a minimized maximized window even when visibility is stale', () => {
   mockWasMaximizedBeforeHide = true;
   const { showOrFocus } = loadModule();
@@ -299,4 +383,120 @@ test('on macOS the window hides (dock icon stays), never minimizes', () => {
   toggleWindowVisibility(win);
 
   assert.deepEqual(win.calls, ['hide']);
+});
+
+const withPlatform = (platform, fn) => {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: platform });
+  try {
+    fn();
+  } finally {
+    Object.defineProperty(process, 'platform', original);
+  }
+};
+
+// Windows blocks SetForegroundWindow for background apps; extend the base mock
+// with the APIs the reminder raise path uses.
+const makeReminderWin = (state) => {
+  const win = makeWin(state);
+  const listeners = {};
+  win.showInactive = () => {
+    win.calls.push('showInactive');
+    win._state = { ...win._state, visible: true, minimized: false };
+  };
+  win.moveTop = () => win.calls.push('moveTop');
+  win.setAlwaysOnTop = (flag) => win.calls.push(`setAlwaysOnTop:${flag}`);
+  win.flashFrame = (flag) => win.calls.push(`flashFrame:${flag}`);
+  win.once = (event, cb) => {
+    listeners[event] = cb;
+  };
+  win.emit = (event) => listeners[event]?.();
+  win.webContents = { isDestroyed: () => false, focus: () => win.calls.push('wc.focus') };
+  return win;
+};
+
+test('raiseForReminder on win32 raises a minimized window without focusing it and flashes until focused (#10410)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { raiseForReminder } = loadModule();
+  const win = makeReminderWin({ visible: true, minimized: true, focused: false });
+
+  withPlatform('win32', () => raiseForReminder(win));
+  t.mock.timers.tick(1000);
+
+  assert.deepEqual(win.calls, [
+    'restore',
+    'showInactive',
+    'setAlwaysOnTop:true',
+    'moveTop',
+    'setAlwaysOnTop:false',
+    'flashFrame:true',
+  ]);
+
+  win.emit('focus');
+  assert.equal(win.calls.at(-1), 'flashFrame:false');
+});
+
+test('raiseForReminder on win32 shows a hidden window inactive', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { raiseForReminder } = loadModule();
+  const win = makeReminderWin({ visible: false, minimized: false, focused: false });
+
+  withPlatform('win32', () => raiseForReminder(win));
+  t.mock.timers.tick(1000);
+
+  assert.ok(win.calls.includes('showInactive'));
+  assert.ok(!win.calls.includes('show'), 'show() would activate the window');
+  assert.ok(!win.calls.includes('focus'));
+  assert.ok(!win.calls.includes('wc.focus'));
+});
+
+test('raiseForReminder on win32 keeps a maximized window maximized without restore/maximize', () => {
+  const { raiseForReminder } = loadModule();
+  mockWasMaximizedBeforeHide = true;
+  const win = makeReminderWin({
+    visible: true,
+    minimized: false,
+    focused: false,
+    maximized: true,
+  });
+
+  withPlatform('win32', () => raiseForReminder(win));
+
+  assert.ok(!win.calls.includes('restore'));
+  assert.ok(!win.calls.includes('maximize'));
+});
+
+test('raiseForReminder on win32 restores a minimized maximized window without re-maximizing', () => {
+  const { raiseForReminder } = loadModule();
+  mockWasMaximizedBeforeHide = true;
+  const win = makeReminderWin({ visible: false, minimized: true, focused: false });
+
+  withPlatform('win32', () => raiseForReminder(win));
+
+  // SC_RESTORE brings an iconic window back to its pre-minimize (maximized) state.
+  assert.equal(win.calls[0], 'restore');
+  assert.ok(!win.calls.includes('maximize'));
+  assert.ok(!win.calls.includes('focus'));
+});
+
+test('raiseForReminder on win32 does not flash when the window already has focus', () => {
+  const { raiseForReminder } = loadModule();
+  const win = makeReminderWin({ visible: true, minimized: false, focused: true });
+
+  withPlatform('win32', () => raiseForReminder(win));
+
+  assert.ok(!win.calls.includes('flashFrame:true'));
+});
+
+test('raiseForReminder on other platforms keeps plain showOrFocus behavior', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { raiseForReminder } = loadModule();
+  for (const platform of ['linux', 'darwin']) {
+    const win = makeReminderWin({ visible: false, minimized: true, focused: false });
+
+    withPlatform(platform, () => raiseForReminder(win));
+    t.mock.timers.tick(60);
+
+    assert.deepEqual(win.calls, ['restore', 'show', 'focus', 'wc.focus'], platform);
+  }
 });

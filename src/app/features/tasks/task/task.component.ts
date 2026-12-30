@@ -11,12 +11,16 @@ import {
   inject,
   input,
   OnDestroy,
+  Signal,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { TaskService } from '../task.service';
+import { NestedTaskService } from '../nested-task.service';
+import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
+import { VIEW_TASK_LIST } from '../view-task-list.token';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
 import { isMultiSelectModifierEvent } from '../../../util/is-multi-select-modifier-event';
@@ -25,6 +29,7 @@ import { first } from 'rxjs/operators';
 import {
   HideSubTasksMode,
   SubmitTrigger,
+  Task,
   TaskCopy,
   TaskDetailTargetPanel,
   TaskWithSubTasks,
@@ -39,6 +44,7 @@ import {
   ChecklistProgress,
   getChecklistProgress,
 } from '../../markdown-checklist/get-checklist-progress';
+import { getSubTaskProgress } from '../util/get-sub-task-progress';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DoneToggleComponent } from '../../../ui/done-toggle/done-toggle.component';
 import { SwipeBlockComponent } from '../../../ui/swipe-block/swipe-block.component';
@@ -82,6 +88,7 @@ import {
   KeyboardConfig,
   keyboardConfigOrEmpty,
 } from '@sp/keyboard-config';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { DialogScheduleTaskComponent } from '../../planner/dialog-schedule-task/dialog-schedule-task.component';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { PlannerService } from '../../planner/planner.service';
@@ -91,6 +98,10 @@ import { isDeadlineApproaching as isDeadlineApproachingFn } from '../util/is-dea
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../issue/issue.const';
+import {
+  getTaskDeleteConfirmData,
+  isTaskDeleteConfirmRequired,
+} from '../util/get-task-delete-confirm';
 import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton, MatMiniFabButton } from '@angular/material/button';
@@ -101,10 +112,13 @@ import { TaskListComponent } from '../task-list/task-list.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
 import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
+import { DateHasOtherYearPipe } from '../../../ui/pipes/date-has-other-year.pipe';
 import { LocaleDatePipe } from '../../../ui/pipes/locale-date.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SubTaskTotalTimeSpentPipe } from '../pipes/sub-task-total-time-spent.pipe';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { TagToggleMenuListComponent } from '../../tag/tag-toggle-menu-list/tag-toggle-menu-list.component';
 import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -124,6 +138,16 @@ import {
 } from '../add-subtask-input/add-subtask-input.component';
 import { AddSubtaskInputService } from '../add-subtask-input/add-subtask-input.service';
 import { getSubTaskTimeLeftForDisplay } from '../util/get-sub-task-time-left-for-display';
+import {
+  getScheduledDateColor,
+  readClockUntilDue,
+} from '../util/get-scheduled-date-color';
+import { isWontDoTask } from '../util/is-wont-do-task';
+import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state.service';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
+
+// Outside a view: tag-list hides the open context's tag, as before.
+const NO_VIEW_TAGS_TO_HIDE = signal<string[] | undefined>(undefined).asReadonly();
 
 const isInteractiveTarget = (target: EventTarget | null): boolean =>
   target instanceof Element &&
@@ -145,7 +169,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     '[class.isSelected]': 'isSelected()',
     '[class.isMultiSelected]': 'isMultiSelected()',
     '[class.isTouchSelectionMode]': 'isTouchSelectionMode()',
-    '[class.hasNoSubTasks]': 'task().subTaskIds.length === 0',
+    '[class.hasNoSubTasks]': '!hasChildTasks()',
     '[class.isDragReady]': 'isDragReady()',
     '[class.isOverdue]': 'isOverdue()',
     '(contextmenu)': 'onHostContextMenu($event)',
@@ -153,6 +177,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     '(click)': 'onHostClick($event)',
   },
   imports: [
+    ProjectTitlePipe,
     MatIcon,
     MatMenuTrigger,
     MatIconButton,
@@ -168,6 +193,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     MatMenuItem,
     MsToStringPipe,
     LocalDateStrPipe,
+    DateHasOtherYearPipe,
     TranslatePipe,
     MatTooltip,
     SubTaskTotalTimeSpentPipe,
@@ -182,6 +208,8 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
 })
 export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _taskService = inject(TaskService);
+  private readonly _nestedTaskService = inject(NestedTaskService);
+  private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _location = inject(Location);
@@ -202,6 +230,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
+  private readonly _issueSyncState = inject(IssueSyncStateService);
+  /** The row this one sits in: for a nested subtask, that of its middle task. */
+  private readonly _parentRow: TaskComponent | null = inject(TaskComponent, {
+    optional: true,
+    skipSelf: true,
+  });
 
   readonly workContextService = inject(WorkContextService);
   readonly layoutService = inject(LayoutService);
@@ -215,6 +249,20 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   // Use shared signals from services to avoid creating 600+ subscriptions on initial render
   isCurrent = computed(() => this._taskService.currentTaskId() === this.task().id);
+  isWontDo = computed(() => isWontDoTask(this.task()));
+  // On touch the done box of the task being tracked pauses it, as the hover
+  // button does with a mouse (#10122). Every other done box completes its task.
+  // The task menu then offers "Mark as completed" (keep its condition in step).
+  isTouchPauseToggle = computed(() => {
+    const t = this.task();
+    return (
+      this.isCurrent() &&
+      isTouchActive() &&
+      this._taskService.isTimeTrackingEnabled() &&
+      !t.isDone &&
+      !t.subTasks?.length
+    );
+  });
   isSelected = computed(() => this._taskService.selectedTaskId() === this.task().id);
   // Part of the transient multi-selection (modifier click, Shift+Arrow, X,
   // Ctrl/Cmd+A, touch tap in selection mode).
@@ -257,7 +305,16 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     return 'chat';
   });
 
-  isTodayListActive = computed(() => this.workContextService.isTodayListSignal());
+  // In a view (`VIEW_TASK_LIST`), the active context is a stale leftover from
+  // the last list opened: rows then act as in any non-Today list.
+  private readonly _viewTaskList = inject(VIEW_TASK_LIST, { optional: true });
+  readonly isInView = !!this._viewTaskList;
+  // The host's signal itself: no extra computed per row (hot path).
+  readonly viewTagsToHide: Signal<string[] | undefined> =
+    this._viewTaskList?.tagsToHide ?? NO_VIEW_TAGS_TO_HIDE;
+  isTodayListActive = computed(
+    () => !this._viewTaskList && this.workContextService.isTodayListSignal(),
+  );
   taskIdWithPrefix = computed(() => 't-' + this.task().id);
   isRepeatTaskCreatedToday = computed(
     () => !!(this.task().repeatCfgId && this._dateService.isToday(this.task().created)),
@@ -289,6 +346,25 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       (t.dueDay && t.dueDay === todayStr)
     );
   });
+  scheduledDateColor = computed(() => {
+    const task = this.task();
+    if (task.isDone || this.isCurrent() || (!task.dueDay && !task.dueWithTime)) {
+      return '';
+    }
+    return getScheduledDateColor(
+      task,
+      this.globalTrackingIntervalService.todayDateStr(),
+      this._dateService.getStartOfNextDayDiffMs(),
+      // Only timed tasks not yet due depend on the clock, with no per-row subscription.
+      task.dueWithTime
+        ? readClockUntilDue(
+            this.globalTrackingIntervalService.clockTimestamp,
+            this.globalTrackingIntervalService.clockMinute,
+            task.dueWithTime,
+          )
+        : 0,
+    );
+  });
   hasTimeConflict = computed(() => {
     const task = this.task();
     return (
@@ -313,15 +389,60 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     return (t.timeEstimate && (t.timeSpent / t.timeEstimate) * 100) || 0;
   });
 
-  // Derived from the pair rather than rounded on its own — see the helper's doc. #9190
-  subTaskTimeLeft = computed<number>(() =>
-    getSubTaskTimeLeftForDisplay(this.task().subTasks),
+  // Display-only nested children of a middle task (a subtask other subtasks show
+  // under). Only a subtask can be one, so top-level rows never read the index.
+  readonly nestedSubTasks = computed<readonly Task[] | null>(() => {
+    const t = this.task();
+    const nested = t.parentId ? this._nestedTaskService.childrenById()[t.id] : undefined;
+    const view = this._viewTaskList;
+    if (!nested || !view) {
+      return nested ?? null;
+    }
+    // A view lists a matching middle task and its children as rows of their own.
+    const folded = view.isRow(t.id) ? [] : nested.filter((sub) => !view.isRow(sub.id));
+    return folded.length ? folded : null;
+  });
+
+  // Rows rendered below this task: its stored subtasks or its nested children.
+  // Never dispatched: delete, duplicate and estimate keep using `task()`.
+  readonly childTasks = computed<readonly Task[]>(() => {
+    const t = this.task();
+    return t.subTasks?.length ? t.subTasks : (this.nestedSubTasks() ?? t.subTasks ?? []);
+  });
+
+  readonly hasChildTasks = computed(() => this.childTasks().length > 0);
+
+  // Tasks summed for the parent-style time display. A stored parent's own time is
+  // already the sum of its subtasks; a middle task adds its own to its children's.
+  readonly sumTasks = computed<Task[]>(() => {
+    const t = this.task();
+    const nested = t.subTasks?.length ? null : this.nestedSubTasks();
+    return nested ? [t, ...nested] : t.subTasks;
+  });
+
+  // A middle task without time of its own still shows its children's total.
+  readonly hasNoTimeSpentOrEstimate = computed(
+    () =>
+      ![this.task(), ...(this.nestedSubTasks() ?? [])].some(
+        (t) => t.timeSpent || t.timeEstimate,
+      ),
   );
+
+  // Derived from the pair rather than rounded on its own — see the helper's doc. #9190
+  subTaskTimeLeft = computed<number>(() => getSubTaskTimeLeftForDisplay(this.sumTasks()));
 
   // Checklist progress derived from markdown checklist in task notes (null = no checklist)
   checklistProgress = computed<ChecklistProgress | null>(() =>
     getChecklistProgress(this.task().notes),
   );
+
+  // Done/total badge on the toggle while sub tasks are collapsed (null = not shown). #7057
+  subTaskProgress = computed<ChecklistProgress | null>(() => {
+    const t = this.task();
+    return t._hideSubTasksMode === HideSubTasksMode.HideAll
+      ? getSubTaskProgress(this.childTasks())
+      : null;
+  });
 
   isShowRemoveFromToday = computed(() => {
     return (
@@ -364,7 +485,6 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   isDragOver: boolean = false;
   isDragReady = signal(false);
   private _dragReadyTimeout: number | undefined;
-  private _doneAnimationTimeout: number | undefined;
   private _touchListenerCleanups: (() => void)[] = [];
   ShowSubTasksMode: typeof HideSubTasksMode = HideSubTasksMode;
   isFirstLineHover: boolean = false;
@@ -392,23 +512,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       return;
     }
 
-    window.setTimeout(() => {
-      // Consume the request so it isn't replayed (stealing focus) the next time
-      // this row is re-created with the same id, e.g. navigating away and back.
-      this._addSubtaskInputService.consume();
-      // Focus is still on the originating task here (the input isn't shown yet),
-      // so capture it now — once the input is focused, the parent row claims it.
-      this._subtaskInputOriginTaskId =
-        this._taskFocusService.focusedTaskId() ??
-        this._taskFocusService.lastFocusedTaskComponent()?.task().id ??
-        this.task().id;
-      const currentTask = this.task();
-      if (currentTask._hideSubTasksMode === HideSubTasksMode.HideAll) {
-        this._taskService.showSubTasks(currentTask.id);
-      }
-      this.isAddSubtaskInputVisible.set(true);
-      window.setTimeout(() => this.addSubtaskInput()?.focus());
-    });
+    window.setTimeout(() => this._openSubtaskInput());
   });
 
   // Lazy-loaded project list - only fetched when project menu opens
@@ -430,15 +534,24 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   isProjectMenuLoaded = signal(false);
 
-  private _parentTitleEffect = effect((onCleanup) => {
+  // A nested child shown on its own (e.g. in Today) names its middle task, the
+  // parent it shows under everywhere else, not the stored parent.
+  private readonly _displayParentId = computed(() => {
     const t = this.task();
-    const isInSubTaskList = this.isInSubTaskList();
-    if (!t.parentId || isInSubTaskList) {
+    if (!t.parentId || this.isInSubTaskList()) {
+      return null;
+    }
+    return this._nestedTaskService.targetById()[t.id] ?? t.parentId;
+  });
+
+  private _parentTitleEffect = effect((onCleanup) => {
+    const parentId = this._displayParentId();
+    if (!parentId) {
       this._parentTaskTitle.set(null);
       return;
     }
     // Only subscribe when this task has a parentId and is NOT in a subtask list
-    const sub = this._taskService.getByIdLive$(t.parentId).subscribe((parent) => {
+    const sub = this._taskService.getByIdLive$(parentId).subscribe((parent) => {
       this._parentTaskTitle.set(parent?.title ?? null);
     });
     onCleanup(() => sub.unsubscribe());
@@ -501,7 +614,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     if (
       !isMultiSelectModifierEvent(ev) &&
       this._multiSelect.isActive() &&
-      !this._multiSelect.isTouchSelectionMode()
+      !this._multiSelect.isTouchSelectionMode() &&
+      !(
+        this._multiSelect.has(this.task().id) &&
+        !this.task().parentId &&
+        this._multiSelect.count() > 1
+      )
     ) {
       this._multiSelect.clear();
     }
@@ -519,6 +637,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       return;
     }
     const isModifierClick = isMultiSelectModifierEvent(ev);
+    // Defer clearing a selected parent until click so CDK can start a group drag.
+    if (!isModifierClick && !this._multiSelect.isTouchSelectionMode())
+      this._multiSelect.clear();
     const isTouchTap = !isModifierClick && this._multiSelect.isTouchSelectionMode();
     if (
       (!isModifierClick && !isTouchTap) ||
@@ -633,6 +754,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy(): void {
+    if (this._taskFocusService.lastFocusedTaskComponent() === this) {
+      this._taskFocusService.lastFocusedTaskComponent.set(null);
+    }
     // Possibly no longer rendered (checked after the DOM settles, since rows
     // re-mount when they change lists and the detail panel renders copies).
     this._multiSelect.removeWhenUnrendered(
@@ -641,7 +765,6 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     );
     window.clearTimeout(this._doubleClickTimeout);
     window.clearTimeout(this._dragReadyTimeout);
-    window.clearTimeout(this._doneAnimationTimeout);
     this._touchListenerCleanups.forEach((fn) => fn());
     this._moveToProjectListSub?.unsubscribe();
   }
@@ -697,13 +820,17 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const day = getDbDateStr(dayDate);
     const task = this.task();
     if (task.dueWithTime) {
-      const newDate = combineDateAndTime(dayDate, new Date(task.dueWithTime));
+      const newDate = combineDateAndTime(
+        dayDate,
+        new Date(task.dueWithTime),
+        this._dateService.getStartOfNextDayDiffMs(),
+      );
       const remindCfg = task.reminderId
         ? millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt)
         : (this._configService.cfg()?.reminder.defaultTaskRemindOption ??
           DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!);
 
-      this._taskService.scheduleTask(task, newDate.getTime(), remindCfg, false);
+      this._taskSchedulingService.scheduleTask(task, newDate.getTime(), remindCfg, false);
       this._snackService.open({
         type: 'SUCCESS',
         msg: T.F.PLANNER.S.TASK_PLANNED_FOR,
@@ -729,6 +856,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   async editTaskRepeatCfg(): Promise<void> {
     const { DialogEditTaskRepeatCfgComponent } =
+      // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
       await import('../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component');
     this._matDialog
       .open(DialogEditTaskRepeatCfgComponent, {
@@ -750,14 +878,17 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const isConfirmBeforeTaskDelete =
       this._configService.cfg()?.tasks?.isConfirmBeforeDelete ?? true;
 
-    if (isConfirmBeforeTaskDelete) {
+    const isNoLongerListed = this._issueSyncState.isMissing(this.task().id);
+    if (
+      isTaskDeleteConfirmRequired(
+        this.task(),
+        isConfirmBeforeTaskDelete,
+        isNoLongerListed,
+      )
+    ) {
       this._matDialog
         .open(DialogConfirmComponent, {
-          data: {
-            okTxt: T.F.TASK.D_CONFIRM_DELETE.OK,
-            message: T.F.TASK.D_CONFIRM_DELETE.MSG,
-            translateParams: { title: this.task().title },
-          },
+          data: getTaskDeleteConfirmData(this.task(), undefined, isNoLongerListed),
         })
         .afterClosed()
         .pipe(takeUntilDestroyed(this._destroyRef))
@@ -803,41 +934,95 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     move: (id: string, parentId: string | undefined, isBacklog: boolean) => void,
   ): void {
     const t = this.task();
-    // Top-level done tasks in the main list are ordered by completion date, so
-    // a manual reorder can't take effect — skip it to avoid emitting a spurious
-    // taskIds-reorder op that would sync to other devices. Done subtasks and
-    // backlog tasks are not auto-sorted, so they stay reorderable.
-    if (t.isDone && !t.parentId && !this.isBacklog()) {
+    const isInSubTaskList = this.isInSubTaskList();
+    // Done tasks in the main list are ordered by completion date, so a manual
+    // reorder can't take effect — skip it to avoid emitting a spurious
+    // taskIds-reorder op that would sync to other devices. Done subtasks under
+    // their parent and backlog tasks are not auto-sorted, so they stay
+    // reorderable.
+    if (t.isDone && !isInSubTaskList && !this.isBacklog()) {
       return;
     }
-    move(t.id, t.parentId, this.isBacklog());
+    // A subtask shown on its own (e.g. in Today without its parent) moves within
+    // the list it's shown in, not among its hidden siblings.
+    move(t.id, isInSubTaskList ? t.parentId : undefined, this.isBacklog());
     // timeout required to let changes take place
     setTimeout(() => this.focusSelf());
     setTimeout(() => this.focusSelf(), 10);
   }
 
   moveTaskUp(): void {
+    if (this._moveViewRow('up') || this._moveInFamily('up')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveUp(id, parentId, isBacklog),
+      this._taskService.moveUp(id, parentId, isBacklog, this._elementRef.nativeElement),
     );
   }
 
   moveTaskDown(): void {
+    if (this._moveViewRow('down') || this._moveInFamily('down')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveDown(id, parentId, isBacklog),
+      this._taskService.moveDown(id, parentId, isBacklog, this._elementRef.nativeElement),
     );
   }
 
   moveTaskToTop(): void {
+    if (this._moveViewRow('top')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveToTop(id, parentId, isBacklog),
     );
   }
 
   moveTaskToBottom(): void {
+    if (this._moveViewRow('bottom')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveToBottom(id, parentId, isBacklog),
     );
+  }
+
+  /** A subtask moves among its displayed neighbours, then its family moves. */
+  private _moveInFamily(direction: 'up' | 'down'): boolean {
+    const result =
+      this.isInSubTaskList() &&
+      this._nestedTaskService.moveInDisplay(this.task().id, direction, {
+        origin: this._elementRef.nativeElement,
+        isBacklog: this.isBacklog(),
+        view: this._viewTaskList,
+      });
+    if (!result) {
+      return false;
+    }
+    if (result === 'MOVED') {
+      setTimeout(() => this.focusSelf());
+      setTimeout(() => this.focusSelf(), 10);
+    }
+    return true;
+  }
+
+  indentTask(): void {
+    this._nestedTaskService.indent(this.task().id, this._elementRef.nativeElement);
+  }
+
+  outdentTask(): void {
+    this._nestedTaskService.outdent(this.task().id, this._elementRef.nativeElement);
+  }
+
+  /**
+   * A view's own rows (subtasks shown on their own included) are ordered by
+   * the view, never by the stale active context. Nested subtasks keep their
+   * normal order within the parent.
+   */
+  private _moveViewRow(to: 'up' | 'down' | 'top' | 'bottom'): boolean {
+    const id = this.task().id;
+    if (!this._viewTaskList?.isRow(id)) {
+      return false;
+    }
+    // A row that moved into another section is leaving: the target section
+    // focuses its new row instead.
+    if (!this._viewTaskList.moveRow(id, to)) {
+      setTimeout(() => this.focusSelf());
+      setTimeout(() => this.focusSelf(), 10);
+    }
+    return true;
   }
 
   handleArrowUp(): void {
@@ -869,7 +1054,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   handleArrowLeft(): void {
     const t = this.task();
-    const hasSubTasks = t.subTasks && t.subTasks.length > 0;
+    const hasSubTasks = this.hasChildTasks();
 
     if (this.isSelected()) {
       this.hideDetailPanel();
@@ -892,7 +1077,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   handleArrowRight(): void {
     const t = this.task();
-    const hasSubTasks = t.subTasks && t.subTasks.length > 0;
+    const hasSubTasks = this.hasChildTasks();
 
     if (hasSubTasks && t._hideSubTasksMode !== undefined) {
       this._taskService.toggleSubTaskMode(t.id, false, false);
@@ -905,7 +1090,8 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   moveToBacklogWithFocus(): void {
     const t = this.task();
-    if (!t.projectId || t.parentId) {
+    // A view has no backlog of its own (and the active context is stale there).
+    if (!t.projectId || t.parentId || this._viewTaskList) {
       return;
     }
     // Gated on the ACTIVE context, like the context menu's move-to-backlog item
@@ -1017,9 +1203,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result?.action === 'DELETE') {
-        this._taskService.update(task.id, { notes: '' });
+        this._taskService.updateNotes(task, '');
       } else if (typeof result === 'string') {
-        this._taskService.update(task.id, { notes: result });
+        this._taskService.updateNotes(task, result);
       }
       this.focusSelf();
     });
@@ -1033,13 +1219,15 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   estimateTime(): void {
-    if (this.task().subTaskIds?.length > 0) {
+    // A board can list a parent without its open subtasks: those are rows there.
+    if (this.task().subTaskIds?.length || this.hasChildTasks()) {
       return;
     }
 
     this._matDialog
       .open(DialogTimeEstimateComponent, {
         data: { task: this.task() },
+        delayFocusTrap: false,
       })
       .afterClosed()
       .subscribe(() => this.focusSelf());
@@ -1048,7 +1236,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   addAttachment(): void {
     this._matDialog
       .open(DialogEditTaskAttachmentComponent, {
-        data: {},
+        data: { taskId: this.task().id },
       })
       .afterClosed()
       .subscribe((result) => {
@@ -1060,12 +1248,58 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   addSubTask(): void {
+    if (this.openNestedGroupDraft()) {
+      return;
+    }
     const task = this.task();
-    const parentId = task.parentId || task.id;
+    // On a subtask this adds a sibling; in a nested group, one in the same group.
+    // The middle task's row opens that input. If it isn't on screen (a collapsed
+    // family still shows its tracked task), the stored parent's row does.
+    const middleId = this._nestedTaskService.targetById()[task.id];
+    const isMiddleShown = !!middleId && !!document.getElementById('t-' + middleId);
+    const parentId = isMiddleShown ? middleId : task.parentId || task.id;
     if (!task.parentId && task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(task.id);
     }
     this._addSubtaskInputService.requestOpen(parentId);
+  }
+
+  /**
+   * Opens the draft of the nested group this row sits in; false if it sits in none.
+   * Asks that very row: the middle task may have another one in the detail panel.
+   */
+  openNestedGroupDraft(): boolean {
+    const middleId = this._nestedTaskService.targetById()[this.task().id];
+    if (!middleId || this._parentRow?.task().id !== middleId) {
+      return false;
+    }
+    this._parentRow._openSubtaskInput();
+    return true;
+  }
+
+  /**
+   * Adds under this task, where addSubTask() adds next to a subtask. Opens this
+   * row's own draft: the task may also have a row in the detail panel.
+   */
+  addSubTaskUnder(): void {
+    if (this._nestedTaskService.checkCanAddUnder(this.task().id)) {
+      this._openSubtaskInput();
+    }
+  }
+
+  private _openSubtaskInput(): void {
+    // Focus is still on the originating task here (the input isn't shown yet),
+    // so capture it now — once the input is focused, the parent row claims it.
+    this._subtaskInputOriginTaskId =
+      this._taskFocusService.focusedTaskId() ??
+      this._taskFocusService.lastFocusedTaskComponent()?.task().id ??
+      this.task().id;
+    const currentTask = this.task();
+    if (currentTask._hideSubTasksMode === HideSubTasksMode.HideAll) {
+      this._taskService.showSubTasks(currentTask.id);
+    }
+    this.isAddSubtaskInputVisible.set(true);
+    window.setTimeout(() => this.addSubtaskInput()?.focus());
   }
 
   duplicateTask(): void {
@@ -1129,12 +1363,10 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   toggleTaskDone(): void {
-    window.clearTimeout(this._doneAnimationTimeout);
+    if (!this._multiSelect.isTouchSelectionMode()) this._multiSelect.clear();
     this.focusNext(true, true);
-    this._doneAnimationTimeout = this._taskService.toggleDoneWithAnimation(
-      this.task().id,
-      this.task().isDone,
-      (v) => this.showDoneAnimation.set(v),
+    this._taskService.toggleDoneWithAnimation(this.task().id, this.task().isDone, (v) =>
+      this.showDoneAnimation.set(v),
     );
   }
 
@@ -1250,6 +1482,15 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
         id: this.task().id,
       }),
     );
+  }
+
+  clearSelectionOnTitleClick(event: MouseEvent): void {
+    if (
+      !isInteractiveTarget(event.target) &&
+      !isMultiSelectModifierEvent(event) &&
+      !this._multiSelect.isTouchSelectionMode()
+    )
+      this._multiSelect.clear();
   }
 
   titleBarClick(event: MouseEvent): void {

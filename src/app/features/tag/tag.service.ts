@@ -6,13 +6,7 @@ import {
   selectTagById,
   selectTagsByIds,
 } from './store/tag.reducer';
-import {
-  addTag,
-  deleteTag,
-  deleteTags,
-  updateTag,
-  updateTagOrder,
-} from './store/tag.actions';
+import { addTag, deleteTag, deleteTags, updateTag } from './store/tag.actions';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Tag, TagState } from './tag.model';
@@ -83,17 +77,13 @@ export class TagService {
     this._store$.dispatch(updateTag({ tag: { id, changes: { color } } }));
   }
 
-  updateOrder(ids: string[]): void {
-    this._store$.dispatch(updateTagOrder({ ids }));
-  }
-
   deleteTags(ids: string[]): void {
     this._deletedTagTitlesSidecar.set(this._getTagTitlesByIds(ids));
     this._store$.dispatch(deleteTags({ ids }));
   }
 
-  updateTag(id: string, changes: Partial<Tag>): void {
-    this._store$.dispatch(updateTag({ tag: { id, changes } }));
+  updateTag(id: string, changes: Partial<Tag>, isSkipSnack?: boolean): void {
+    this._store$.dispatch(updateTag({ tag: { id, changes }, isSkipSnack }));
   }
 
   createTagObject(tag: Partial<Tag>): Tag {

@@ -130,9 +130,14 @@ export class HttpNotOkAPIError extends AdditionalLogErrorBase {
     this.message = `HTTP ${response.status} ${statusText}`;
   }
 
-  private static _extractErrorFromBody(body: string): string {
-    if (!body) return '';
+  private static _extractErrorFromBody(rawBody: string): string {
+    if (!rawBody) return '';
     const maxBodyLength = 300;
+    // The matches and tag-stripping replaces below are quadratic on crafted input
+    // (CodeQL js/polynomial-redos). Real error messages sit near the start of the
+    // body, so scanning a prefix keeps them while bounding the cost.
+    const maxScanLength = 20_000;
+    const body = rawBody.slice(0, maxScanLength);
 
     const nextcloudMessageMatch = body.match(/<s:message[^>]*>(.*?)<\/s:message>/i);
     if (nextcloudMessageMatch && nextcloudMessageMatch[1]) {
@@ -222,6 +227,20 @@ export class NetworkUnavailableSPError extends Error {
   }
 }
 
+/**
+ * The SuperSync server refused this app version (`CLIENT_UPDATE_REQUIRED`).
+ * The whole request was refused, so nothing was accepted or rejected: pending
+ * ops must stay pending until the app is updated. Never an auth failure.
+ * The message is fixed on purpose — no status, host or server text — so no
+ * string classifier (retryable, network, quota) can misread it.
+ */
+export class ClientUpdateRequiredSPError extends Error {
+  override name = 'ClientUpdateRequiredSPError';
+  constructor() {
+    super('SuperSync server requires a newer app version');
+  }
+}
+
 export class WebDavNativeRequestError extends Error {
   override name = 'WebDavNativeRequestError';
   readonly code?: string | number;
@@ -242,6 +261,21 @@ export class InvalidDataSPError extends AdditionalLogErrorBase {
 
 export class EmptyRemoteBodySPError extends InvalidDataSPError {
   override name = 'EmptyRemoteBodySPError';
+}
+
+/**
+ * A web page came instead of the sync server's answer, e.g. a login, proxy or
+ * maintenance page. Nothing is known about the sign-in (`AuthFailSPError`) or
+ * the remote data: it is neither missing (`RemoteFileNotFoundAPIError`) nor
+ * corrupt (`InvalidDataSPError`, which this must not extend: that allows
+ * recovery from the backup and an overwrite). The sync fails and the next one
+ * retries.
+ */
+export class WebPageResponseSPError extends Error {
+  override name = 'WebPageResponseSPError';
+  constructor() {
+    super('The server answered with a web page instead of the sync data.');
+  }
 }
 
 export class RemoteFileChangedUnexpectedly extends AdditionalLogErrorBase {

@@ -1,6 +1,10 @@
 # Making File-Based Sync Reliable with Multiple Concurrent Clients
 
-> **Status: Planned**
+> **Status: Partly done, rest deferred** (checked against the code on 2026-11-12).
+>
+> - **Level 1:** strong-ETag revisions for WebDAV landed (#10249, #10817). Uploads retry at most twice (`_MAX_UPLOAD_RETRIES = 2`), never force-overwrite, and have no backoff or jitter. There is no `sync.lock`.
+> - **Level 2 shipped** as the opt-in v3 "split" format (`sync-ops.json`, `sync-state.json`; setting `isUseSplitSyncFiles`, #8802, #9047). The recommendation below that calls Level 2 a half-measure predates it. Whether v3 becomes the default is decided in the [fleet-boundary plan](../plans/2026-11-10-sync-fleet-boundary.md) (draft #11684, parked).
+> - **Level 3 not started.** Its prerequisite `listFiles()` was removed from every provider (#10343), as the update further down says.
 
 ## Current Vulnerabilities
 
@@ -216,6 +220,11 @@ The question is whether to go **1 → 3** (quick fix now, proper solution later)
 
 ### Do we need `listFiles()`?
 
+> **Update (2026-09):** no provider implements `listFiles()` any more. It had no
+> caller and was removed from every provider, the Electron IPC bridge and the
+> Android SAF stub (#10343), so Level 3 has to restore it. Master commit
+> `878c9a3b4c` still has the implementations.
+
 **Yes, but only for peer discovery** — and it can be minimized with a manifest approach.
 
 Level 3 needs `listFiles()` for two things:
@@ -269,12 +278,12 @@ Level 3 needs `clients/<id>/ops/` directories to exist:
 
 ### Level 3 prerequisites by provider
 
-| Prerequisite                  | WebDAV       | Dropbox                  | Electron                          | Android                        |
-| ----------------------------- | ------------ | ------------------------ | --------------------------------- | ------------------------------ |
-| `listFiles()`                 | exists       | exists                   | **needs IPC handler** (~10 lines) | **needs implementation**       |
-| Directory creation            | auto (MKCOL) | needs `createDir()` call | needs `mkdirSync()` call          | needs `createDirectory()` call |
-| `uploadFile()` to subdirs     | works        | works                    | works                             | works                          |
-| `downloadFile()` from subdirs | works        | works                    | works                             | works                          |
+| Prerequisite                  | WebDAV       | Dropbox                  | Electron                  | Android                        |
+| ----------------------------- | ------------ | ------------------------ | ------------------------- | ------------------------------ |
+| `listFiles()`                 | **restore**  | **restore**              | **restore** (IPC handler) | **needs implementation**       |
+| Directory creation            | auto (MKCOL) | needs `createDir()` call | needs `mkdirSync()` call  | needs `createDirectory()` call |
+| `uploadFile()` to subdirs     | works        | works                    | works                     | works                          |
+| `downloadFile()` from subdirs | works        | works                    | works                     | works                          |
 
 ---
 
@@ -294,7 +303,7 @@ Recent commit `87d884ed17` ("fix(sync): prevent recurring task duplication acros
 
 ### Electron LocalFile also missing `listFiles()`
 
-The IPC event `FILE_SYNC_LIST_FILES` is defined in `ipc-events.const.ts:46` and exposed in `preload.ts:47-48`, but there is **no `ipcMain.handle()` implementation** in the Electron main process. So `listFiles()` is missing on both Android SAF and Electron LocalFile.
+Superseded: the Electron `FILE_SYNC_LIST_FILES` handler was added later (April 2026), then removed with every other `listFiles()` implementation (#10343). See the note in [Level 3 Coordination Design](#level-3-coordination-design).
 
 ### Directory creation varies by provider
 

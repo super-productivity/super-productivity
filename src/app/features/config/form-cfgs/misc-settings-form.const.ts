@@ -1,4 +1,3 @@
-import { FormlyFieldConfig } from '@ngx-formly/core';
 import {
   ConfigFormSection,
   LimitedFormlyFieldConfig,
@@ -8,12 +7,29 @@ import { T } from '../../../t.const';
 import { IS_ELECTRON, IS_GNOME_WAYLAND } from '../../../app.constants';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { isUpdateCheckPossible } from '../../../core/update-check/is-update-check-possible.util';
+import { LOGIN_ITEM_CHANNELS } from '../../../../../electron/shared-with-frontend/get-dist-channel';
+
+const distChannel = window.ea?.getDistChannel?.();
 
 export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
   title: T.GCF.MISC.TITLE,
   key: 'misc',
   help: T.GCF.MISC.HELP,
   items: [
+    {
+      key: 'isHideNavTaskCount',
+      type: 'checkbox',
+      templateOptions: { label: T.GCF.MISC.IS_HIDE_NAV_TASK_COUNT },
+    },
+    ...(IS_ELECTRON
+      ? ([
+          {
+            key: 'isShowDueTaskBadge',
+            type: 'checkbox',
+            templateOptions: { label: T.GCF.MISC.IS_SHOW_DUE_TASK_BADGE },
+          },
+        ] as LimitedFormlyFieldConfig<MiscConfig>[])
+      : []),
     ...((IS_ELECTRON
       ? [
           {
@@ -40,34 +56,26 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
         label: T.GCF.MISC.IS_MINIMIZE_TO_TRAY,
       },
     },
+    ...((distChannel && LOGIN_ITEM_CHANNELS.includes(distChannel)
+      ? [
+          {
+            // Keyless: this device's OS login item, read and written over IPC,
+            // never in the synced misc config.
+            type: 'login-item-setting',
+          },
+        ]
+      : []) as LimitedFormlyFieldConfig<MiscConfig>[]),
     ...((IS_ELECTRON
       ? [
           {
-            key: 'isLocalRestApiEnabled',
-            type: 'checkbox',
-            templateOptions: {
-              label: T.GCF.MISC.IS_LOCAL_REST_API_ENABLED,
-              description: T.GCF.MISC.IS_LOCAL_REST_API_ENABLED_HINT,
-            },
+            // Keyless: the switch and the token are owned by the Electron main
+            // process and live on this device only, never in the synced misc
+            // config — a synced switch started the API on every desktop.
+            type: 'local-rest-api-settings',
           },
           {
-            type: 'tpl',
-            expressions: {
-              hide: (fCfg: FormlyFieldConfig) => !fCfg.model.isLocalRestApiEnabled,
-            },
-            templateOptions: {
-              tag: 'h3',
-              text: T.GCF.MISC.LOCAL_REST_API_TOKEN,
-              class: 'sub-section-heading',
-            },
-          },
-          {
-            // Keyless: the token is owned by the Electron main process and read
-            // over IPC, never stored in the synced misc config.
-            type: 'local-rest-api-token',
-            expressions: {
-              hide: (fCfg: FormlyFieldConfig) => !fCfg.model.isLocalRestApiEnabled,
-            },
+            // Keyless for the same reason: device-local, owned by main.
+            type: 'assistant-access-settings',
           },
         ]
       : []) as LimitedFormlyFieldConfig<MiscConfig>[]),

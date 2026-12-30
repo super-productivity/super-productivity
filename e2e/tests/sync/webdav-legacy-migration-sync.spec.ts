@@ -38,11 +38,13 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
    * Test: Both clients migrated from legacy - Keep local resolution
    *
    * Scenario:
-   * 1. Client A has legacy data (Task A1, Task A2), migrates, syncs to WebDAV
+   * 1. Client A has legacy data (Task A1, Task A2) with WebDAV sync already set up,
+   *    migrates, syncs
    * 2. Client B has different legacy data (Task B1, Task B2), migrates
    * 3. Client B sets up WebDAV sync to same folder -> conflict dialog appears
    * 4. Client B chooses "Keep local" -> B's data replaces remote
    * 5. Client A syncs -> receives B's data
+   * 6. Client B adds a task -> Client A receives it (#12862)
    */
   test('both clients migrated from legacy - Keep local resolution', async ({
     browser,
@@ -54,6 +56,8 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
     await createSyncFolder(request, SYNC_FOLDER_NAME);
     const WEBDAV_CONFIG = {
       ...WEBDAV_CONFIG_TEMPLATE,
+      // Keep the original legacy-to-v2 migration coverage in either suite mode.
+      isUseSplitSyncFiles: false,
       syncFolderPath: `/${SYNC_FOLDER_NAME}`,
     };
     const url = baseURL || 'http://localhost:4242';
@@ -68,12 +72,36 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
     } | null = null;
 
     try {
-      // === Client A: Legacy migration + sync setup ===
+      // === Client A: Legacy migration, sync set up in the old version ===
+      // With a stored menu tree too, nothing but the migration and the import that
+      // fills the folder gets into its log.
       console.log('[Test] Creating Client A with legacy data...');
+      const { globalConfig } = legacyDataClientA.data;
       clientA = await createLegacyMigratedClient(
         browser,
         url,
-        legacyDataClientA.data,
+        {
+          ...legacyDataClientA.data,
+          globalConfig: {
+            ...globalConfig,
+            sync: {
+              ...globalConfig.sync,
+              isEnabled: true,
+              syncProvider: 'WebDAV',
+              isUseSplitSyncFiles: WEBDAV_CONFIG.isUseSplitSyncFiles,
+            },
+          },
+          menuTree: {
+            projectTree: [{ k: 'p', id: 'PROJECT_A' }],
+            tagTree: [{ k: 't', id: 'tag-a' }],
+          },
+          ['__sp_cred_WebDAV']: {
+            baseUrl: WEBDAV_CONFIG.baseUrl,
+            userName: WEBDAV_CONFIG.username,
+            password: WEBDAV_CONFIG.password,
+            syncFolderPath: WEBDAV_CONFIG.syncFolderPath,
+          },
+        },
         'A',
       );
       const syncPageA = new SyncPage(clientA.page);
@@ -92,11 +120,9 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await expect(clientA.page.locator('task', { hasText: 'Task A2' })).toBeVisible();
       console.log('[Test] Client A verified: has migrated tasks');
 
-      // Setup sync and upload
-      await syncPageA.setupWebdavSync(WEBDAV_CONFIG);
-      await waitForStatePersistence(clientA.page);
+      // Upload
       await syncPageA.triggerSync();
-      await waitForSyncComplete(clientA.page, syncPageA);
+      expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
       console.log('[Test] Client A: Data uploaded to WebDAV');
 
       // === Client B: Legacy migration (different data) ===
@@ -149,9 +175,11 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
 
       await confirmSyncConflictOverwriteIfShown(clientB.page, conflictDialog);
 
-      await waitForSyncComplete(clientB.page, syncPageB, 30000, {
-        allowResponseOnlyCompletion: true,
-      });
+      expect(
+        await waitForSyncComplete(clientB.page, syncPageB, 30000, {
+          allowResponseOnlyCompletion: true,
+        }),
+      ).toBe('success');
       console.log('[Test] Client B sync completed');
 
       // Navigate to B's project and verify data
@@ -169,38 +197,16 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       console.log('[Test] Client B verified: kept local data');
 
       // === Client A syncs - with divergent MIGRATION_GENESIS operations ===
-      // Note: When both clients have independent MIGRATION_GENESIS_IMPORT operations,
-      // they're on divergent timelines. Client A may also see a conflict.
+      // Both clients have independent MIGRATION_GENESIS_IMPORT operations, but
+      // A has nothing unsynced, so it adopts B's replacement without a dialog.
       console.log('[Test] Client A syncing...');
       await syncPageA.triggerSync();
       const syncResultA = await waitForSyncComplete(clientA.page, syncPageA);
 
-      // A conflict is allowed for the divergent migration timelines, but it must
-      // be resolved before asserting that both clients converged on B's snapshot.
-      const conflictDialogA = clientA.page.locator('mat-dialog-container', {
-        hasText: 'Conflicting Data',
-      });
-      if (syncResultA === 'conflict') {
-        await expect(conflictDialogA).toBeVisible();
-        console.log(
-          '[Test] Client A also sees conflict dialog (expected with divergent timelines)',
-        );
-        const useRemoteBtn = conflictDialogA.locator('button', {
-          hasText: /Keep remote/i,
-        });
-        syncPageA.prepareForNextSyncCycle('read');
-        await useRemoteBtn.click();
-
-        await confirmSyncConflictOverwriteIfShown(clientA.page, conflictDialogA);
-      } else {
-        expect(syncResultA).toBe('success');
-      }
-
-      if (syncResultA === 'conflict') {
-        await waitForSyncComplete(clientA.page, syncPageA, 30000, {
-          allowResponseOnlyCompletion: true,
-        });
-      }
+      // A is clean (no local changes since its migration upload), so B's
+      // replacement must hydrate silently (#9170). A conflict dialog here
+      // would make the user pick a side for data they never diverged on.
+      expect(syncResultA).toBe('success');
 
       await expect(
         sidenavA.locator('nav-item', { hasText: 'Client B Project' }),
@@ -214,6 +220,17 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await expect(clientA.page.locator('task', { hasText: 'Task B1' })).toBeVisible();
       await expect(clientA.page.locator('task', { hasText: 'Task B2' })).toBeVisible();
       await expect(clientA.page.locator('task', { hasText: 'Task B3' })).toBeVisible();
+
+      // === B's next change reaches A like any other ===
+      // A must not filter it with its own import, which B replaced, nor take itself
+      // for a migrated device that has never synced, once that import is gone.
+      await workViewB.addTask('Task B4 - After Keep local');
+      await waitForStatePersistence(clientB.page);
+      await syncPageB.triggerSync();
+      expect(await waitForSyncComplete(clientB.page, syncPageB)).toBe('success');
+      await syncPageA.triggerSync();
+      expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
+      await expect(clientA.page.locator('task', { hasText: 'Task B4' })).toBeVisible();
 
       console.log(
         '[Test] PASSED: Legacy migration sync with conflict resolution completed',
@@ -239,6 +256,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
     await createSyncFolder(request, SYNC_FOLDER_NAME);
     const WEBDAV_CONFIG = {
       ...WEBDAV_CONFIG_TEMPLATE,
+      isUseSplitSyncFiles: false,
       syncFolderPath: `/${SYNC_FOLDER_NAME}`,
     };
     const url = baseURL || 'http://localhost:4242';
@@ -279,7 +297,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await syncPageA.setupWebdavSync(WEBDAV_CONFIG);
       await waitForStatePersistence(clientA.page);
       await syncPageA.triggerSync();
-      await waitForSyncComplete(clientA.page, syncPageA);
+      expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
       console.log('[Test] Client A: Data uploaded');
 
       // === Client B: Legacy migration + conflict resolution ===
@@ -330,9 +348,11 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
 
       // USE_REMOTE performs a fresh seq-0 rebuild download. The witness was armed
       // before the click so the setup response cannot be reused.
-      await waitForSyncComplete(clientB.page, syncPageB, 30000, {
-        allowResponseOnlyCompletion: true,
-      });
+      expect(
+        await waitForSyncComplete(clientB.page, syncPageB, 30000, {
+          allowResponseOnlyCompletion: true,
+        }),
+      ).toBe('success');
       console.log('[Test] Client B sync completed');
 
       // Navigate to A's project (which should now exist on B after adopting remote data)
@@ -382,6 +402,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
     await createSyncFolder(request, SYNC_FOLDER_NAME);
     const WEBDAV_CONFIG = {
       ...WEBDAV_CONFIG_TEMPLATE,
+      isUseSplitSyncFiles: false,
       syncFolderPath: `/${SYNC_FOLDER_NAME}`,
     };
     const url = baseURL || 'http://localhost:4242';
@@ -423,7 +444,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await syncPageA.setupWebdavSync(WEBDAV_CONFIG);
       await waitForStatePersistence(clientA.page);
       await syncPageA.triggerSync();
-      await waitForSyncComplete(clientA.page, syncPageA);
+      expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
       console.log('[Test] Client A: Version A data uploaded');
 
       // === Client B: Same IDs but Version B content ===
@@ -472,9 +493,11 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
 
       await confirmSyncConflictOverwriteIfShown(clientB.page, conflictDialog);
 
-      await waitForSyncComplete(clientB.page, syncPageB, 30000, {
-        allowResponseOnlyCompletion: true,
-      });
+      expect(
+        await waitForSyncComplete(clientB.page, syncPageB, 30000, {
+          allowResponseOnlyCompletion: true,
+        }),
+      ).toBe('success');
       console.log('[Test] Client B sync completed');
 
       // Navigate back to project and verify
@@ -507,26 +530,9 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await syncPageA.triggerSync();
       const syncResultA = await waitForSyncComplete(clientA.page, syncPageA);
 
-      // Resolve a divergent-timeline conflict if one is raised. Either route
-      // must end with Client A adopting the snapshot B just uploaded.
-      const conflictDialogA = clientA.page.locator('mat-dialog-container', {
-        hasText: 'Conflicting Data',
-      });
-      if (syncResultA === 'conflict') {
-        await expect(conflictDialogA).toBeVisible();
-        console.log('[Test] Client A sees conflict dialog - choosing Keep remote');
-        const useRemoteBtn = conflictDialogA.locator('button', {
-          hasText: /Keep remote/i,
-        });
-        syncPageA.prepareForNextSyncCycle('read');
-        await useRemoteBtn.click();
-        await confirmSyncConflictOverwriteIfShown(clientA.page, conflictDialogA);
-        await waitForSyncComplete(clientA.page, syncPageA, 30000, {
-          allowResponseOnlyCompletion: true,
-        });
-      } else {
-        expect(syncResultA).toBe('success');
-      }
+      // A has no changes since its upload, so B's replacement must hydrate
+      // silently (#9170) instead of asking A to pick a side.
+      expect(syncResultA).toBe('success');
 
       // Navigate to shared project and verify
       await sidenavA.locator('nav-item', { hasText: 'Shared Project' }).click();
@@ -566,6 +572,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
     await createSyncFolder(request, SYNC_FOLDER_NAME);
     const WEBDAV_CONFIG = {
       ...WEBDAV_CONFIG_TEMPLATE,
+      isUseSplitSyncFiles: false,
       syncFolderPath: `/${SYNC_FOLDER_NAME}`,
     };
     const url = baseURL || 'http://localhost:4242';
@@ -607,7 +614,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await syncPageA.setupWebdavSync(WEBDAV_CONFIG);
       await waitForStatePersistence(clientA.page);
       await syncPageA.triggerSync();
-      await waitForSyncComplete(clientA.page, syncPageA);
+      expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
       console.log('[Test] Client A: Data uploaded (including archive)');
 
       // === Client B: Fresh client (no legacy data), syncs ===
@@ -645,7 +652,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
 
       // Setup sync - fresh client downloads data
       await syncPageB.setupWebdavSync(WEBDAV_CONFIG);
-      await waitForSyncComplete(pageB, syncPageB, 30000);
+      expect(await waitForSyncComplete(pageB, syncPageB, 30000)).toBe('success');
       console.log('[Test] Client B: Synced (downloaded A data)');
 
       // Navigate to A's project (which should now exist on B after sync)

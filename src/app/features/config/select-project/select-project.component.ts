@@ -29,6 +29,8 @@ import { startWith } from 'rxjs/operators';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 /** Custom props for the shared `project-select` formly field. */
 export interface SelectProjectProps extends FormlyFieldProps {
@@ -46,6 +48,7 @@ export interface SelectProjectProps extends FormlyFieldProps {
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [
+    ProjectTitlePipe,
     FormsModule,
     ReactiveFormsModule,
     FormlyModule,
@@ -71,8 +74,10 @@ export class SelectProjectComponent
   DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
   private _prevValue: string[] = [];
 
-  // Use a manual signal to bridge formControl.valueChanges
-  val = signal<string[]>([]);
+  // Use a manual signal to bridge formControl.valueChanges. A multi-select holds
+  // an array, a single select the bare project id — the type said `string[]` for
+  // both, which is why a single-select read of it type-checked as an array.
+  val = signal<string | string[]>([]);
 
   triggerLabel = computed(() => {
     const val = this.val();
@@ -85,12 +90,23 @@ export class SelectProjectComponent
       if (val.length > 0) {
         const projects = this.projects();
         return val
-          .map((id) => projects.find((p) => p.id === id)?.title)
-          .filter((v) => !!v)
+          .map((id) => projects.find((p) => p.id === id))
+          .filter((p) => !!p)
+          .map((p) => getProjectDisplayTitle(p, this._translateService))
           .join(', ');
       }
+      return null;
     }
-    return null;
+    // Single select needs a trigger too: each option renders a `select-option-row`
+    // (icon + title), and without an explicit trigger Material falls back to the
+    // option's text content — which includes the mat-icon ligature, so the closed
+    // select read "list_alt My Project". Only override when a project is actually
+    // selected; the "None" option carries no icon and renders correctly by itself.
+    if (Array.isArray(val) || !val) {
+      return null;
+    }
+    const hit = this.projects().find((p) => p.id === val);
+    return hit ? getProjectDisplayTitle(hit, this._translateService) : null;
   });
 
   projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());

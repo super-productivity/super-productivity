@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (npr. https://www.openproject.org/)",
+    "TOKEN": "Token za pristup",
+    "HOW_TO_GET_TOKEN": "Kako dobiti token?",
+    "PROJECT_ID": "Project ID",
+    "PROJECT_ID_DESC": "Može se naći u URL-u kad otvoriš projekt u browseru.",
+    "SCOPE": "Opseg",
+    "SCOPE_ALL": "Sve",
+    "SCOPE_CREATED": "Stvoreno od mene",
+    "SCOPE_ASSIGNED": "Dodijeljeno meni",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Prikaži dijalog za praćenje vremena za OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Zahtijeva uključen time tracking modul u OpenProject projektu",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Prikaži dijalog za praćenje vremena za svaki podzadatak",
+    "DEFAULT_TIME": "Zadani modus vremena",
+    "DEFAULT_TIME_ALL_TIME": "Popuni sve vrijeme rada",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Popuni vrijeme minus već prijavljeno",
+    "DEFAULT_TIME_TODAY": "Popuni samo današnje vrijeme",
+    "DEFAULT_TIME_YESTERDAY": "Popuni samo jučerašnje vrijeme",
+    "TRANSITION_ON_START": "Status za početak zadatka",
+    "TRANSITION_ON_DONE": "Status za završeni zadatak",
+    "TRANSITION_DO_NOT": "Nemoj mijenjati status",
+    "TRANSITION_ALWAYS_ASK": "Uvijek pitaj"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sažetak",
+    "TYPE": "Vrsta",
+    "STATUS": "Status",
+    "PRIORITY": "Prioritet",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Dodijeljeno",
+    "TIME_SPENT": "Utrošeno vrijeme",
+    "DESCRIPTION": "Opis",
+    "ATTACHMENTS": "Privici"
+  }
+}

@@ -8,6 +8,7 @@ import {
   TemplateRef,
   AfterContentChecked,
   inject,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -83,6 +84,10 @@ const VIEWPORT_MARGIN = 8;
       }
     </ul>
   `,
+  // MentionDirective sets this component's fields imperatively, so it keeps the
+  // pre-v22 default (eager) change detection.
+  // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: true,
 })
 export class MentionListComponent implements AfterContentChecked {
@@ -231,6 +236,13 @@ export class MentionListComponent implements AfterContentChecked {
     if (bounds.left + bounds.width > window.innerWidth) {
       left -= bounds.left + bounds.width - window.innerWidth + 10;
     }
+    // That shift is as large as the overflow, so a wide list would leave the
+    // screen on the left instead (#12403). `left` is relative to the container
+    // while `bounds` are relative to the viewport, hence the delta.
+    const viewportLeft = bounds.left + left - this.coords.left;
+    if (viewportLeft < VIEWPORT_MARGIN) {
+      left += VIEWPORT_MARGIN - viewportLeft;
+    }
     // Not `innerHeight`: Android's WebView does not always apply adjustResize,
     // so the layout viewport can stay at the full screen while the IME covers
     // the bottom of it — see GlobalThemeService's visualViewport keyboard
@@ -240,10 +252,10 @@ export class MentionListComponent implements AfterContentChecked {
     // Room on either side of the caret line the list was measured against.
     const spaceBelow = visibleHeight - bounds.top;
     const spaceAbove = bounds.top - this.offset;
-    // The global add-task bar is pinned to the bottom of the screen on touch
-    // devices, so a list that only ever drops down renders past the lower edge
-    // and reads as an empty strip with no entries in it (#5146). Flip it above
-    // the caret when it does not fit below and there is more room above.
+    // Near the bottom of the screen, a list that only ever drops down renders past
+    // the lower edge and reads as an empty strip with no entries in it (#5146, when
+    // the add-task bar still used this list). Flip it above the caret when it does
+    // not fit below and there is more room above.
     if (bounds.bottom > visibleHeight && spaceAbove > spaceBelow) {
       dropUp = true;
     }

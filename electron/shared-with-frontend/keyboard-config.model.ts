@@ -8,6 +8,7 @@ export type KeyboardConfig = Readonly<{
   goToWorkView?: string | null;
   goToTimeline?: string | null;
   goToScheduledView?: string | null;
+  goToPlanner?: string | null;
   goToSettings?: string | null;
   addNewTask?: string | null;
   addNewProject?: string | null;
@@ -32,6 +33,9 @@ export type KeyboardConfig = Readonly<{
   taskOpenEstimationDialog?: string | null;
   taskToggleDone?: string | null;
   taskAddSubTask?: string | null;
+  taskAddSubTaskUnder?: string | null;
+  taskIndent?: string | null;
+  taskOutdent?: string | null;
   taskDuplicate?: string | null;
   taskAddAttachment?: string | null;
   taskMoveToProject?: string | null;

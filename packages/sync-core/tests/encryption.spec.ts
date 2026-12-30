@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 // Spec imports only from the barrel so the public-API contract is the
 // single tested surface.
 import {
+  DecryptFailedError,
   WebCryptoNotAvailableError,
   clearSessionKeyCache,
   decrypt,
@@ -12,6 +13,9 @@ import {
   encryptBatch,
   getArgon2Params,
   getSessionKeyCacheStats,
+  setSessionKeyStore,
+  type SessionKeyStore,
+  type StoredSessionKeys,
   isCryptoSubtleAvailable,
   setArgon2ParamsForTesting,
   setLegacyKdfWarningHandler,
@@ -101,6 +105,53 @@ describe('encryption', () => {
   it('fails to decrypt with the wrong password', async () => {
     const encrypted = await encrypt(DATA, PASSWORD);
     await expect(decrypt(encrypted, 'wrong_password')).rejects.toBeDefined();
+  });
+
+  describe('Argon2 failure diagnostics when the legacy fallback also fails (#4514)', () => {
+    afterEach(() => {
+      setArgon2ParamsForTesting({ parallelism: 1, memorySize: 8, iterations: 1 });
+    });
+
+    it('reports the AES step and both error names for a wrong password', async () => {
+      const encrypted = await encrypt(DATA, PASSWORD);
+      const err = await decrypt(encrypted, 'wrong_password').catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(DecryptFailedError);
+      const failure = err as DecryptFailedError;
+      expect(failure.primaryStage).toBe('aes');
+      expect(failure.primaryError.name).toBe('OperationError');
+      expect(failure.fallbackError.name).toBe('OperationError');
+      expect(failure.message).not.toContain('wrong_password');
+      expect(failure.message).not.toContain(PASSWORD);
+    });
+
+    it('reports a key-derivation failure instead of hiding it behind the legacy error', async () => {
+      const encrypted = await encrypt(DATA, PASSWORD);
+      clearSessionKeyCache();
+      // hash-wasm rejects memorySize < 8 * parallelism before deriving.
+      setArgon2ParamsForTesting({ parallelism: 2, memorySize: 8, iterations: 1 });
+
+      const err = await decrypt(encrypted, PASSWORD).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(DecryptFailedError);
+      const failure = err as DecryptFailedError;
+      expect(failure.primaryStage).toBe('kdf');
+      expect(failure.primaryError.name).toBe('Error');
+      expect(failure.fallbackError.name).toBe('OperationError');
+      expect(failure.message).toContain('argon2id kdf step');
+      expect(failure.message).toMatch(/memory/i);
+      expect(failure.message).not.toContain(PASSWORD);
+    });
+
+    it('reports the AES step from decryptBatch for a wrong password', async () => {
+      const encrypted = await encryptBatch([DATA], PASSWORD);
+      const err = await decryptBatch(encrypted, 'wrong_password').catch(
+        (e: unknown) => e,
+      );
+
+      expect(err).toBeInstanceOf(DecryptFailedError);
+      expect((err as DecryptFailedError).primaryStage).toBe('aes');
+    });
   });
 
   describe('Legacy PBKDF2 compatibility', () => {
@@ -420,6 +471,196 @@ describe('encryption', () => {
     });
   });
 
+  describe('Session key store', () => {
+    class FakeKeyStore implements SessionKeyStore {
+      stored: StoredSessionKeys | undefined;
+      saveCount = 0;
+      errors: unknown[] = [];
+
+      async load(): Promise<StoredSessionKeys | undefined> {
+        return structuredClone(this.stored);
+      }
+      async save(keys: StoredSessionKeys): Promise<void> {
+        this.saveCount++;
+        this.stored = structuredClone(keys);
+      }
+      async clear(): Promise<void> {
+        this.stored = undefined;
+      }
+      onError(error: unknown): void {
+        this.errors.push(error);
+      }
+    }
+
+    let store: FakeKeyStore;
+
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
+
+    /** Drops the keys in memory, but not the stored ones, as an app start does. */
+    const restart = async (): Promise<void> => {
+      await settle();
+      setSessionKeyStore(null);
+      clearSessionKeyCache();
+      setSessionKeyStore(store);
+    };
+
+    /** Ciphertext of another device, which has its own salt. */
+    const encryptElsewhere = async (data: string, password: string): Promise<string> => {
+      setSessionKeyStore(null);
+      clearSessionKeyCache();
+      const encrypted = await encrypt(data, password);
+      clearSessionKeyCache();
+      setSessionKeyStore(store);
+      return encrypted;
+    };
+
+    beforeEach(() => {
+      store = new FakeKeyStore();
+      setSessionKeyStore(store);
+    });
+
+    afterEach(async () => {
+      await settle();
+      setSessionKeyStore(null);
+    });
+
+    it('encrypts with the same salt after a restart', async () => {
+      const before = await encrypt('before', PASSWORD);
+      await restart();
+      const after = await encrypt('after', PASSWORD);
+
+      expect(extractSaltHex(after)).toBe(extractSaltHex(before));
+      await restart();
+      setSessionKeyStore(null);
+      clearSessionKeyCache();
+      // Derived from the password alone, as on another device.
+      await expect(decryptBatch([before, after], PASSWORD)).resolves.toEqual([
+        'before',
+        'after',
+      ]);
+    });
+
+    it('uses the stored key of another device instead of deriving it', async () => {
+      const other = await encryptElsewhere('other', PASSWORD);
+      await decrypt(other, PASSWORD);
+      await restart();
+      // Only a stored key can be wrong here; a derived one would still decrypt.
+      store.stored!.keys[0].keyBytes.fill(0);
+
+      await expect(decrypt(other, PASSWORD)).rejects.toThrow();
+    });
+
+    it('needs no derivation to read back what it encrypted', async () => {
+      const own = await encrypt('own', PASSWORD);
+      await restart();
+      await decrypt(own, PASSWORD);
+      await settle();
+
+      expect(store.saveCount).toBe(1);
+    });
+
+    it('ignores stored keys of another password', async () => {
+      const old = await encrypt('old', PASSWORD);
+      await restart();
+      const encrypted = await encrypt('new', 'different_password');
+
+      expect(extractSaltHex(encrypted)).not.toBe(extractSaltHex(old));
+      await restart();
+      await expect(decrypt(encrypted, 'different_password')).resolves.toBe('new');
+      await expect(decrypt(old, 'different_password')).rejects.toThrow();
+    });
+
+    it('ignores stored keys of other Argon2id parameters', async () => {
+      const old = await encrypt('old', PASSWORD);
+      await restart();
+      store.stored!.paramsId = '1:3:65536';
+
+      expect(extractSaltHex(await encrypt('new', PASSWORD))).not.toBe(
+        extractSaltHex(old),
+      );
+    });
+
+    it('clearSessionKeyCache clears the store', async () => {
+      await encrypt('x', PASSWORD);
+      await settle();
+      expect(store.stored).toBeDefined();
+      clearSessionKeyCache();
+      await settle();
+
+      expect(store.stored).toBeUndefined();
+    });
+
+    it('does not store a key that was being derived when the cache was cleared', async () => {
+      const pending = encrypt('x', PASSWORD);
+      await Promise.resolve();
+      clearSessionKeyCache();
+      await pending;
+      await settle();
+
+      expect(store.stored).toBeUndefined();
+    });
+
+    it('does not restore keys when the cache is cleared before they are loaded', async () => {
+      const old = await encrypt('old', PASSWORD);
+      await restart();
+      const pending = encrypt('new', PASSWORD);
+      clearSessionKeyCache();
+
+      expect(extractSaltHex(await pending)).not.toBe(extractSaltHex(old));
+    });
+
+    it('stores the keys derived right after a clear', async () => {
+      await encrypt('x', PASSWORD);
+      clearSessionKeyCache();
+      const encrypted = await encrypt('y', 'different_password');
+      await restart();
+
+      expect(extractSaltHex(await encrypt('z', 'different_password'))).toBe(
+        extractSaltHex(encrypted),
+      );
+    });
+
+    it('stores neither the password nor a ciphertext', async () => {
+      const other = await encryptElsewhere('other', PASSWORD);
+      await decrypt(other, PASSWORD);
+      await settle();
+      const { keys, paramsId } = store.stored!;
+
+      expect(paramsId).not.toContain(PASSWORD);
+      expect(Object.keys(store.stored!).sort()).toEqual([
+        'keys',
+        'paramsId',
+        'passwordCheck',
+        'passwordCheckSalt',
+      ]);
+      // A view on the ciphertext would store all of it.
+      expect(keys[0].salt.buffer.byteLength).toBe(16);
+    });
+
+    it('does not wait for a stuck store call after a clear', async () => {
+      let release: () => void = () => {};
+      store.save = () => new Promise((resolve) => (release = resolve));
+      await encrypt('x', PASSWORD);
+      await settle();
+      clearSessionKeyCache();
+
+      await expect(encrypt('y', 'different_password')).resolves.toBeTruthy();
+      release();
+      await settle();
+      release();
+    });
+
+    it('works without the store when it fails', async () => {
+      store.load = () => Promise.reject(new Error('load failed'));
+      store.save = () => Promise.reject(new Error('save failed'));
+      const encrypted = await encrypt(DATA, PASSWORD);
+
+      await expect(decrypt(encrypted, PASSWORD)).resolves.toBe(DATA);
+      await settle();
+      expect(store.errors).toHaveLength(2);
+    });
+  });
+
   describe('Fallback strategy (no WebCrypto)', () => {
     let originalDescriptor: PropertyDescriptor | undefined;
     let originalSubtle: SubtleCrypto;
@@ -483,6 +724,20 @@ describe('encryption', () => {
       for (let i = 0; i < len; i++) binary += String.fromCharCode(bytes[i]);
       const invalid = btoa(binary);
       await expect(decrypt(invalid, PASSWORD)).rejects.toBeDefined();
+    });
+
+    it('keeps rethrowing WebCryptoNotAvailableError when the Argon2 path fails first', async () => {
+      const encrypted = await encrypt(DATA, PASSWORD);
+      await expect(decrypt(encrypted, 'wrong_password')).rejects.toBeInstanceOf(
+        WebCryptoNotAvailableError,
+      );
+    });
+
+    it('keeps rethrowing WebCryptoNotAvailableError from decryptBatch when the Argon2 path fails first', async () => {
+      const encrypted = await encryptBatch([DATA], PASSWORD);
+      await expect(decryptBatch(encrypted, 'wrong_password')).rejects.toBeInstanceOf(
+        WebCryptoNotAvailableError,
+      );
     });
 
     it('throws WebCryptoNotAvailableError on legacy decrypt in fallback mode', async () => {

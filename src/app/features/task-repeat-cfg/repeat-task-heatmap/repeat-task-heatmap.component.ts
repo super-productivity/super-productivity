@@ -19,8 +19,9 @@ import {
   HeatmapComponent,
 } from '../../../ui/heatmap/heatmap.component';
 import { T } from '../../../t.const';
+import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { calcRepeatTaskSeriesTimeSpent } from '../calc-repeat-task-series-time-spent.util';
 import { msToString } from '../../../ui/duration/ms-to-string.pipe';
 @Component({
@@ -29,13 +30,14 @@ import { msToString } from '../../../ui/duration/ms-to-string.pipe';
   styleUrls: ['./repeat-task-heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [HeatmapComponent, TranslateModule],
+  imports: [HeatmapComponent, TranslatePipe],
 })
 export class RepeatTaskHeatmapComponent {
   readonly T = T;
   private readonly _taskService = inject(TaskService);
   private readonly _taskArchiveService = inject(TaskArchiveService);
   private readonly _dateAdapter = inject(DateAdapter);
+  private readonly _dateService = inject(DateService);
 
   readonly repeatCfgId = input.required<string>();
 
@@ -57,16 +59,29 @@ export class RepeatTaskHeatmapComponent {
     if (!tasks || tasks.length === 0) {
       return null;
     }
-    const summary = calcRepeatTaskSeriesTimeSpent(tasks);
+    // Counts that are zero are left out rather than shown as "-".
+    const summary = calcRepeatTaskSeriesTimeSpent(
+      tasks,
+      this._dateService.getLogicalTodayDate(),
+    );
+    if (!summary.total) {
+      return null;
+    }
     return {
       total: msToString(summary.total),
-      thisWeek: msToString(summary.thisWeek),
-      thisMonth: msToString(summary.thisMonth),
+      thisWeek: summary.thisWeek ? msToString(summary.thisWeek) : null,
+      thisMonth: summary.thisMonth ? msToString(summary.thisMonth) : null,
     };
+  });
+
+  /** Emits whenever the date locale changes so the month labels re-compute. */
+  private readonly _localeChange = toSignal(this._dateAdapter.localeChanges, {
+    initialValue: null,
   });
 
   readonly heatmapData = computed<HeatmapData | null>(() => {
     const rawData = this._rawHeatmapData();
+    this._localeChange();
     const firstDay = this._dateAdapter.getFirstDayOfWeek();
 
     if (!rawData || !rawData.dayMap) {
@@ -123,7 +138,7 @@ export class RepeatTaskHeatmapComponent {
     hasData: boolean;
   } {
     const dayMap = new Map<string, DayData>();
-    const now = new Date();
+    const now = this._dateService.getLogicalTodayDate();
     const oneYearAgo = new Date(now);
     oneYearAgo.setFullYear(now.getFullYear() - 1);
 

@@ -46,37 +46,30 @@
   // Safe Areas (iOS notch, home indicator)
   // Uses env() for native iOS safe areas
   // -----------------------------
-  // `--android-status-bar-overlap` is fed natively (CapacitorMainActivity
-  // .pushStatusBarOverlapBelowApi30) on the WebView < 140 tail, where
-  // env(safe-area-inset-top) wrongly resolves to 0 under edge-to-edge (old
-  // WebViews map only display cutouts into safe-area insets, not the status bar)
-  // — #8508 / #8283 (Android 9 / API 28). It is 0 once the WebView is inset, so
-  // max() never double-counts; on API >= 35 / WebView >= 140 the injected
-  // --safe-area-inset-top wins via var() precedence and this fallback is ignored.
-  // Declared 0px so the token is always defined (it is only ever overridden by
-  // the native inline write on the affected tail).
-  --android-status-bar-overlap: 0px;
+  // CapacitorMainActivity.pushStatusBarOverlap measures the top overlap on
+  // API < 35 / WebView < 140. Prefer it over SystemBars' injected 0px, which
+  // hid the status-bar padding on those devices up to Capacitor 8.5.1
+  // (#8508 / #8283); from 8.5.2 SystemBars pads natively there and it reads 0.
+  // Leave it invalid until native code publishes a measurement: `initial`
+  // enables the var() fallback on other platforms and modern WebViews.
+  --android-status-bar-overlap: initial;
   --safe-area-top: var(
-    --safe-area-inset-top,
-    max(env(safe-area-inset-top, 0px), var(--android-status-bar-overlap, 0px))
+    --android-status-bar-overlap,
+    var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
   );
   --safe-area-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   --safe-area-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --safe-area-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
 
   // Bottom clearance reserved by the mobile bottom nav and everything stacked
-  // above it (scroll content, snackbars). Half the inset by default: iOS's home
-  // indicator is thin and translucent, so a full inset reads as an oversized gap.
-  // Native Android's system bars (3-button / gesture) are opaque and must be
-  // cleared in full or the nav buttons draw under them (#8792) — overridden to
-  // the full inset for native Android in styles.scss. Reads through the shared
-  // --safe-area-bottom (not raw env()) so this tracks the same source as the
-  // header/side-nav/body insets and all bottom-inset UI behaves uniformly across
-  // SystemBars WebView bands. Caveat: on the narrow API >= 35 / WebView < 140
-  // band the shared source can double-count vs SystemBars' native padding (a
-  // cosmetic gap, not an overlap — see the device-matrix risks in
-  // docs/android-edge-to-edge-keyboard.md).
-  --bottom-nav-safe-area: calc(var(--safe-area-bottom) / 2);
+  // above it (scroll content, snackbars): the full inset on every platform. iOS
+  // reserves a system-gesture region well above the drawn home indicator, and
+  // taps landing in it can be swallowed; Android's system bars are opaque
+  // (#8792). Reads through the shared --safe-area-bottom (not raw env()) so it
+  // tracks the same source as the other insets. Where SystemBars pads natively
+  // (WebView < 140) it writes 0px into the source, so the two do not stack — see
+  // docs/android-edge-to-edge-keyboard.md ("Capacitor 8.5.2+").
+  --bottom-nav-safe-area: var(--safe-area-bottom);
 
   // Keyboard geometry. Android / mobile web write `--keyboard-height` here from
   // JS (GlobalThemeService). On iOS these are fallbacks only: the live values
@@ -86,6 +79,10 @@
   --keyboard-height: 0px;
   --keyboard-overlay-offset: 0px;
   --visual-viewport-height: 100vh;
+
+  // For the messages above the floating add task bar. The bar writes its height to
+  // `.cdk-overlay-container`, not here, for the same reason.
+  --add-task-bar-height: 0px;
 
   // -----------------------------
   // Spacing System
@@ -175,9 +172,9 @@
   --mat-mini-fab-size: 48px;
   --mac-title-bar-padding: 20px;
   --vertical-action-bar-width: 48px;
-  // Matches WCO_HEIGHT in electron/main-window.ts. Keep in sync so the
-  // vertical action strip clears the WCO band by exactly this much on
-  // Win/Linux with custom title bar.
+  // Fallback for env(titlebar-area-height), which reports the real WCO band
+  // (WCO_HEIGHT in electron/main-window.ts: 24px Windows, 32px Linux) and is
+  // unset while the overlay is hidden, e.g. in fullscreen.
   --wco-height: 24px;
 
   // Radius scale — use tokens below; legacy aliases kept for existing rules.
@@ -201,7 +198,6 @@
   // NOTE needs to be below the z-index of cdk-overlay which is 1000
   --z-add-task-bar: 999;
   --z-search-bar: 999;
-  --z-onboarding-presets: 999;
   --z-mobile-bottom-nav: 50;
   --z-right-panel: 44;
   --z-multi-select-bar: 45;
@@ -209,8 +205,11 @@
   --z-right-panel-edge-handle: 66;
   --z-vertical-action-bar: 70;
   --z-tour: 1001;
-  --z-onboarding-hint: 1100;
+  // Below cdk-overlay (1000): menus and dialogs cover the hint, not vice versa.
+  --z-onboarding-hint: 998;
   --z-dragged-nav-item: 1002;
+  --z-schedule-drag-time-preview: 2000;
+  --z-inline-input: 999999;
   --z-bg-overlay: 1;
 
   // ===============================
@@ -223,7 +222,8 @@
   --color-success: #4caf50;
   --color-warning: #ff9800;
   --color-danger: #f44336;
-  --success-green: #4fa758;
+  // Deprecated alias kept for custom themes. Resolved on :root, so it ignores theme overrides. Use --color-success instead.
+  --success-green: var(--color-success);
   --sun-yellow: #fff400;
 
   // -----------------------------
@@ -420,6 +420,9 @@ body {
   // light-mode contrast issue.
   --brand: var(--palette-primary-600);
   --focus-ring: var(--brand);
+  // Share of the role colour a coloured text or outlined button label keeps;
+  // the rest is `--role-label-anchor`. Light surfaces need less of a pull.
+  --role-label-weight: 70%;
   // Must resolve to an opaque solid color: native Android uses this behind
   // its transparent system bars. `--bg` lets legacy themes participate while
   // modern themes can override this token directly.
@@ -450,6 +453,7 @@ body.isDarkTheme {
 
   --brand: var(--palette-primary-400);
   --focus-ring: var(--brand);
+  --role-label-weight: 55%;
   --system-surface: var(--bg, #131314);
 
   // Input fields
@@ -502,9 +506,16 @@ body.isDarkTheme {
     var(--ink-strong)
   );
   --button-warn-label: color-mix(in srgb, var(--palette-warn-500) 18%, var(--ink-strong));
+  // Material's coloured text and outlined buttons keep more of the role colour
+  // than the labels above, so primary, accent and warn can still be told
+  // apart: `--role-label-weight` of it, the rest the text colour of the surface
+  // they sit on. That passes AA with the default palette on every default
+  // surface; a surface with its own text colour (the snack bar) re-points this.
+  --role-label-anchor: var(--ink-strong);
 
   --right-panel-bg: transparent;
-  --bottom-nav-height: 44px;
+  // Fits an icon plus its label; the safe area is added on top.
+  --bottom-nav-height: 56px;
   --bottom-nav-extra-offset: 0px;
   --bottom-nav-bg: var(--sidenav-bg-mobile);
   --bottom-nav-shadow: var(--whiteframe-shadow-2dp);
@@ -618,6 +629,9 @@ body {
   --bg-slightly-lighter: var(--bg);
   --bg-super-light: #fff;
   --card-shadow: var(--whiteframe-shadow-2dp);
+  // Floating layers (dialogs, menus, select panels, date pickers). Light keeps
+  // the card surface and lets the shadow carry the elevation.
+  --surface-floating: var(--surface-2);
 
   // Navigation & panel (Cat B)
   --sidenav-hover-bg: rgba(205, 205, 205, 0.35);
@@ -646,6 +660,8 @@ body {
   // Multi-selection reads as a tinted surface — the focus ring is the only
   // outlined state, so the two never look alike.
   --task-c-multi-selected-bg: color-mix(in srgb, var(--c-primary) 18%, var(--surface-2));
+  // A task revealed by a search jump; translucent, so it tints any row state.
+  --task-arrival-tint: color-mix(in srgb, var(--c-primary) 22%, transparent);
   --sub-task-c-bg: var(--task-c-bg);
   --sub-task-c-bg-done: var(--task-c-bg);
   --task-c-bg-done: var(--task-c-bg);
@@ -699,6 +715,10 @@ body.isDarkTheme {
   // Background colors (Cat B)
   --bg-slightly-lighter: var(--dark4);
   --bg-super-light: #616161;
+  // Shadows barely read on dark, so a floating layer is lifted one step off the
+  // card instead. Mixed from the two required theme tokens, so every theme gets
+  // a matching popover without declaring one (default: rgb(51, 51, 51)).
+  --surface-floating: color-mix(in srgb, rgb(var(--ink-on-channel)) 7%, var(--surface-2));
 
   // Navigation & panel (Cat B)
   --sidenav-hover-bg: rgba(255, 255, 255, 0.05);
@@ -725,6 +745,7 @@ body.isDarkTheme {
   --task-c-current-bg: color-mix(in srgb, var(--c-accent) 18%, var(--surface-3));
   --task-c-selected-bg: var(--state-selected);
   --task-c-multi-selected-bg: color-mix(in srgb, var(--c-primary) 28%, var(--surface-3));
+  --task-arrival-tint: color-mix(in srgb, var(--c-primary) 30%, transparent);
   --sub-task-c-bg: var(--task-c-bg);
   --sub-task-c-bg-done: var(--task-c-bg);
   --task-c-bg-done: var(--task-c-bg);
@@ -779,14 +800,6 @@ body.isDarkTheme {
   // 0.10 alias resolves to; preserved at 0.075 to match pre-refactor visuals).
   --sidenav-item-active-bg: rgba(255, 255, 255, 0.075);
 }
-
-// -----------------------------
-// State-token demo migration (this PR — scope per plan §3):
-//   * src/app/imex/sync/dialog-restore-point — `:hover` overlay + `.selected`
-//     lift now consume `--state-hover` / `--state-selected`.
-// Bulk migration of remaining ~34 ad-hoc rgba state-overlay callsites is a
-// follow-up PR (see plan §3 bulk-sweep regex).
-// -----------------------------
 
 /* stylelint-disable */
 :root {

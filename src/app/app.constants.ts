@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { IS_ANDROID_WEB_VIEW } from './util/is-android-web-view';
+import { IS_ANDROID_WEB_VIEW, IS_F_DROID_APP } from './util/is-android-web-view';
 import { IS_IOS_NATIVE } from './util/is-native-platform';
 
 // Other Electron apps can embed the web app without our preload bridge.
@@ -29,22 +29,31 @@ interface DonationUiPlatformContext {
   isIosNative: boolean;
   isElectron: boolean;
   isMacOS: boolean;
+  isAndroidWebView: boolean;
+  isFDroid: boolean;
 }
 
 export const isDonationUiRestricted = ({
   isIosNative,
   isElectron,
   isMacOS,
-}: DonationUiPlatformContext): boolean => isIosNative || (isElectron && isMacOS);
+  isAndroidWebView,
+  isFDroid,
+}: DonationUiPlatformContext): boolean =>
+  isIosNative || (isElectron && isMacOS) || (isAndroidWebView && !isFDroid);
 
-// Apple's App Store guidelines forbid donation/contribution links that route
-// around In-App Purchase (Guideline 3.1.1). Apply the restriction to every
-// macOS Electron build so App Store, direct-download and local review behavior
-// cannot diverge based on the unreliable process.mas signal.
+// The app stores forbid donation/contribution links that route around their own
+// payment system: Apple's App Store guidelines (3.1.1) and Google Play's Payments
+// policy. Apply the restriction to every macOS Electron build so App Store,
+// direct-download and local review behavior cannot diverge based on the unreliable
+// process.mas signal. On Android only F-Droid keeps the links: the APK on GitHub
+// releases is the Google Play build.
 export const IS_DONATION_UI_RESTRICTED = isDonationUiRestricted({
   isIosNative: IS_IOS_NATIVE,
   isElectron: IS_ELECTRON,
   isMacOS: IS_ELECTRON && window.ea.isMacOS(),
+  isAndroidWebView: IS_ANDROID_WEB_VIEW,
+  isFDroid: IS_F_DROID_APP,
 });
 
 export const IS_DONATION_UI_RESTRICTED_TOKEN = new InjectionToken<boolean>(
@@ -59,6 +68,10 @@ export const TRACKING_INTERVAL = 1000;
 
 export const DRAG_DELAY_FOR_TOUCH = 500;
 
+// User docs on the website (built from docs/wiki/ and docs/public/). Never add
+// query params (utm, version, locale): they would turn a help link into telemetry.
+export const DOCS_URL = 'https://super-productivity.com/docs/';
+
 // Maximum wall-clock gap credited on iOS resume when the WebView was suspended
 // in the background. Larger gaps are capped to this value so an overnight
 // charge can't silently add 8 h to the active task.
@@ -72,6 +85,18 @@ export const MOBILE_BACKGROUND_IDLE_CAP_MS = 4 * 60 * 60 * 1000;
 // this cap either way, since it reconciles from the native foreground-service
 // counter.
 export const ANDROID_BACKGROUND_TICK_CAP_MS = 8 * 60 * 60 * 1000;
+
+// How long the "task deleted" snack offers UNDO. The remote-issue delete in
+// issue-two-way-sync.effects.ts waits this out before firing, so that an UNDO
+// cancels it. Both sites must read this value: if the snack ever outlives the
+// defer, UNDO is live after the remote issue is already gone.
+export const TASK_DELETE_UNDO_WINDOW_MS = 5000;
+
+// The snack's UNDO stays clickable longer than its duration. The grace covers
+// SnackService's 100ms open debounce, MatSnackBar arming the duration only
+// after its enter animation (up to 200ms), the button staying live through the
+// exit animation (up to 200ms) and timer jitter.
+export const REMOTE_ISSUE_DELETE_DEFER_MS = TASK_DELETE_UNDO_WINDOW_MS + 1000;
 
 // TODO use
 // const CORS_SKIP_EXTRA_HEADER_PROP = 'sp_cors_skip' as const;
@@ -112,6 +137,7 @@ export enum BodyClass {
   isAndroidKeyboardHidden = 'isAndroidKeyboardHidden',
   isFullScreen = 'isFullScreen',
   isAddTaskBarOpen = 'isAddTaskBarOpen',
+  isDraggingMiddleTask = 'isDraggingMiddleTask',
   isMaterialSymbolsLoaded = 'isMaterialSymbolsLoaded',
   hasAndroidWebViewTextZoom = 'hasAndroidWebViewTextZoom',
 

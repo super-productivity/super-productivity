@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogConfirmComponent } from './dialog-confirm.component';
 import { By } from '@angular/platform-browser';
 
@@ -14,13 +14,9 @@ describe('DialogConfirmComponent', () => {
     mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogConfirmComponent,
-        NoopAnimationsModule,
-        MatDialogModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogConfirmComponent, NoopAnimationsModule, MatDialogModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useValue: dialogData },
       ],
@@ -120,6 +116,33 @@ describe('DialogConfirmComponent', () => {
       );
       confirmButton.nativeElement.click();
       expect(mockDialogRef.close).toHaveBeenCalledWith(true);
+    });
+  });
+
+  // #10319: positive tabindex pulled the buttons out of the natural tab order.
+  describe('focus and tab order', () => {
+    const confirmBtn = (): HTMLButtonElement =>
+      fixture.debugElement.query(By.css('button[e2e="confirmBtn"]')).nativeElement;
+
+    it('should not set a positive tabindex on any button', async () => {
+      await createComponent({ message: 'Test Message' });
+
+      const buttons = fixture.debugElement.queryAll(By.css('button'));
+      buttons.forEach((btn) =>
+        expect(btn.nativeElement.getAttribute('tabindex')).toBeNull(),
+      );
+    });
+
+    it('should mark the confirm button as initial focus when isFocusConfirm is set', async () => {
+      await createComponent({ message: 'Test Message', isFocusConfirm: true });
+
+      expect(confirmBtn().hasAttribute('cdkFocusInitial')).toBe(true);
+    });
+
+    it('should not mark any button as initial focus by default', async () => {
+      await createComponent({ message: 'Test Message' });
+
+      expect(fixture.nativeElement.querySelector('[cdkFocusInitial]')).toBeNull();
     });
   });
 

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   DialogChangeEncryptionPasswordComponent,
   ChangeEncryptionPasswordResult,
@@ -9,7 +9,6 @@ import {
 import { EncryptionPasswordChangeService } from '../encryption-password-change.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { FileBasedEncryptionService } from '../file-based-encryption.service';
-import { SyncWrapperService } from '../sync-wrapper.service';
 import { SyncLocalStateService } from '../../../op-log/sync/sync-local-state.service';
 import { T } from '../../../t.const';
 
@@ -22,7 +21,6 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
   let mockEncryptionPasswordChangeService: jasmine.SpyObj<EncryptionPasswordChangeService>;
   let mockFileBasedEncryptionService: jasmine.SpyObj<FileBasedEncryptionService>;
   let mockSnackService: jasmine.SpyObj<SnackService>;
-  let mockSyncWrapperService: jasmine.SpyObj<SyncWrapperService>;
   let mockSyncLocalStateService: jasmine.SpyObj<SyncLocalStateService>;
 
   beforeEach(async () => {
@@ -30,8 +28,12 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
     mockSyncLocalStateService = jasmine.createSpyObj('SyncLocalStateService', [
       'hasNothingWorthUploading',
       'warnNothingWorthUploading',
+      'confirmOverwriteOfUndecryptableRemoteOps',
     ]);
     mockSyncLocalStateService.hasNothingWorthUploading.and.resolveTo(false);
+    mockSyncLocalStateService.confirmOverwriteOfUndecryptableRemoteOps.and.returnValue(
+      true,
+    );
     mockEncryptionPasswordChangeService = jasmine.createSpyObj(
       'EncryptionPasswordChangeService',
       ['changePassword'],
@@ -41,20 +43,11 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
       'disableEncryption',
     ]);
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
-    mockSyncWrapperService = jasmine.createSpyObj('SyncWrapperService', [
-      'runWithSyncBlocked',
-    ]);
-    mockSyncWrapperService.runWithSyncBlocked.and.callFake(
-      async <T>(operation: () => Promise<T>): Promise<T> => operation(),
-    );
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogChangeEncryptionPasswordComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogChangeEncryptionPasswordComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncLocalStateService, useValue: mockSyncLocalStateService },
         {
@@ -66,10 +59,6 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
           useValue: mockFileBasedEncryptionService,
         },
         { provide: SnackService, useValue: mockSnackService },
-        {
-          provide: SyncWrapperService,
-          useValue: mockSyncWrapperService,
-        },
       ],
     }).compileComponents();
 
@@ -219,12 +208,11 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
   });
 
   describe('removeEncryption', () => {
-    it('disables file-based encryption while sync is blocked and closes', async () => {
+    it('disables file-based encryption and closes', async () => {
       mockFileBasedEncryptionService.disableEncryption.and.resolveTo();
 
       await component.removeEncryption();
 
-      expect(mockSyncWrapperService.runWithSyncBlocked).toHaveBeenCalled();
       expect(mockFileBasedEncryptionService.disableEncryption).toHaveBeenCalled();
       expect(mockDialogRef.close).toHaveBeenCalledWith({
         success: true,
@@ -269,12 +257,25 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
       expect(component.isLoading()).toBe(false);
     });
 
+    it('stops when the user declines deleting undecryptable remote ops', async () => {
+      mockSyncLocalStateService.confirmOverwriteOfUndecryptableRemoteOps.and.returnValue(
+        false,
+      );
+      component.newPassword = 'password123';
+      component.confirmPassword = 'password123';
+
+      await component.confirm();
+
+      expect(mockEncryptionPasswordChangeService.changePassword).not.toHaveBeenCalled();
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      expect(component.isLoading()).toBe(false);
+    });
+
     it('does not consult the guard for file-based providers', async () => {
       // Those re-encrypt in place; no clean slate, so nothing to protect.
       component.providerType = 'file-based';
       component.newPassword = 'password123';
       component.confirmPassword = 'password123';
-      // The shared beforeEach already makes runWithSyncBlocked pass through.
       mockFileBasedEncryptionService.changePassword.and.resolveTo();
 
       await component.confirm();

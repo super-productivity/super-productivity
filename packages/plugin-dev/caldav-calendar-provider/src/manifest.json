@@ -8,6 +8,21 @@
   "icon": "icon.svg",
   "iFrame": false,
   "permissions": ["http"],
+  "dataSharing": [
+    {
+      "recipient": "CalDAV",
+      "userServer": true,
+      "data": [
+        "credentials",
+        "taskTitles",
+        "taskNotes",
+        "taskSchedule",
+        "taskStatus",
+        "ids"
+      ],
+      "optionalData": ["timeTracked"]
+    }
+  ],
   "hooks": [],
   "issueProvider": {
     "pollIntervalMs": 60000,

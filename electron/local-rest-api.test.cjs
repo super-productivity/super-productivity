@@ -6,7 +6,26 @@ const fs = require('node:fs');
 const Module = require('node:module');
 const http = require('node:http');
 
-require('ts-node/register/transpile-only');
+// Built .js siblings must never shadow the sources being tested.
+require('ts-node').register({ transpileOnly: true, preferTsExts: true });
+
+test('the REST harness loads current TypeScript even after an Electron build', () => {
+  for (const dependency of [
+    'simple-store',
+    'secure-file',
+    'mcp/assistant-access',
+    'mcp/mcp-http',
+    'mcp/mcp-tools',
+    'mcp/mcp-tool-kit',
+    'mcp/mcp-protocol',
+  ]) {
+    assert.equal(path.extname(require.resolve(`./${dependency}`)), '.ts');
+  }
+});
+
+const { LOCAL_REST_API_MAX_BODY_BYTES, LOCAL_REST_API_MAX_CONCURRENT_REQUESTS } = require(
+  path.resolve(__dirname, 'shared-with-frontend/local-rest-api.model.ts'),
+);
 
 const originalModuleLoad = Module._load;
 const localRestApiModulePath = path.resolve(__dirname, 'local-rest-api.ts');
@@ -63,6 +82,9 @@ const createContext = ({ port, userDataDir }) => {
     plantedSymlinkCount: 0,
     // Arguments of every warn() this copy made.
     warnings: [],
+    // Every debug() line this copy logged, in order. The request log is the
+    // only thing that logs at that level.
+    debugLines: [],
   };
 
   ctx.win = {
@@ -135,6 +157,8 @@ const installMocks = (ctx) => {
       return {
         app: {
           getPath: () => ctx.userDataDir,
+          getVersion: () => '0.0.0-test',
+          whenReady: () => ctx.whenReady || Promise.resolve(),
         },
         ipcMain: {
           on: (eventName, handler) => {
@@ -150,6 +174,9 @@ const installMocks = (ctx) => {
     if (request === 'electron-log/main') {
       return {
         log: () => {},
+        debug: (line) => {
+          ctx.debugLines.push(line);
+        },
         // Kept, not discarded: the Error this copy warned with is the only
         // place a test can read *why* a persist failed.
         warn: (...args) => {
@@ -192,13 +219,30 @@ const uninstallMocks = () => {
 };
 
 /** Loads a fresh copy of the module bound to `ctx`, with its own module state. */
+// Modules that capture a mocked import (`electron.app`, `fs`) at require()
+// time. They have to be loaded cold with each copy too, or every copy would
+// share the first copy's userData dir and filesystem hooks. Extension-less, so
+// they resolve exactly like the module's own imports (with TypeScript preferred).
+const coldDependencyPaths = [
+  'simple-store',
+  'secure-file',
+  'mcp/assistant-access',
+  'mcp/mcp-http',
+  'mcp/mcp-tool-kit',
+  'mcp/mcp-tools',
+  'mcp/mcp-protocol',
+].map((file) => path.resolve(__dirname, file));
+
 const loadModule = (ctx) => {
   const resolved = require.resolve(localRestApiModulePath);
+  const resolvedDeps = coldDependencyPaths.map((dep) => require.resolve(dep));
   installMocks(ctx);
   delete require.cache[resolved];
+  resolvedDeps.forEach((dep) => delete require.cache[dep]);
   const loaded = require(localRestApiModulePath);
   // Dropping it again keeps the next load genuinely cold.
   delete require.cache[resolved];
+  resolvedDeps.forEach((dep) => delete require.cache[dep]);
   uninstallMocks();
   return loaded;
 };
@@ -208,12 +252,10 @@ const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-test-'));
 const tokenFilePath = path.join(userDataDir, 'local-rest-api-token');
 
 const sharedCtx = createContext({ port: SHARED_PORT, userDataDir });
-const { initLocalRestApi, updateLocalRestApiConfig } = loadModule(sharedCtx);
+const { initLocalRestApi, applyLocalRestApiEnabled } = loadModule(sharedCtx);
 
-const enableApi = () =>
-  updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
-const disableApi = () =>
-  updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+const enableApi = () => applyLocalRestApiEnabled(true);
+const disableApi = () => applyLocalRestApiEnabled(false);
 const getToken = () => sharedCtx.handleHandlers.get('LOCAL_REST_API_GET_TOKEN')();
 const regenerateToken = () =>
   sharedCtx.handleHandlers.get('LOCAL_REST_API_REGENERATE_TOKEN')();
@@ -287,8 +329,8 @@ test.before(() => {
 // MUST run before anything else touches getToken(): that IPC handler calls
 // ensureToken() itself, so a test that mints through the getter would pass even
 // if enabling minted nothing. This one reads the credential off disk instead,
-// which is the only way it fails when the mint is removed from
-// updateLocalRestApiConfig() — the round-2 blocker it guards.
+// which is the only way it fails when the mint is removed from the enable path
+// (applyEnabled()) — the round-2 blocker it guards.
 test('enabling the API alone mints a live, persisted token', async () => {
   enableApi();
   assert.ok(fs.existsSync(tokenFilePath), 'no token file after enableApi()');
@@ -408,6 +450,144 @@ test('a long run of spaces separates the scheme from the credential', async () =
     headers: { Authorization: `Bearer${padding}` },
   });
   assert.equal(empty.status, 401);
+});
+
+// DNS rebinding: a page re-resolves its own name to 127.0.0.1, so the browser
+// reaches this server while still sending the page's name as Host.
+test('a Host outside the loopback allowlist is refused before the renderer', async () => {
+  enableApi();
+  const token = getToken();
+  const sendsBefore = sharedCtx.rendererSendCount;
+
+  for (const host of [
+    'attacker.example',
+    `attacker.example:${SHARED_PORT}`,
+    `127.0.0.1:${SHARED_PORT + 1}`,
+  ]) {
+    const res = await makeRequest({
+      method: 'GET',
+      path: '/tasks',
+      headers: { Host: host, Authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.status, 403, host);
+    assert.equal(res.body.error.message, 'Invalid Host header');
+  }
+  assert.equal(sharedCtx.rendererSendCount, sendsBefore);
+
+  for (const host of [
+    `127.0.0.1:${SHARED_PORT}`,
+    `localhost:${SHARED_PORT}`,
+    '127.0.0.1',
+    'localhost',
+  ]) {
+    const res = await makeRequest({
+      method: 'GET',
+      path: '/health',
+      headers: { Host: host },
+    });
+    assert.equal(res.status, 200, host);
+  }
+});
+
+// A web page can make the browser send a simple POST here without a CORS
+// preflight, but it cannot leave the Origin header off.
+test('a request with a web Origin is refused before the renderer', async () => {
+  enableApi();
+  const token = getToken();
+  const sendsBefore = sharedCtx.rendererSendCount;
+
+  const res = await makeRequest(
+    {
+      method: 'POST',
+      path: '/tasks',
+      headers: {
+        Origin: 'https://attacker.example',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'text/plain',
+      },
+    },
+    { title: 'from a web page' },
+  );
+
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error.message, 'Requests from web origins are not allowed');
+  assert.equal(sharedCtx.rendererSendCount, sendsBefore);
+});
+
+test('a body over the size cap is refused before the renderer', async () => {
+  enableApi();
+  const headers = { Authorization: `Bearer ${getToken()}` };
+  // JSON-encoded, the string gains its two quotes and is exactly `bytes` long.
+  const bodyOfSize = (bytes) => 'x'.repeat(bytes - 2);
+  const sendsBefore = sharedCtx.rendererSendCount;
+
+  const atCap = await makeRequest(
+    { method: 'POST', path: '/tasks', headers },
+    bodyOfSize(LOCAL_REST_API_MAX_BODY_BYTES),
+  );
+  assert.equal(atCap.status, 200);
+
+  const overCap = await makeRequest(
+    { method: 'POST', path: '/tasks', headers },
+    bodyOfSize(LOCAL_REST_API_MAX_BODY_BYTES + 1),
+  );
+  assert.equal(overCap.status, 400);
+  assert.equal(overCap.body.error.code, 'INVALID_REQUEST_BODY');
+  assert.equal(overCap.body.error.message, 'Request body too large');
+  assert.equal(sharedCtx.rendererSendCount, sendsBefore + 1);
+});
+
+// Forwarded requests wait in memory until the renderer answers, so a renderer
+// that stops answering must not let them pile up without bound.
+test('requests over the concurrency limit get 429 until a slot frees up', async () => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-busy-'));
+  const port = takeIsolatedPort();
+  const ctx = createContext({ port, userDataDir: profileDir });
+  const autoAnswer = ctx.win.webContents.send;
+  let heldCount = 0;
+  const heldAnswers = [];
+  ctx.win.webContents.send = (channel, payload) => {
+    if (heldCount < LOCAL_REST_API_MAX_CONCURRENT_REQUESTS) {
+      heldCount++;
+      heldAnswers.push(() => autoAnswer(channel, payload));
+    } else {
+      autoAnswer(channel, payload);
+    }
+  };
+  const answerHeld = () => heldAnswers.splice(0).forEach((release) => release());
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    isolated.applyLocalRestApiEnabled(true);
+    const token = ctx.handleHandlers.get('LOCAL_REST_API_GET_TOKEN')();
+    const request = () =>
+      makeRequest(
+        { method: 'GET', path: '/tasks', headers: { Authorization: `Bearer ${token}` } },
+        undefined,
+        port,
+      );
+
+    const held = Array.from({ length: LOCAL_REST_API_MAX_CONCURRENT_REQUESTS }, request);
+    for (let i = 0; heldCount < LOCAL_REST_API_MAX_CONCURRENT_REQUESTS && i < 500; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(heldCount, LOCAL_REST_API_MAX_CONCURRENT_REQUESTS);
+
+    const overLimit = await request();
+    assert.equal(overLimit.status, 429);
+    assert.equal(overLimit.body.error.code, 'TOO_MANY_REQUESTS');
+
+    answerHeld();
+    for (const res of await Promise.all(held)) {
+      assert.equal(res.status, 200);
+    }
+    assert.equal((await request()).status, 200, 'answered requests kept their slots');
+  } finally {
+    answerHeld();
+    isolated.applyLocalRestApiEnabled(false);
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
 });
 
 test('regenerating invalidates the previous token immediately', async () => {
@@ -531,7 +711,7 @@ test('a corrupted token file is replaced instead of becoming the credential', ()
     const cold = loadModule(
       createContext({ port: takeIsolatedPort(), userDataDir: coldProfileDir }),
     );
-    cold.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    cold.applyLocalRestApiEnabled(true);
     assert.match(fs.readFileSync(coldTokenFilePath, 'utf8').trim(), /^[A-Za-z0-9]{32}$/);
   } finally {
     fs.rmSync(coldProfileDir, { recursive: true, force: true });
@@ -578,7 +758,7 @@ test('a cold start repairs the mode of a readable token file without rotating it
     const cold = loadModule(
       createContext({ port: takeIsolatedPort(), userDataDir: coldProfileDir }),
     );
-    cold.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    cold.applyLocalRestApiEnabled(true);
 
     // Still the user's token — scripts keep working — but no longer readable by
     // every account on the machine.
@@ -606,7 +786,7 @@ test('a token whose mode cannot actually be restricted is not served', () => {
     const ctx = createContext({ port: takeIsolatedPort(), userDataDir: coldProfileDir });
     ctx.ignoreChmod = true;
     const cold = loadModule(ctx);
-    cold.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    cold.applyLocalRestApiEnabled(true);
 
     // The repair silently did nothing, so the readable token has to be dropped
     // rather than kept as the live credential.
@@ -637,7 +817,7 @@ test('enabling fails closed when the token file cannot be made private', async (
 
   try {
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    isolated.applyLocalRestApiEnabled(true);
 
     await assert.rejects(
       makeRequest({ method: 'GET', path: '/health' }, undefined, port),
@@ -669,7 +849,7 @@ test('enabling fails closed when the token file cannot be made private', async (
       )})`,
     );
   } finally {
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.rmSync(profileDir, { recursive: true, force: true });
   }
 });
@@ -705,7 +885,7 @@ test('an entry at the old predictable temp path cannot redirect or block the wri
 
   try {
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    isolated.applyLocalRestApiEnabled(true);
 
     assert.equal(
       fs.readFileSync(outsidePath, 'utf8'),
@@ -752,7 +932,7 @@ test('an entry at the old predictable temp path cannot redirect or block the wri
     );
   } finally {
     await settleListen();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.rmSync(profileDir, { recursive: true, force: true });
     fs.rmSync(outsideDir, { recursive: true, force: true });
   }
@@ -780,7 +960,7 @@ test('the temp file is opened exclusively, so a name that is guessed anyway fail
 
   try {
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    isolated.applyLocalRestApiEnabled(true);
 
     assert.equal(
       fs.readFileSync(outsidePath, 'utf8'),
@@ -815,7 +995,7 @@ test('the temp file is opened exclusively, so a name that is guessed anyway fail
     );
   } finally {
     await settleListen();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.rmSync(profileDir, { recursive: true, force: true });
     fs.rmSync(outsideDir, { recursive: true, force: true });
   }
@@ -833,7 +1013,7 @@ test('persisting a token fsyncs the file and the directory entry', () => {
 
   try {
     ctx.fsyncedPaths.length = 0;
-    cold.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    cold.applyLocalRestApiEnabled(true);
 
     assert.ok(
       ctx.fsyncedPaths.some((p) => p && p.endsWith('.tmp')),
@@ -866,7 +1046,7 @@ test('a directory that cannot be fsynced does not fail the write', async () => {
   try {
     fs.chmodSync(profileDir, 0o300); // write + search, no read
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    isolated.applyLocalRestApiEnabled(true);
 
     // Not merely "the file is there" — the rename already happened by the time
     // the fsync runs, so the file exists either way. What a rethrown fsync
@@ -877,7 +1057,7 @@ test('a directory that cannot be fsynced does not fail the write', async () => {
     fs.chmodSync(profileDir, 0o700);
     assert.match(fs.readFileSync(tokenPath, 'utf8').trim(), /^[A-Za-z0-9]{32}$/);
   } finally {
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.chmodSync(profileDir, 0o700);
     fs.rmSync(profileDir, { recursive: true, force: true });
   }
@@ -896,7 +1076,7 @@ test('a first enable that could not store a token recovers once storage works', 
 
   try {
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    isolated.applyLocalRestApiEnabled(true);
 
     // Failing closed is correct: no credential, no server.
     await assert.rejects(
@@ -931,7 +1111,7 @@ test('a first enable that could not store a token recovers once storage works', 
     assert.equal(authed.status, 200);
     assert.equal(authed.body.data, 'mock_renderer_data');
   } finally {
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.rmSync(brokenProfileDir, { recursive: true, force: true });
   }
 });
@@ -948,7 +1128,7 @@ test('recovery also works when Regenerate is the call that first succeeds', asyn
 
   try {
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: true } });
+    isolated.applyLocalRestApiEnabled(true);
     // Settings opens while storage is still broken: the read fails as well.
     assert.throws(() => ctx.handleHandlers.get('LOCAL_REST_API_GET_TOKEN')());
 
@@ -959,7 +1139,7 @@ test('recovery also works when Regenerate is the call that first succeeds', asyn
     const health = await makeRequest({ method: 'GET', path: '/health' }, undefined, port);
     assert.equal(health.status, 200, 'settings showed enabled but nothing was listening');
   } finally {
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.rmSync(brokenProfileDir, { recursive: true, force: true });
   }
 });
@@ -973,7 +1153,7 @@ test('recovering a token does not start a server the user disabled', async () =>
 
   try {
     isolated.initLocalRestApi();
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
 
     const token = ctx.handleHandlers.get('LOCAL_REST_API_GET_TOKEN')();
     assert.match(token, /^[A-Za-z0-9]{32}$/);
@@ -984,8 +1164,31 @@ test('recovering a token does not start a server the user disabled', async () =>
       'reading the token started the API while the setting was off',
     );
   } finally {
-    isolated.updateLocalRestApiConfig({ misc: { isLocalRestApiEnabled: false } });
+    isolated.applyLocalRestApiEnabled(false);
     fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('switching the API off clears a token storage error', () => {
+  const brokenProfileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-clear-'));
+  const ctx = createContext({
+    port: takeIsolatedPort(),
+    userDataDir: path.join(brokenProfileDir, 'not-created-yet'),
+  });
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    isolated.applyLocalRestApiEnabled(true);
+    assert.equal(isolated.getLocalRestApiState().error, 'TOKEN_STORAGE');
+
+    isolated.applyLocalRestApiEnabled(false);
+    assert.deepEqual(isolated.getLocalRestApiState(), {
+      isEnabled: false,
+      isListening: false,
+    });
+  } finally {
+    fs.rmSync(brokenProfileDir, { recursive: true, force: true });
   }
 });
 
@@ -1031,6 +1234,397 @@ test('SP_FORCE_LOCAL_REST_API can use an explicit dev token', async () => {
     restore('SP_FORCE_LOCAL_REST_API_TOKEN', originalForceToken);
     disableApi();
   }
+});
+
+const waitFor = async (predicate, label) => {
+  for (let i = 0; i < 100; i++) {
+    if (predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.fail(`timed out waiting for ${label}`);
+};
+
+const readSimpleStore = (dir) =>
+  JSON.parse(fs.readFileSync(path.join(dir, 'simpleSettings'), 'utf8'));
+
+// The switch is device-local now: a fresh profile starts off, whatever any
+// synced config says, and nothing is written until the user chooses.
+test('a fresh profile starts disabled and does not listen', async () => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-default-'));
+  const port = takeIsolatedPort();
+  const ctx = createContext({ port, userDataDir: profileDir });
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    await settleListen();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(isolated.getLocalRestApiState(), {
+      isEnabled: false,
+      isListening: false,
+    });
+    await assert.rejects(
+      makeRequest({ method: 'GET', path: '/health' }, undefined, port),
+      /ECONNREFUSED/,
+    );
+    assert.equal(fs.existsSync(path.join(profileDir, 'local-rest-api-token')), false);
+  } finally {
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('the enable IPC persists the choice and a restart restores it', async () => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-persist-'));
+  const port = takeIsolatedPort();
+  const ctx = createContext({ port, userDataDir: profileDir });
+  const first = loadModule(ctx);
+
+  try {
+    first.initLocalRestApi();
+    const setEnabled = ctx.handleHandlers.get('LOCAL_REST_API_SET_ENABLED');
+    const state = await setEnabled({}, true);
+    assert.deepEqual(state, { isEnabled: true, isListening: true });
+    assert.equal(readSimpleStore(profileDir).localRestApiEnabled, true);
+    const health = await makeRequest({ method: 'GET', path: '/health' }, undefined, port);
+    assert.equal(health.status, 200);
+
+    // Turning it off is persisted before it is reported.
+    assert.deepEqual(await setEnabled({}, false), {
+      isEnabled: false,
+      isListening: false,
+    });
+    assert.equal(readSimpleStore(profileDir).localRestApiEnabled, false);
+    await settleListen();
+
+    await setEnabled({}, true);
+    first.applyLocalRestApiEnabled(false);
+    await settleListen();
+
+    // A second copy stands in for the next launch: it reads the file itself.
+    const restartCtx = createContext({
+      port: takeIsolatedPort(),
+      userDataDir: profileDir,
+    });
+    const second = loadModule(restartCtx);
+    second.initLocalRestApi();
+    await waitFor(() => second.getLocalRestApiState().isListening, 'restored listener');
+    second.applyLocalRestApiEnabled(false);
+    await settleListen();
+  } finally {
+    first.applyLocalRestApiEnabled(false);
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+// initLocalRestApi() runs before start-app.ts applies --user-data-dir, so the
+// persisted switch must only be read once the app is ready — otherwise such a
+// launch reads the wrong profile.
+test('the persisted switch is read from the final userData dir', async () => {
+  const earlyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-early-'));
+  const finalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-final-'));
+  fs.writeFileSync(
+    path.join(finalDir, 'simpleSettings'),
+    JSON.stringify({ localRestApiEnabled: true }),
+  );
+  let markReady;
+  const ctx = createContext({ port: takeIsolatedPort(), userDataDir: earlyDir });
+  ctx.whenReady = new Promise((resolve) => (markReady = resolve));
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(isolated.getLocalRestApiState().isEnabled, false);
+
+    ctx.userDataDir = finalDir; // what start-app.ts does via app.setPath()
+    markReady();
+    await waitFor(() => isolated.getLocalRestApiState().isListening, 'listener');
+  } finally {
+    isolated.applyLocalRestApiEnabled(false);
+    await settleListen();
+    fs.rmSync(earlyDir, { recursive: true, force: true });
+    fs.rmSync(finalDir, { recursive: true, force: true });
+  }
+});
+
+test('the enable IPC rejects anything but a boolean', async () => {
+  const setEnabled = sharedCtx.handleHandlers.get('LOCAL_REST_API_SET_ENABLED');
+  await assert.rejects(setEnabled({}, 'true'), /Invalid enabled value/);
+  await assert.rejects(setEnabled({}, undefined), /Invalid enabled value/);
+});
+
+// A switched-on API that nothing serves used to be visible only in the log.
+test('a port that is already taken is reported in the state', async () => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-inuse-'));
+  const port = takeIsolatedPort();
+  const blocker = http.createServer();
+  await new Promise((resolve) => blocker.listen(port, '127.0.0.1', resolve));
+  const ctx = createContext({ port, userDataDir: profileDir });
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    const state = await ctx.handleHandlers.get('LOCAL_REST_API_SET_ENABLED')({}, true);
+    assert.deepEqual(state, {
+      isEnabled: true,
+      isListening: false,
+      error: 'PORT_IN_USE',
+    });
+  } finally {
+    isolated.applyLocalRestApiEnabled(false);
+    await new Promise((resolve) => blocker.close(resolve));
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('disabling REST retries a failed bind when assistant access still needs it', async () => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-retry-'));
+  const port = takeIsolatedPort();
+  const blocker = http.createServer();
+  await new Promise((resolve) => blocker.listen(port, '127.0.0.1', resolve));
+  const ctx = createContext({ port, userDataDir: profileDir });
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    const setRest = ctx.handleHandlers.get('LOCAL_REST_API_SET_ENABLED');
+    const setAssistant = ctx.handleHandlers.get('ASSISTANT_ACCESS_SET_ENABLED');
+    assert.equal((await setRest({}, true)).error, 'PORT_IN_USE');
+    assert.equal((await setAssistant({}, true)).error, 'PORT_IN_USE');
+    await new Promise((resolve) => blocker.close(resolve));
+
+    assert.deepEqual(await setRest({}, false), {
+      isEnabled: false,
+      isListening: true,
+    });
+    assert.equal(
+      (await makeRequest({ method: 'GET', path: '/health' }, undefined, port)).status,
+      503,
+      'the shared listener must not re-enable REST',
+    );
+    const state = await ctx.handleHandlers.get('ASSISTANT_ACCESS_GET_STATE')();
+    assert.equal(state.isEnabled, true);
+    assert.equal(state.isListening, true);
+    assert.equal(state.error, undefined);
+  } finally {
+    isolated.applyLocalRestApiEnabled(false);
+    await ctx.handleHandlers.get('ASSISTANT_ACCESS_SET_ENABLED')({}, false);
+    if (blocker.listening) await new Promise((resolve) => blocker.close(resolve));
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Runs `run` against an isolated copy, so no other test's requests end up in
+ * its request log. A line is written when its response closes, which is after
+ * the client has read that response — so `logged` waits for the line instead
+ * of reading it straight away.
+ */
+const withRequestLog = async (run) => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-lra-log-'));
+  const port = takeIsolatedPort();
+  const ctx = createContext({ port, userDataDir: profileDir });
+  const isolated = loadModule(ctx);
+
+  try {
+    isolated.initLocalRestApi();
+    isolated.applyLocalRestApiEnabled(true);
+    const token = ctx.handleHandlers.get('LOCAL_REST_API_GET_TOKEN')();
+    /** Sends a request and resolves to the one line it logged. */
+    const logged = async (options, body) => {
+      const lineCount = ctx.debugLines.length;
+      await makeRequest(options, body, port);
+      await waitFor(() => ctx.debugLines.length > lineCount, 'the request log line');
+      assert.equal(ctx.debugLines.length, lineCount + 1, 'one line per request');
+      return ctx.debugLines[lineCount];
+    };
+    await run({ ctx, port, token, logged });
+  } finally {
+    isolated.applyLocalRestApiEnabled(false);
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+};
+
+/** Makes the renderer of `ctx` answer every request with `status` and `body`. */
+const answerRendererWith = (ctx, status, body) => {
+  ctx.win.webContents.send = (channel, payload) => {
+    ctx.onHandlers.get('LOCAL_REST_API_RESPONSE')(
+      {},
+      { requestId: payload.requestId, status, body },
+    );
+  };
+};
+
+// Requests answered `200 {"ok":true}` used to leave no trace at all, so a bug
+// triggered through the API could not be matched to the request that caused it.
+test('every request logs one line with its method, route, status and duration', async () => {
+  await withRequestLog(async ({ token, logged }) => {
+    const headers = { Authorization: `Bearer ${token}` };
+
+    assert.match(
+      await logged({ method: 'GET', path: '/health' }),
+      /^\[local-rest-api\] GET \/health 200 \d+ms$/,
+    );
+    assert.match(
+      await logged({ method: 'POST', path: '/tasks', headers }, { title: 'a task' }),
+      /^\[local-rest-api\] POST \/tasks 200 \d+ms$/,
+    );
+  });
+});
+
+// The app log can be exported, so a line says what was called, never on what.
+test('the request log leaves out ids, the query string, the body and the token', async () => {
+  await withRequestLog(async ({ ctx, token, logged }) => {
+    const headers = { Authorization: `Bearer ${token}` };
+
+    assert.match(
+      await logged({
+        method: 'GET',
+        path: '/tasks/SECRET_ID?query=SECRET_QUERY',
+        headers,
+      }),
+      /^\[local-rest-api\] GET \/tasks\/:id 200 \d+ms$/,
+    );
+    assert.match(
+      await logged(
+        { method: 'POST', path: '/tasks/SECRET_ID/time', headers },
+        { date: 'SECRET_BODY' },
+      ),
+      /^\[local-rest-api\] POST \/tasks\/:id\/time 200 \d+ms$/,
+    );
+    // The renderer serves a route with a trailing slash as well.
+    assert.match(
+      await logged({ method: 'DELETE', path: '/notes/SECRET_ID/', headers }),
+      /^\[local-rest-api\] DELETE \/notes\/:id 200 \d+ms$/,
+    );
+    // The other routes that carry an id.
+    for (const route of [
+      '/tasks/:id/start',
+      '/tasks/:id/archive',
+      '/tasks/:id/restore',
+      '/task-repeat-cfgs/:id',
+      '/sections/:id',
+      '/simple-counters/:id',
+      '/simple-counters/:id/value',
+      '/simple-counters/:id/increment',
+    ]) {
+      const line = await logged({
+        method: 'POST',
+        path: route.replace(':id', 'SECRET_ID'),
+        headers,
+      });
+      assert.equal(line.split(' ')[2], route);
+    }
+
+    const log = ctx.debugLines.join('\n');
+    assert.doesNotMatch(log, /SECRET/);
+    assert.equal(log.includes(token), false);
+  });
+});
+
+// Unauthenticated requests are logged too, so anyone on this computer can send
+// a path. Only one that is a route may reach the log.
+test('a path that is not a route is logged as <unmatched>', async () => {
+  await withRequestLog(async ({ ctx, logged }) => {
+    for (const requestPath of [
+      '/',
+      '/SECRET',
+      '/projects/SECRET_ID',
+      '/tasks/SECRET_ID/SECRET',
+      '/tasks/SECRET_ID/archive/SECRET',
+    ]) {
+      assert.match(
+        await logged({ method: 'GET', path: requestPath }),
+        /^\[local-rest-api\] GET <unmatched> 401 UNAUTHORIZED \d+ms$/,
+        requestPath,
+      );
+    }
+    // Node accepts this request target, `new URL()` does not.
+    assert.match(
+      await logged({ method: 'GET', path: '//' }),
+      /^\[local-rest-api\] GET <unmatched> 400 INVALID_URL \d+ms$/,
+    );
+    assert.doesNotMatch(ctx.debugLines.join('\n'), /SECRET/);
+  });
+});
+
+test('the request log names the error code of a failed request', async () => {
+  await withRequestLog(async ({ ctx, token, logged }) => {
+    const headers = { Authorization: `Bearer ${token}` };
+
+    // Rejected before it reaches the renderer.
+    assert.match(
+      await logged({ method: 'GET', path: '/tasks' }),
+      /^\[local-rest-api\] GET \/tasks 401 UNAUTHORIZED \d+ms$/,
+    );
+
+    // Rejected by the renderer; the message can name the task and is left out.
+    answerRendererWith(ctx, 404, {
+      ok: false,
+      error: { code: 'TASK_NOT_FOUND', message: 'Task SECRET_ID not found' },
+    });
+    assert.match(
+      await logged({ method: 'PATCH', path: '/tasks/SECRET_ID', headers }, {}),
+      /^\[local-rest-api\] PATCH \/tasks\/:id 404 TASK_NOT_FOUND \d+ms$/,
+    );
+  });
+});
+
+test('a request whose client hung up is logged as aborted', async () => {
+  await withRequestLog(async ({ ctx, port, token }) => {
+    // A renderer that takes its time, so the client can leave first.
+    let answerRenderer;
+    const forwarded = new Promise((resolve) => {
+      ctx.win.webContents.send = (channel, payload) => {
+        answerRenderer = () =>
+          ctx.onHandlers.get('LOCAL_REST_API_RESPONSE')(
+            {},
+            { requestId: payload.requestId, status: 200, body: { ok: true, data: null } },
+          );
+        resolve();
+      };
+    });
+    const req = http.request({
+      host: '127.0.0.1',
+      port,
+      method: 'GET',
+      path: '/tasks/SECRET_ID',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // The client is told about its own hang-up as an error.
+    req.on('error', () => {});
+    req.end();
+
+    try {
+      await forwarded;
+      req.destroy();
+      await waitFor(() => ctx.debugLines.length > 0, 'the request log line');
+      assert.deepEqual(
+        ctx.debugLines.map((line) => line.replace(/\d+ms$/, 'Nms')),
+        ['[local-rest-api] GET /tasks/:id aborted Nms'],
+      );
+    } finally {
+      // Otherwise the forwarded request keeps the process alive until it times out.
+      answerRenderer?.();
+    }
+    assert.equal(ctx.debugLines.length, 1, 'the late answer must not log a second line');
+  });
+});
+
+// The assistant endpoint shares the listener, but has its own switch and key.
+test('assistant (MCP) requests are not part of the REST request log', async () => {
+  await withRequestLog(async ({ ctx, port, logged }) => {
+    const mcp = await makeRequest({ method: 'POST', path: '/mcp' }, {}, port);
+    assert.equal(mcp.status, 503, 'assistant access is off in this copy');
+
+    await logged({ method: 'GET', path: '/health' });
+    assert.deepEqual(
+      ctx.debugLines.map((line) => line.replace(/\d+ms$/, 'Nms')),
+      ['[local-rest-api] GET /health 200 Nms'],
+    );
+  });
 });
 
 test.after(() => {

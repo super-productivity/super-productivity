@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -11,9 +11,15 @@ import { CollapsibleComponent } from './collapsible.component';
     <collapsible
       [title]="'Group One'"
       [isGroup]="true"
-    ></collapsible>
+    >
+      <button
+        actions
+        class="header-action"
+      ></button>
+    </collapsible>
     <collapsible
       [title]="'Group Two'"
+      [count]="0"
       [isGroup]="true"
     ></collapsible>
     <collapsible
@@ -115,6 +121,79 @@ describe('CollapsibleComponent', () => {
     expect(collapsible.isExpanded).toBe(false);
   });
 
+  it('should leave keys from a header action to that action', () => {
+    const actionBtn: HTMLElement = fixture.nativeElement.querySelector('.header-action');
+    const collapsible = collapsibleInstances[0];
+    const ev = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+
+    actionBtn.dispatchEvent(ev);
+    fixture.detectChanges();
+
+    expect(collapsible.isExpanded).toBe(false);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it('toggles on a header click, but not on one a header action handled', () => {
+    const collapsible = collapsibleInstances[0];
+    headerElements[0].click();
+    expect(collapsible.isExpanded).toBe(true);
+
+    const actionBtn: HTMLElement = fixture.nativeElement.querySelector('.header-action');
+    const handled = (ev: Event): void => ev.preventDefault();
+    actionBtn.addEventListener('click', handled);
+    let isSeenByDocument = false;
+    const onDocumentClick = (): void => {
+      isSeenByDocument = true;
+    };
+    document.addEventListener('click', onDocumentClick);
+    try {
+      // TestBed attaches the fixture to the document.
+      expect(actionBtn.isConnected).toBe(true);
+      actionBtn.click();
+    } finally {
+      document.removeEventListener('click', onDocumentClick);
+      actionBtn.removeEventListener('click', handled);
+    }
+    expect(collapsible.isExpanded).toBe(true);
+    expect(isSeenByDocument).toBe(true);
+
+    actionBtn.click();
+    expect(collapsible.isExpanded).toBe(false);
+  });
+
+  it('shows a count after the title only when given, zero included', () => {
+    const counts = fixture.debugElement
+      .queryAll(By.css('.collapsible-count'))
+      .map((el) => (el.nativeElement as HTMLElement).textContent?.trim());
+    expect(counts).toEqual(['0']);
+  });
+
+  it('makes every header a keyboard button, groups or not', () => {
+    headerElements.forEach((header) => {
+      expect(header.getAttribute('tabindex')).toBe('0');
+      expect(header.getAttribute('role')).toBe('button');
+      expect(header.getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
+  it('should toggle a non-group collapsible with Enter and Space', () => {
+    const header = headerElements[2];
+    const collapsible = collapsibleInstances[2];
+
+    header.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+    expect(collapsible.isExpanded).toBe(true);
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+
+    header.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    fixture.detectChanges();
+    expect(collapsible.isExpanded).toBe(false);
+  });
+
   it('should not toggle a non-group collapsible with Arrow keys', () => {
     const nonGroupHeader = headerElements[2];
     const nonGroupCollapsible = collapsibleInstances[2];
@@ -156,5 +235,79 @@ describe('CollapsibleComponent', () => {
     fixture.detectChanges();
 
     expect(groupCollapsibles.every((c) => c.isExpanded)).toBe(true);
+  });
+});
+
+let nrOfCostlyContentCreated = 0;
+
+@Component({ selector: 'costly-content', template: '' })
+class CostlyContentComponent {
+  constructor() {
+    nrOfCostlyContentCreated++;
+  }
+}
+
+@Component({
+  template: `
+    <collapsible
+      #panel
+      title="Lazy"
+      [isExpanded]="isExpanded()"
+    >
+      @if (panel.wasExpanded()) {
+        <costly-content />
+      }
+    </collapsible>
+  `,
+  imports: [CollapsibleComponent, CostlyContentComponent],
+})
+class LazyContentHostComponent {
+  readonly isExpanded = signal(false);
+}
+
+describe('CollapsibleComponent wasExpanded', () => {
+  let fixture: ComponentFixture<LazyContentHostComponent>;
+
+  const isContentShown = (): boolean =>
+    !!fixture.nativeElement.querySelector('costly-content');
+
+  beforeEach(() => {
+    nrOfCostlyContentCreated = 0;
+    TestBed.configureTestingModule({
+      imports: [LazyContentHostComponent, NoopAnimationsModule],
+    });
+    fixture = TestBed.createComponent(LazyContentHostComponent);
+  });
+
+  it('creates gated content on the first expand and keeps it', () => {
+    fixture.detectChanges();
+    expect(nrOfCostlyContentCreated).toBe(0);
+
+    const header = fixture.nativeElement.querySelector('.collapsible-header');
+    for (const isExpanded of [true, false, true]) {
+      header.click();
+      fixture.detectChanges();
+      expect(header.getAttribute('aria-expanded')).toBe(`${isExpanded}`);
+      expect(nrOfCostlyContentCreated).toBe(1);
+    }
+    expect(isContentShown()).toBe(true);
+  });
+
+  it('creates gated content when the parent expands the panel', () => {
+    fixture.detectChanges();
+
+    fixture.componentInstance.isExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(isContentShown()).toBe(true);
+    expect(nrOfCostlyContentCreated).toBe(1);
+  });
+
+  it('creates gated content right away when the panel starts expanded', () => {
+    fixture.componentInstance.isExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(isContentShown()).toBe(true);
+    expect(nrOfCostlyContentCreated).toBe(1);
   });
 });

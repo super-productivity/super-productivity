@@ -1,4 +1,3 @@
-import { IValidation } from 'typia';
 import type {
   SyncFileHeadShape,
   SyncFilePrefixInvalidPrefixDetails,
@@ -6,9 +5,11 @@ import type {
 import {
   AdditionalLogErrorBase as PackageAdditionalLogErrorBase,
   extractErrorMessage as packageExtractErrorMessage,
+  WebPageResponseSPError as PackageWebPageResponseSPError,
 } from '@sp/sync-providers/errors';
 import { FILE_BASED_SYNC_CONSTANTS } from '../../sync-providers/file-based/file-based-sync.types';
 import { KNOWN_ACTION_TYPES } from '../action-types.enum';
+import { ConflictReason } from '../../sync-providers/provider.const';
 
 /** Upper bound for the entity count reported in a sync diagnostic. */
 const MAX_REPORTED_ENTITY_COUNT = 9999;
@@ -19,6 +20,7 @@ const MAX_REPORTED_ENTITY_COUNT = 9999;
 // Identity is covered by sync-errors.identity.spec.ts.
 export {
   AuthFailSPError,
+  ClientUpdateRequiredSPError,
   EmptyRemoteBodySPError,
   FileHashCreationAPIError,
   HttpNotOkAPIError,
@@ -33,35 +35,10 @@ export {
   TooManyRequestsAPIError,
   UploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError,
+  WebPageResponseSPError,
 } from '@sp/sync-providers/errors';
 
 export const extractErrorMessage = packageExtractErrorMessage;
-
-const getValidationErrors = (
-  validationResult?: IValidation<unknown>,
-): IValidation.IError[] | undefined => {
-  if (
-    validationResult &&
-    typeof validationResult === 'object' &&
-    'errors' in validationResult &&
-    Array.isArray(validationResult.errors)
-  ) {
-    return validationResult.errors as IValidation.IError[];
-  }
-  return undefined;
-};
-
-/**
- * Typia's IError carries the offending `value` — a task title, note body,
- * project name. `additionalLog` on the classes below renders into the global
- * error alert and the prefilled GitHub issue body, so keep only the
- * schema-derived parts (rule: never log user content). `path`/`expected` are
- * what a maintainer needs to locate the failing field anyway.
- */
-const stripValidationErrorValues = (
-  errors: IValidation.IError[],
-): { path: string; expected: string }[] =>
-  errors.map((e) => ({ path: e.path, expected: e.expected }));
 
 // AdditionalLogErrorBase is provided by @sp/sync-providers (without the
 // previous constructor-time logging side effect). The remaining app-only
@@ -77,10 +54,6 @@ export class ImpossibleError extends Error {
 }
 
 // --------------OTHER SYNC ERRORS--------------
-export class NoSyncProviderSetError extends Error {
-  override name = 'NoSyncProviderSetError';
-}
-
 /**
  * Thrown when file-based sync detects local unsynced changes that would be
  * lost if remote snapshot is applied. Caught by SyncWrapperService to show
@@ -88,10 +61,13 @@ export class NoSyncProviderSetError extends Error {
  */
 export class LocalDataConflictError extends Error {
   override name = 'LocalDataConflictError';
+  readonly conflictReason: ConflictReason = ConflictReason.NoLastSync;
 
   constructor(
     public readonly unsyncedCount: number,
-    public readonly remoteSnapshotState: Record<string, unknown>,
+    // `null` when the remote side arrived as ops without a snapshot (#9391) —
+    // there is no full remote state to show.
+    public readonly remoteSnapshotState: Record<string, unknown> | null,
     public readonly remoteVectorClock?: Record<string, number>,
     // The client's vector clock as of its last successful sync. Used by the
     // conflict dialog as an APPROXIMATE baseline for the per-client
@@ -107,12 +83,15 @@ export class LocalDataConflictError extends Error {
   }
 }
 
-export class SyncAlreadyInProgressError extends Error {
-  override name = 'SyncAlreadyInProgressError';
-
-  constructor() {
-    super('Sync already in progress');
-  }
+/**
+ * The remote snapshot lost changes this device already synced (#10916).
+ * Hydrating it would delete them here; skipping it (local clock dominates)
+ * would leave them out of the remote for good. Routed to the same dialog as
+ * LocalDataConflictError; its reason adds an explanation.
+ */
+export class OwnUploadsMissingConflictError extends LocalDataConflictError {
+  override name = 'OwnUploadsMissingConflictError';
+  override readonly conflictReason = ConflictReason.OwnUploadsMissing;
 }
 
 export class LockAcquisitionTimeoutError extends Error {
@@ -129,8 +108,19 @@ export class LockAcquisitionTimeoutError extends Error {
   }
 }
 
-export class UnknownSyncStateError extends Error {
-  override name = 'UnknownSyncStateError';
+/**
+ * flushThenRunExclusive could not find a moment with no capture in flight:
+ * actions kept arriving between the flush and the lock. Transient — retrying
+ * once dispatch activity settles succeeds.
+ */
+export class OperationWriteCutoffError extends Error {
+  override name = 'OperationWriteCutoffError';
+
+  constructor(attempts: number) {
+    super(
+      `Operation write cutoff not reached after ${attempts} attempts — continuous dispatch activity. Try again.`,
+    );
+  }
 }
 
 export class ForceUploadFailedError extends Error {
@@ -375,107 +365,17 @@ export class JsonParseError extends Error {
 }
 
 // --------------MODEL AND DB ERRORS--------------
-export class ClientIdNotFoundError extends Error {
-  override name = 'ClientIdNotFoundError';
-}
+/**
+ * A backup import refused because its data is invalid and repair cannot fix it,
+ * so importing would persist and broadcast state every client rejects (#8279).
+ * UI paths map it to a translated "use an older backup" message.
+ */
+export class BackupRepairFailedError extends Error {
+  override name = 'BackupRepairFailedError';
 
-export class DBNotInitializedError extends Error {
-  override name = 'DBNotInitializedError';
-}
-
-export class InvalidMetaError extends AdditionalLogErrorBase {
-  override name = 'InvalidMetaError';
-}
-
-export class ModelIdWithoutCtrlError extends AdditionalLogErrorBase {
-  override name = 'ModelIdWithoutCtrlError';
-}
-
-export class ModelMigrationError extends AdditionalLogErrorBase {
-  override name = 'ModelMigrationError';
-}
-
-export class CanNotMigrateMajorDownError extends AdditionalLogErrorBase {
-  override name = 'CanNotMigrateMajorDownError';
-}
-
-export class ModelRepairError extends AdditionalLogErrorBase {
-  override name = 'ModelRepairError';
-}
-
-export class InvalidModelCfgError extends AdditionalLogErrorBase {
-  override name = 'InvalidModelCfgError';
-}
-
-export class InvalidSyncProviderError extends Error {
-  override name = 'InvalidSyncProviderError';
-}
-
-export class ModelValidationError extends Error {
-  override name = 'ModelValidationError';
-  additionalLog?: string;
-
-  constructor(params: {
-    id: string;
-    data: unknown;
-    validationResult?: IValidation<unknown>;
-    e?: unknown;
-  }) {
-    super('ModelValidationError');
-
-    if (params.validationResult) {
-      try {
-        const errors = getValidationErrors(params.validationResult);
-        if (errors) {
-          const str = JSON.stringify(stripValidationErrorValues(errors));
-          this.additionalLog = `Model: ${params.id}, Errors: ${str.substring(0, 400)}`;
-        }
-      } catch {
-        // Ignore stringification errors
-      }
-    }
+  constructor() {
+    super('Data validation failed and repair not possible');
   }
-}
-
-export class DataValidationFailedError extends Error {
-  override name = 'DataValidationFailedError';
-  additionalLog?: string;
-
-  constructor(validationResult: IValidation<unknown>) {
-    const errorSummary = DataValidationFailedError._buildErrorSummary(validationResult);
-    super(errorSummary);
-
-    try {
-      const errors = getValidationErrors(validationResult);
-      if (errors) {
-        const str = JSON.stringify(stripValidationErrorValues(errors));
-        this.additionalLog = str.substring(0, 400);
-      }
-    } catch {
-      // Ignore stringification errors
-    }
-  }
-
-  private static _buildErrorSummary(validationResult: IValidation<unknown>): string {
-    try {
-      const errors = getValidationErrors(validationResult);
-      if (errors) {
-        const paths = errors
-          .slice(0, 3)
-          .map((e) => e.path)
-          .join(', ');
-        const suffix = errors.length > 3 ? ` (+${errors.length - 3} more)` : '';
-        return `Validation failed at: ${paths}${suffix}`;
-      }
-    } catch {
-      // Fall through to default message
-    }
-    return 'Data validation failed';
-  }
-}
-
-export class ModelVersionToImportNewerThanLocalError extends AdditionalLogErrorBase {
-  override name = 'ModelVersionToImportNewerThanLoca';
 }
 
 // --------------OTHER--------------
@@ -504,21 +404,10 @@ export class InvalidFilePrefixError extends AdditionalLogErrorBase {
   }
 }
 
-export class DataRepairNotPossibleError extends AdditionalLogErrorBase {
-  override name = 'DataRepairNotPossibleError';
-}
-
-export class NoRepairFunctionProvidedError extends Error {
-  override name = 'NoRepairFunctionProvidedError';
-}
-
-export class NoValidateFunctionProvidedError extends Error {
-  override name = 'NoValidateFunctionProvidedError';
-}
-
-export class BackupImportFailedError extends AdditionalLogErrorBase {
-  override name = 'BackupImportFailedError';
-}
+/** The server sent a web page or other markup, so the remote file is likely intact. */
+export const isBadServerResponseError = (error: unknown): boolean =>
+  error instanceof PackageWebPageResponseSPError ||
+  (error instanceof InvalidFilePrefixError && error.headShape === 'markup');
 
 // Re-export from @sp/sync-core (the canonical definition). Must remain a
 // re-export — never redefine locally — so `instanceof WebCryptoNotAvailableError`
@@ -542,6 +431,9 @@ export class StorageQuotaExceededError extends Error {
  * This can occur when the remote file was written by a different (older or newer)
  * version of the app. Force-uploading is unsafe in this case because the remote
  * may be in a newer format.
+ *
+ * `isRemoteNewer` marks a file written in a format NEWER than this build reads:
+ * it is healthy, so it must never be "recovered" from an older backup (#8764).
  */
 export class SyncDataCorruptedError extends Error {
   override name = 'SyncDataCorruptedError';
@@ -549,6 +441,7 @@ export class SyncDataCorruptedError extends Error {
   constructor(
     message: string,
     public readonly filePath: string,
+    public readonly isRemoteNewer = false,
   ) {
     super(`Sync data incompatible at ${filePath}: ${message}`);
   }

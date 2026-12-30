@@ -1,5 +1,6 @@
 import {
   AuthFailSPError as PackageAuthFailSPError,
+  ClientUpdateRequiredSPError as PackageClientUpdateRequiredSPError,
   EmptyRemoteBodySPError as PackageEmptyRemoteBodySPError,
   FileHashCreationAPIError as PackageFileHashCreationAPIError,
   HttpNotOkAPIError as PackageHttpNotOkAPIError,
@@ -14,10 +15,12 @@ import {
   TooManyRequestsAPIError as PackageTooManyRequestsAPIError,
   UploadRevToMatchMismatchAPIError as PackageUploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError as PackageWebDavNativeRequestError,
+  WebPageResponseSPError as PackageWebPageResponseSPError,
 } from '@sp/sync-providers/errors';
 import { WebCryptoNotAvailableError as PackageWebCryptoNotAvailableError } from '@sp/sync-core';
 import {
   AuthFailSPError,
+  ClientUpdateRequiredSPError,
   EmptyRemoteBodySPError,
   FileHashCreationAPIError,
   HttpNotOkAPIError,
@@ -32,6 +35,7 @@ import {
   TooManyRequestsAPIError,
   UploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError,
+  WebPageResponseSPError,
   WebCryptoNotAvailableError,
 } from './sync-errors';
 
@@ -45,6 +49,11 @@ import {
 describe('sync-errors identity (single class definition across import paths)', () => {
   const PAIRS: ReadonlyArray<readonly [string, unknown, unknown]> = [
     ['AuthFailSPError', AuthFailSPError, PackageAuthFailSPError],
+    [
+      'ClientUpdateRequiredSPError',
+      ClientUpdateRequiredSPError,
+      PackageClientUpdateRequiredSPError,
+    ],
     ['InvalidDataSPError', InvalidDataSPError, PackageInvalidDataSPError],
     ['EmptyRemoteBodySPError', EmptyRemoteBodySPError, PackageEmptyRemoteBodySPError],
     [
@@ -52,6 +61,7 @@ describe('sync-errors identity (single class definition across import paths)', (
       RemoteFileNotFoundAPIError,
       PackageRemoteFileNotFoundAPIError,
     ],
+    ['WebPageResponseSPError', WebPageResponseSPError, PackageWebPageResponseSPError],
     ['NoRevAPIError', NoRevAPIError, PackageNoRevAPIError],
     [
       'FileHashCreationAPIError',

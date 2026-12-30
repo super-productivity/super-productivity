@@ -61,6 +61,14 @@ export interface DownloadResultBase {
    * - Any operation has isPayloadEncrypted: true (server still has encrypted data)
    */
   serverHasOnlyUnencryptedData?: boolean;
+  /**
+   * #9256: set when the run kept the ops decrypted before a page that failed to
+   * decrypt (`keepDecryptedPrefix`). `newOps` and `latestServerSeq` then cover
+   * only that prefix; the caller applies them, persists the cursor, and then
+   * throws this error so the same sync cycle reports the failure — unless the
+   * cycle's outcome supersedes it (`isKeptPrefixDecryptErrorSuperseded`).
+   */
+  decryptErrorAfterKeptPrefix?: Error;
 }
 
 export interface DownloadUnavailableResult extends Omit<
@@ -98,12 +106,18 @@ export interface FileSnapshotDownloadResult extends DownloadResultBase {
    * with file providers that expose a fully current snapshot.
    */
   snapshotAppliedOpIds?: string[];
+  /** See `FileSnapshotOpDownloadResponse.ownUploadsMissing` (#10916). */
+  ownUploadsMissing?: boolean;
+  /** See `FileSnapshotOpDownloadResponse.snapshotExtendsLastSeen` (#10972). */
+  snapshotExtendsLastSeen?: boolean;
 }
 
 export type DownloadResult =
   | DownloadUnavailableResult
   | SuperSyncDownloadResult
   | FileSnapshotDownloadResult;
+
+export type SuccessfulDownloadResult = Exclude<DownloadResult, DownloadUnavailableResult>;
 
 /**
  * Result of an upload operation. May contain piggybacked operations
@@ -121,19 +135,8 @@ export interface UploadResult {
    * deferred until the caller has resolved and applied piggybacked operations.
    */
   pendingAcknowledgementSeqs?: number[];
-  /**
-   * Number of local-win update ops created during LWW conflict resolution.
-   * These ops need to be uploaded to propagate local state to other clients.
-   * Set by OperationLogSyncService.uploadPendingOps after processing piggybacked ops.
-   */
-  localWinOpsCreated?: number;
-  /**
-   * Number of operations that were permanently rejected (validation errors, etc.).
-   * Transient errors (INTERNAL_ERROR) and resolved conflicts (CONFLICT_CONCURRENT)
-   * are NOT counted here. Only operations that will never sync successfully.
-   * Set by OperationLogSyncService.uploadPendingOps from RejectedOpsHandlerService.
-   */
-  permanentRejectionCount?: number;
+  /** Verified server originals to restore atomically with deferred acknowledgement. */
+  pendingAcknowledgementOriginals?: ReadonlyMap<string, Operation>;
   /**
    * True when piggybacked ops were limited (more ops exist on server).
    * Caller should trigger a download to get the remaining operations.
@@ -149,11 +152,6 @@ export interface UploadResult {
    * - Any piggybacked operation has isPayloadEncrypted: true (server still has encrypted data)
    */
   piggybackHasOnlyUnencryptedData?: boolean;
-  /**
-   * True when upload was cancelled due to piggybacked SYNC_IMPORT conflict dialog.
-   * Callers should skip post-upload logic (LWW re-upload, IN_SYNC status).
-   */
-  cancelled?: boolean;
   /**
    * The lastServerSeq value the caller must persist via setLastServerSeq AFTER it has
    * applied the piggybacked ops (processRemoteOps). Only set when piggybacked ops were
@@ -229,13 +227,6 @@ export interface UploadOptions {
    * When SYNC_IMPORT is uploaded, piggybacked ops are irrelevant anyway as they'll be superseded.
    */
   skipPiggybackProcessing?: boolean;
-
-  /**
-   * If true, skip the server migration check (which downloads ops to verify server state).
-   * Used for force upload scenarios where we're intentionally overwriting remote data.
-   * Without this, the download would fail with DecryptError when password has changed.
-   */
-  skipServerMigrationCheck?: boolean;
 }
 
 /**
@@ -307,7 +298,8 @@ export type DownloadOutcome =
        * failure to ship existing state does (validation failed, no client id).
        * A server that is no longer empty means someone seeded it, so a base
        * state exists and the ordinary upload proceeds; blocking it there would
-       * strand the cycle with the client's ops still pending (#9932).
+       * strand the cycle with the client's ops still pending (#9932). A sync file
+       * that is back again does reach here, so the next cycle reads it (#12876).
        */
       kind: 'server_migration_skipped';
     }

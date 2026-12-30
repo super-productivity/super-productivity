@@ -1,12 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
-import { filter, firstValueFrom } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { selectTaskEntities } from '../store/task.selectors';
+import { waitUntilOutsideSyncWindow } from '../../../util/wait-until-outside-sync-window';
 
 /** A platform's durable native inbox (Android CaptureInbox.kt, iOS ShareInbox.swift). */
 export interface NativeCaptureSource<T extends { id: string }> {
@@ -16,7 +17,10 @@ export interface NativeCaptureSource<T extends { id: string }> {
   getPending(): Promise<T[]>;
   /** Invalid entries are skipped and kept on disk so they cannot block later ones. */
   isValid(capture: T): boolean;
-  /** Dispatches exactly one addTask whose task id is `capture.id`. */
+  /**
+   * Dispatches exactly one addTask whose task id is `capture.id`, plus at most
+   * the addTaskRepeatCfgToTask that makes that task recurring.
+   */
   createTask(capture: T): void;
   /** Deletes one entry; rejects if it could not be deleted. */
   acknowledge(id: string): Promise<void>;
@@ -99,11 +103,11 @@ export class NativeCaptureImporter {
     capture: T,
   ): Promise<boolean> {
     // A resume can overlap remote replay. Wait without a fail-open timeout,
-    // and recheck synchronously before dispatch.
+    // and recheck synchronously before dispatch. Poll the live signal, never
+    // isInSyncWindow$: right after a resume opens the window it replays a stale
+    // `false`, and the recheck then spins on microtasks and freezes the WebView.
     do {
-      await firstValueFrom(
-        this._hydration.isInSyncWindow$.pipe(filter((active) => !active)),
-      );
+      await waitUntilOutsideSyncWindow(() => this._hydration.isInSyncWindow());
     } while (this._hydration.isInSyncWindow());
     const isNew = !this._tasks()[capture.id];
     if (isNew) {

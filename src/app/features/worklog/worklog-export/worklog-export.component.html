@@ -48,7 +48,9 @@
                   [matTooltip]="T.F.WORKLOG.EXPORT.EDIT_COL | translate"
                   matTooltipPosition="above"
                 >
-                  <mat-option><em>remove</em></mat-option>
+                  <mat-option
+                    ><em>{{ T.G.REMOVE | translate }}</em></mat-option
+                  >
                   @for (colOpt of colOpts; track colOpt) {
                     <mat-option [value]="colOpt.id">
                       {{ colOpt.title | translate }}
@@ -76,6 +78,28 @@
         </table>
       </div>
     </div>
+  }
+
+  @if (projectTotals.length > 1) {
+    <collapsible
+      [isInline]="true"
+      [title]="T.F.WORKLOG.EXPORT.TIME_PER_PROJECT | translate"
+      class="totals-collapsible"
+    >
+      <div class="material-table _no-elevation project-totals">
+        <table [attr.aria-label]="T.F.WORKLOG.EXPORT.TIME_PER_PROJECT | translate">
+          @for (total of projectTotals; track total.projectId) {
+            <tr>
+              <th scope="row">
+                {{ total.title ?? (T.G.WITHOUT_PROJECT | translate) }}
+              </th>
+              <td>{{ total.timeSpent | msToString }}</td>
+              <td>{{ total.share | percent }}</td>
+            </tr>
+          }
+        </table>
+      </div>
+    </collapsible>
   }
 
   <collapsible
@@ -186,6 +210,16 @@
   align="end"
   mat-dialog-actions
 >
+  @if (isShowClose()) {
+    <button
+      (click)="onCloseClick()"
+      mat-button
+      type="button"
+    >
+      {{ T.G.CLOSE | translate }}
+    </button>
+  }
+
   @if (isShowAsText) {
     <button
       (click)="copyToClipboard()"
@@ -206,14 +240,4 @@
     <mat-icon>file_download</mat-icon>
     {{ T.F.WORKLOG.EXPORT.SAVE_TO_FILE | translate }}
   </a>
-
-  @if (isShowClose()) {
-    <button
-      (click)="onCloseClick()"
-      mat-button
-      type="button"
-    >
-      {{ T.G.CLOSE | translate }}
-    </button>
-  }
 </div>
