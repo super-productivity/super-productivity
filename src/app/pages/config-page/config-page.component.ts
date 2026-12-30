@@ -65,6 +65,8 @@ import { createPluginShortcutFormItems } from '../../features/config/form-cfgs/p
 import { PluginShortcutCfg } from '../../plugins/plugin-api.model';
 import { ThemeSelectorComponent } from '../../core/theme/theme-selector/theme-selector.component';
 import { Log } from '../../core/log';
+import { IS_IOS_NATIVE } from '../../util/is-native-platform';
+import { readBackgroundRefreshLog } from '../../features/ios/ios-background-refresh';
 import { DialogLogsComponent } from '../../ui/dialog-logs/dialog-logs.component';
 import { SnackService } from '../../core/snack/snack.service';
 import { requestBrowserNotificationPermission } from '../../core/notify/browser-notification-permission';
@@ -566,11 +568,16 @@ export class ConfigPageComponent implements OnInit {
     return (this.globalCfg as unknown as Record<string, GlobalSectionConfig>)[sectionKey];
   }
 
-  showLogs(): void {
+  async showLogs(): Promise<void> {
+    // Not part of the log history: iOS wakes the app when nobody is looking, and
+    // that history does not survive a restart.
+    const backgroundRefreshLog = IS_IOS_NATIVE
+      ? `Background refresh\n${await readBackgroundRefreshLog()}\n\n`
+      : '';
     this._matDialog.open(DialogLogsComponent, {
       width: '600px',
       maxWidth: '95vw',
-      data: { logs: Log.exportLogHistory() },
+      data: { logs: backgroundRefreshLog + Log.exportLogHistory() },
     });
   }
 
