@@ -430,7 +430,38 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         mouseDownOnHandle(23 * 12 * 10);
         document.dispatchEvent(new MouseEvent('mousemove', { clientY: 5000 }));
 
-        expect(component._resizeHeight()).toBe('120px');
+        // 12 rows, less the gap below the block
+        const { marginBottom } = getComputedStyle(fixture.nativeElement);
+        expect(component._resizeHeight()).toBe(`${120 - parseFloat(marginBottom)}px`);
+      });
+
+      it('should save an end at midnight for a block dragged below the grid', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        const host = fixture.nativeElement as HTMLElement;
+        // 23:00 to 23:30: 6 rows of 10px, drawn 6px shorter by the gap below it
+        spyOn(host, 'getBoundingClientRect').and.returnValue({
+          top: 23 * 12 * 10,
+        } as DOMRect);
+        spyOnProperty(host, 'offsetHeight').and.returnValue(54);
+        host.style.setProperty('margin-bottom', '6px', 'important');
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 2814 }),
+        );
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 5000 }));
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-1',
+              changes: { timeEstimate: 3600000 + THIRTY_MINUTES_MS },
+            },
+          }),
+        );
       });
 
       it('should follow the pointer for the edge scroll from the press on', () => {

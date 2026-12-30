@@ -725,9 +725,12 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       // which must not count as growing it.
       const minHeight = Math.min(rowHeight, this._startHeight);
       // The block ends at midnight at the latest. A block drawn past the grid
-      // makes it taller, so the edge scroll would otherwise never stop.
+      // makes it taller, so the edge scroll would otherwise never stop. The gap
+      // below a block is part of its time, so it doesn't count as growing it.
+      const blockEl = this._elRef.nativeElement;
+      const gapBelow = Number.parseFloat(getComputedStyle(blockEl).marginBottom) || 0;
       const heightToMidnight =
-        gridRect.bottom - this._elRef.nativeElement.getBoundingClientRect().top;
+        gridRect.bottom - blockEl.getBoundingClientRect().top - gapBelow;
       const newHeight = Math.min(
         Math.max(this._startHeight, heightToMidnight),
         Math.max(minHeight, this._startHeight + snappedDelta),
