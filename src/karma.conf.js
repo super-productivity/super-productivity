@@ -8,7 +8,7 @@ module.exports = function (config) {
   config.set = (c) => {
     if (c.customLaunchers && c.customLaunchers.ChromeHeadless) {
       const b = c.customLaunchers.ChromeHeadless;
-      for (const k of [0, 1, 2, 3])
+      for (const k of [0, 1, 2, 3, 4, 5, 6, 7])
         c.customLaunchers['Shard' + k] = {
           ...b,
           flags: [

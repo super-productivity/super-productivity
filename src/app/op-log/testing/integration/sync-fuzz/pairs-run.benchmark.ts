@@ -7,7 +7,8 @@ import { SyncFuzzHarness } from './sync-fuzz-harness';
 import { keepKarmaAlive } from './sync-fuzz-shrink';
 
 // A test for the field sync trial.
-const SHARDS = 4;
+// They mostly wait for their own database, so there are more of them than cores.
+const SHARDS = 8;
 const pairShard = Number(/SHARD(\d)/.exec(navigator.userAgent)?.[1] ?? 0);
 
 describe('two changes at the same time', () => {

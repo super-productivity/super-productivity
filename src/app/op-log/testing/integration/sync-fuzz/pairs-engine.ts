@@ -8,14 +8,19 @@ import {
 } from '../../../backup/state-snapshot.service';
 import { ValidateStateService } from '../../../validation/validate-state.service';
 import { meaningOf } from '../../../../field-sync/meaning-of-actions';
+import { compressArchive } from '../../../../features/archive/store/archive.actions';
+import { Meaning } from '../../../../field-sync/core/capture';
 import { CellCore, CellWrite } from './cells-bridge';
 import { EngineName, Player, playerHost, withSimDate } from './days-engine';
-import { ACTS, makeWorld, PairCtx, PairRoot } from './pairs-acts';
+import { ACTS as FIRST_ACTS, makeWorld, PairCtx, PairRoot } from './pairs-acts';
+import { MORE_ACTS } from './pairs-acts-more';
+import { typedIn } from './pairs-typed';
 import { differences, Facts, factsOf, Finding, judge, SOFT } from './pairs-view';
 import { RecordServer } from './cells-transports';
 import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 
 const H = 3_600_000;
+const ACTS = { ...FIRST_ACTS, ...MORE_ACTS };
 
 export interface PairResult {
   e: string;
@@ -88,7 +93,7 @@ export const act = async (
     const root = async (): Promise<PairRoot> =>
       (await harness.state()) as unknown as PairRoot;
     const names: CellWrite[] = [];
-    const capture = async (): Promise<void> =>
+    const capture = async (meaning: Meaning = {}): Promise<void> =>
       cells?.captureIntent(
         device.name,
         device.clientId,
@@ -96,7 +101,10 @@ export const act = async (
         false,
         names.splice(0),
         today,
+        meaning,
       );
+    // The app notes each command by itself, with what it means. The first world is one.
+    const isWorld = run === makeWorld;
     const c: PairCtx = {
       s: await root(),
       who,
@@ -109,7 +117,8 @@ export const act = async (
       dispatch: async (...actions) => {
         for (const action of actions) {
           isIdle = false;
-          const named = [...(meaningOf(action).writes ?? [])];
+          const meaning = meaningOf(action);
+          const named = [...(meaning.writes ?? [])];
           names.push(...named);
           for (const { entity, number } of named) {
             const [type, id] = entity.split(':');
@@ -117,7 +126,13 @@ export const act = async (
             side.touched.push(thing);
             if (number === 'set') side.typed.push(thing);
           }
+          side.typed.push(...typedIn(action, (await root()) as PairRoot));
           await harness.dispatch(action);
+          if (!isWorld)
+            await capture({
+              isAutomatic: meaning.isAutomatic || action.type === compressArchive.type,
+              notes: meaning.notes,
+            });
         }
         c.s = await root();
       },
@@ -126,6 +141,7 @@ export const act = async (
           isIdle = false;
           await player.act({ k: 'tick', id, ms });
           await player.act({ k: 'flush' });
+          if (!isWorld) await capture({ isSilent: true });
         }
         c.s = await root();
       },
@@ -133,7 +149,7 @@ export const act = async (
     const actions = await run(c);
     if (actions?.length) await c.dispatch(...actions);
     await player.repairToday();
-    await capture();
+    await capture({ isAutomatic: !isWorld });
   });
   return isIdle;
 };
@@ -325,10 +341,9 @@ export const runPair = (
             pair,
             sent,
             findings,
-            split: [...new Set(others.flatMap((x) => differences(first, x)))].slice(
-              0,
-              12,
-            ),
+            split: [
+              ...new Set(others.flatMap((x) => differences(first, x, r.typed.flat()))),
+            ].slice(0, 12),
             events: r.events.slice(0, 6),
             isValid: r.isValid,
             problems: r.problems.slice(0, 8),

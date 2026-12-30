@@ -92,7 +92,6 @@ import {
 } from '../../../../features/task-repeat-cfg/task-repeat-cfg.model';
 import {
   addTaskRepeatCfgToTask,
-  deleteTaskRepeatCfgInstance,
   updateTaskRepeatCfg,
 } from '../../../../features/task-repeat-cfg/store/task-repeat-cfg.actions';
 import {
@@ -111,12 +110,15 @@ import {
   removeTimeSpent,
 } from '../../../../features/tasks/store/task.actions';
 import { moveTaskInTodayList } from '../../../../features/work-context/store/work-context-meta.actions';
+import { TimeTrackingState } from '../../../../features/time-tracking/time-tracking.model';
 import { WorkContextType } from '../../../../features/work-context/work-context.model';
 import {
   upsertPluginMetadata,
   upsertPluginUserData,
 } from '../../../../plugins/store/plugin.actions';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
+
+import { fillArchive, makeMoreWorld } from './pairs-world-more';
 
 /**
  * A test for the field sync trial: one of everything the app syncs, and what a person
@@ -140,6 +142,8 @@ export interface PairRoot {
   globalConfig: GlobalConfigState;
   metric: Adapter<Metric>;
   issueProvider: Adapter<IssueProvider>;
+  planner: { days: Record<string, string[]> };
+  timeTracking: TimeTrackingState;
 }
 export interface PairCtx {
   s: PairRoot;
@@ -158,12 +162,12 @@ export interface PairAct {
   run: (c: PairCtx) => Action[] | Promise<Action[] | void> | void;
 }
 
-const TODAY = 'TODAY';
-const MIN = 60_000;
-const PROJECT = WorkContextType.PROJECT;
-const TAG = WorkContextType.TAG;
+export const TODAY = 'TODAY';
+export const MIN = 60_000;
+export const PROJECT = WorkContextType.PROJECT;
+export const TAG = WorkContextType.TAG;
 
-const newTask = (c: PairCtx, id: string, more: Partial<Task> = {}): Task => ({
+export const newTask = (c: PairCtx, id: string, more: Partial<Task> = {}): Task => ({
   ...DEFAULT_TASK,
   id,
   title: id,
@@ -171,7 +175,7 @@ const newTask = (c: PairCtx, id: string, more: Partial<Task> = {}): Task => ({
   created: c.at(8, -1),
   ...more,
 });
-const add = (task: Task, isAddToBacklog = false): Action =>
+export const add = (task: Task, isAddToBacklog = false): Action =>
   TaskSharedActions.addTask({
     task,
     workContextId: task.projectId,
@@ -179,7 +183,8 @@ const add = (task: Task, isAddToBacklog = false): Action =>
     isAddToBacklog,
     isAddToBottom: true,
   });
-const sub = (task: Task, parentId: string): Action => addSubTask({ task, parentId });
+export const sub = (task: Task, parentId: string): Action =>
+  addSubTask({ task, parentId });
 const panel = (id: string, more: Partial<BoardPanelCfg> = {}): BoardPanelCfg => ({
   id,
   title: id,
@@ -203,7 +208,10 @@ const provider = (id: string, more: Partial<IssueProvider> = {}): IssueProvider 
     icalUrl: `https://example.com/${id}.ics`,
     ...more,
   }) as IssueProvider;
-const folder = (id: string, children: MenuTreeTreeNode[] = []): MenuTreeTreeNode => ({
+export const folder = (
+  id: string,
+  children: MenuTreeTreeNode[] = [],
+): MenuTreeTreeNode => ({
   k: MenuTreeKind.FOLDER,
   id,
   name: id,
@@ -211,7 +219,7 @@ const folder = (id: string, children: MenuTreeTreeNode[] = []): MenuTreeTreeNode
   children,
 });
 const projectNode = (id: string): MenuTreeTreeNode => ({ k: MenuTreeKind.PROJECT, id });
-const tagNode = (id: string): MenuTreeTreeNode => ({ k: MenuTreeKind.TAG, id });
+export const tagNode = (id: string): MenuTreeTreeNode => ({ k: MenuTreeKind.TAG, id });
 
 /** One of everything, made on one device the day before. */
 export const makeWorld = async (c: PairCtx): Promise<void> => {
@@ -225,6 +233,8 @@ export const makeWorld = async (c: PairCtx): Promise<void> => {
   for (const id of ['g1', 'g2', 'g3'])
     await run(addTag({ tag: { ...DEFAULT_TAG, id, title: id } }));
   await run(
+    add(newTask(c, 'u0', { dueDay: c.day(0) })),
+    add(newTask(c, 'k2'), true),
     add(
       newTask(c, 't', {
         notes: 'first line',
@@ -237,6 +247,7 @@ export const makeWorld = async (c: PairCtx): Promise<void> => {
     add(newTask(c, 'v')),
     add(newTask(c, 'x', { tagIds: ['g1'] })),
     add(newTask(c, 'k'), true),
+    add(newTask(c, 'k3'), true),
     add(newTask(c, 's')),
     add(newTask(c, 'm')),
     sub(newTask(c, 'm1', { timeEstimate: 20 * MIN }), 'm'),
@@ -383,7 +394,8 @@ export const makeWorld = async (c: PairCtx): Promise<void> => {
       tree: [folder('f3', [tagNode('g1')]), tagNode('g2'), tagNode('g3')],
     }),
   );
-  await archive(c, ['z', 'y']);
+  await makeMoreWorld(c);
+  await fillArchive(c);
 };
 
 const withSubs = (c: PairCtx, id: string): TaskWithSubTasks | undefined => {
@@ -397,11 +409,17 @@ const withSubs = (c: PairCtx, id: string): TaskWithSubTasks | undefined => {
     }
   );
 };
-const archive = async (c: PairCtx, ids: string[]): Promise<void> => {
+export const archive = async (
+  c: PairCtx,
+  ids: string[],
+  more: Partial<Task> = {},
+): Promise<void> => {
   for (const id of ids)
     if (c.s.tasks.entities[id] || c.who === 'a')
       await c.dispatch(
-        TaskSharedActions.updateTask({ task: { id, changes: { isDone: true } } }),
+        TaskSharedActions.updateTask({
+          task: { id, changes: { isDone: true, ...more } },
+        }),
       );
   const now = (await c.track('', 0), c.s);
   const tasks = ids
@@ -413,7 +431,7 @@ const archive = async (c: PairCtx, ids: string[]): Promise<void> => {
 };
 
 /** Set fields of one task. */
-const set =
+export const set =
   (id: string, changes: (c: PairCtx, t: Task) => Partial<Task>) =>
   (c: PairCtx): Action[] => {
     const t = c.s.tasks.entities[id];
@@ -421,13 +439,13 @@ const set =
       ? [TaskSharedActions.updateTask({ task: { id, changes: changes(c, t) } })]
       : [];
   };
-const withTask =
+export const withTask =
   (id: string, fn: (c: PairCtx, t: TaskWithSubTasks) => Action[]) =>
   (c: PairCtx): Action[] => {
     const t = withSubs(c, id);
     return t ? fn(c, t) : [];
   };
-const plan = (id: string, offset: number): PairAct['run'] =>
+export const plan = (id: string, offset: number): PairAct['run'] =>
   withTask(id, (c, t) => [
     offset
       ? PlannerActions.planTaskForDay({ task: t, day: c.day(offset) })
@@ -437,7 +455,7 @@ const plan = (id: string, offset: number): PairAct['run'] =>
           startOfNextDayDiffMs: 0,
         }),
   ]);
-const schedule = (id: string, hour: number, offset: number): PairAct['run'] =>
+export const schedule = (id: string, hour: number, offset: number): PairAct['run'] =>
   withTask(id, (c, t) => [
     TaskSharedActions.scheduleTaskWithTime({
       task: t,
@@ -474,7 +492,7 @@ const editBoard =
       ? [updateBoard({ id: 'b1', updates: { ...board, ...updates(board, c) } })]
       : [];
   };
-const walk = (
+export const walk = (
   nodes: MenuTreeTreeNode[],
   fn: (nodes: MenuTreeTreeNode[], folderId: string) => MenuTreeTreeNode[],
   id = '',
@@ -525,7 +543,7 @@ const setting =
       sectionCfg: { ...c.s.globalConfig[sectionKey], ...changes(c) },
     }),
   ];
-const deleteWholeProject =
+export const deleteWholeProject =
   (id: string) =>
   (c: PairCtx): Action[] => {
     const p = c.s.projects.entities[id];
@@ -539,7 +557,7 @@ const deleteWholeProject =
       }),
     ];
   };
-const editHabit =
+export const editHabit =
   (changes: (c: PairCtx) => Partial<SimpleCounter>) =>
   (c: PairCtx): Action[] =>
     c.s.simpleCounter.entities['h1']
@@ -618,7 +636,7 @@ export const ACTS: Record<string, PairAct> = {
     on: ['t'],
     run: withTask('t', () => [deleteTaskAttachment({ taskId: 't', id: 'a1' })]),
   },
-  track: { on: ['t'], run: (c) => c.track('t', 10 * MIN) },
+  track: { on: ['t', 'work'], run: (c) => c.track('t', 10 * MIN) },
   timeLess: {
     on: ['t'],
     run: withTask('t', (c) => [
@@ -772,7 +790,14 @@ export const ACTS: Record<string, PairAct> = {
     on: ['s'],
     run: withTask('s', () => [TaskSharedActions.removeDeadline({ taskId: 's' })]),
   },
-  sDone: { on: ['s'], run: set('s', () => ({ isDone: true })) },
+  sDone: {
+    on: ['s'],
+    run: withTask('s', (_c, t) => [
+      TaskSharedActions.updateTask({ task: { id: 's', changes: { isDone: true } } }),
+      // Finishing it takes back its reminder.
+      ...(t.remindAt ? [TaskSharedActions.dismissReminderOnly({ id: 's' })] : []),
+    ]),
+  },
   sTitle: { on: ['s'], run: set('s', (c) => ({ title: `title ${c.who}` })) },
   sArchive: { on: ['s'], run: (c) => archive(c, ['s']) },
 
@@ -790,7 +815,7 @@ export const ACTS: Record<string, PairAct> = {
   subTitle: { on: ['m', 'm1'], run: set('m1', (c) => ({ title: `title ${c.who}` })) },
   subDone: { on: ['m', 'm1'], run: set('m1', () => ({ isDone: true })) },
   subEstimate: { on: ['m', 'm1'], run: set('m1', () => ({ timeEstimate: 40 * MIN })) },
-  subTrack: { on: ['m', 'm1'], run: (c) => c.track('m1', 10 * MIN) },
+  subTrack: { on: ['m', 'm1', 'work'], run: (c) => c.track('m1', 10 * MIN) },
   subTrack2: { on: ['m'], run: (c) => c.track('m2', 10 * MIN) },
   subOrder: {
     on: ['m', 'm1'],
@@ -979,10 +1004,31 @@ export const ACTS: Record<string, PairAct> = {
         : [],
   },
   pDelete: {
-    on: ['pA', 't', 'm', 'n1', 'c1', 'f1', 'k', 'r1', 'i1'],
+    on: [
+      'pA',
+      't',
+      'm',
+      'n1',
+      'c1',
+      'f1',
+      'k',
+      'r1',
+      'i1',
+      'a',
+      's',
+      'd',
+      'q',
+      'w',
+      'y',
+      'l',
+      'rA',
+      'rO',
+      'r2',
+      'work',
+    ],
     run: deleteWholeProject('pA'),
   },
-  pBDelete: { on: ['pB', 'f1'], run: deleteWholeProject('pB') },
+  pBDelete: { on: ['pB', 'f1', 'z'], run: deleteWholeProject('pB') },
   pAdd: {
     on: ['pA', 'f1'],
     run: (c) => [
@@ -1025,11 +1071,11 @@ export const ACTS: Record<string, PairAct> = {
     },
   },
   gDelete: {
-    on: ['g1', 't', 'r1', 'x'],
+    on: ['g1', 't', 'r1', 'x', 'z', 'f3'],
     run: (c) => (c.s.tag.entities['g1'] ? [deleteTag({ id: 'g1' })] : []),
   },
   gDelete2: {
-    on: ['g2'],
+    on: ['g2', 'f3'],
     run: (c) => (c.s.tag.entities['g2'] ? [deleteTag({ id: 'g2' })] : []),
   },
   gToX: { on: ['x', 'g2'], run: set('x', (_c, t) => ({ tagIds: [...t.tagIds, 'g2'] })) },
@@ -1178,11 +1224,12 @@ export const ACTS: Record<string, PairAct> = {
       if (!h) return [];
       return [
         increaseSimpleCounterCounterToday({ id: 'h1', increaseBy: 1, today: c.day(0) }),
-        // SimpleCounterService sends the new absolute value.
+        // SimpleCounterService sends the new value, and how much was counted.
         setSimpleCounterCounterToday({
           id: 'h1',
           newVal: (h.countOnDay[c.day(0)] ?? 0) + 1,
           today: c.day(0),
+          increaseBy: 1,
         }),
       ];
     },
@@ -1241,15 +1288,13 @@ export const ACTS: Record<string, PairAct> = {
   },
   rSkip: {
     on: ['r1'],
-    run: (c) =>
-      c.s.taskRepeatCfg.entities['r1']
-        ? [
-            deleteTaskRepeatCfgInstance({
-              repeatCfgId: 'r1',
-              dateStr: c.day(c.who === 'a' ? 1 : 2),
-            }),
-          ]
-        : [],
+    // The service writes the whole list of dates.
+    run: editRepeat((c, r) => ({
+      deletedInstanceDates: [
+        ...(r.deletedInstanceDates ?? []),
+        c.day(c.who === 'a' ? 1 : 2),
+      ],
+    })),
   },
   rDelete: {
     on: ['r1'],

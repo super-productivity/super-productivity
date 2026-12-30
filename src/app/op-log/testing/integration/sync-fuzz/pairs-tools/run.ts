@@ -12,6 +12,7 @@
  * `--mix 1-40`: forty rows of random actions over several days instead of pairs.
  * `--only "mix:1586 mix:2375"`: exactly these rows.
  * `--solo`: every action alone. `@first` after an engine: only that device sends first.
+ * `--missing`: only pairs with an action of `pairs-acts-more.ts`.
  * `!oneDue` and the like after an engine: a rule is switched off, see field-sync/core/defect.ts.
  * PAIRS_WATCH_LOG: the log of a test server that keeps running, saves the start each time.
  */
@@ -22,21 +23,33 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+/** As many as in pairs-run.benchmark.ts. */
+const SHARDS = 8;
 const flag = (name: string): boolean => args.includes(`--${name}`);
 const option = (name: string, fallback: string): string => {
   const at = args.indexOf(`--${name}`);
   return at < 0 ? fallback : args[at + 1];
 };
-const source = readFileSync(join(here, '../pairs-acts.ts'), 'utf8');
-const acts = [
-  ...source
-    .slice(source.indexOf('export const ACTS'))
-    .matchAll(/^ {2}(\w+): \{\s*on: \[([^\]]*)\]/gm),
-].map(([, name, on]) => ({ name, on: on.match(/\w+/g) ?? [] }));
+const actsIn = (file: string, list: string): { name: string; on: string[] }[] => {
+  const source = readFileSync(join(here, file), 'utf8');
+  return [
+    ...source
+      .slice(source.indexOf(`export const ${list}`))
+      .matchAll(/^ {2}(\w+): \{\s*on: \[([^\]]*)\]/gm),
+  ].map(([, name, on]) => ({ name, on: on.match(/\w+/g) ?? [] }));
+};
+const old = actsIn('../pairs-acts.ts', 'ACTS');
+const more = actsIn('../pairs-acts-more.ts', 'MORE_ACTS');
+const acts = [...old, ...more];
 const all: [string, string][] = [];
 for (const x of acts)
   for (const y of acts)
-    if (x.on.some((o) => y.on.includes(o))) all.push([x.name, y.name]);
+    if (
+      x.on.some((o) => y.on.includes(o)) ||
+      x.on.includes('all') ||
+      y.on.includes('all')
+    )
+      all.push([x.name, y.name]);
 
 let pairs = all;
 if (flag('solo')) pairs = acts.map((x) => [x.name, '']);
@@ -52,10 +65,11 @@ if (on)
   pairs = pairs.filter((p) =>
     p.every((name) => !name || acts.find((x) => x.name === name)!.on.includes(on)),
   );
+if (flag('missing')) pairs = pairs.filter((p) => more.some((x) => p.includes(x.name)));
 const [part, parts] = option('part', '1/1').split('/').map(Number);
 pairs = pairs.filter((_, i) => i % parts === part - 1);
 if (flag('count')) {
-  console.log(`${acts.length} actions, ${all.length} pairs`);
+  console.log(`${acts.length} actions, ${all.length} pairs, ${pairs.length} chosen`);
   process.exit(0);
 }
 const engines = option('engines', 'new server+rules').split(',');
@@ -88,7 +102,7 @@ for (;;) {
         'ng',
         'test',
         '--watch=false',
-        '--browsers=Shard0,Shard1,Shard2,Shard3',
+        `--browsers=${Array.from({ length: SHARDS }, (_, i) => `Shard${i}`).join()}`,
         '--include',
         'src/app/op-log/testing/integration/sync-fuzz/pairs-run.benchmark.ts',
       ],
@@ -109,7 +123,7 @@ for (;;) {
       (m) => m[1],
     ),
   );
-  if (done.size === 4) break;
+  if (done.size === SHARDS) break;
   if (!log) {
     console.log(`No result:\n${text.slice(-1500)}`);
     process.exit(1);

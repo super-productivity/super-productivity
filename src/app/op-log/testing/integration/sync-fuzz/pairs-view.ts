@@ -124,7 +124,6 @@ export const factsOf = (snapshot: AppStateSnapshot, today: string): Facts => {
         'subTasks',
         'tagIds',
         'attachments',
-        '_hideSubTasksMode',
         'timeEstimate',
         // With a time, the day says nothing more. The app sometimes keeps both.
         ...(t['dueWithTime'] && t['dueDay'] === dayOf(t['dueWithTime'])
@@ -354,7 +353,7 @@ export const SOFT =
 
 /** Sums, links and places: what an action on something else changes here as well. */
 const CONSEQUENCE =
-  /^(itself|@.*|\.(issue\w*|repeatCfgId|projectId|parentId|defaultProjectId|timeEstimate|isExpanded))$/;
+  /^(itself|@.*|\.(issue\w*|repeatCfgId|projectId|parentId|defaultProjectId|timeEstimate|isExpanded|_hideSubTasksMode))$/;
 
 /** Lists whose members do not follow from a fact about the member. */
 const OWN_LIST = /^(backlogTaskIds of|tasks of section|cards of) /;
@@ -717,6 +716,9 @@ export const judge = (
     // The provider of the issue is gone.
     if (/\.issue/.test(name) && !v && !final.values.has(`${thing}.issueProviderId`))
       continue;
+    // The start, end and breaks of a day are noted while tracking, and can be typed in.
+    const typedWork = steps.filter((x) => x.typed?.includes(name)).at(-1);
+    if (typedWork && same(v, typedWork.after.values.get(name))) continue;
     const day = name.split('@')[1];
     const isElsewhere =
       name.startsWith('Task ') &&
@@ -725,7 +727,7 @@ export const judge = (
     out.push([
       isElsewhere
         ? 'time on another task'
-        : name.startsWith('Work ')
+        : name.startsWith('Work ') && !typedWork
           ? 'work session'
           : by.has(name)
             ? 'wrong'
@@ -793,11 +795,17 @@ export const judge = (
 };
 
 /** What two devices that have seen everything show differently; `order:` is only the order. */
-export const differences = (x: Facts, y: Facts): string[] => {
+export const differences = (
+  x: Facts,
+  y: Facts,
+  typed: readonly string[] = [],
+): string[] => {
   const out: string[] = [];
   for (const name of new Set([...x.values.keys(), ...y.values.keys()]))
     if (!same(x.values.get(name), y.values.get(name)))
-      out.push(name.startsWith('Work ') ? `order: ${name}` : name);
+      out.push(
+        name.startsWith('Work ') && !typed.includes(name) ? `order: ${name}` : name,
+      );
   for (const name of new Set([...x.lists.keys(), ...y.lists.keys()])) {
     const [a, b] = [x, y].map((f) =>
       (f.lists.get(name) ?? []).filter((id) => isShown(f, name, id)),

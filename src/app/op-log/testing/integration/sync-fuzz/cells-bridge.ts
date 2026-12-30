@@ -1,5 +1,5 @@
 import { AppStateSnapshot } from '../../../backup/state-snapshot.service';
-import { capture, NamedWrite } from '../../../../field-sync/core/capture';
+import { capture, Meaning, NamedWrite } from '../../../../field-sync/core/capture';
 import { defaultRows, flatten } from '../../../../field-sync/core/flatten';
 import { Clock, LocalStore, syncSteps } from '../../../../field-sync/core/kernel';
 import { project } from '../../../../field-sync/core/project';
@@ -88,7 +88,8 @@ export class CellCore {
     force: boolean,
     writes: readonly CellWrite[],
     todayStr: string,
-    isAutomatic = false,
+    /** For the pairs: what the app says about the command. */
+    meaning: boolean | Meaning = {},
   ): void {
     const device = this.of(name);
     device.vc = { ...device.vc, [clientId]: (device.vc[clientId] ?? 0) + 1 };
@@ -98,7 +99,11 @@ export class CellCore {
       device.store,
       flatten(device.known, snapshot),
       flatten(snapshot, device.known),
-      { isAutomatic, writes: NAMED_WRITES.on ? writes : [], isReplacement: force },
+      {
+        ...(typeof meaning === 'boolean' ? { isAutomatic: meaning } : meaning),
+        writes: NAMED_WRITES.on ? writes : [],
+        isReplacement: force,
+      },
     );
     device.known = snapshot;
     for (const what of !CellCore.isCheckingJumps
