@@ -108,6 +108,14 @@ test('holding Alt moves and resizes a task in 5-minute steps', async ({
   await page.mouse.move(x, startY + moveBy, { steps: 20 });
   const preview = day.locator('schedule-event.custom-drag-preview');
   await expect(preview).toHaveCSS('grid-row-start', String(rowOfMinute(at(10, 30))));
+  // The browser hands over the last move with the next frame. Handled after the
+  // key press, it would say that Alt is up.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   // Pressed while the block is held still, Alt moves the preview to 10:25.
   await page.keyboard.down('Alt');
   await expect(preview).toHaveCSS('grid-row-start', String(rowOfMinute(at(10, 25))));
