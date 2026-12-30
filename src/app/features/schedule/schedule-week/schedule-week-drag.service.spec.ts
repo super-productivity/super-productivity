@@ -541,10 +541,13 @@ describe('ScheduleWeekDragService', () => {
 
     it('stays at 23:55 when dragged by the top edge to the bottom of the grid', () => {
       const height = 24 * FH * 9;
+      // scrolled to the end of the day, so the drop is on screen
+      const gridTop = window.innerHeight - height;
+      grid.style.top = `${gridTop}px`;
       grid.style.height = `${height}px`;
       block.style.top = '1080px';
       block.style.height = '54px';
-      grabAndDropAt(height - 3, 1081);
+      grabAndDropAt(gridTop + height - 3, gridTop + 1081);
 
       expect(dispatchSpy).toHaveBeenCalledWith(
         jasmine.objectContaining({
