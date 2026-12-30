@@ -8,6 +8,7 @@ import {
   increaseSimpleCounterCounterToday,
   decreaseSimpleCounterCounterToday,
   setSimpleCounterCounterToday,
+  simpleCounterCountdownComplete,
   deleteSimpleCounter,
   deleteSimpleCounters,
   updateSimpleCounter,
@@ -118,6 +119,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 6,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -159,6 +161,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 4,
           today: '2024-01-15',
+          increaseBy: -1,
         }),
       );
     }));
@@ -228,11 +231,62 @@ describe('SimpleCounterService', () => {
   });
 
   describe('deleteSimpleCounter', () => {
-    it('should dispatch deleteSimpleCounter action', fakeAsync(() => {
+    it('should dispatch deleteSimpleCounter carrying the deleted counter (#11465)', fakeAsync(() => {
       service.deleteSimpleCounter('counter1');
       tick();
 
-      expect(dispatchSpy).toHaveBeenCalledWith(deleteSimpleCounter({ id: 'counter1' }));
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        deleteSimpleCounter({
+          id: 'counter1',
+          simpleCounter: createCounter('counter1', {
+            countOnDay: { '2024-01-15': 5 },
+          }),
+        }),
+      );
+    }));
+
+    // #11495: a restore from this snapshot must match the other devices.
+    it('should carry a running stopwatch stopped and without its unflushed time', fakeAsync(() => {
+      mockCounters([
+        createCounter('counter1', {
+          type: SimpleCounterType.StopWatch,
+          isOn: true,
+          countOnDay: { '2024-01-14': 60000, '2024-01-15': 9000 },
+        }),
+        createCounter('counter2', {
+          type: SimpleCounterType.StopWatch,
+          isOn: true,
+          countOnDay: { '2024-01-15': 20000 },
+        }),
+      ]);
+      // Ticked locally since the last flush, never an op.
+      service['_stopwatchAccumulator'].accumulate('counter1', 9000, '2024-01-15');
+      service['_stopwatchAccumulator'].accumulate('counter2', 5000, '2024-01-15');
+
+      service.deleteSimpleCounter('counter1');
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        deleteSimpleCounter({
+          id: 'counter1',
+          simpleCounter: createCounter('counter1', {
+            type: SimpleCounterType.StopWatch,
+            isOn: false,
+            countOnDay: { '2024-01-14': 60000 },
+          }),
+        }),
+      );
+      // The other stopwatch keeps its pending time.
+      expect(service['_stopwatchAccumulator'].getPendingEntries()).toEqual([
+        { id: 'counter2', duration: 5000, date: '2024-01-15' },
+      ]);
+    }));
+
+    it('should dispatch an id-only delete for an unknown counter', fakeAsync(() => {
+      service.deleteSimpleCounter('missing');
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(deleteSimpleCounter({ id: 'missing' }));
     }));
   });
 
@@ -287,6 +341,26 @@ describe('SimpleCounterService', () => {
         }),
       );
     }));
+  });
+
+  describe('markAvoidStartIfEmpty', () => {
+    it('should set today to 0 while the live counter has no entries', () => {
+      mockCounters([createCounter('counter1', { countOnDay: {} })]);
+
+      service.markAvoidStartIfEmpty('counter1');
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({ id: 'counter1', newVal: 0, today: '2024-01-15' }),
+      );
+    });
+
+    it('should not touch a counter that already has entries', () => {
+      mockCounters([createCounter('counter1', { countOnDay: { '2024-01-10': 2 } })]);
+
+      service.markAvoidStartIfEmpty('counter1');
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('countdown remaining cache', () => {
@@ -360,6 +434,38 @@ describe('SimpleCounterService', () => {
       expect(service.getCountdownRemaining('counter1')).toBeUndefined();
       expect(service.hasStartedCountdown('counter1')).toBe(false);
     }));
+
+    it('should dispatch simpleCounterCountdownComplete once when remaining transitions to 0', () => {
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 1000);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        simpleCounterCountdownComplete({ id: 'counter1' }),
+      );
+
+      // Repeated zero writes (e.g. second mounted button or re-mount) do not re-fire
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not dispatch simpleCounterCountdownComplete when setting 0 without prior positive value', () => {
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should dispatch simpleCounterCountdownComplete again after restart', () => {
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+
+      service.clearCountdownRemaining('counter1');
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('stopwatch sync with absolute values', () => {
@@ -389,6 +495,20 @@ describe('SimpleCounterService', () => {
         setSimpleCounterCounterToday({
           id: 'stopwatch1',
           newVal: 20000,
+          today: '2024-01-15',
+        }),
+      );
+    }));
+
+    it('does not say how much was taken off a stopwatch (#12925)', fakeAsync(() => {
+      // Its total can hold time that no op has reported yet.
+      service.decreaseCounterToday('stopwatch1', 5000);
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({
+          id: 'stopwatch1',
+          newVal: 15000,
           today: '2024-01-15',
         }),
       );
@@ -441,6 +561,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 1,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -462,6 +583,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 0,
           today: '2024-01-15',
+          increaseBy: -1,
         }),
       );
     }));
@@ -482,6 +604,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 11,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
 
@@ -495,6 +618,7 @@ describe('SimpleCounterService', () => {
           id: 'counter2',
           newVal: 21,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -524,6 +648,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 15,
           today: '2024-01-15',
+          increaseBy: 5,
         }),
       );
     }));
@@ -556,6 +681,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 1,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));

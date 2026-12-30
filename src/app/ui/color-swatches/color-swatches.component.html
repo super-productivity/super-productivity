@@ -1,0 +1,35 @@
+<div
+  class="color-grid"
+  [style.grid-template-columns]="gridColumns()"
+>
+  @for (color of presetColors; track color) {
+    <button
+      type="button"
+      class="color-swatch"
+      [style.background-color]="color"
+      [class.selected]="value() === color"
+      [attr.aria-label]="color"
+      [attr.aria-pressed]="value() === color"
+      (click)="colorSelect.emit(color)"
+    >
+      @if (value() === color) {
+        <mat-icon>check</mat-icon>
+      }
+    </button>
+  }
+  <button
+    type="button"
+    class="color-swatch custom-color-btn"
+    [style.background-color]="isPresetColor() ? '' : value()"
+    [class.selected]="!!value() && !isPresetColor()"
+    [attr.aria-pressed]="!!value() && !isPresetColor()"
+    [attr.aria-label]="T.F.PROJECT.FORM_THEME.L_CUSTOM_COLOR | translate"
+    (click)="customClick.emit()"
+  >
+    @if (value() && !isPresetColor()) {
+      <mat-icon>check</mat-icon>
+    } @else {
+      <mat-icon>colorize</mat-icon>
+    }
+  </button>
+</div>

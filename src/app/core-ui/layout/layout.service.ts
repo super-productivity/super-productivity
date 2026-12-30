@@ -3,11 +3,9 @@ import {
   hideAddTaskBar,
   hideIssuePanel,
   hideNonTaskSidePanelContent,
-  hideTaskViewCustomizerPanel,
   showAddTaskBar,
   toggleIssuePanel,
   toggleShowNotes,
-  toggleTaskViewCustomizerPanel,
   toggleScheduleDayPanel,
   hideScheduleDayPanel,
 } from './store/layout.actions';
@@ -20,12 +18,12 @@ import {
   selectIsShowIssuePanel,
   selectIsShowNotes,
   selectIsShowPluginPanel,
-  selectIsShowTaskViewCustomizerPanel,
   selectIsShowScheduleDayPanel,
 } from './store/layout.reducer';
 import { map } from 'rxjs/operators';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { isInputElement } from '../../util/dom-element';
 
 const XS_BREAKPOINT = 600;
 const XXXS_BREAKPOINT = 398;
@@ -35,6 +33,19 @@ const XS_MEDIA_QUERY = maxWidthMediaQuery(XS_BREAKPOINT);
 const XXXS_MEDIA_QUERY = maxWidthMediaQuery(XXXS_BREAKPOINT);
 const initialXsMatch =
   typeof window !== 'undefined' ? window.matchMedia(XS_MEDIA_QUERY).matches : false;
+const TASK_ROW_ID_PREFIX = 't-';
+export const REPLACEMENT_TASK_ID_PREFIX = 'task-focus-';
+
+export const findTaskFocusTarget = (
+  taskId: string,
+  container?: HTMLElement,
+): HTMLElement | null => {
+  // A replacement can appear while the native row is still animating out.
+  const replacement = document.getElementById(REPLACEMENT_TASK_ID_PREFIX + taskId);
+  if (replacement && (!container || container.contains(replacement))) return replacement;
+  const row = document.getElementById(TASK_ROW_ID_PREFIX + taskId);
+  return row && (!container || container.contains(row)) ? row : null;
+};
 
 @Injectable({
   providedIn: 'root',
@@ -48,7 +59,7 @@ export class LayoutService {
 
   private _store$ = inject<Store<LayoutState>>(Store);
   private _breakPointObserver = inject(BreakpointObserver);
-  private _previouslyFocusedElement: HTMLElement | null = null;
+  private _previouslyFocusedTask: { element: HTMLElement; id: string } | null = null;
   private _pendingFocusTaskId: string | null = null; // store new task id until user closes the bar
   private _pendingTaskRevealTimeout?: number;
   private _pendingTaskHighlightTimeout?: number;
@@ -72,6 +83,8 @@ export class LayoutService {
 
   readonly selectedTimeView = signal<'week' | 'month' | 'day'>('week');
   readonly isWorkViewScrolled = signal<boolean>(false);
+  /** The side nav is open as the phone layout's overlay menu. */
+  readonly isMobileSideNavOpen = signal<boolean>(false);
   readonly isShowAddTaskBar = toSignal(this.isShowAddTaskBar$, { initialValue: false });
 
   readonly isXs = toSignal(
@@ -102,11 +115,6 @@ export class LayoutService {
     initialValue: false,
   });
 
-  readonly isShowTaskViewCustomizerPanel = toSignal(
-    this._store$.pipe(select(selectIsShowTaskViewCustomizerPanel)),
-    { initialValue: false },
-  );
-
   readonly isShowIssuePanel = toSignal(this.isShowIssuePanel$, { initialValue: false });
 
   readonly isShowScheduleDayPanel = toSignal(
@@ -130,10 +138,17 @@ export class LayoutService {
   readonly isPanelResizing = signal(false);
 
   showAddTaskBar(): void {
-    // Store currently focused element if it's a task
-    const activeElement = document.activeElement as HTMLElement;
-    if (activeElement && activeElement.id && activeElement.id.startsWith('t-')) {
-      this._previouslyFocusedElement = activeElement;
+    const activeElement = document.activeElement;
+    if (activeElement instanceof HTMLElement) {
+      const prefix = [TASK_ROW_ID_PREFIX, REPLACEMENT_TASK_ID_PREFIX].find((value) =>
+        activeElement.id.startsWith(value),
+      );
+      if (prefix) {
+        this._previouslyFocusedTask = {
+          element: activeElement,
+          id: activeElement.id.slice(prefix.length),
+        };
+      }
     }
     this._store$.dispatch(showAddTaskBar());
   }
@@ -143,10 +158,15 @@ export class LayoutService {
     this._pendingFocusTaskId = taskId;
   }
 
-  hideAddTaskBar(newTaskId?: string): void {
+  /** @param newTaskId Task to focus; `null` focuses none. */
+  hideAddTaskBar(newTaskId?: string | null): void {
     this._store$.dispatch(hideAddTaskBar());
     const focusTaskId = newTaskId ?? this._pendingFocusTaskId ?? undefined;
     this._pendingFocusTaskId = null;
+    if (newTaskId === null) {
+      this._previouslyFocusedTask = null;
+      return;
+    }
 
     // Focus the last-created (or previously-focused) task with preventScroll
     // so keyboard navigation works without causing a scroll jump.
@@ -157,7 +177,7 @@ export class LayoutService {
         focusTaskId,
         (newTaskElement) => {
           newTaskElement.focus({ preventScroll: true });
-          this._previouslyFocusedElement = null;
+          this._previouslyFocusedTask = null;
         },
         () => this._focusPreviousTaskOrFallback(),
       );
@@ -176,7 +196,13 @@ export class LayoutService {
   }
 
   focusTaskInViewIfPossible(taskId: string): HTMLElement | null {
-    const el = document.getElementById(`t-${taskId}`);
+    // A newer jump wins: an older one still retrying must not take the focus back.
+    if (this._pendingTaskRevealTimeout) {
+      window.clearTimeout(this._pendingTaskRevealTimeout);
+      this._pendingTaskRevealTimeout = undefined;
+    }
+
+    const el = findTaskFocusTarget(taskId);
     if (!el || !this._isTaskElementReady(el)) {
       return null;
     }
@@ -189,14 +215,8 @@ export class LayoutService {
   focusTaskInViewWhenReady(
     taskId: string,
     onSuccess?: (el: HTMLElement) => void,
-    onFailure?: () => void,
     retriesLeft: number = LayoutService._TASK_FOCUS_MAX_RETRIES,
   ): void {
-    if (this._pendingTaskRevealTimeout) {
-      window.clearTimeout(this._pendingTaskRevealTimeout);
-      this._pendingTaskRevealTimeout = undefined;
-    }
-
     const el = this.focusTaskInViewIfPossible(taskId);
     if (el) {
       onSuccess?.(el);
@@ -204,13 +224,23 @@ export class LayoutService {
     }
 
     if (retriesLeft <= 0) {
-      onFailure?.();
       return;
     }
 
+    const focusedBefore = document.activeElement;
     this._pendingTaskRevealTimeout = window.setTimeout(() => {
       this._pendingTaskRevealTimeout = undefined;
-      this.focusTaskInViewWhenReady(taskId, onSuccess, onFailure, retriesLeft - 1);
+      // Someone who moved on to a text field since, e.g. by opening the search
+      // again, keeps it. The field the jump started in may still be closing.
+      const focused = document.activeElement;
+      if (
+        focused !== focusedBefore &&
+        focused instanceof HTMLElement &&
+        isInputElement(focused)
+      ) {
+        return;
+      }
+      this.focusTaskInViewWhenReady(taskId, onSuccess, retriesLeft - 1);
     }, LayoutService._TASK_FOCUS_RETRY_DELAY);
   }
 
@@ -251,7 +281,7 @@ export class LayoutService {
     onNotFound?: () => void,
   ): void {
     window.setTimeout(() => {
-      const el = document.getElementById(`t-${taskId}`);
+      const el = findTaskFocusTarget(taskId);
       if (el && this._isTaskElementReady(el)) {
         cb(el);
       } else {
@@ -280,11 +310,29 @@ export class LayoutService {
     }
 
     const elementRect = el.getBoundingClientRect();
-    const relativeTop = el.offsetTop - scrollContainer.offsetTop;
+    // Not `el.offsetTop`: a task row's offsetParent is its own task-list
+    // (`position: relative`), so inside a section, group or sub-task list that
+    // value is the offset within that list and the reveal scrolled to the top.
+    const relativeTop =
+      this._getOffsetTopToRoot(el) - this._getOffsetTopToRoot(scrollContainer);
     const containerCenterOffset = scrollContainer.clientHeight / 2;
     const elementCenterOffset = elementRect.height / 2;
     const centeredTop = relativeTop - containerCenterOffset + elementCenterOffset;
     scrollContainer.scrollTop = Math.max(centeredTop, 0);
+  }
+
+  /**
+   * Layout offset summed over the whole offsetParent chain, so two elements can
+   * be compared whatever positioned ancestors sit between them.
+   */
+  private _getOffsetTopToRoot(el: HTMLElement): number {
+    let top = 0;
+    let current: HTMLElement | null = el;
+    while (current) {
+      top += current.offsetTop;
+      current = current.offsetParent as HTMLElement | null;
+    }
+    return top;
   }
 
   private _getNearestScrollableAncestor(el: HTMLElement): HTMLElement | null {
@@ -306,13 +354,21 @@ export class LayoutService {
   }
 
   private _focusPreviousTaskOrFallback(): void {
-    if (
-      this._previouslyFocusedElement &&
-      document.body.contains(this._previouslyFocusedElement)
-    ) {
-      this._previouslyFocusedElement.focus({ preventScroll: true });
-      this._previouslyFocusedElement = null;
-      return;
+    const previous = this._previouslyFocusedTask;
+    this._previouslyFocusedTask = null;
+    if (previous) {
+      const connected = previous.element.isConnected ? previous.element : null;
+      const current = findTaskFocusTarget(previous.id);
+      // Keep an in-panel row in the user's current context.
+      const target =
+        current?.id.startsWith(REPLACEMENT_TASK_ID_PREFIX) &&
+        !connected?.closest('task-detail-panel')
+          ? current
+          : (connected ?? current);
+      if (target) {
+        target.focus({ preventScroll: true });
+        return;
+      }
     }
 
     // Final fallback to keep keyboard navigation working.
@@ -336,14 +392,6 @@ export class LayoutService {
 
   hideAddTaskPanel(): void {
     this._store$.dispatch(hideIssuePanel());
-  }
-
-  toggleTaskViewCustomizerPanel(): void {
-    this._store$.dispatch(toggleTaskViewCustomizerPanel());
-  }
-
-  hideTaskViewCustomizerPanel(): void {
-    this._store$.dispatch(hideTaskViewCustomizerPanel());
   }
 
   focusSideNav(): void {

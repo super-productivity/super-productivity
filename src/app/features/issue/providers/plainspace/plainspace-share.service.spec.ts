@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
-import { of, throwError } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { PlainspaceShareService } from './plainspace-share.service';
 import { PlainspaceApiService } from './plainspace-api.service';
 import { SnackService } from '../../../../core/snack/snack.service';
@@ -10,6 +10,7 @@ import { PlainspaceAccountService } from '../../../plainspace/plainspace-account
 import { PlainspaceConnectDialogComponent } from '../../../plainspace/connect-dialog/plainspace-connect-dialog.component';
 import { PlainspaceSpacePickerDialogComponent } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
 import { LS } from '../../../../core/persistence/storage-keys.const';
+import { PlainspaceDefaultHostService } from '../../../plainspace/plainspace-default-host.service';
 
 describe('PlainspaceShareService', () => {
   let service: PlainspaceShareService;
@@ -18,6 +19,7 @@ describe('PlainspaceShareService', () => {
   let api: jasmine.SpyObj<PlainspaceApiService>;
   let snack: jasmine.SpyObj<SnackService>;
   let store: jasmine.SpyObj<Store>;
+  let defaultHost: jasmine.SpyObj<PlainspaceDefaultHostService>;
   let onlineSpy: jasmine.Spy;
 
   // afterClosed() results, keyed by which dialog opened.
@@ -48,9 +50,14 @@ describe('PlainspaceShareService', () => {
 
     api = jasmine.createSpyObj('PlainspaceApiService', ['createSpace$', 'getSpaceUrl$']);
     api.createSpace$.and.returnValue(of({ id: 'space-1' }));
+    api.getSpaceUrl$.and.returnValue(of(null));
     snack = jasmine.createSpyObj('SnackService', ['open']);
     store = jasmine.createSpyObj('Store', ['dispatch', 'select']);
     store.select.and.returnValue(of(undefined));
+    defaultHost = jasmine.createSpyObj('PlainspaceDefaultHostService', [
+      'getDefaultHost',
+    ]);
+    defaultHost.getDefaultHost.and.resolveTo('https://plainspace.org');
 
     TestBed.configureTestingModule({
       providers: [
@@ -60,6 +67,7 @@ describe('PlainspaceShareService', () => {
         { provide: PlainspaceApiService, useValue: api },
         { provide: SnackService, useValue: snack },
         { provide: Store, useValue: store },
+        { provide: PlainspaceDefaultHostService, useValue: defaultHost },
       ],
     });
     service = TestBed.inject(PlainspaceShareService);
@@ -95,6 +103,22 @@ describe('PlainspaceShareService', () => {
     expect(snack.open).not.toHaveBeenCalled();
   });
 
+  it('signs in to the Plainspace server the own sync server advertises', async () => {
+    account.logout();
+    connectResult = false;
+    defaultHost.getDefaultHost.and.resolveTo('https://team.example.com');
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    const connectCall = matDialog.open.calls
+      .allArgs()
+      .find(([comp]) => comp === PlainspaceConnectDialogComponent);
+    expect(connectCall?.[1]?.data).toEqual({
+      host: 'https://team.example.com',
+      spaceName: 'Proj',
+    });
+  });
+
   it('opens the connect dialog when there is no account, and reports cancel', async () => {
     account.logout();
     connectResult = false; // user backs out of connect
@@ -107,6 +131,37 @@ describe('PlainspaceShareService', () => {
       type: 'ERROR',
       msg: T.PLAINSPACE.LOGIN_REQUIRED,
     });
+  });
+
+  // A sign-up from Share creates the account's first Space, named after the
+  // project; it is linked as is, never offered for a second create.
+  it('links the Space a sign-up created, without the picker', async () => {
+    account.logout();
+    connectResult = { createdSpaceId: 'signup-space' };
+
+    const result = await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    const connectCall = matDialog.open.calls
+      .allArgs()
+      .find((a) => a[0] === PlainspaceConnectDialogComponent);
+    expect(connectCall?.[1]?.data).toEqual(
+      jasmine.objectContaining({ spaceName: 'Proj' }),
+    );
+    expect(result).toBe('signup-space');
+    expect(
+      matDialog.open.calls
+        .allArgs()
+        .some((a) => a[0] === PlainspaceSpacePickerDialogComponent),
+    ).toBe(false);
+    expect(api.createSpace$).not.toHaveBeenCalled();
+    expect(store.dispatch).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        issueProvider: jasmine.objectContaining({
+          spaceId: 'signup-space',
+          defaultProjectId: 'p1',
+        }),
+      }),
+    );
   });
 
   it('prompts for connection again after disconnecting from the space picker', async () => {
@@ -147,6 +202,29 @@ describe('PlainspaceShareService', () => {
     expect(snack.open).toHaveBeenCalledWith({
       type: 'SUCCESS',
       msg: T.PLAINSPACE.SHARE_SUCCESS,
+    });
+  });
+
+  it('offers to copy the invite link on the share success snack', async () => {
+    spaceResult = { action: 'create' };
+    api.getSpaceUrl$.and.returnValue(of('https://plainspace.org/proj'));
+    const writeText = spyOn(navigator.clipboard, 'writeText').and.resolveTo();
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(api.getSpaceUrl$).toHaveBeenCalledWith(
+      jasmine.objectContaining({ spaceId: 'space-1', token: 'pat_x' }),
+    );
+    const params = snack.open.calls.mostRecent().args[0] as {
+      actionStr?: string;
+      actionFn?: () => Promise<void>;
+    };
+    expect(params.actionStr).toBe(T.PLAINSPACE.COPY_INVITE_LINK);
+    await params.actionFn!();
+    expect(writeText).toHaveBeenCalledWith('https://plainspace.org/proj');
+    expect(snack.open).toHaveBeenCalledWith({
+      type: 'SUCCESS',
+      msg: T.PLAINSPACE.INVITE_LINK_COPIED,
     });
   });
 
@@ -221,6 +299,57 @@ describe('PlainspaceShareService', () => {
       expect(snack.open).toHaveBeenCalledWith({
         type: 'ERROR',
         msg: T.PLAINSPACE.OPEN_FAILED,
+      });
+    });
+  });
+
+  describe('invite link', () => {
+    const provider = {
+      id: 'ip1',
+      issueProviderKey: 'PLAINSPACE',
+      host: 'https://plainspace.org',
+      spaceId: 'space-1',
+      token: 'pat_x',
+    } as unknown;
+
+    it('resolves the space URL, which Plainspace turns into its join page', async () => {
+      store.select.and.returnValue(of(provider));
+      api.getSpaceUrl$.and.returnValue(of('https://plainspace.org/my-slug'));
+
+      expect(await firstValueFrom(service.inviteUrl$('p1'))).toBe(
+        'https://plainspace.org/my-slug',
+      );
+      expect(api.getSpaceUrl$).toHaveBeenCalledWith(provider as never);
+    });
+
+    it('resolves null without a request when the project is not shared', async () => {
+      store.select.and.returnValue(of(undefined));
+
+      expect(await firstValueFrom(service.inviteUrl$('p1'))).toBeNull();
+      expect(api.getSpaceUrl$).not.toHaveBeenCalled();
+    });
+
+    it('copies the URL synchronously from the call (inside the click)', async () => {
+      const writeText = spyOn(navigator.clipboard, 'writeText').and.resolveTo();
+
+      const copying = service.copyInviteUrl('https://plainspace.org/my-slug');
+      // WebKit needs the write inside the click: no await before it.
+      expect(writeText).toHaveBeenCalledWith('https://plainspace.org/my-slug');
+      await copying;
+      expect(snack.open).toHaveBeenCalledWith({
+        type: 'SUCCESS',
+        msg: T.PLAINSPACE.INVITE_LINK_COPIED,
+      });
+    });
+
+    it('reports a failure when the clipboard refuses the write', async () => {
+      spyOn(navigator.clipboard, 'writeText').and.rejectWith(new Error('denied'));
+
+      await service.copyInviteUrl('https://plainspace.org/my-slug');
+
+      expect(snack.open).toHaveBeenCalledWith({
+        type: 'ERROR',
+        msg: T.PLAINSPACE.COPY_INVITE_LINK_FAILED,
       });
     });
   });

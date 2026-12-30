@@ -520,6 +520,23 @@ describe('CalDAV Calendar Plugin', () => {
       expect(http.get).toHaveBeenCalledWith(eventUrl, { responseType: 'text' });
     });
 
+    it('preserves escaped backslashes and decodes text escapes in event fields', async () => {
+      const http = makeHttp();
+      http.get.mockResolvedValue(
+        [
+          'BEGIN:VEVENT',
+          String.raw`SUMMARY:C:\\new\\notes`,
+          String.raw`DESCRIPTION:C:\\Next\\,\\;\nline\Nend\,\;`,
+          'END:VEVENT',
+        ].join('\r\n'),
+      );
+
+      const event = await definition.getById!(issueId, config as any, http as any);
+
+      expect(event.title).toBe(String.raw`C:\new\notes`);
+      expect(event.body).toBe(String.raw`C:\Next\,\;` + '\nline\nend,;');
+    });
+
     it('links to the event on its partition host', () => {
       expect(definition.getIssueLink!(issueId, config as any)).toBe(eventUrl);
     });
@@ -626,6 +643,50 @@ END:VCALENDAR</cal:calendar-data>
         expect(events[0].start).toBeDefined();
         // Compound ID should contain the event href from REPORT, not the UID
         expect(events[0].id).toContain('event1.ics');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('skips time-block events Super Productivity wrote itself (#9830)', async () => {
+      // When the time-block calendar is also a read calendar, the REPORT returns
+      // the mirror of each scheduled task; it must not show up as a second entry.
+      const withOwnTimeBlock = NEXTCLOUD_REPORT_RESPONSE.replace(
+        '</d:multistatus>',
+        `  <d:response>
+    <d:href>/remote.php/dav/calendars/admin/personal/sp-task1%40super-productivity.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"def456"</d:getetag>
+        <cal:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:sp-task1@super-productivity
+DTSTART:20260320T120000Z
+DTEND:20260320T130000Z
+SUMMARY:Scheduled task
+END:VEVENT
+END:VCALENDAR</cal:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`,
+      );
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-15T00:00:00Z'));
+      try {
+        const mockHttp = { request: vi.fn().mockResolvedValue(withOwnTimeBlock) };
+        const cfg = {
+          serverUrl: 'https://example.com/dav',
+          readCalendarIds: ['/remote.php/dav/calendars/admin/personal/'],
+        } as any;
+
+        const events = await definition.getNewIssuesForBacklog!(cfg, mockHttp as any);
+        expect(events.map((e) => e.title)).toEqual(['Test Meeting']);
+
+        const found = await definition.searchIssues('task', cfg, mockHttp as any);
+        expect(found).toEqual([]);
       } finally {
         vi.useRealTimers();
       }
@@ -1576,6 +1637,108 @@ END:VCALENDAR`);
     });
   });
 
+  describe('timeBlock.upsertAllDayEvent', () => {
+    const cfg = {
+      serverUrl: 'https://dav.example.com/',
+      timeBlockCalendarId: 'https://dav.example.com/cal/',
+    };
+    let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
+
+    beforeEach(() => {
+      mockHttp = {
+        get: vi.fn(),
+        post: vi.fn(),
+        put: vi.fn().mockResolvedValue(''),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+    });
+
+    it('is offered as an opt-in checkbox under auto time blocking', () => {
+      const field = definition.configFields.find(
+        (f) => f.key === 'isAutoTimeBlockAllDay',
+      );
+      expect(field?.type).toBe('checkbox');
+      expect(field?.showIf).toBe('isAutoTimeBlock');
+    });
+
+    it('PUTs a date-only event spanning the planned day', async () => {
+      await definition.timeBlock!.upsertAllDayEvent!(
+        'task-1',
+        { title: 'My Task', dueDay: '2026-05-14', isDone: false },
+        cfg as any,
+        mockHttp as any,
+      );
+
+      expect(mockHttp.put).toHaveBeenCalledTimes(1);
+      const ics = mockHttp.put.mock.calls[0][1] as string;
+      expect(ics).toContain('UID:sp-task-1@super-productivity');
+      expect(ics).toContain('SUMMARY:My Task');
+      expect(ics).toContain('DTSTART;VALUE=DATE:20260514');
+      expect(ics).toContain('DTEND;VALUE=DATE:20260515');
+      expect(ics).toContain('TRANSP:TRANSPARENT');
+      expect(ics).not.toMatch(/DTSTART:\d{8}T/);
+    });
+
+    it('ends on the next day across a year boundary', async () => {
+      await definition.timeBlock!.upsertAllDayEvent!(
+        'task-1',
+        { title: 'My Task', dueDay: '2026-12-31', isDone: false },
+        cfg as any,
+        mockHttp as any,
+      );
+
+      const ics = mockHttp.put.mock.calls[0][1] as string;
+      expect(ics).toContain('DTSTART;VALUE=DATE:20261231');
+      expect(ics).toContain('DTEND;VALUE=DATE:20270101');
+    });
+
+    it('marks a done task like a timed block does', async () => {
+      await definition.timeBlock!.upsertAllDayEvent!(
+        'task-1',
+        { title: 'My Task', dueDay: '2026-05-14', isDone: true },
+        cfg as any,
+        mockHttp as any,
+      );
+
+      expect(mockHttp.put.mock.calls[0][1]).toContain('SUMMARY:[DONE] My Task');
+    });
+
+    it('writes to the same event URL as the timed block, so it replaces it', async () => {
+      await definition.timeBlock!.upsertEvent(
+        'task-1',
+        {
+          title: 'My Task',
+          dueWithTime: new Date('2026-05-14T15:00:00Z').getTime(),
+          durationMs: 30 * 60 * 1000,
+          isDone: false,
+        },
+        cfg as any,
+        mockHttp as any,
+      );
+      await definition.timeBlock!.upsertAllDayEvent!(
+        'task-1',
+        { title: 'My Task', dueDay: '2026-05-14', isDone: false },
+        cfg as any,
+        mockHttp as any,
+      );
+
+      expect(mockHttp.put.mock.calls[1][0]).toBe(mockHttp.put.mock.calls[0][0]);
+    });
+
+    it('throws when no calendar is configured', async () => {
+      await expect(
+        definition.timeBlock!.upsertAllDayEvent!(
+          'task-1',
+          { title: 'My Task', dueDay: '2026-05-14', isDone: false },
+          { serverUrl: 'https://dav.example.com/' } as any,
+          mockHttp as any,
+        ),
+      ).rejects.toThrow('No write calendar configured');
+      expect(mockHttp.put).not.toHaveBeenCalled();
+    });
+  });
+
   describe('timeBlock.deleteEvent', () => {
     const cfg = {
       serverUrl: 'https://dav.example.com/',
@@ -1623,6 +1786,84 @@ END:VCALENDAR`);
         definition.timeBlock!.deleteEvent('task-1', cfg as any, mockHttp as any),
       ).rejects.toBeDefined();
       expect(mockHttp.delete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('timeBlock.logWorkSession', () => {
+    const session = {
+      taskId: 'task-1',
+      title: 'Write report',
+      start: new Date('2026-05-14T09:00:00Z').getTime(),
+      end: new Date('2026-05-14T09:45:00Z').getTime(),
+    };
+    let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
+
+    beforeEach(() => {
+      mockHttp = {
+        get: vi.fn(),
+        post: vi.fn(),
+        put: vi.fn().mockResolvedValue(''),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+    });
+
+    it('PUTs an event with the session start and end to the tracked time calendar', async () => {
+      const cfg = {
+        serverUrl: 'https://dav.example.com/',
+        writeCalendarId: 'https://dav.example.com/default/',
+        workSessionCalendarId: 'https://dav.example.com/worked/',
+      };
+
+      await definition.timeBlock!.logWorkSession!(session, cfg as any, mockHttp as any);
+
+      expect(mockHttp.put).toHaveBeenCalledTimes(1);
+      const [url, body] = mockHttp.put.mock.calls[0];
+      expect(url.startsWith('https://dav.example.com/worked/')).toBe(true);
+      expect(body).toContain('SUMMARY:Write report');
+      expect(body).toContain('DTSTART:20260514T090000Z');
+      expect(body).toContain('DTEND:20260514T094500Z');
+    });
+
+    it('falls back to the default calendar for new events', async () => {
+      const cfg = {
+        serverUrl: 'https://dav.example.com/',
+        writeCalendarId: 'https://dav.example.com/default/',
+      };
+
+      await definition.timeBlock!.logWorkSession!(session, cfg as any, mockHttp as any);
+
+      expect(
+        mockHttp.put.mock.calls[0][0].startsWith('https://dav.example.com/default/'),
+      ).toBe(true);
+    });
+
+    it('writes a separate event for each session of the same task', async () => {
+      const cfg = {
+        serverUrl: 'https://dav.example.com/',
+        writeCalendarId: 'https://dav.example.com/default/',
+      };
+      const later = {
+        ...session,
+        start: session.end + 60_000,
+        end: session.end + 3_600_000,
+      };
+
+      await definition.timeBlock!.logWorkSession!(session, cfg as any, mockHttp as any);
+      await definition.timeBlock!.logWorkSession!(later, cfg as any, mockHttp as any);
+
+      expect(mockHttp.put.mock.calls[0][0]).not.toBe(mockHttp.put.mock.calls[1][0]);
+    });
+
+    it('rejects when no calendar is configured', async () => {
+      await expect(
+        definition.timeBlock!.logWorkSession!(
+          session,
+          { serverUrl: 'https://dav.example.com/' } as any,
+          mockHttp as any,
+        ),
+      ).rejects.toThrow();
+      expect(mockHttp.put).not.toHaveBeenCalled();
     });
   });
 

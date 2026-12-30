@@ -63,49 +63,90 @@ RCLONE_REMOTE=b2:my-bucket/supersync ./scripts/backup.sh --upload
 
 ## Disaster Recovery
 
+### Before replacing the database
+
+Stop all writers. Keep the highest change number ever allocated across the
+accounts you are restoring **outside the database**. Use the query below only
+if the current database still has the counters for every returning account.
+Deleting an account also deletes its counter. Keep accounts deleted since the
+backup out of the restored service. Capture the maximum before truncating
+tables or dropping the schema.
+
+```bash
+docker compose stop supersync && \
+  LAST_SEQ=$(docker exec supersync-postgres psql -U supersync supersync -Atc \
+    'SELECT MAX(last_seq) FROM user_sync_state')
+echo "LAST_SEQ=$LAST_SEQ"
+```
+
+Write the number down and keep it for the counter step in the same shell. If a
+restore fails halfway, set `LAST_SEQ` to it again. Don't repeat the query: the
+emptied or restored tables no longer have the number. Before every later
+restore, capture it again. A backup can predate allocations. A clock-based
+estimate can also reuse numbers when a device uploads many changes between two
+restores.
+
+If the database or a required counter was lost, use a number that no account can
+have reached:
+
+- `LAST_SEQ=1000000000`: an account would need a billion changes to get there,
+  and more than a billion numbers stay free below the 32-bit limit. Write it
+  down too. If an earlier restore already used it, go higher by more than the
+  changes any account made since, for example `1100000000`.
+- `LAST_SEQ=0`: only if all client devices are lost, so none returns with an old
+  sync position. The counter step keeps higher values from a full backup.
+
 ### Recommended: Accounts-Only Restore
 
-This is the simplest and most reliable recovery method when at least one client device has been online recently.
+Use the accounts-only dump when a client still has the data. Get `LAST_SEQ` from
+[Before replacing the database](#before-replacing-the-database) first.
 
-**How it works:**
+**How automatic recovery works**
 
 1. Restore the accounts-only dump (users + passkeys)
 2. Sync data (operations, snapshots) starts empty
-3. When clients reconnect, gap detection fires automatically
-4. Each client re-uploads its full state to the server
-5. All clients converge to a consistent state
+3. Set the change counter before restarting the server
+4. The first client to reconnect uploads its full state
+5. Returning clients can see the new changes
 
 **Steps:**
 
 ```bash
-# 1. Stop the server so nothing writes while you restore
-docker compose stop supersync
+(
+  set -eo pipefail
+  BACKUP=backups/supersync_accounts_YYYYMMDD_HHMMSS.sql.gz
 
-# 2. Empty the accounts tables (and the sync data that references them). A
-#    deployed database already has these tables, and the dump contains
-#    CREATE TABLE statements.
-docker exec supersync-postgres psql -U supersync supersync \
-  -c 'TRUNCATE users, passkeys CASCADE'
+  # Nothing is deleted unless the counter is saved and the backup is readable
+  : "${LAST_SEQ:?Save the previous counter before truncating tables}"
+  gunzip -t "$BACKUP"
+  docker compose stop supersync
 
-# 3. Restore accounts from backup. psql prints about a dozen "already exists" /
-#    "multiple primary keys" errors for the CREATE TABLE and constraint
-#    statements; they are harmless. The rows themselves are loaded by COPY.
-gunzip -c backups/supersync_accounts_YYYYMMDD_HHMMSS.sql.gz | \
-  docker exec -i supersync-postgres psql -U supersync supersync
+  # Empty the accounts tables (and the sync data that references them). A
+  # deployed database already has these tables, and the dump contains
+  # CREATE TABLE statements.
+  docker exec supersync-postgres psql -U supersync supersync \
+    -c 'TRUNCATE users, passkeys CASCADE'
 
-# 4. Check the accounts are back, then start the server
-docker exec supersync-postgres psql -U supersync supersync -c 'SELECT count(*) FROM users'
-docker compose start supersync
+  # Restore accounts from backup. psql prints about a dozen "already exists" /
+  # "multiple primary keys" errors for the CREATE TABLE and constraint
+  # statements. They are harmless. The rows themselves are loaded by COPY.
+  gunzip -c "$BACKUP" | \
+    docker exec -i supersync-postgres psql -U supersync supersync
 
-# 5. That's it — clients will re-sync automatically when they connect
+  # Check the accounts are back
+  docker exec supersync-postgres psql -U supersync supersync -c 'SELECT count(*) FROM users'
+)
 ```
+
+Continue with [Change counter after either restore](#change-counter-after-either-restore)
+before restarting.
 
 On a new host, run `./scripts/deploy.sh` first so the database schema exists,
 then follow the same steps.
 
 **Why this is preferred:**
 
-- Avoids `SYNC_IMPORT_EXISTS` conflicts that occur with partial restores
+- Avoids the silent data gap of a full restore (see the known limitation below)
 - Clients hold the complete data — they are the authoritative source
 - Produces a clean, consistent server state
 - Verified by e2e tests (`supersync-server-backup-revert.spec.ts`)
@@ -115,39 +156,112 @@ then follow the same steps.
 Use this only if **all client devices are lost** (no client can re-upload data).
 
 ```bash
-# 1. Stop the server
-docker compose stop supersync
+(
+  set -eo pipefail
+  BACKUP=backups/supersync_YYYYMMDD_HHMMSS.sql.gz
 
-# 2. Drop existing data and restore the full dump
-docker exec -i supersync-postgres psql -U supersync supersync \
-  -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-gunzip -c backups/supersync_YYYYMMDD_HHMMSS.sql.gz | \
-  docker exec -i supersync-postgres psql -U supersync supersync
+  # Nothing is deleted unless the counter is saved and the backup is readable
+  : "${LAST_SEQ:?Save the previous counter before dropping the schema}"
+  gunzip -t "$BACKUP"
+  docker compose stop supersync
 
-# 3. Empty the capture tables. Restored rows would re-import tasks users
-#    already have and revive revoked assistant connections. Devices register
-#    their key again on the next sync; assistants need a new token.
-docker exec -i supersync-postgres psql -U supersync supersync \
-  -c 'TRUNCATE capture_items, capture_grants, capture_keys, capture_auth, capture_connect_codes'
+  # Drop existing data and restore the full dump
+  docker exec -i supersync-postgres psql -U supersync supersync \
+    -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+  gunzip -c "$BACKUP" | \
+    docker exec -i supersync-postgres psql -U supersync supersync
 
-# 4. Restart the server
-docker compose start supersync
+  # Empty the capture tables. Restored rows would re-import tasks users
+  # already have and revive revoked assistant connections. Devices register
+  # their key again on the next sync. Assistants need a new token.
+  docker exec -i supersync-postgres psql -U supersync supersync \
+    -c 'TRUNCATE capture_items, capture_grants, capture_keys, capture_auth, capture_connect_codes'
+)
 ```
+
+Continue with [Change counter after either restore](#change-counter-after-either-restore)
+before restarting.
 
 > **Note:** The database name (`supersync` above) must match your deployment's
 > `POSTGRES_DB` setting. Check your `.env` or `docker-compose.yml` for the actual value.
 
-**Known limitation:** If clients reconnect after a full restore, the server's existing `SYNC_IMPORT` operation can conflict with the client's gap detection mechanism (`SYNC_IMPORT_EXISTS` error). To resolve this, use the "Reset Account" feature in the app to clear server sync data, then re-sync.
+**Known limitation:** After a full restore, changes made after the backup are not sent to the server again. They stay only on the devices that already had them, and the app shows no error. To resolve this, use the "Reset Account" feature on a device that has the complete data, then re-sync: that device then uploads its full state.
+
+### Change counter after either restore
+
+The server numbers each account's changes. A device asks only for numbers
+above the last one it saw. If a restore sets the counter back, new changes
+can reuse numbers a returning device counts as seen. That device would skip
+them without a message.
+Before you start the server, set every counter to at least the saved maximum.
+The next change gets the next number. Leave room for new changes within the
+signed 32-bit counter range.
+
+```bash
+docker exec -i supersync-postgres psql -U supersync supersync \
+  -v ON_ERROR_STOP=1 -v last_seq="${LAST_SEQ:?Set LAST_SEQ to the verified maximum}" <<'SQL'
+INSERT INTO user_sync_state (user_id, last_seq)
+SELECT id, :'last_seq'::int FROM users
+ON CONFLICT (user_id) DO UPDATE
+SET last_seq = GREATEST(user_sync_state.last_seq, EXCLUDED.last_seq);
+SQL
+```
+
+- Use a server newer than v20.4.0. With an older one, the daily cleanup of old
+  changes gets very slow and "Restore from History" fails.
+- Run it before any device syncs. It does not help a device that already skipped
+  changes; "Reset Account", used on a device that has the complete data, does.
+- A server rebuilt without any backup needs it too if accounts get their old IDs
+  again: run it once they have registered, before their devices sync.
+- App versions without the fix for #12710 may show a far too high number of
+  changes in the "Loading your sync history" dialog. After a full restore, newer
+  versions can too. The download itself is normal.
+- After a **full** restore, while changes from before it are still stored:
+  "Restore from History" (unencrypted accounts only) and `recover-user` fail for
+  points after the restore, and `monitor.ts quota` overestimates growth.
+- If a device repairs the account's data after a **full** restore, a device that
+  returns later gets the repaired state instead of the single changes. If it has
+  unsynced changes of its own, it may not take that state over. "Reset Account"
+  solves this too.
+
+#### Sign-ins after either restore
+
+Account tokens have no end date, and the
+server checks only the account ID and its `token_version`.
+
+- An account created after the backup is gone, and the next person to register
+  could get its ID, which the lost account's token would then open. Before you
+  start the server, move the ID sequence past every ID handed out since the
+  backup:
+
+  ```bash
+  docker exec supersync-postgres psql -U supersync supersync -c \
+    "SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT max(id) FROM users) + 100000)"
+  ```
+
+- A "Sign out other devices" made after the backup is undone. If that matters,
+  change `JWT_SECRET`, which signs out every device of every account.
+
+#### Restart after either restore
+
+Start the server only after the counter step succeeds and you have checked
+sign-ins. Devices can then reconnect.
+
+```bash
+docker compose start supersync
+```
 
 ### Recovery Decision Tree
 
 ```
 Server is down / data lost
-├── Do any client devices still have data?
-│   ├── YES → Use accounts-only restore (recommended)
-│   │         Clients will re-upload automatically
-│   └── NO  → Use full database restore (fallback)
-│             Accept data loss since last backup
+Get LAST_SEQ (see "Before replacing the database")
+Do any client devices still have data?
+├── YES → Use accounts-only restore (recommended)
+│         Clients will re-upload automatically
+└── NO  → Use full database restore (fallback)
+          Accept data loss since last backup
+Set the change counter, then restart the server
 ```
 
 ## Per-User Recovery (single account wiped)
@@ -303,4 +417,5 @@ The backup recovery scenarios are covered by automated tests in `e2e/tests/sync/
 1. **Complete data loss** — server wiped, single client recovers all data
 2. **Partial revert** — server reverted to older state, client preserves local data
 3. **Accounts-only restore** — recommended recovery path with multi-client convergence
-4. **Mixed encrypted/plaintext history** — fail closed, then recover through an encrypted trusted-client Force Overwrite
+4. **Device that returns later** — after either restore and the change-counter step, it receives every new change
+5. **Mixed encrypted/plaintext history** — fail closed, then recover through an encrypted trusted-client Force Overwrite

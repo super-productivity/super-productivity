@@ -3,7 +3,6 @@ import {
   adjustForClockCorruption as adjustForClockCorruptionCore,
   buildEntityFrontier,
   isIdenticalConflict as isIdenticalConflictCore,
-  suggestConflictResolution,
 } from '@sp/sync-core';
 import {
   ActionType,
@@ -20,10 +19,12 @@ import { devError } from '../../util/dev-error';
 import { SYNC_LOGGER } from '../core/sync-logger.adapter';
 import {
   isCommutingTimeDeltaCrossing,
+  isPlanForTodayBesideDisjointUpdates,
   isDisjointMergeEligible,
   isNoiseOnlySide,
 } from './conflict-disjoint-merge.util';
 import { nonCommutingPendingOps } from './reorder-conflict.util';
+import { isCrossSectionMoveDeclaring } from './section-conflict-commutativity.util';
 import { ConflictEntityStateService } from './conflict-entity-state.service';
 
 /**
@@ -134,10 +135,27 @@ export class ConflictDetectionService {
       localFrontierIsEmpty,
     });
 
+    // Clocks are logged because a skip is permanent: the re-delivery filter
+    // drops this op on every later download (#11184). Separate args because
+    // the log export truncates any arg over MAX_DATA_LENGTH; the author
+    // counters lead so they survive even when a full clock does not.
+    // Built lazily: only the rare skip paths pay for the allocation.
+    const skipDiagnostics = (): unknown[] => [
+      {
+        entityKey,
+        opClientId: remoteOp.clientId,
+        localCounter: localFrontier[remoteOp.clientId] ?? 0,
+        remoteCounter: remoteOp.vectorClock[remoteOp.clientId] ?? 0,
+      },
+      localFrontier,
+      remoteOp.vectorClock,
+    ];
+
     // Skip superseded operations (local already has newer state)
     if (vcComparison === VectorClockComparison.GREATER_THAN) {
       OpLog.verbose(
         `ConflictResolutionService: Skipping superseded remote op (local dominates): ${remoteOp.id}`,
+        ...skipDiagnostics(),
       );
       return { isSupersededOrDuplicate: true, conflict: null };
     }
@@ -146,6 +164,7 @@ export class ConflictDetectionService {
     if (vcComparison === VectorClockComparison.EQUAL) {
       OpLog.verbose(
         `ConflictResolutionService: Skipping duplicate remote op: ${remoteOp.id}`,
+        ...skipDiagnostics(),
       );
       return { isSupersededOrDuplicate: true, conflict: null };
     }
@@ -160,6 +179,12 @@ export class ConflictDetectionService {
           entityId,
         );
         if (entityState === undefined || entityState === null) {
+          // A cross-section move commutes with the delete of its section
+          // (#11139): its reducer skips the missing section and still applies
+          // the other half, as on devices that applied the move first.
+          if (isCrossSectionMoveDeclaring(remoteOp, entityId)) {
+            return { isSupersededOrDuplicate: false, conflict: null };
+          }
           OpLog.normal(
             `ConflictResolutionService: Skipping CONCURRENT remote op ${remoteOp.id} ` +
               `for ${remoteOp.entityType}:${entityId} - entity no longer in state ` +
@@ -201,7 +226,11 @@ export class ConflictDetectionService {
       // so entity-level LWW would discard one side's time or edit (#10214).
       const payloadKey = this.entityState._resolvePayloadKey(remoteOp.entityType);
       const sides = { localOps, remoteOps: [remoteOp] };
-      if (isCommutingTimeDeltaCrossing({ ...sides, payloadKey, entityId })) {
+      // An auto-plan beside edits of other fields commutes too (#11883).
+      if (
+        isCommutingTimeDeltaCrossing({ ...sides, payloadKey, entityId }) ||
+        isPlanForTodayBesideDisjointUpdates({ ...sides, payloadKey, entityId })
+      ) {
         return { isSupersededOrDuplicate: false, conflict: null };
       }
 
@@ -209,7 +238,6 @@ export class ConflictDetectionService {
         entityType: remoteOp.entityType,
         entityId,
         ...sides,
-        suggestedResolution: this._suggestResolution(localOps, [remoteOp]),
       };
       return { isSupersededOrDuplicate: false, conflict };
     }
@@ -278,7 +306,6 @@ export class ConflictDetectionService {
       entityId,
       localOps,
       remoteOps: [remoteOp],
-      suggestedResolution: this._suggestResolution(localOps, [remoteOp]),
     };
 
     // Same content on both sides: applying is equivalent either way. This also
@@ -307,7 +334,11 @@ export class ConflictDetectionService {
     // that tracking an unscheduled task emits: a local win here would emit a
     // snapshot whose clock claims the remote delta without its time.
     const sides = { localOps, remoteOps: [remoteOp], payloadKey, entityId };
-    if (isDisjointMergeEligible(sides) || isCommutingTimeDeltaCrossing(sides)) {
+    if (
+      isDisjointMergeEligible(sides) ||
+      isCommutingTimeDeltaCrossing(sides) ||
+      isPlanForTodayBesideDisjointUpdates(sides)
+    ) {
       return null;
     }
 
@@ -371,23 +402,5 @@ export class ConflictDetectionService {
       logger: this.syncLogger,
       onPotentialCorruption: devError,
     }) as VectorClockComparison;
-  }
-
-  /**
-   * Suggests a conflict resolution based on heuristics.
-   *
-   * ## Heuristics (in priority order)
-   * 1. **Large time gap (>1 hour)**: Newer wins - user likely made sequential changes
-   * 2. **Delete vs Update**: Update wins - preserve data over deletion
-   * 3. **Create vs other**: Create wins - entity creation is more significant
-   * 4. **Default**: Manual - let user decide
-   *
-   * @returns 'local' | 'remote' | 'manual' suggestion for the conflict dialog
-   */
-  private _suggestResolution(
-    localOps: Operation[],
-    remoteOps: Operation[],
-  ): 'local' | 'remote' | 'manual' {
-    return suggestConflictResolution(localOps, remoteOps);
   }
 }

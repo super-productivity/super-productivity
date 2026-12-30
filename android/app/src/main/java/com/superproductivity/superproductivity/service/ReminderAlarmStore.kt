@@ -83,6 +83,8 @@ object ReminderAlarmStore {
                 filtered.put(obj)
             }
         }
+        // Most cancels name a slot that has no alarm; skip the synchronous write then
+        if (filtered.length() == array.length()) return
 
         prefs.edit().putString(KEY_ALARMS, filtered.toString()).commit()
     }
@@ -101,7 +103,7 @@ object ReminderAlarmStore {
             val triggerAtMs = obj.getLong("triggerAtMs")
             // Auto-cleanup: skip entries in the past
             if (triggerAtMs <= now) {
-                Log.d(TAG, "Cleaning up past alarm: ${obj.getString("title")}")
+                Log.d(TAG, "Cleaning up past alarm: id=${obj.getInt("notificationId")}")
                 continue
             }
             futureEntries.put(obj)

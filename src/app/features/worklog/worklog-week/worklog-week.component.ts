@@ -1,21 +1,28 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { WorklogService } from '../worklog.service';
 import { DialogWorklogExportComponent } from '../dialog-worklog-export/dialog-worklog-export.component';
 import { MatDialog } from '@angular/material/dialog';
 import { expandAnimation, expandFadeAnimation } from '../../../ui/animations/expand.ani';
 import { fadeAnimation } from '../../../ui/animations/fade.ani';
-import { getDateRangeForWeek } from '../../../util/get-date-range-for-week';
-import { getWeekNumber } from '../../../util/get-week-number';
+import { getWeekStartDate } from '../../../util/get-week-start-date';
+import { DateService } from '../../../core/date/date.service';
 import { Task } from '../../tasks/task.model';
-import { TaskService } from '../../tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
 import { T } from '../../../t.const';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
 import { DateAdapter, MatRipple } from '@angular/material/core';
 import { AsyncPipe, KeyValue, KeyValuePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { MomentFormatPipe } from '../../../ui/pipes/moment-format.pipe';
-import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
+import { ShortTimePipe } from '../../../ui/pipes/short-time.pipe';
+import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { MsToMinuteClockStringPipe } from '../../../ui/duration/ms-to-minute-clock-string.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MetricService } from '../../metric/metric.service';
@@ -40,8 +47,8 @@ export const sortWorklogDays = (
     MatButton,
     AsyncPipe,
     KeyValuePipe,
-    MomentFormatPipe,
-    MsToClockStringPipe,
+    ShortTimePipe,
+    MsToStringPipe,
     MsToMinuteClockStringPipe,
     TranslatePipe,
     WorklogTaskRowComponent,
@@ -51,9 +58,15 @@ export class WorklogWeekComponent {
   readonly worklogService = inject(WorklogService);
   readonly simpleCounterService = inject(SimpleCounterService);
   private readonly _matDialog = inject(MatDialog);
-  private readonly _taskService = inject(TaskService);
+  private readonly _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _dateAdapter = inject(DateAdapter);
+  private readonly _dateService = inject(DateService);
   private readonly _metricService = inject(MetricService);
+
+  // undefined while the worklog loads, null when the week has no entries
+  readonly currentWeek = toSignal(this.worklogService.currentWeek$);
+  // Rows rendered with the first data appear in place; only later toggles animate.
+  readonly isAnimationEnabled = signal(false);
 
   visibility: boolean[] = [];
   T: typeof T = T;
@@ -61,13 +74,22 @@ export class WorklogWeekComponent {
 
   sortDays = sortWorklogDays;
 
-  async exportData(): Promise<void> {
-    const now = new Date();
-    const year = now.getFullYear();
-    const weekNr = getWeekNumber(now, this._dateAdapter.getFirstDayOfWeek());
+  constructor() {
+    afterRenderEffect(() => {
+      if (this.currentWeek() !== undefined) {
+        this.isAnimationEnabled.set(true);
+      }
+    });
+  }
 
-    // get for whole week
-    const { rangeStart, rangeEnd } = getDateRangeForWeek(year, weekNr);
+  async exportData(): Promise<void> {
+    // the displayed week (see getWorklogWeekForDate), through its last day
+    const rangeStart = getWeekStartDate(
+      this._dateService.getLogicalTodayDate(),
+      this._dateAdapter.getFirstDayOfWeek(),
+    );
+    const rangeEnd = new Date(rangeStart);
+    rangeEnd.setDate(rangeEnd.getDate() + 6);
 
     this._matDialog.open(DialogWorklogExportComponent, {
       restoreFocus: true,
@@ -84,7 +106,7 @@ export class WorklogWeekComponent {
     dateStr: string,
     newVal: number | string,
   ): Promise<void> {
-    await this._taskService.updateEverywhere(task.id, {
+    await this._taskArchiveOrchestrator.updateEverywhere(task.id, {
       timeSpentOnDay: {
         ...task.timeSpentOnDay,
         [dateStr]: +newVal,

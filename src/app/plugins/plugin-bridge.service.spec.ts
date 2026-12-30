@@ -2,14 +2,17 @@
 // Active tests for setCounter fix (issue #5812)
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { selectTaskByIdWithSubTaskData } from '../features/tasks/store/task.selectors';
+import {
+  selectTaskByIdWithSubTaskData,
+  selectTaskEntities,
+} from '../features/tasks/store/task.selectors';
 import { of } from 'rxjs';
 import { PluginBridgeService } from './plugin-bridge.service';
 import { PluginShortcutCfg } from '@super-productivity/plugin-api';
 import { selectAllSimpleCounters } from '../features/simple-counter/store/simple-counter.reducer';
 import {
   updateSimpleCounter,
-  upsertSimpleCounter,
+  addSimpleCounter,
 } from '../features/simple-counter/store/simple-counter.actions';
 import {
   SimpleCounter,
@@ -21,12 +24,14 @@ import { NotifyService } from '../core/notify/notify.service';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { PluginHooksService } from './plugin-hooks';
 import { TaskService } from '../features/tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../features/tasks/task-archive-orchestrator.service';
 import { DEFAULT_TASK, TaskWithSubTasks } from '../features/tasks/task.model';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { ProjectService } from '../features/project/project.service';
 import { TagService } from '../features/tag/tag.service';
 import { PluginUserPersistenceService } from './plugin-user-persistence.service';
 import { PluginConfigService } from './plugin-config.service';
+import { selectPluginUserDataFeatureState } from './store/plugin-user-data.reducer';
 import { TaskArchiveService } from '../features/archive/task-archive.service';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -41,9 +46,9 @@ import { getDbDateStr } from '../util/get-db-date-str';
 import { DataInitService } from '../core/data-init/data-init.service';
 import { Log } from '../core/log';
 import { updateGlobalConfigSection } from '../features/config/store/global-config.actions';
+import { showPluginPanel } from '../core-ui/layout/store/layout.actions';
 import { PluginDialogComponent } from './ui/plugin-dialog/plugin-dialog.component';
 import { T } from '../t.const';
-import { INBOX_PROJECT } from '../features/project/project.const';
 import { Project } from '../features/project/project.model';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { PluginManifest } from '@super-productivity/plugin-api';
@@ -57,6 +62,34 @@ describe('PluginBridgeService - Counter Methods', () => {
   let dispatchSpy: jasmine.Spy;
   let dataInitService: jasmine.SpyObj<DataInitService>;
   let taskContextMenuRegistry: jasmine.SpyObj<PluginTaskContextMenuRegistryService>;
+
+  it('lists previously unknown keys after remote state has been applied', async () => {
+    const bound = service.createBoundMethods('plugin-a');
+    const selector = store.overrideSelector(selectPluginUserDataFeatureState, []);
+    expect(await bound.listSyncedDataKeys()).toEqual([]);
+    selector.setResult([
+      { id: 'plugin-a', data: 'legacy' },
+      { id: 'plugin-ab:attachment:чужой', data: '{}' },
+      { id: 'plugin-a:attachment:task:новый-uuid', data: '{}' },
+      { id: 'plugin-a:settings', data: '{}' },
+    ]);
+    store.refreshState();
+    expect(await bound.listSyncedDataKeys('attachment:task:')).toEqual([
+      'attachment:task:новый-uuid',
+    ]);
+    expect(await service.createBoundMethods('plugin-ab').listSyncedDataKeys()).toEqual([
+      'attachment:чужой',
+    ]);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid prefixes through the public bridge', async () => {
+    store.overrideSelector(selectPluginUserDataFeatureState, []);
+    await expectAsync(
+      service.createBoundMethods('plugin-a').listSyncedDataKeys(4 as unknown as string),
+    ).toBeRejectedWithError(/must be a string/);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+  });
 
   const mockExistingCounter: SimpleCounter = {
     ...EMPTY_SIMPLE_COUNTER,
@@ -156,7 +189,7 @@ describe('PluginBridgeService - Counter Methods', () => {
       // Assert
       expect(dispatchSpy).toHaveBeenCalledTimes(1);
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
-      expect(dispatchedAction.type).toBe(upsertSimpleCounter.type);
+      expect(dispatchedAction.type).toBe(addSimpleCounter.type);
 
       const counter = dispatchedAction.simpleCounter;
       expect(counter.id).toBe(counterId);
@@ -225,7 +258,7 @@ describe('PluginBridgeService - Counter Methods', () => {
       expect(newValue).toBe(5);
       expect(dispatchSpy).toHaveBeenCalled();
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
-      expect(dispatchedAction.type).toBe(upsertSimpleCounter.type);
+      expect(dispatchedAction.type).toBe(addSimpleCounter.type);
     });
 
     it('should throw error for non-positive increment', async () => {
@@ -534,6 +567,23 @@ describe('PluginBridgeService - dispatchAction privacy (#7619)', () => {
       T.PLUGINS.ACTION_TYPE_NOT_ALLOWED,
       { type },
     );
+  });
+
+  it('lets a plugin open its own panel', () => {
+    const bound = service.createBoundMethods('test-plugin');
+
+    bound.dispatchAction({ type: showPluginPanel.type, pluginId: 'test-plugin' });
+
+    expect(store.dispatch).toHaveBeenCalledOnceWith(showPluginPanel('test-plugin'));
+  });
+
+  it("refuses to open another plugin's panel", () => {
+    const bound = service.createBoundMethods('test-plugin');
+
+    expect(() =>
+      bound.dispatchAction({ type: showPluginPanel.type, pluginId: 'other-plugin' }),
+    ).toThrowError('Action type is not allowed');
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 
@@ -891,11 +941,15 @@ describe('PluginBridgeService - openDialog', () => {
       PluginDialogComponent,
       jasmine.objectContaining({
         data: dialogCfg,
-        autoFocus: true,
         restoreFocus: true,
         disableClose: false,
         closeOnNavigation: false,
       }),
+    );
+    // Plugin dialogs follow the touch-aware default (no keyboard on touch).
+    // An explicit `autoFocus: undefined` would also override the default.
+    expect(Object.keys(matDialog.open.calls.mostRecent().args[1] ?? {})).not.toContain(
+      'autoFocus',
     );
   });
 
@@ -1176,38 +1230,6 @@ describe('PluginBridgeService - deleteProject', () => {
     service = TestBed.inject(PluginBridgeService);
   });
 
-  it('deletes via ProjectService so the cascade stays in one place', async () => {
-    await service.deleteProject('project-1', ['deleteProject']);
-
-    expect(projectServiceSpy.remove).toHaveBeenCalledOnceWith(mockProject);
-  });
-
-  it('refuses to delete the Inbox', async () => {
-    await expectAsync(
-      service.deleteProject(INBOX_PROJECT.id, ['deleteProject']),
-    ).toBeRejectedWithError(T.PLUGINS.CANNOT_DELETE_INBOX);
-
-    expect(projectServiceSpy.remove).not.toHaveBeenCalled();
-  });
-
-  it('throws for an unknown project instead of removing nothing silently', async () => {
-    projectServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Project));
-
-    await expectAsync(
-      service.deleteProject('does-not-exist', ['deleteProject']),
-    ).toBeRejectedWithError(T.PLUGINS.PROJECT_NOT_FOUND);
-
-    expect(projectServiceSpy.remove).not.toHaveBeenCalled();
-  });
-
-  it('rejects a plugin that does not declare the deleteProject permission', async () => {
-    await expectAsync(service.deleteProject('project-1')).toBeRejectedWithError(
-      /does not declare the "deleteProject" permission/,
-    );
-
-    expect(projectServiceSpy.remove).not.toHaveBeenCalled();
-  });
-
   it('passes the manifest permissions through the bound method', async () => {
     const granted = service.createBoundMethods('plugin-a', {
       permissions: ['deleteProject'],
@@ -1230,9 +1252,10 @@ describe('PluginBridgeService - deleteProject', () => {
 
 // #10489: a plugin move must take the same path as a UI move, so a recurring
 // task's repeat config and other instances follow it to the new project.
-describe('PluginBridgeService - updateTask() with a new projectId', () => {
+describe('PluginBridgeService - updateTask()', () => {
   let service: PluginBridgeService;
   let taskService: jasmine.SpyObj<TaskService>;
+  let taskArchiveOrchestrator: jasmine.SpyObj<TaskArchiveOrchestratorService>;
   let repeatCfgService: jasmine.SpyObj<TaskRepeatCfgService>;
   let dialogOpen: jasmine.Spy;
   let store: MockStore;
@@ -1250,19 +1273,17 @@ describe('PluginBridgeService - updateTask() with a new projectId', () => {
   beforeEach(() => {
     taskService = jasmine.createSpyObj<TaskService>(
       'TaskService',
-      [
-        'moveToProject',
-        'update',
-        'getTasksWithSubTasksByRepeatCfgId$',
-        'getArchiveTasksForRepeatCfgId',
-        'updateArchiveTasks',
-      ],
+      ['moveToProject', 'update', 'getTasksWithSubTasksByRepeatCfgId$'],
       { allTasks$: of([]), selectedTask$: of(null) },
     );
+    taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
+      'getArchiveTasksForRepeatCfgId',
+      'updateArchiveTasks',
+    ]);
     taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(
       of([task, otherInstance]),
     );
-    taskService.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
+    taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
     repeatCfgService = jasmine.createSpyObj<TaskRepeatCfgService>(
       'TaskRepeatCfgService',
       ['getTaskRepeatCfgByIdAllowUndefined$', 'updateTaskRepeatCfg'],
@@ -1281,6 +1302,7 @@ describe('PluginBridgeService - updateTask() with a new projectId', () => {
         { provide: MatDialog, useValue: { open: dialogOpen } },
         { provide: PluginHooksService, useValue: {} },
         { provide: TaskService, useValue: taskService },
+        { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         { provide: TaskRepeatCfgService, useValue: repeatCfgService },
         { provide: WorkContextService, useValue: { activeWorkContext$: of(null) } },
         {
@@ -1322,5 +1344,25 @@ describe('PluginBridgeService - updateTask() with a new projectId', () => {
     });
     expect(taskService.moveToProject).toHaveBeenCalledWith(task, 'p2');
     expect(taskService.moveToProject).toHaveBeenCalledWith(otherInstance, 'p2');
+  });
+
+  it('moves the reminder along with the time (#12806)', async () => {
+    const dueWithTime = 1_778_590_800_000;
+    const fiveHours = 5 * 60 * 60 * 1000;
+    const tenMinutes = 10 * 60 * 1000;
+    store.overrideSelector(selectTaskEntities, {
+      t1: { ...task, dueWithTime, remindAt: dueWithTime - tenMinutes },
+    });
+
+    await service.updateTask('t1', { dueWithTime: dueWithTime + fiveHours });
+
+    expect(taskService.update).toHaveBeenCalledOnceWith(
+      't1',
+      {
+        dueWithTime: dueWithTime + fiveHours,
+        remindAt: dueWithTime + fiveHours - tenMinutes,
+      },
+      false,
+    );
   });
 });

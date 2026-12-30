@@ -53,6 +53,19 @@ In the three #10438 seeds the resolving device's `'replace'` row carries an
 older value with a merged clock that dominates the newer write, so every other
 device ends on the older value while the resolver keeps the newer one.
 
+**Re-run on `954256d` (2026-11-10).** `older-write-won` shows 10 seeds; this
+is no regression. `npm run sync-fuzz:compare -- 1620939` runs all 120 seeds
+with identical executed steps, and the base reproduces the 5 seeds above. The 6
+new seeds (`title` on `noReorder:20725018`, `noReorder:20725028`,
+`tasks:20725018`, `replace:20725008`, `replace:20725029`; `isDone` on
+`replace:20725002`; `dueDay` on `replace:20725029`) reach the same final values
+on both revisions: #10498 now records creation values and implicit writes, which
+turned the same `field-reverted`/`field-unwritten` losses into
+`older-write-won` (and newly observed the implicit `dueDay` write).
+`noReorder:20725003` and `tasks:20725017` lost their `title` entry and its
+divergence, consistent with #10438's fix (#10463). The other family counts in
+the table were not re-measured.
+
 Pins: 56 of 57 pass; the one failure is the stale #10443 pin that #10452
 improved; #10453 has since re-pinned it on master.
 
@@ -308,6 +321,22 @@ recommended" and then chose the option labelled "Reject; record residue
 | #   | Question                          | Decided                                                                                                                                                                                                                                                                                       |
 | --- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D11 | Adopt option (6) after the spike? | No. Decision 6 stays. The losses the spike fixed (task edits crossing an auto-plan, habit counts) stay recorded residue under rule 15: a fix needs a user report. Reading `planTasksForToday`'s and `setCounterToday`'s own payloads would need D3 reopened and its own original-seed compare |
+
+Issue #12609 (2026-12-19), found by the fuzz harness and reproduced in the app
+by an E2E, narrows D11 in one case: when the local plan for today is lost
+(a remote winner also plans or schedules the task, or the plan covers several
+tasks), the readable edits beside it now re-send
+([field-level resolution](lww-field-level-resolution.md)). The plan itself still
+follows decision 6; the other losses stay residue.
+
+Issue #12925 (accepted by @johannesjo on 2026-12-26, without a user report) narrows
+D11 for habit counts: concurrent counts of click counters and countdown habits are
+added up. They carry `increaseBy`, and the merge sends a `countOnDay` patch
+(`concurrent-counter-counts.util.ts`). Stopwatches, typed-in values and counts of
+older clients still follow decision 6. Known residue: beside a rename or another
+settings edit, devices can stay on different counts (file providers) or on different
+settings (all providers) in some sync orders where last-write-wins converged, because
+the merge sends only the counts and no longer resets the other fields.
 
 ## Missing evidence
 

@@ -121,9 +121,44 @@ const touchesTask = (op: Operation, taskId: string): boolean =>
   getOpEntityIds(op).includes(taskId) ||
   JSON.stringify(op.payload).includes(JSON.stringify(taskId));
 
-/** The `type:id` keys of the entities an op declares. */
-const entityKeys = (op: Operation): Set<string> =>
-  new Set(getOpEntityIds(op).map((id) => `${op.entityType}:${id}`));
+/**
+ * The parent a subtask leaves with this op. The op declares only the subtask,
+ * but whether that was the last one decides what time the parent keeps.
+ */
+const getLeftParentId = (op: Operation): string | undefined => {
+  // Remote input: stay total on a malformed payload.
+  const payload = (extractActionPayload(op.payload) ?? {}) as {
+    task?: { parentId?: string };
+    srcTaskId?: string;
+  };
+  switch (op.actionType) {
+    case ActionType.TASK_SHARED_DELETE:
+    case ActionType.TASK_SHARED_CONVERT_TO_MAIN:
+      return payload.task?.parentId;
+    case ActionType.TASK_MOVE_SUB:
+      return payload.srcTaskId;
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * The `type:id` keys of the entities an op declares, and of the task of a
+ * planner op, which declares `PLANNER` but sets the task's day.
+ */
+const declaredKeys = (op: Operation): string[] => {
+  const types = op.entityType === 'PLANNER' ? ['PLANNER', 'TASK'] : [op.entityType];
+  return getOpEntityIds(op).flatMap((id) => types.map((type) => `${type}:${id}`));
+};
+
+/** The keys an op's order counts for: also the parent a subtask leaves (#12666). */
+const entityKeys = (op: Operation): Set<string> => {
+  const leftParentId = getLeftParentId(op);
+  return new Set([
+    ...declaredKeys(op),
+    ...(leftParentId ? [`TASK:${leftParentId}`] : []),
+  ]);
+};
 
 /**
  * #10423: the incoming prefix to persist ahead of the resolution's local rows,
@@ -147,24 +182,40 @@ export const orderIncomingPrefix = (
     [...keysOf.get(later)!].some((key) => keysOf.get(earlier)!.has(key)) &&
     compareVectorClocks(earlier.vectorClock, later.vectorClock) ===
       VectorClockComparison.LESS_THAN;
-  const placed = remoteWinsOps.map((winner) => ({
-    winner,
-    pos: nonConflictingOps.reduce(
+  // A winner also stays behind the earlier winners it dominates: the recreate
+  // of a deleted subtask does not name the parent that moved its delete (#12666).
+  const placed: { winner: Operation; pos: number; follows: Operation[] }[] = [];
+  for (const winner of remoteWinsOps) {
+    const followed = placed.filter((earlier) => dominates(winner, earlier.winner));
+    const pos = nonConflictingOps.reduce(
       (last, op, index) => (dominates(winner, op) ? index + 1 : last),
       0,
-    ),
-  }));
+    );
+    placed.push({
+      winner,
+      pos: Math.max(pos, ...followed.map((earlier) => earlier.pos)),
+      follows: followed.map((earlier) => earlier.winner),
+    });
+  }
   const length = Math.max(minLength, ...placed.map(({ pos }) => pos));
   const precedingOps = nonConflictingOps.slice(0, length);
-  const inPrefix = placed.filter(
-    ({ winner, pos }) => pos > 0 || precedingOps.some((op) => dominates(op, winner)),
-  );
+  const moved = new Set<Operation>();
+  for (const { winner, pos, follows } of placed) {
+    if (
+      pos > 0 ||
+      precedingOps.some((op) => dominates(op, winner)) ||
+      follows.some((earlier) => moved.has(earlier))
+    ) {
+      moved.add(winner);
+    }
+  }
+  const inPrefix = placed.filter(({ winner }) => moved.has(winner));
   const ordered: Operation[] = [];
   for (let index = 0; index <= length; index++) {
     inPrefix.forEach(({ winner, pos }) => pos === index && ordered.push(winner));
     if (index < length) ordered.push(nonConflictingOps[index]);
   }
-  return { ordered, precedingOps, moved: new Set(inPrefix.map(({ winner }) => winner)) };
+  return { ordered, precedingOps, moved };
 };
 
 /**
@@ -178,6 +229,33 @@ export const remoteWinsInServerOrder = (
 ): Operation[] => {
   const { ordered, moved } = orderIncomingPrefix(nonConflictingOps, remoteWinsOps);
   return [...remoteWinsOps.filter((op) => !moved.has(op)), ...ordered];
+};
+
+/**
+ * Leaves out each delete that lost: a newer remote edit brings its entities back.
+ * Such a delete also has a win, because detection makes one conflict per remote op
+ * and it beats every older edit of the entity. Sent again, it would delete the
+ * entity on the other devices (#10861). One that carries only the id (a board, a
+ * section) brings back a stub at most, so it stays.
+ */
+const withoutLostDeletes = (
+  localWins: Operation[],
+  remoteWinners: Operation[],
+): Operation[] => {
+  const recreatedKeys = new Set(
+    remoteWinners
+      .filter(
+        ({ payload }) =>
+          isLwwUpdatePayload(payload) && payload.recreatesEntityAfterDelete === true,
+      )
+      .flatMap(declaredKeys),
+  );
+  return localWins.filter(
+    (op) =>
+      op.opType !== OpType.Delete ||
+      Object.keys(extractActionPayload(op.payload)).every((key) => key === 'id') ||
+      !declaredKeys(op).every((key) => recreatedKeys.has(key)),
+  );
 };
 
 /**
@@ -256,7 +334,10 @@ export const buildTimeAwareResolutionBatches = async ({
     // longer be the post-batch value; the time projection's folds are carried.
     const taskId = op.entityId;
     const edits = fieldOps.filter(
-      (incoming) => touchesTask(incoming, taskId) && !foldedIds.has(incoming.id),
+      (incoming) =>
+        touchesTask(incoming, taskId) &&
+        !foldedIds.has(incoming.id) &&
+        !(sourceSnapshotIds.has(op.id) && isSyncTimeSpentOp(incoming)),
     );
     const winners = remoteWinnerFieldOps.filter((winner) =>
       getOpEntityIds(winner).includes(taskId),
@@ -371,31 +452,66 @@ export const buildTimeAwareResolutionBatches = async ({
     -1,
   );
   // A winner beside a local win of its entity stays after it: it must
-  // override the snapshot, here and on replay.
-  const localWinKeys = new Set(
-    newLocalWinOps.flatMap((op) =>
-      getOpEntityIds(op).map((id) => `${op.entityType}:${id}`),
-    ),
-  );
+  // override the snapshot, here and on replay. A subtask's delete is no
+  // snapshot of the parent, so its parent does not count here (#12666). A lost
+  // delete still counts: its winner has to bring the entity back before the
+  // incoming ops that need it, e.g. a new subtask (#10861).
+  const localWinKeys = new Set(newLocalWinOps.flatMap(declaredKeys));
   const { ordered, precedingOps, moved } = orderIncomingPrefix(
     nonConflictingOps,
     remoteWinsOps.filter(
-      (op) =>
-        !isFolded(op) &&
-        !getOpEntityIds(op).some((id) => localWinKeys.has(`${op.entityType}:${id}`)),
+      (op) => !isFolded(op) && ![...entityKeys(op)].some((key) => localWinKeys.has(key)),
     ),
     lastFoldedIndex + 1,
   );
+  const remainingWinners = remoteWinsOps.filter((op) => !isFolded(op) && !moved.has(op));
+  // An unfolded op hoisted into `ordered` by another task's folded time op may
+  // causally dominate a winner kept after `localWins`. Persisting it before
+  // that winner would invert their causal order on this device and on replay.
+  const afterAnchors = [...remainingWinners];
+  const afterAnchorKeys = new Map(afterAnchors.map((op) => [op, entityKeys(op)]));
+  const beforeLocalWins: Operation[] = [];
+  const afterRemoteWinners: Operation[] = [];
+  for (const op of ordered) {
+    const keys = entityKeys(op);
+    const followsRemainingWinner =
+      !isFolded(op) &&
+      afterAnchors.some(
+        (earlier) =>
+          [...keys].some((key) => afterAnchorKeys.get(earlier)!.has(key)) &&
+          compareVectorClocks(earlier.vectorClock, op.vectorClock) ===
+            VectorClockComparison.LESS_THAN,
+      );
+    if (followsRemainingWinner) {
+      afterRemoteWinners.push(op);
+      afterAnchors.push(op);
+      afterAnchorKeys.set(op, keys);
+    } else {
+      beforeLocalWins.push(op);
+    }
+  }
   const batches: MixedSourceOperationBatch[] = [
     { ops: unappliedRemoteLosers, source: 'remote' },
     {
-      ops: [...compensatedRemoteOps, ...ordered, ...winningTimeOps.filter(isFolded)],
+      ops: [
+        ...compensatedRemoteOps,
+        ...beforeLocalWins,
+        ...winningTimeOps.filter(isFolded),
+      ],
       source: 'remote',
       options: { pendingApply: true },
     },
-    { ops: localWins, source: 'local' },
     {
-      ops: remoteWinsOps.filter((op) => !isFolded(op) && !moved.has(op)),
+      ops: withoutLostDeletes(localWins, [...compensatedRemoteOps, ...remoteWinsOps]),
+      source: 'local',
+    },
+    {
+      ops: remainingWinners,
+      source: 'remote',
+      options: { pendingApply: true },
+    },
+    {
+      ops: afterRemoteWinners,
       source: 'remote',
       options: { pendingApply: true },
     },

@@ -13,7 +13,10 @@ import {
 import { EncryptAndCompressHandlerService } from '../../encryption/encrypt-and-compress-handler.service';
 import { extractSyncFileStateFromPrefix } from '../../util/sync-file-prefix';
 import { EncryptAndCompressCfg } from '../../core/types/sync.types';
-import { REPAIR_STALE_ERROR_CODE } from '../../core/operation-log.const';
+import {
+  isRepairBuiltAtCommittedSeq,
+  repairStaleResponse,
+} from './file-based-repair-base.util';
 import { VectorClock } from '../../core/operation.types';
 import {
   FileBasedSyncData,
@@ -29,6 +32,11 @@ import {
   annotatePrimaryRev,
   EMPTY_FOLDER_SYNC_FORMAT,
 } from './file-based-sync-format';
+import {
+  genStateFileName,
+  readReferencedGenStateFile,
+  removeGenStateFile,
+} from './file-based-gen-state-file.util';
 import { assertSyncFileVersion } from './assert-sync-file-version';
 import { OpLog } from '../../../core/log';
 import {
@@ -48,9 +56,13 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
 import { mergeVectorClocks, compareVectorClocks } from '../../../core/util/vector-clock';
 import {
+  appendRecentOpsAtBatchBoundary,
   detectDownloadGap,
+  isSingleFileBufferPossiblyTrimmed,
+  isSplitBufferPossiblyTrimmed,
   getOpLogBaselineClock,
   isSnapshotBaseUnseen,
+  toSnapshotGapFlags,
 } from './file-based-sync-gap.util';
 import { ArchiveDbAdapter } from '../../../core/persistence/archive-db-adapter.service';
 import { StateSnapshotService } from '../../backup/state-snapshot.service';
@@ -440,7 +452,9 @@ export class FileBasedSyncAdapterService {
    * Not wired to machine-only writes for an UNCHANGED account: OAuth token
    * refresh goes through the provider credential store directly (never
    * `setProviderConfig`), and content-only saves — encryption key rotation, the
-   * `isEncryptionEnabled` backfill — are filtered out by `isSyncTargetChanged`.
+   * `isEncryptionEnabled` backfill —, WebDAV/Nextcloud password changes (#12692)
+   * and new Dropbox/OneDrive sign-ins to the same account (#12731) are filtered
+   * out by `isSyncTargetChanged`.
    */
   invalidateAllTargets(): void {
     this._loadPersistedState();
@@ -631,6 +645,7 @@ export class FileBasedSyncAdapterService {
         _isCleanSlate?: boolean, // Not used - file-based sync replaces entire file
         snapshotOpType?: RestorePointType, // REPAIR triggers a rev-based concurrency guard; see _uploadSnapshot
         _syncImportReason?: string, // Not used - file-based sync has no server-side conflict dialog
+        repairBaseServerSeq?: number, // #11483: the server seq a REPAIR was built at
       ): Promise<SnapshotUploadResponse> => {
         return this._uploadSnapshot(
           provider,
@@ -642,12 +657,13 @@ export class FileBasedSyncAdapterService {
           vectorClock,
           schemaVersion,
           snapshotOpType,
+          repairBaseServerSeq,
         );
       },
 
-      deleteAllData: async (): Promise<{ success: boolean }> => {
-        return this._deleteAllData(provider);
-      },
+      deleteAllData: () => this._deleteAllData(provider),
+
+      assertStorageAnswers: async () => provider.assertStorageAnswers?.(),
 
       // GHSA-9544-hjjr-fg8h: file-based encryption happens inside this adapter
       // (the key is never handed to the upload service via getEncryptKey), so
@@ -739,15 +755,14 @@ export class FileBasedSyncAdapterService {
       mergedClock = mergeVectorClocks(mergedClock, op.vectorClock);
     }
 
-    // Merge recentOps - add new ops, trim to limit
-    const existingOps: SyncFileCompactOp[] = currentData?.recentOps || [];
-    const combinedOps = [...existingOps, ...compactOps];
-    const mergedOps = combinedOps.slice(-FILE_BASED_SYNC_CONSTANTS.MAX_RECENT_OPS);
-    if (combinedOps.length > mergedOps.length) {
-      OpLog.warn(
-        `FileBasedSyncAdapter: Trimmed ${combinedOps.length - mergedOps.length} old ops ` +
-          `from recentOps (${combinedOps.length} → ${mergedOps.length})`,
-      );
+    // Merge recentOps - add new ops, trim to limit at a batch boundary (#10973)
+    const recent = appendRecentOpsAtBatchBoundary(
+      currentData,
+      compactOps,
+      FILE_BASED_SYNC_CONSTANTS.MAX_RECENT_OPS,
+    );
+    if (recent.trimmedCount > 0) {
+      OpLog.warn(`FileBasedSyncAdapter: Trimmed ${recent.trimmedCount} old ops`);
     }
 
     // Load archive data from IndexedDB to include in sync file
@@ -758,11 +773,6 @@ export class FileBasedSyncAdapterService {
     const currentState = stripLocalOnlySyncSettingsFromAppData(
       localStateSnapshot ?? this._stateSnapshotService.getStateSnapshotForOperationLog(),
     );
-
-    // Compute oldestOpSyncVersion from the first (oldest) op in mergedOps.
-    // Ops without sv (from old sync files) are ignored — gap detection stays
-    // disabled until those ops are naturally trimmed out.
-    const oldestOpSyncVersion = mergedOps.length > 0 ? mergedOps[0]?.sv : undefined;
 
     const newData: FileBasedSyncData = {
       version: FILE_BASED_SYNC_CONSTANTS.FILE_VERSION,
@@ -775,8 +785,7 @@ export class FileBasedSyncAdapterService {
       state: currentState,
       archiveYoung,
       archiveOld,
-      recentOps: mergedOps,
-      oldestOpSyncVersion,
+      ...recent.fields,
     };
 
     return newData;
@@ -1188,7 +1197,7 @@ export class FileBasedSyncAdapterService {
     }
 
     const lastSeenClock = this._lastSeenVectorClocks.get(providerKey);
-    const { needsGapDetection, reason, isCosmeticReset } = detectDownloadGap({
+    const gap = detectDownloadGap({
       remote: syncData,
       sinceSeq,
       excludeClient,
@@ -1196,17 +1205,18 @@ export class FileBasedSyncAdapterService {
       lastSeenClock,
       localClock: await getOpLogBaselineClock(this._opLogStore, sinceSeq, lastSeenClock),
       hasSnapshot: !!syncData.state,
+      isPossiblyTrimmed: isSingleFileBufferPossiblyTrimmed(syncData),
     });
-    if (isCosmeticReset) {
+    if (gap.isCosmeticReset) {
       OpLog.normal(
         `FileBasedSyncAdapter: syncVersion regressed ` +
           `(${previousExpectedVersion} → ${syncData.syncVersion}) but remote vector clock is ` +
           `EQUAL to last-seen — treating reset as cosmetic (no gap).`,
       );
     }
-    if (needsGapDetection) {
+    if (gap.needsGapDetection) {
       OpLog.warn(
-        `FileBasedSyncAdapter: Gap detected - ${reason}. ` +
+        `FileBasedSyncAdapter: Gap detected - ${gap.reason}. ` +
           'Another client may have uploaded a snapshot. Signaling gap detection.',
       );
     }
@@ -1310,7 +1320,8 @@ export class FileBasedSyncAdapterService {
       // Signal gap detection when sync version was reset or snapshot was replaced.
       // This triggers the download service to re-download from seq 0, which will include
       // the snapshotState for proper state replacement.
-      gapDetected: needsGapDetection,
+      gapDetected: gap.needsGapDetection,
+      ...toSnapshotGapFlags(gap),
       // Include full state snapshot for fresh downloads (sinceSeq === 0)
       // This allows new clients to bootstrap with complete state, not just recent ops
       ...(snapshotStateWithArchives ? { snapshotState: snapshotStateWithArchives } : {}),
@@ -1334,16 +1345,27 @@ export class FileBasedSyncAdapterService {
     vectorClock: Record<string, number>,
     schemaVersion: number,
     snapshotOpType?: RestorePointType,
+    repairBaseServerSeq?: number,
   ): Promise<SnapshotUploadResponse> {
-    // Same in-flight target guard as _uploadOps: this is the second remote-write
-    // entry point (initial/recovery/migration + REPAIR snapshot writes, incl.
-    // _conditionalUploadRepairSnapshot and backups). A mid-operation target
-    // switch aborts before any write instead of committing this target's
-    // snapshot to the next one. (Task 2.)
+    // Same in-flight target guard as _uploadOps, for every snapshot write (incl.
+    // REPAIR and backups): a mid-operation target switch aborts before any write
+    // instead of committing this target's snapshot to the next one. (Task 2.)
     const provider = this._withTargetGuard(rawProvider, this._targetGeneration);
     const providerKey = this._getProviderKey(provider);
 
     OpLog.normal(`FileBasedSyncAdapter: Uploading snapshot (reason=${reason})`);
+    // #11483: a REPAIR built before the last applied download lacks its ops; the
+    // rev guard below cannot tell, as that download advanced `_lastSeenRevs`.
+    if (
+      snapshotOpType === 'REPAIR' &&
+      !isRepairBuiltAtCommittedSeq(
+        repairBaseServerSeq,
+        this._localSeqCounters.get(providerKey),
+      )
+    ) {
+      OpLog.warn('FileBasedSyncAdapter: REPAIR predates the last download; rebasing.');
+      return repairStaleResponse();
+    }
 
     // SPAP-11: split-file force-upload / recovery / initial — write both files
     // (state THEN ops) so the ops file's snapshotRef always points at a snapshot
@@ -1397,18 +1419,13 @@ export class FileBasedSyncAdapterService {
     this._assertUploadDataNotEmpty(uploadData, 'FileBasedSyncAdapter._uploadSnapshot');
     let snapshotUploadRes: { rev: string };
     if (snapshotOpType === 'REPAIR') {
-      // #9023: an automatic REPAIR recovery snapshot must never overwrite a remote
-      // that advanced since this client last synced — otherwise a concurrent edit
-      // from another device (uploaded after our last download) is silently dropped.
-      // Mirror the SuperSync repairBaseServerSeq guard by writing CONDITIONALLY on
-      // the rev we last downloaded+applied (`_lastSeenRevs` — the repair's base).
-      // A rev, not a vector clock, is used deliberately: two independently-pruned
-      // clocks (MAX_VECTOR_CLOCK_SIZE) can compare CONCURRENT even when one
-      // dominates, which would wedge the repair forever. On a rev mismatch we
-      // signal REPAIR_STALE so the shared rebase path (RejectedOpsHandlerService)
-      // downloads the concurrent ops and rebuilds the repair; that download
-      // promotes `_lastSeenRevs`, so the retry converges. BACKUP_IMPORT / initial /
-      // migration keep force-overwrite: explicit restores or first-time uploads.
+      // #9023: a REPAIR must not overwrite a remote that advanced since our last
+      // sync (a concurrent edit would be dropped), so it writes CONDITIONALLY on
+      // the rev we last downloaded and applied (`_lastSeenRevs`), like SuperSync's
+      // repairBaseServerSeq. A rev, not a clock: independently pruned clocks can
+      // compare CONCURRENT and wedge the repair. A mismatch answers REPAIR_STALE;
+      // the rebase path downloads, which promotes `_lastSeenRevs`, and retries.
+      // Explicit restores and first-time uploads keep force-overwrite.
       const baseRev = this._lastSeenRevs.get(providerKey) ?? null;
       try {
         snapshotUploadRes = await this._conditionalUploadRepairSnapshot(
@@ -1424,11 +1441,7 @@ export class FileBasedSyncAdapterService {
             'FileBasedSyncAdapter: REPAIR snapshot is stale (remote advanced since ' +
               'our last sync); requesting rebase instead of overwriting.',
           );
-          return {
-            accepted: false,
-            error: 'REPAIR snapshot does not include current remote state',
-            errorCode: REPAIR_STALE_ERROR_CODE,
-          };
+          return repairStaleResponse();
         }
         throw e;
       }
@@ -1677,50 +1690,6 @@ export class FileBasedSyncAdapterService {
   }
 
   /**
-   * Builds the immutable snapshot filename for a compaction (#9040):
-   * `sync-state__<syncVersion>__<random>.json`. The random suffix (not the
-   * clientId) makes two concurrent compactors target different files without
-   * leaking device identity — filenames are NOT encrypted, so an opaque suffix
-   * keeps device count/platform private from the remote for E2EE users. A
-   * collision is astronomically unlikely and self-heals anyway: the reader
-   * validates loaded content against `snapshotRef` (clock EQUAL), so a wrong
-   * file fails validation and falls back to `sync-state.json`/`.bak`. `syncVersion`
-   * stays in the name for legible ordering and a future prune of leaked snapshots.
-   */
-  private _genStateFileName(syncVersion: number): string {
-    const bytes = new Uint8Array(8);
-    crypto.getRandomValues(bytes);
-    const random = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${FILE_BASED_SYNC_CONSTANTS.STATE_GEN_FILE_PREFIX}${syncVersion}__${random}.json`;
-  }
-
-  /**
-   * Best-effort deletion of a generation-specific immutable snapshot file (#9040).
-   * Non-fatal — an undeleted snapshot only wastes remote space. Two call sites:
-   *   - after a successful compaction: reclaim the PREVIOUS generation's snapshot
-   *     (keeps the steady state at ~one immutable file), and
-   *   - when a compaction fails to commit: reclaim the snapshot THIS compaction
-   *     just wrote, which is now an orphan no committed ops file references (the
-   *     concurrent-compaction case that would otherwise leak).
-   *
-   * Residual: a crash between the snapshot write and either commit or this cleanup
-   * still leaks (rare crash window). Upgrade path if it ever matters — an
-   * opportunistic prune of `STATE_GEN_FILE_PREFIX` files with a stale syncVersion.
-   * That would first need a listing capability, which the providers no longer
-   * expose (the removed `listFiles` is restorable from git history).
-   */
-  private async _removeGenStateFile(
-    provider: GuardedFileSyncProvider,
-    file: string,
-  ): Promise<void> {
-    try {
-      await provider.removeFile(file);
-    } catch (e) {
-      OpLog.normal('FileBasedSyncAdapter: snapshot cleanup skipped (non-fatal)', e);
-    }
-  }
-
-  /**
    * Copies the current `sync-state.json` to its `.bak` (non-fatal, except that a
    * plaintext-downgrade rejection rethrows). The download's DECODE is
    * load-bearing security-wise: it is where a plaintext remote is detected
@@ -1953,6 +1922,7 @@ export class FileBasedSyncAdapterService {
       clientId,
       recentOps: legacy.recentOps ?? [],
       oldestOpSyncVersion: legacy.oldestOpSyncVersion,
+      oldestBatchComplete: legacy.oldestBatchComplete,
       snapshotRef: {
         syncVersion: legacy.syncVersion,
         vectorClock: legacy.vectorClock,
@@ -2380,15 +2350,20 @@ export class FileBasedSyncAdapterService {
     }
     const schemaVersion = newOps[0]?.schemaVersion || opsFile?.schemaVersion || 1;
 
-    const combinedOps = [...existingOps, ...compactOps];
-
     // Compact only a fresh folder or a buffer exceeding MAX_RECENT_OPS. Trim
-    // back to SPLIT_COMPACTION_THRESHOLD so ordinary appends stay op-only.
+    // back to SPLIT_COMPACTION_THRESHOLD (at a batch boundary, #10973) so
+    // ordinary appends stay op-only.
     let snapshotRef = opsFile?.snapshotRef;
     const needsCompaction =
-      !snapshotRef || combinedOps.length > FILE_BASED_SYNC_CONSTANTS.MAX_RECENT_OPS;
-
-    let finalOps = combinedOps;
+      !snapshotRef ||
+      existingOps.length + compactOps.length > FILE_BASED_SYNC_CONSTANTS.MAX_RECENT_OPS;
+    const recent = appendRecentOpsAtBatchBoundary(
+      opsFile,
+      compactOps,
+      needsCompaction
+        ? FILE_BASED_SYNC_CONSTANTS.SPLIT_COMPACTION_THRESHOLD
+        : FILE_BASED_SYNC_CONSTANTS.MAX_RECENT_OPS,
+    );
     if (needsCompaction) {
       // The ONLY normal path that reads the full store snapshot.
       const stateData = await this._buildStateFileData(
@@ -2411,7 +2386,7 @@ export class FileBasedSyncAdapterService {
       // references; because its name carries a random suffix, a concurrent
       // compactor writes a DIFFERENT file and can never clobber it, so the
       // winning ops pointer can never be stranded.
-      const genStateFile = this._genStateFileName(newSyncVersion);
+      const genStateFile = genStateFileName(newSyncVersion);
       const stateRev = await this._writeStateFile(
         provider,
         cfg,
@@ -2430,13 +2405,10 @@ export class FileBasedSyncAdapterService {
         rev: stateRev,
         file: genStateFile,
       };
-      finalOps = combinedOps.slice(-FILE_BASED_SYNC_CONSTANTS.SPLIT_COMPACTION_THRESHOLD);
       OpLog.normal(
         `FileBasedSyncAdapter: split compaction wrote sync-state.json (syncVersion=${newSyncVersion}), ` +
-          `trimmed recentOps ${combinedOps.length} → ${finalOps.length}`,
+          `trimmed ${recent.trimmedCount} recentOps`,
       );
-    } else {
-      finalOps = combinedOps.slice(-FILE_BASED_SYNC_CONSTANTS.MAX_RECENT_OPS);
     }
 
     // Unreachable: `needsCompaction` is true whenever `snapshotRef` was undefined,
@@ -2455,8 +2427,7 @@ export class FileBasedSyncAdapterService {
       snapshotBaseClock: opsFile?.snapshotBaseClock,
       lastModified: Date.now(),
       clientId,
-      recentOps: finalOps,
-      oldestOpSyncVersion: finalOps.length > 0 ? finalOps[0]?.sv : undefined,
+      ...recent.fields,
       snapshotRef,
     };
 
@@ -2498,7 +2469,7 @@ export class FileBasedSyncAdapterService {
         needsCompaction &&
         snapshotRef.file
       ) {
-        await this._removeGenStateFile(provider, snapshotRef.file);
+        await removeGenStateFile(provider, snapshotRef.file);
       }
       throw e;
     }
@@ -2513,7 +2484,7 @@ export class FileBasedSyncAdapterService {
       previousGenStateFile &&
       previousGenStateFile !== snapshotRef.file
     ) {
-      await this._removeGenStateFile(provider, previousGenStateFile);
+      await removeGenStateFile(provider, previousGenStateFile);
     }
 
     this._clearCachedOpsData(providerKey);
@@ -2641,7 +2612,7 @@ export class FileBasedSyncAdapterService {
 
     // Gap detection on the ops file (shared with the single-file logic).
     const lastSeenClock = this._lastSeenVectorClocks.get(providerKey);
-    let { needsGapDetection } = detectDownloadGap({
+    const gap = detectDownloadGap({
       remote: opsFile,
       sinceSeq,
       excludeClient,
@@ -2649,6 +2620,7 @@ export class FileBasedSyncAdapterService {
       lastSeenClock,
       localClock: await getOpLogBaselineClock(this._opLogStore, sinceSeq, lastSeenClock),
       hasSnapshot: true,
+      isPossiblyTrimmed: isSplitBufferPossiblyTrimmed(opsFile),
     });
 
     // See _downloadOps: abort before committing a baseline read from a target
@@ -2694,7 +2666,7 @@ export class FileBasedSyncAdapterService {
 
     let snapshotStateWithArchives: Record<string, unknown> | undefined;
     let snapshot: FileBasedStateFile | undefined;
-    if (isForceFromZero || needsGapDetection) {
+    if (isForceFromZero || gap.needsGapDetection) {
       const snap = await this._loadValidatedSnapshot(provider, cfg, encryptKey, opsFile);
       if (snap) {
         snapshot = snap;
@@ -2703,9 +2675,6 @@ export class FileBasedSyncAdapterService {
           ...(snap.archiveYoung ? { archiveYoung: snap.archiveYoung } : {}),
           ...(snap.archiveOld ? { archiveOld: snap.archiveOld } : {}),
         };
-      } else {
-        // No snapshot validates the ref ⇒ treat as gap so the caller re-syncs.
-        needsGapDetection = true;
       }
     }
 
@@ -2715,7 +2684,9 @@ export class FileBasedSyncAdapterService {
       latestSeq,
       snapshotVectorClock: snapshot?.vectorClock ?? opsFile.vectorClock,
       remoteLastModified: opsFile.lastModified,
-      gapDetected: needsGapDetection,
+      // No snapshot validates the ref ⇒ treat as gap so the caller re-syncs.
+      gapDetected: gap.needsGapDetection || (isForceFromZero && !snapshot),
+      ...toSnapshotGapFlags(gap),
       ...(snapshotStateWithArchives ? { snapshotState: snapshotStateWithArchives } : {}),
       ...(snapshotStateWithArchives ? { snapshotAppliedOpIds } : {}),
     };
@@ -2796,16 +2767,16 @@ export class FileBasedSyncAdapterService {
     const newSyncVersion = 1;
     const clock = vectorClock as VectorClock;
 
-    // #9023: same concurrency guard as the single-file path — a REPAIR recovery
-    // snapshot must not overwrite a remote that advanced since our last sync.
-    // The commit-point sync-ops.json is what other clients read, so gate on ITS
-    // rev vs the rev we last downloaded+applied (`_lastSeenRevs`). A rev, not a
-    // vector clock, is used deliberately (see _uploadSnapshot). `getFileRev`
-    // reads metadata only — no decode — so a torn/undecryptable remote does not
-    // block the repair. Missing ops file → no history to clobber, safe.
-    // NOTE: this pre-check closes the concurrent *merge* window; a conditional
-    // (rev-matched) write across the two-file (state + ops) protocol to close the
-    // residual sub-second check→write race is tracked as a follow-up.
+    // Before the REPAIR guard, so it does not widen that guard's check-to-write window.
+    const supersededStateFile = await readReferencedGenStateFile(
+      provider,
+      this._encryptAndCompressHandler,
+    );
+
+    // #9023: the single-file REPAIR guard (see _uploadSnapshot), on the rev of the
+    // commit-point sync-ops.json. `getFileRev` reads metadata only, so a torn or
+    // undecryptable remote does not block the repair; no ops file, no history.
+    // Residual: a sub-second check→write race across the two files (follow-up).
     if (snapshotOpType === 'REPAIR') {
       const baseRev = this._lastSeenRevs.get(providerKey) ?? null;
       let remoteOpsRev: string | null = null;
@@ -2823,11 +2794,7 @@ export class FileBasedSyncAdapterService {
           'FileBasedSyncAdapter: REPAIR split snapshot is stale (remote advanced ' +
             'since our last sync); requesting rebase instead of overwriting.',
         );
-        return {
-          accepted: false,
-          error: 'REPAIR snapshot does not include current remote state',
-          errorCode: REPAIR_STALE_ERROR_CODE,
-        };
+        return repairStaleResponse();
       }
     }
 
@@ -2838,11 +2805,6 @@ export class FileBasedSyncAdapterService {
       schemaVersion,
       state,
     );
-    // sync-state.json.bak is deliberately NOT refreshed here: its adoption is
-    // ref-validated (_loadValidatedSnapshot requires an EQUAL clock against the
-    // ops file's snapshotRef), so a stale — even rotated-key — state .bak is
-    // inert, and it must keep serving the COMPACTION crash window (state
-    // written, ops not yet) it was backed up for.
     const stateRev = await this._writeStateFile(provider, cfg, encryptKey, stateData);
 
     const opsData: FileBasedOpsFile = {
@@ -2871,6 +2833,16 @@ export class FileBasedSyncAdapterService {
       FILE_BASED_SYNC_CONSTANTS.OPS_FILE,
       FILE_BASED_SYNC_CONSTANTS.OPS_BACKUP_FILE,
       opsEncoded,
+    );
+    // #12729: unreferenced only now. Replace the .bak: a racing compactor may need it.
+    if (supersededStateFile) await removeGenStateFile(provider, supersededStateFile);
+    await this._writeBakFile(
+      provider,
+      cfg,
+      encryptKey,
+      FILE_BASED_SYNC_CONSTANTS.STATE_BACKUP_FILE,
+      stateData,
+      FILE_BASED_SYNC_CONSTANTS.SPLIT_FILE_VERSION,
     );
     await this._writeTombstoneAndNeutralizeBak(provider, cfg, encryptKey);
 

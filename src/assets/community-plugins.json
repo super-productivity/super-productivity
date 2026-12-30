@@ -1,11 +1,50 @@
 [
   {
+    "name": "Task Colors",
+    "shortDescription": "Choose colors for tasks and subtasks, or apply them automatically by priority. Includes a configurable palette, bulk application and recovery; requires Super Productivity 19.3.1.",
+    "url": "https://github.com/Zombiehamser/sp-task-color-plugin",
+    "author": "Zombiehamser",
+    "authorUrl": "https://github.com/Zombiehamser",
+    "id": "sp-task-color-plugin",
+    "release": {
+      "version": "0.3.0",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-task-color-plugin/releases/download/v0.3.0/sp-task-color-plugin-0.3.0.zip",
+      "sha256": "1e031b01fbe318d5d72345d7ee8e0f494eb8bb76f64aef1337a96c9cdcb7ed0b"
+    }
+  },
+  {
+    "name": "Completed Tasks Report",
+    "shortDescription": "Review completed and archived tasks by project and completion day. Preview the report in Super Productivity and save it as HTML or PDF.",
+    "url": "https://github.com/Zombiehamser/sp-completed-tasks-report-plugin",
+    "author": "Zombiehamser",
+    "authorUrl": "https://github.com/Zombiehamser",
+    "id": "completed-task-report",
+    "release": {
+      "version": "1.2.9",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-completed-tasks-report-plugin/releases/download/v1.2.9/completed-task-report-1.2.9.zip",
+      "sha256": "ab9f3e67faf412856b785df1c1b845c133ddf811f6449e3ffa97dbcddf331cbb"
+    }
+  },
+  {
+    "name": "Markdown Notes",
+    "shortDescription": "Read-only viewer for Markdown and Obsidian notes from a local folder, grouped by directory and rendered in a side panel.",
+    "url": "https://github.com/Zoriot/sp-markdown-notes",
+    "author": "Zoriot",
+    "authorUrl": "https://github.com/Zoriot",
+    "id": "markdown-notes",
+    "release": {
+      "version": "0.1.1",
+      "downloadUrl": "https://github.com/Zoriot/sp-markdown-notes/releases/download/v0.1.1/markdown-notes-0.1.1.zip",
+      "sha256": "ee3d66a1c9db02c3a7440f5e992a94fe46478b536e3f25d9e3c49dec537fa53a"
+    }
+  },
+  {
     "name": "Date Range Reporter Plugin",
     "shortDescription": "Generates reports of completed tasks and tasks with work logs within a specified date range.",
     "url": "https://github.com/dougcooper/sp-reporter",
     "author": "dougcooper",
     "authorUrl": "https://github.com/dougcooper",
-    "stars": 58
+    "id": "date-range-reporter"
   },
   {
     "name": "Archived Tasks Viewer",
@@ -13,31 +52,34 @@
     "url": "https://github.com/baiyina/Archived-Tasks-Viewer",
     "author": "baiyina",
     "authorUrl": "https://github.com/baiyina",
-    "stars": 61
+    "id": "archived-tasks-viewer"
   },
   {
     "name": "QuestArc",
-    "shortDescription": "Turn your workflow into an adventure! Gamify your tasks with Atomic Habit quests, epic boss fights, earnable badges, and a customizable hero profile.",
-    "url": "https://codeberg.org/Nexumia/QuestArc",
+    "shortDescription": "Habits as journeys: walk a path of small habit steps.",
+    "url": "https://github.com/nexumia-de/quest-arc",
     "author": "Nexumia",
-    "authorUrl": "https://codeberg.org/Nexumia",
-    "stars": 8
+    "authorUrl": "https://github.com/nexumia-de",
+    "id": "questarc",
+    "release": {
+      "version": "4.3.1",
+      "downloadUrl": "https://github.com/nexumia-de/quest-arc/releases/download/v4.3.1/questarc-4.3.1.zip",
+      "sha256": "5d414d6124fb0ab1396d02e19470fe50249b64637f9edd4a8e456b71303a1884"
+    }
   },
   {
     "name": "AutoPlan",
     "shortDescription": "Smart non-AI plugin for the automatic scheduling of tasks using priorities assigned automatically based on tags, projects, and time estimation.",
     "url": "https://codeberg.org/00sapo/sp-autoplan",
     "author": "00sapo",
-    "authorUrl": "https://codeberg.org/00sapo",
-    "stars": 13
+    "authorUrl": "https://codeberg.org/00sapo"
   },
   {
     "name": "Asana Integration",
     "shortDescription": "Provides 2-way sync between SP tasks and Asana tasks.",
     "url": "https://codeberg.org/sinenomine/sp-asana",
     "author": "sinenomine",
-    "authorUrl": "https://codeberg.org/sinenomine",
-    "stars": 2
+    "authorUrl": "https://codeberg.org/sinenomine"
   },
   {
     "name": "Auto-Fill Time Spent",
@@ -45,23 +87,14 @@
     "url": "https://github.com/MazenMohamed203/auto-fill-time-spent",
     "author": "MazenMohamed203",
     "authorUrl": "https://github.com/MazenMohamed203",
-    "stars": 6
+    "id": "auto-fill-time-spent"
   },
   {
     "name": "Obsidian Integration",
     "shortDescription": "Provides 2-way sync between SP tasks and Obsidian tasks.",
     "url": "https://codeberg.org/sinenomine/sp-obsidian/",
     "author": "sinenomine",
-    "authorUrl": "https://codeberg.org/sinenomine",
-    "stars": 10
-  },
-  {
-    "name": "MCP",
-    "shortDescription": "Bridge between the Super Productivity app and MCP (Model Context Protocol) servers for Claude Desktop integration.",
-    "url": "https://github.com/organicmoron/SP-MCP",
-    "author": "organicmoron",
-    "authorUrl": "https://github.com/organicmoron",
-    "stars": 120
+    "authorUrl": "https://codeberg.org/sinenomine"
   },
   {
     "name": "Super Productivity MCP",
@@ -69,15 +102,46 @@
     "url": "https://github.com/b0x42/Super-Productivity-MCP",
     "author": "b0x42",
     "authorUrl": "https://github.com/b0x42",
-    "stars": 81
+    "id": "super-productivity-mcp"
   },
   {
     "name": "Dashboard",
-    "shortDescription": "A lightweight dashboard plugin that visualizes time tracked, completed tasks, overdue items, and project/tag breakdowns within a user‑defined date range, with live time tracking and chart share/export. It ships as a self-contained HTML/JavaScript widget with no external dependencies and is styled to support light/dark themes.",
+    "shortDescription": "Time tracked, completed, overdue and late tasks, broken down by day, project and tag over any date range, plus a heatmap of your activity and habits. Share or print any view. English, Spanish and Simplified Chinese.",
     "url": "https://github.com/ahanel13/sp-dashboard",
     "author": "ahanel13",
     "authorUrl": "https://github.com/ahanel13",
-    "stars": 19
+    "id": "sp-dashboard",
+    "release": {
+      "version": "1.10.0",
+      "downloadUrl": "https://github.com/ahanel13/sp-dashboard/releases/download/v1.10.0/sp-dashboard.zip",
+      "sha256": "360f5a7aed51fe154e7886c350018bfe0c6403493dde7385c0cf6e088cf9f281"
+    }
+  },
+  {
+    "name": "Done Calendar",
+    "shortDescription": "A monthly calendar of the tasks and subtasks you checked off each day, plus what is planned. Click a day to see the list and check off planned items. English and Korean. Requires Super Productivity 20.0.0.",
+    "url": "https://github.com/riverandeye/super-productivity-daily-report",
+    "author": "riverandeye",
+    "authorUrl": "https://github.com/riverandeye",
+    "id": "daily-report",
+    "release": {
+      "version": "1.3.1",
+      "downloadUrl": "https://github.com/riverandeye/super-productivity-daily-report/releases/download/v1.3.1/daily-report-1.3.1.zip",
+      "sha256": "6f0c1a2e9c603503f1fb55be95aca334f06eeaac3706abf43365fdc1177f4baa"
+    }
+  },
+  {
+    "name": "Goal Dashboard",
+    "shortDescription": "Goal progress for each project with completion rings, days of effort, pace against plan, a burndown chart and a check-in heatmap. It can replace Today as the home screen, and you can check off today's planned items there. English and Korean. Requires Super Productivity 20.0.0.",
+    "url": "https://github.com/riverandeye/super-productivity-dashboard",
+    "author": "riverandeye",
+    "authorUrl": "https://github.com/riverandeye",
+    "id": "aim-dashboard",
+    "release": {
+      "version": "1.3.1",
+      "downloadUrl": "https://github.com/riverandeye/super-productivity-dashboard/releases/download/v1.3.1/aim-dashboard-1.3.1.zip",
+      "sha256": "b2b56e892da05ad91a2c1c2157fcce24d31ea63f8eaa6ce7324afecca3674049"
+    }
   },
   {
     "name": "Invoicer",
@@ -85,7 +149,7 @@
     "url": "https://github.com/1jamesthompson1/sp-invoicer",
     "author": "1jamesthompson1",
     "authorUrl": "https://github.com/1jamesthompson1",
-    "stars": 24
+    "id": "invoicer"
   },
   {
     "name": "StudyForge Leaderboard",
@@ -93,15 +157,14 @@
     "url": "https://github.com/dhananajay-030/studyforge-plugin",
     "author": "dhananajay-030",
     "authorUrl": "https://github.com/dhananajay-030",
-    "stars": 6
+    "id": "studyforge-leaderboard"
   },
   {
     "name": "Print Tasks",
     "shortDescription": "Want to go offline but take Super Productivity with you? This plugin provides print layouts for Today, All Tasks, All Projects, by Tag etc.",
     "url": "https://codeberg.org/sinenomine/sp-task-print",
     "author": "sinenomine",
-    "authorUrl": "https://codeberg.org/sinenomine/",
-    "stars": 2
+    "authorUrl": "https://codeberg.org/sinenomine/"
   },
   {
     "name": "AI Assistant",
@@ -109,7 +172,7 @@
     "url": "https://github.com/ai-eifying/ai-assistant-plugin",
     "author": "ai-eifying",
     "authorUrl": "https://github.com/ai-eifying",
-    "stars": 33
+    "id": "ai-assistant"
   },
   {
     "name": "Memos Sync",
@@ -117,7 +180,7 @@
     "url": "https://github.com/giba0/memos-sync",
     "author": "giba0",
     "authorUrl": "https://github.com/giba0",
-    "stars": 7
+    "id": "memos-sync"
   },
   {
     "name": "YouTrack Importer for SuperProductivity",
@@ -125,7 +188,7 @@
     "url": "https://github.com/coissay/superProductivity-YoutrackPlugin",
     "author": "coissay",
     "authorUrl": "https://github.com/coissay",
-    "stars": 2
+    "id": "youtrack-csv-importer"
   },
   {
     "name": "Home Assistant Bridge",
@@ -133,7 +196,7 @@
     "url": "https://github.com/jloops412/ha-super-productivity",
     "author": "jloops412",
     "authorUrl": "https://github.com/jloops412",
-    "stars": 14
+    "id": "home-assistant-bridge"
   },
   {
     "name": "Goals Vision Board",
@@ -141,15 +204,14 @@
     "url": "https://github.com/CuriousChipmunk/vision-board-super-productivity",
     "author": "CuriousChipmunk",
     "authorUrl": "https://github.com/CuriousChipmunk",
-    "stars": 33
+    "id": "broader-goals-dashboard"
   },
   {
     "name": "sync.md Multi",
     "shortDescription": "Sync multiple SuperProductivity projects with their own markdown files (bidirectional).",
     "url": "https://codeberg.org/fpindado/sync-md-multi",
     "author": "Fernando Pindado",
-    "authorUrl": "https://codeberg.org/fpindado",
-    "stars": 2
+    "authorUrl": "https://codeberg.org/fpindado"
   },
   {
     "name": "JSON to Tasks",
@@ -157,15 +219,20 @@
     "url": "https://github.com/nekoritsme/superproductivity-fromjson-totasks",
     "author": "nekoritsme",
     "authorUrl": "https://github.com/nekoritsme",
-    "stars": 0
+    "id": "json-to-tasks"
   },
   {
     "name": "Joplin Notes Sync",
-    "shortDescription": "One-way sync of project notes (and optional two-way task notes) to Joplin notebooks. Desktop only.",
+    "shortDescription": "Sync project notes, task notes, tags, due dates and done state into Joplin notebooks via Joplin's Web Clipper API. Desktop only.",
     "url": "https://github.com/BigWebstas/SuperProd-Joplin-Sync",
     "author": "BigWebstas",
     "authorUrl": "https://github.com/BigWebstas",
-    "stars": 3
+    "id": "joplin-notes-sync",
+    "release": {
+      "version": "1.15.2",
+      "downloadUrl": "https://github.com/BigWebstas/SuperProd-Joplin-Sync/releases/download/v1.15.2/joplin-notes-sync-1.15.2.zip",
+      "sha256": "bf0bdd086414d3fb60f831053188f5514359891d7b921a98d4b8039973cc2544"
+    }
   },
   {
     "name": "Bulk Add Tasks",
@@ -173,7 +240,7 @@
     "url": "https://github.com/InitialCrow/bulk-add-tasks-plugin",
     "author": "InitialCrow",
     "authorUrl": "https://github.com/InitialCrow",
-    "stars": 0
+    "id": "bulk-add-tasks"
   },
   {
     "name": "Caffeine Tracker",
@@ -181,14 +248,235 @@
     "url": "https://github.com/BigWebstas/sp-caffiene-tracker",
     "author": "BigWebstas",
     "authorUrl": "https://github.com/BigWebstas",
-    "stars": 0
+    "id": "caffeine-tracker"
   },
   {
-    "name": "Auto Tag Manager",
-    "shortDescription": "Automatically applies tags to tasks based on keywords in the task title.",
-    "url": "https://github.com/owarimono/super-productivity-auto-tag",
-    "author": "owarimono",
-    "authorUrl": "https://github.com/owarimono",
-    "stars": 0
+    "name": "YouGile Integration (SuperGile)",
+    "shortDescription": "Two-way sync of YouGile tasks assigned to you: done state, title, deadline, time estimate and time spent.",
+    "url": "https://github.com/SileboxUnderfined/SuperGile",
+    "author": "SileboxUnderfined",
+    "authorUrl": "https://github.com/SileboxUnderfined",
+    "id": "supergile-yougile-issue-provider",
+    "release": {
+      "version": "0.1.1",
+      "downloadUrl": "https://github.com/SileboxUnderfined/SuperGile/releases/download/v0.1.1/supergile-0.1.1.zip",
+      "sha256": "67ebf31649f745950f38da4f58f6bf43ed73e89fb43d5b1537ff626f78fbca76"
+    }
+  },
+  {
+    "name": "Dynamic Time Board",
+    "shortDescription": "A bilingual rolling task board with schedule-first grouping, deadline fallback, and configurable deadline alerts.",
+    "url": "https://github.com/DT-2017/super-productivity-dynamic-time-board",
+    "author": "DT-2017",
+    "authorUrl": "https://github.com/DT-2017",
+    "id": "dynamic-time-board-cn",
+    "release": {
+      "version": "1.1.0",
+      "downloadUrl": "https://github.com/DT-2017/super-productivity-dynamic-time-board/releases/download/v1.1.0/SuperProductivity_DynamicTimeBoard_v1.1.0.zip",
+      "sha256": "321b730d3516bbe538ceb285c930f1b41b2a5f305c6956262aae5051c76ccf6b"
+    }
+  },
+  {
+    "name": "monday.com Issue Provider",
+    "shortDescription": "Search, import, and sync monday.com board items as Super Productivity tasks, including status/done detection and item updates as comments.",
+    "url": "https://github.com/Zoriot/sp-monday",
+    "author": "Zoriot",
+    "authorUrl": "https://github.com/Zoriot",
+    "id": "monday-issue-provider",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/Zoriot/sp-monday/releases/download/v1.0.0/sp-monday-1.0.0.zip",
+      "sha256": "e4ecd2e726e9f7716e6cd526cf755bc9957f6f0ed342fd62b7df4406d331ba5d"
+    }
+  },
+  {
+    "name": "Timesheet",
+    "shortDescription": "Weekly timesheet and charts of your tracked time: days by project, a 12-week trend, daily targets, manual entries, CSV export, and hours kept after a task is deleted.",
+    "url": "https://github.com/AshrafByte/sp-timesheet",
+    "author": "AshrafByte",
+    "authorUrl": "https://github.com/AshrafByte",
+    "id": "sp-timesheet",
+    "release": {
+      "version": "2.2.0",
+      "downloadUrl": "https://github.com/AshrafByte/sp-timesheet/releases/download/v2.2.0/sp-timesheet-v2.2.0.zip",
+      "sha256": "6322b69ae3b08bb31d75b1dd630cb96be0076fec677a8810da92d46ac2129306"
+    }
+  },
+  {
+    "name": "Daily Quest",
+    "shortDescription": "Experimental: an adventure map from a buff to your boss task to a recovery break, with the boss's subtasks as steps along the trail.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/daily-quest",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-daily-quest",
+    "release": {
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/daily-quest-v0.4.1/ridonculous-daily-quest-0.4.1.zip",
+      "sha256": "3822c911ab0088cb33e902dfb8dd04c4c84f1399493f11e0ed5c7627122c2b84"
+    }
+  },
+  {
+    "name": "Stadium Mode",
+    "shortDescription": "Experimental: a roaring crowd and a stadium announcer for every task you start, finish, postpone or delete. An optional neural voice downloads about 110 MB after you confirm.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/stadium-mode",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-stadium-mode",
+    "release": {
+      "version": "0.5.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/stadium-mode-v0.5.1/ridonculous-stadium-mode-0.5.1.zip",
+      "sha256": "06e1c515f4859ab05c502fa25e61d2099d4dcbc0ce39068d36b2034a2a2f73a6"
+    }
+  },
+  {
+    "name": "Cat Court",
+    "shortDescription": "Experimental: put an avoided task before two animated courtroom kittens, make your defense, then start it, add a tiny first step, or dismiss the case.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/procrastination-court",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-procrastination-court",
+    "release": {
+      "version": "0.2.0",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/procrastination-court-v0.2.0/ridonculous-procrastination-court-0.2.0.zip",
+      "sha256": "76c6a7c0a441a1d2af9892c55cdbd854ba7b9d5615dcd394507bafc5392f01ab"
+    }
+  },
+  {
+    "name": "Desk Pet",
+    "shortDescription": "Experimental: Mochi, a rice cake on every page, fed by finished tasks and grumpy about overdue ones. Uses an unofficial hack that a future app update could break; requires Super Productivity 20.0.0.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/desk-pet",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-desk-pet",
+    "release": {
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/desk-pet-v0.4.1/ridonculous-desk-pet-0.4.1.zip",
+      "sha256": "f2c129173f94ab3bcaa54cfa15a5feff5dfa9914d0845176230203bd845dda57"
+    }
+  },
+  {
+    "name": "Year Unwrapped",
+    "shortDescription": "Experimental: your year in tasks as a pile of presents, from your biggest estimating lie to your best day, plus a gift receipt to share. Only reads your current and archived tasks.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/year-unwrapped",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-year-unwrapped",
+    "release": {
+      "version": "0.1.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/year-unwrapped-v0.1.1/ridonculous-year-unwrapped-0.1.1.zip",
+      "sha256": "a39c302d4368cabd54e13ca8b09916cdb66baa8e25b82851b503187a2434ffb3"
+    }
+  },
+  {
+    "name": "Deadlines",
+    "shortDescription": "List, Calendar, and Timeline views for deadlines and fixed dates in Super Productivity.",
+    "url": "https://github.com/Jontata/deadlines-plugin",
+    "author": "Jontata",
+    "authorUrl": "https://github.com/Jontata",
+    "id": "deadlines-view",
+    "release": {
+      "version": "0.0.1",
+      "downloadUrl": "https://github.com/Jontata/deadlines-plugin/releases/download/v0.0.1/deadlines-plugin-0.0.1.zip",
+      "sha256": "e7b147b25dbda9b232fff0bdb51b773a11a528d647e93bc34e2bf5e02d2ec6b7"
+    }
+  },
+  {
+    "name": "Gamify",
+    "shortDescription": "Earn XP and levels for tasks and habits, keep daily-goal and habit streaks, and lose XP for overdue tasks and missed habits.",
+    "url": "https://github.com/ptrckmgl/sp-gamify",
+    "author": "ptrckmgl",
+    "authorUrl": "https://github.com/ptrckmgl",
+    "id": "sp-gamify",
+    "release": {
+      "version": "1.1.1",
+      "downloadUrl": "https://github.com/ptrckmgl/sp-gamify/releases/download/v1.1.1/sp-gamify.zip",
+      "sha256": "6471e6b58b6557bf957772aec9afaa0529fc05554a7048fce19bca50845d728e"
+    }
+  },
+  {
+    "name": "Liquid Glass UI",
+    "shortDescription": "Liquid Glass look in light and dark mode for Mac, iPhone and more: bundled theme, wallpapers, accent colour, floating tab bar and scroll edge effect. Requires Super Productivity 20.0.0.",
+    "url": "https://github.com/nkte-X/sp-liquid-glass-ui",
+    "author": "nkte-X",
+    "authorUrl": "https://github.com/nkte-X",
+    "id": "liquid-glass-ui",
+    "release": {
+      "version": "1.1.0",
+      "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
+      "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
+    }
+  },
+  {
+    "name": "Central Mission",
+    "shortDescription": "Keeps one long-term mission in view in Super Productivity, with real subtasks and a minimal history.",
+    "url": "https://github.com/conradomr/central-mission",
+    "author": "Conrado Rosa",
+    "authorUrl": "https://github.com/conradomr",
+    "id": "central-mission",
+    "release": {
+      "version": "1.0.1",
+      "downloadUrl": "https://github.com/conradomr/central-mission/releases/download/v1.0.1/central-mission.zip",
+      "sha256": "a8b7b11de075d5df9fb5a4d49170c83236acd58cc1ef010154004a7a84d198b6"
+    }
+  },
+  {
+    "name": "Daily Report / Reporte diario",
+    "shortDescription": "Full-screen daily report of the tasks and subtasks you finished that day (archived ones too), with notes and time tracked. Copy it keeping the structure: formatted for Word, Docs, Teams or email, or as Markdown. English and Spanish. Requires Super Productivity 20.3.0.",
+    "url": "https://github.com/fast089609/sp-plugin-reporte-diario",
+    "author": "fast089609",
+    "authorUrl": "https://github.com/fast089609",
+    "id": "reporte-diario",
+    "release": {
+      "version": "1.3.1",
+      "downloadUrl": "https://github.com/fast089609/sp-plugin-reporte-diario/releases/download/v1.3.1/reporte-diario-1.3.1.zip",
+      "sha256": "cdbee1f6e636d5a4473475629a88bc5821c4f0f7e4e13305d7563f158d6ce4a3"
+    }
+  },
+  {
+    "name": "Vikunja Integration",
+    "shortDescription": "Two-way sync of title, description, completion and due date; pulls Vikunja projects, subtasks and labels. Requires Vikunja 2.4.0+.",
+    "url": "https://github.com/abhilesh/sp-vikunja",
+    "author": "abhilesh",
+    "authorUrl": "https://github.com/abhilesh",
+    "id": "vikunja-super-productivity-plugin",
+    "release": {
+      "version": "0.2.1",
+      "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
+      "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
+    }
+  },
+  {
+    "name": "Todoist Sync",
+    "shortDescription": "Two-way sync of tasks, projects and tags between Super Productivity and Todoist, including due dates, notes and completions; requires Super Productivity 20.0.0.",
+    "url": "https://github.com/leibert/superTodoist",
+    "author": "leibert",
+    "authorUrl": "https://github.com/leibert",
+    "id": "todoist-sync",
+    "release": {
+      "version": "1.4.1",
+      "downloadUrl": "https://github.com/leibert/superTodoist/releases/download/v1.4.1/todoist-sync-plugin.zip",
+      "sha256": "7a7ce162fa9c51e17745a54ad92894e0960a25b310d9bdf5f5375d1cc642ac85"
+    }
+  },
+  {
+    "name": "Medication Log",
+    "shortDescription": "Log medication intakes and notes, compare weekly and monthly totals, and track tablet stock.",
+    "url": "https://github.com/germanfly5/medication-log",
+    "author": "germanfly5",
+    "authorUrl": "https://github.com/germanfly5",
+    "id": "einnahmeprotokoll"
+  },
+  {
+    "name": "Focus Stats",
+    "shortDescription": "Glass-style stats dashboard: period comparison, growth trend, records, punchcard, habits, and a task breakdown by project or tag.",
+    "url": "https://github.com/mahdifn13/focus-stats",
+    "author": "Mahdi",
+    "authorUrl": "https://github.com/mahdifn13",
+    "id": "focus-stats",
+    "release": {
+      "version": "1.14.3",
+      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
+      "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
+    }
   }
 ]

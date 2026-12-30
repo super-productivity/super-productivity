@@ -13,10 +13,14 @@ Update these alongside the behavior or workflow they describe:
 - [`src/app` layer map](../src/app/README.md) — where things live, which way
   dependencies point, and which of those directions are lint-enforced
 - [Documentation guide](documentation-guide.md)
+- [Public documentation](public/README.md) — structure, quadrant map, and migration status
 - [Development environment variables](ENV_SETUP.md)
 - [Plugin development](plugin-development.md)
 - [Adding an issue integration](add-new-integration.md)
 - [Feature and PR review guide](feature-review-guide.md)
+- [Market position](market/README.md) — where SP must be best, the competitor set
+  and the monthly refresh; its [scorecard](market/scorecard.md) is a dated
+  snapshot that the refresh updates
 - [Styling guide](styling-guide.md) and [theming contract](theming-contract.md)
 - [Android edge-to-edge and keyboard behavior](android-edge-to-edge-keyboard.md)
 - [Android home-screen widget](android-home-screen-widget.md)
@@ -24,8 +28,21 @@ Update these alongside the behavior or workflow they describe:
 - [Apple release automation](apple-release-automation.md)
 - [Translation guide](TRANSLATING.md) and [i18n script usage](i18n-script-usage.md)
 
-User-facing documentation lives in [`wiki/`](wiki/). Sync and operation-log
-architecture lives in [`sync-and-op-log/`](sync-and-op-log/).
+Public-facing documentation is migrating to [`public/`](public/), organized by
+Diátaxis and checked with the [diataxis skill](../.agents/skills/diataxis/SKILL.md).
+The legacy [`wiki/`](wiki/) remains the GitHub Wiki source until the migration
+completes. Sync and operation-log architecture lives in
+[`sync-and-op-log/`](sync-and-op-log/).
+
+## Documentation tooling
+
+The public docs checks run from [`docs/public/.meta/`](public/.meta/):
+
+- [Vale](public/.meta/vale/README.md) checks prose and style.
+- [markdownlint-cli2](public/.meta/markdownlint/README.md) checks Markdown structure.
+- [lychee](public/.meta/lychee/README.md) checks links and anchors.
+- [`npm run docs:public:check`](../.agents/skills/diataxis/scripts/checks.sh)
+  runs all five checks, including the frontmatter and visual page checks.
 
 ## Decisions
 
@@ -54,6 +71,9 @@ not current behavior. Every active plan should start with:
 - date last verified against the code;
 - completion or removal condition.
 
+A plan for a user-facing interaction also includes a **Prior art** section →
+[feature review guide § Prior art](feature-review-guide.md#prior-art).
+
 When implementation lands, move enduring contracts or limitations into a
 maintained guide, package README, code comment, or decision record, then delete
 the completed plan. Do not leave handover notes or “next steps” documents as
@@ -75,6 +95,8 @@ it wrong: any claim about which releases carry a change must be re-derived with
 `git tag --contains`, never recalled, because the next tag can invert it without
 any code changing.
 
+- [What keeps people from using Super Productivity](research/2026-12-23-adoption-barriers.md)
+  — ranked barriers from finding the app to the second device, with next steps
 - [Recurring events implementation plan](research/recurring-events-implementation-plan.md)
 - [Snap Wayland GPU root cause and shipped fix](research/snap-wayland-gpu-fix-research.md)
   — kept past its research life because `electron-builder.yaml`,
@@ -93,4 +115,5 @@ When changing behavior or operations:
 4. Remove or mark superseded documents that now contradict the new source.
 5. Never put credentials, user data, or production-specific secret values in
    documentation.
-6. Run `npm run docs:check-links`.
+6. Run `npm run docs:check-links`; for a `docs/public/` change, also run
+   `npm run docs:public:check`.

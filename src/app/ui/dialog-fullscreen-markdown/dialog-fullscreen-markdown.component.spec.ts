@@ -1,7 +1,7 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { MarkdownModule } from 'ngx-markdown';
 import { EMPTY, of, Subject } from 'rxjs';
 import { ClipboardImageService } from '../../core/clipboard-image/clipboard-image.service';
@@ -37,9 +37,9 @@ describe('DialogFullscreenMarkdownComponent', () => {
         DialogFullscreenMarkdownComponent,
         MarkdownModule.forRoot(),
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         {
           provide: MatDialogRef,
           useValue: {
@@ -155,6 +155,24 @@ describe('DialogFullscreenMarkdownComponent', () => {
         nativeElement: mockTextarea,
       } as any);
     });
+
+    for (const eventInit of [
+      { isComposing: true, keyCode: 13 },
+      { isComposing: false, keyCode: 229 },
+    ]) {
+      it(`keeps a list unchanged during IME confirmation (${eventInit.keyCode})`, () => {
+        mockTextarea.value = '- 日本';
+        mockTextarea.setSelectionRange(4, 4);
+        const event = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          cancelable: true,
+          ...eventInit,
+        });
+        component.keydownHandler(event);
+        expect(mockTextarea.value).toBe('- 日本');
+        expect(event.defaultPrevented).toBeFalse();
+      });
+    }
 
     it('should call close() on Ctrl+Enter', () => {
       spyOn(component, 'close');

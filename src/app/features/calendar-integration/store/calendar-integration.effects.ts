@@ -1,8 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { createEffect } from '@ngrx/effects';
+import { createEffect, ofType } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
-import { distinctUntilChanged, first, map, skip, switchMap, tap } from 'rxjs/operators';
-import { BehaviorSubject, EMPTY, forkJoin, timer } from 'rxjs';
+import {
+  catchError,
+  distinctUntilChanged,
+  filter,
+  first,
+  map,
+  skip,
+  switchMap,
+  tap,
+} from 'rxjs/operators';
+import { BehaviorSubject, EMPTY, forkJoin, merge, Observable, of, timer } from 'rxjs';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { BannerService } from '../../../core/banner/banner.service';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
@@ -23,7 +32,8 @@ import { selectCalendarProviders } from '../../issue/store/issue-provider.select
 import { IssueProviderCalendar, IssueProviderKey } from '../../issue/issue.model';
 import { IssueService } from '../../issue/issue.service';
 import { DateService } from '../../../core/date/date.service';
-import { TaskService } from '../../tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
+import { Task } from '../../tasks/task.model';
 import { TranslateService, TranslateStore } from '@ngx-translate/core';
 import { Log } from '../../../core/log';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
@@ -35,15 +45,23 @@ import {
 } from '../get-calendar-event-id-candidates';
 import { getEffectiveCheckInterval } from '../../issue/providers/calendar/calendar.const';
 import { passesCalendarEventRegexFilter } from '../calendar-event-regex-filter';
+import { IS_ONLINE$ } from '../../../util/is-online.token';
+import { pollWhileOnline } from '../../../util/poll-while-online';
+import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
+import {
+  getCalendarAutoImportDismissals,
+  TaskSharedActions,
+} from '../../../root-store/meta/task-shared.actions';
 
 const CHECK_TO_SHOW_INTERVAL = 60 * 1000;
 
 @Injectable()
 export class CalendarIntegrationEffects {
+  private _actions$ = inject(LOCAL_ACTIONS);
   private _store = inject(Store);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   private _bannerService = inject(BannerService);
-  private _taskService = inject(TaskService);
+  private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _datePipe = inject(LocaleDatePipe);
   private _calendarIntegrationService = inject(CalendarIntegrationService);
   private _navigateToTaskService = inject(NavigateToTaskService);
@@ -53,6 +71,7 @@ export class CalendarIntegrationEffects {
   private _translateStore = inject(TranslateStore);
   private _syncTriggerService = inject(SyncTriggerService);
   private _hydrationStateService = inject(HydrationStateService);
+  private _isOnline$ = inject(IS_ONLINE$);
   private _taskState = this._store.selectSignal(selectTaskFeatureState);
 
   /**
@@ -92,19 +111,19 @@ export class CalendarIntegrationEffects {
           if (!activatedProviders.length) {
             return EMPTY;
           }
-          const now = Date.now();
-          // const startTS = now - START_OFFSET;
 
           return forkJoin(
             activatedProviders.map((calProvider) =>
-              timer(0, getEffectiveCheckInterval(calProvider)).pipe(
-                switchMap(() =>
-                  this._calendarIntegrationService.requestEvents$(calProvider),
-                ),
-                switchMap((allEventsToday) =>
+              this._getTodayEvents$(calProvider).pipe(
+                switchMap(({ events: allEventsToday, isFromCache }) =>
                   timer(0, CHECK_TO_SHOW_INTERVAL).pipe(
                     tap(async () => {
+                      // Read on every check: banners come due as the day goes on.
+                      const now = Date.now();
                       const isAutoImportAllowed =
+                        // Cached events may be stale (deleted or moved remotely);
+                        // only show banners for them, never create tasks.
+                        !isFromCache &&
                         calProvider.isAutoImportForCurrentDay &&
                         this._syncTriggerService.isInitialSyncDoneSync() &&
                         !this._hydrationStateService.isInSyncWindow();
@@ -112,7 +131,7 @@ export class CalendarIntegrationEffects {
                       const getAllIssueIdsForProvider = async (): Promise<string[]> => {
                         if (!allIssueIdsForProvider) {
                           allIssueIdsForProvider =
-                            await this._taskService.getAllIssueIdsForProviderEverywhere(
+                            await this._taskArchiveOrchestrator.getAllIssueIdsForProviderEverywhere(
                               calProvider.id,
                             );
                         }
@@ -178,11 +197,18 @@ export class CalendarIntegrationEffects {
                       );
                       const eventsToShowBannerFor: CalendarIntegrationEvent[] = [];
                       const archivedLinkedEvents: CalendarIntegrationEvent[] = [];
-                      for (const calEv of dueEventsToShowBannerFor) {
-                        if (await this._isLinkedToArchivedTask(calEv, calProvider)) {
-                          archivedLinkedEvents.push(calEv);
-                        } else {
-                          eventsToShowBannerFor.push(calEv);
+                      if (dueEventsToShowBannerFor.length) {
+                        const isLinkedToArchivedTask =
+                          await this._getIsLinkedToArchivedTask(
+                            calProvider,
+                            dueEventsToShowBannerFor,
+                          );
+                        for (const calEv of dueEventsToShowBannerFor) {
+                          if (isLinkedToArchivedTask(calEv)) {
+                            archivedLinkedEvents.push(calEv);
+                          } else {
+                            eventsToShowBannerFor.push(calEv);
+                          }
                         }
                       }
                       this._removeArchivedLinkedBanners(archivedLinkedEvents);
@@ -195,6 +221,86 @@ export class CalendarIntegrationEffects {
                 ),
               ),
             ),
+          );
+        }),
+      ),
+    { dispatch: false },
+  );
+
+  /**
+   * Today's events of one provider, re-fetched every check interval while online.
+   * Offline ticks keep the last result; when the feed can't be reached at all
+   * (offline at start or a failed request) the cached events stand in so due
+   * event banners still show.
+   */
+  private _getTodayEvents$(
+    calProvider: IssueProviderCalendar,
+  ): Observable<{ events: CalendarIntegrationEvent[]; isFromCache: boolean }> {
+    const fromCache = (): {
+      events: CalendarIntegrationEvent[];
+      isFromCache: boolean;
+    } => ({
+      events: this._calendarIntegrationService.getCachedEvents(calProvider.id),
+      isFromCache: true,
+    });
+    return merge(
+      this._isOnline$.pipe(
+        first(),
+        filter((isOnline) => !isOnline),
+        map(fromCache),
+      ),
+      pollWhileOnline(this._isOnline$, [
+        timer(0, getEffectiveCheckInterval(calProvider)),
+      ]).pipe(
+        switchMap(() =>
+          this._calendarIntegrationService
+            .requestEvents$(calProvider, undefined, undefined, true)
+            .pipe(
+              map((events) => ({ events, isFromCache: false })),
+              catchError(() => of(fromCache())),
+            ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Adding an event as a task skips it for the day. Once that task is deleted the
+   * skip is all that still hides the event, so lift it.
+   */
+  unskipEventsOfDeletedTasks$ = createEffect(
+    () =>
+      this._actions$.pipe(
+        ofType(TaskSharedActions.deleteTask, TaskSharedActions.deleteTasks),
+        tap((action) => {
+          const tasks =
+            action.type === TaskSharedActions.deleteTask.type
+              ? [action.task, ...(action.task.subTasks ?? [])]
+              : (action.tasks ?? []);
+          this._calendarIntegrationService.unskipCalendarEvents(
+            getCalendarAutoImportDismissals(tasks).map(({ issueId }) => issueId),
+          );
+        }),
+      ),
+    { dispatch: false },
+  );
+
+  /**
+   * A restore (undo, Recently Deleted, History, REST API, issue search) puts the
+   * task back, so skip its event again. The due-event banner only checks the
+   * skip list, and a restored task would otherwise show it.
+   */
+  skipEventsOfRestoredTasks$ = createEffect(
+    () =>
+      this._actions$.pipe(
+        ofType(TaskSharedActions.restoreDeletedTask, TaskSharedActions.restoreTask),
+        tap((action) => {
+          const tasks =
+            action.type === TaskSharedActions.restoreTask.type
+              ? [action.task, ...action.subTasks]
+              : [action.task, ...(action.task.subTasks ?? [])];
+          this._calendarIntegrationService.skipCalendarEvents(
+            getCalendarAutoImportDismissals(tasks).map(({ issueId }) => issueId),
           );
         }),
       ),
@@ -339,27 +445,55 @@ export class CalendarIntegrationEffects {
     });
   }
 
-  private async _isLinkedToArchivedTask(
-    calEv: CalendarIntegrationEvent,
+  /**
+   * Whether an event's task was archived, as in checkForTaskWithIssueEverywhere
+   * per event id: the first id with a task decides, and an active task wins.
+   * Reads the archive at most once for all due events of a check, and only
+   * when the first id of one of them has no active task.
+   */
+  private async _getIsLinkedToArchivedTask(
     calProvider: IssueProviderCalendar,
-  ): Promise<boolean> {
-    const issueProviderKey = (calEv.issueProviderKey as IssueProviderKey) || 'ICAL';
-    const issueIdsToCheck = Array.from(
-      new Set([calEv.id, ...getCalendarEventIdCandidates(calEv)]),
-    );
-
-    for (const issueId of issueIdsToCheck) {
-      const linkedTask = await this._taskService.checkForTaskWithIssueEverywhere(
-        issueId,
-        issueProviderKey,
-        calProvider.id,
-      );
-      if (linkedTask) {
-        return linkedTask.isFromArchive;
+    dueEvents: CalendarIntegrationEvent[],
+  ): Promise<(calEv: CalendarIntegrationEvent) => boolean> {
+    const { ids, entities } = this._taskState();
+    const activeTasks = (ids as string[]).map((id) => entities[id]);
+    // issue type → issue ids of this provider's tasks
+    const indexIssueIds = (
+      tasks: (Task | undefined)[],
+    ): Map<IssueProviderKey | undefined, Set<string | undefined>> => {
+      const byType = new Map<IssueProviderKey | undefined, Set<string | undefined>>();
+      for (const task of tasks) {
+        if (task?.issueProviderId !== calProvider.id) {
+          continue;
+        }
+        const issueIds = byType.get(task.issueType) ?? new Set<string | undefined>();
+        issueIds.add(task.issueId);
+        byType.set(task.issueType, issueIds);
       }
-    }
+      return byType;
+    };
+    const getIssueType = (calEv: CalendarIntegrationEvent): IssueProviderKey =>
+      (calEv.issueProviderKey as IssueProviderKey) || 'ICAL';
+    const activeIssueIds = indexIssueIds(activeTasks);
+    const isArchiveNeeded = dueEvents.some(
+      (calEv) => !activeIssueIds.get(getIssueType(calEv))?.has(calEv.id),
+    );
+    const archivedIssueIds = isArchiveNeeded
+      ? indexIssueIds(await this._taskArchiveOrchestrator.getArchivedTasks())
+      : new Map<IssueProviderKey | undefined, Set<string | undefined>>();
 
-    return false;
+    return (calEv) => {
+      const issueProviderKey = getIssueType(calEv);
+      for (const issueId of new Set([calEv.id, ...getCalendarEventIdCandidates(calEv)])) {
+        if (activeIssueIds.get(issueProviderKey)?.has(issueId)) {
+          return false;
+        }
+        if (archivedIssueIds.get(issueProviderKey)?.has(issueId)) {
+          return true;
+        }
+      }
+      return false;
+    };
   }
 
   private _removeArchivedLinkedBanners(

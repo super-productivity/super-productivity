@@ -5,7 +5,8 @@
  *   encryption/web-crypto.ts    — crypto.subtle + @noble glue, base64, constants
  *   encryption/argon2.ts        — Argon2id params, deriveKeyFromPassword, DerivedKey
  *   encryption/legacy.ts        — backward-compat PBKDF2 decryption + warning handler
- *   encryption/session-cache.ts — session-level key caches
+ *   encryption/session-cache.ts — key caches, kept across restarts if the host
+ *                                 registers a store
  *   encryption/transport-shape.ts — dependency-free ciphertext-shape classifier
  *                                   (exported directly via the package barrel)
  *   encryption.ts (this file)   — public API: encrypt/decrypt/encryptBatch/decryptBatch
@@ -18,6 +19,9 @@
  * Ciphertext is base64-encoded for transport. `detectFormat()` discriminates
  * by length: < 28 bytes is invalid, < 44 bytes is unambiguously legacy,
  * >= 44 bytes is treated as Argon2id with a legacy fallback on auth failure.
+ * When both paths fail, `DecryptFailedError` reports the Argon2id step (KDF or
+ * AES) and both error names, so a KDF crash cannot pass for a wrong password
+ * (a fallback `WebCryptoNotAvailableError` is rethrown unchanged).
  * The Android background sync reads the Argon2id format independently
  * (android `crypto/OpPayloadDecryptor.kt`) — changes here must be mirrored
  * there and its fixtures regenerated (see the note in encryption/argon2.ts).
@@ -29,15 +33,16 @@
  *   - **IV** is freshly random per call (12 bytes from CSPRNG). AES-GCM
  *     confidentiality and integrity depend on IV uniqueness under a given key,
  *     which this guarantees.
- *   - **Salt** is derived once per (process session, password) and reused
- *     across every `encrypt()` / `encryptWithDerivedKey()` / `encryptBatch()`
- *     call in that session. This is intentional: it lets us amortize the
- *     ~500ms-2s Argon2id derivation across many calls via the session cache.
- *     A session-stable salt is safe because the derived key never changes for
- *     the same (salt, password) pair, and AES-GCM security under a fixed key
- *     reduces to IV uniqueness. Two encryptions of the same plaintext within
- *     a session therefore share the salt prefix and differ only in IV +
- *     ciphertext — do not assert otherwise in tests.
+ *   - **Salt** is made once per (device, password) and reused across every
+ *     `encrypt()` / `encryptBatch()` call, also after a restart if the host
+ *     registered a SessionKeyStore (else once per process session). This is
+ *     intentional: every reader pays one ~500ms-2s Argon2id derivation per
+ *     salt, so a new salt per start slows down all other devices (#12730).
+ *     A stable salt is safe because AES-GCM security under a fixed key
+ *     reduces to IV uniqueness; random 96-bit IVs are good for about 2^32
+ *     encryptions per key, far more than one device writes. Two encryptions of
+ *     the same plaintext therefore share the salt prefix and differ only in
+ *     IV + ciphertext — do not assert otherwise in tests.
  *
  * ## Legacy-decrypt diagnostics
  *
@@ -58,15 +63,11 @@ import {
   detectFormat,
   encodeBase64,
   getRandomBytes,
-  hashPasswordForCache,
 } from './encryption/web-crypto';
-import { type DerivedKey, deriveKeyFromPassword } from './encryption/argon2';
-import {
-  getDecryptCache,
-  getOrDeriveEncryptKey,
-  setDecryptCache,
-} from './encryption/session-cache';
+import type { DerivedKey } from './encryption/argon2';
+import { getOrDeriveDecryptKey, getOrDeriveEncryptKey } from './encryption/session-cache';
 import { decryptLegacy } from './encryption/legacy';
+import { type Argon2FailureStage, toDecryptFailure } from './encryption/decrypt-failure';
 import { toSyncLogError } from './sync-logger';
 
 // Re-export the test-and-host-facing pieces from submodules.
@@ -79,9 +80,12 @@ export type { DerivedKey } from './encryption/argon2';
 export {
   clearSessionKeyCache,
   getSessionKeyCacheStats,
+  setSessionKeyStore,
 } from './encryption/session-cache';
+export type { SessionKeyStore, StoredSessionKeys } from './encryption/session-cache';
 export { isCryptoSubtleAvailable } from './encryption/web-crypto';
 export { setLegacyKdfWarningHandler } from './encryption/legacy';
+export { DecryptFailedError } from './encryption/decrypt-failure';
 
 // ============================================================================
 // MAIN ENCRYPTION/DECRYPTION FUNCTIONS
@@ -132,25 +136,6 @@ export const encrypt = async (data: string, password: string): Promise<string> =
   return encryptWithDerivedKey(data, key);
 };
 
-/** Decrypts an Argon2id-format ciphertext given an already-decoded buffer. */
-const decryptArgonFromBuffer = async (
-  buffer: ArrayBuffer,
-  password: string,
-): Promise<string> => {
-  const salt = new Uint8Array(buffer, 0, SALT_LENGTH);
-  const passwordHash = hashPasswordForCache(password);
-  const saltBase64 = encodeBase64(salt);
-  const cacheKey = `${passwordHash}:${saltBase64}`;
-
-  let key = getDecryptCache(cacheKey);
-  if (!key) {
-    key = await deriveKeyFromPassword(password, salt);
-    setDecryptCache(cacheKey, key);
-  }
-
-  return decryptWithDerivedKey(buffer, key);
-};
-
 export const decrypt = async (data: string, password: string): Promise<string> => {
   const buffer = decodeBase64(data);
   const format = detectFormat(buffer);
@@ -162,13 +147,25 @@ export const decrypt = async (data: string, password: string): Promise<string> =
     return decryptLegacy(data, password);
   }
 
+  let stage: Argon2FailureStage = 'kdf';
   try {
-    return await decryptArgonFromBuffer(buffer, password);
-  } catch {
+    const key = await getOrDeriveDecryptKey(
+      password,
+      new Uint8Array(buffer, 0, SALT_LENGTH),
+    );
+    stage = 'aes';
+    return await decryptWithDerivedKey(buffer, key);
+  } catch (primaryError) {
     // Argon2 failed — fall back to legacy in case the data is a long legacy
     // ciphertext that happens to be >= 44 bytes (the length heuristic can't
     // disambiguate). Mobile clients without WebCrypto get a clear error.
-    return decryptLegacy(data, password);
+    try {
+      return await decryptLegacy(data, password);
+    } catch (fallbackError) {
+      // Keep the Argon2 failure visible (#4514): a key-derivation crash must
+      // not be reported as the legacy path's wrong-key error.
+      throw toDecryptFailure(primaryError, stage, fallbackError);
+    }
   }
 };
 
@@ -213,8 +210,6 @@ export const decryptBatch = async (
   if (dataItems.length === 0) {
     return [];
   }
-
-  const passwordHash = hashPasswordForCache(password);
 
   interface ArgonItem {
     index: number;
@@ -265,13 +260,7 @@ export const decryptBatch = async (
   // unique salts than the cache can hold.
   const batchKeys = new Map<string, DerivedKey>();
   for (const [saltBase64, salt] of uniqueSalts) {
-    const cacheKey = `${passwordHash}:${saltBase64}`;
-    let key = getDecryptCache(cacheKey);
-    if (!key) {
-      key = await deriveKeyFromPassword(password, salt);
-      setDecryptCache(cacheKey, key);
-    }
-    batchKeys.set(saltBase64, key);
+    batchKeys.set(saltBase64, await getOrDeriveDecryptKey(password, salt));
   }
 
   // Phase 3: decrypt all items in parallel using batch-local keys, reusing
@@ -287,11 +276,16 @@ export const decryptBatch = async (
         index: item.index,
         result: await decryptWithDerivedKey(item.buffer, key),
       };
-    } catch {
+    } catch (primaryError) {
       // Argon2 failed — fall back to legacy in case the data is a long legacy
-      // ciphertext that happens to be >= 44 bytes.
+      // ciphertext that happens to be >= 44 bytes. (Key derivation ran in
+      // Phase 2, outside this fallback, so only the AES step can land here.)
       const data = dataItems[item.index];
-      return { index: item.index, result: await decryptLegacy(data, password) };
+      try {
+        return { index: item.index, result: await decryptLegacy(data, password) };
+      } catch (fallbackError) {
+        throw toDecryptFailure(primaryError, 'aes', fallbackError);
+      }
     }
   });
 
@@ -365,22 +359,14 @@ export const decryptBatchSettled = async (
 
   // Serial derivation into a batch-local map — same OOM and cache-eviction
   // reasoning as decryptBatch Phase 2.
-  const passwordHash = hashPasswordForCache(password);
   const batchKeys = new Map<string, DerivedKey>();
   const saltErrorNames = new Map<string, string>();
   for (const [saltBase64, salt] of uniqueSalts) {
-    const cacheKey = `${passwordHash}:${saltBase64}`;
-    let key = getDecryptCache(cacheKey);
-    if (!key) {
-      try {
-        key = await deriveKeyFromPassword(password, salt);
-        setDecryptCache(cacheKey, key);
-      } catch (e) {
-        saltErrorNames.set(saltBase64, toSyncLogError(e).name);
-        continue;
-      }
+    try {
+      batchKeys.set(saltBase64, await getOrDeriveDecryptKey(password, salt));
+    } catch (e) {
+      saltErrorNames.set(saltBase64, toSyncLogError(e).name);
     }
-    batchKeys.set(saltBase64, key);
   }
 
   await Promise.all([

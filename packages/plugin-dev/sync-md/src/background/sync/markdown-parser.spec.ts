@@ -1,4 +1,5 @@
 import {
+  KnownTask,
   parseMarkdownWithErrors as parseTasks,
   parseMarkdownWithHeader,
 } from './markdown-parser';
@@ -239,6 +240,304 @@ describe('markdown-parser', () => {
       // Check notes
       expect(result.tasks[2].notes).toBe('Note for subtask 1.2');
       expect(result.tasks[4].notes).toBe('Note line 1\nNote line 2');
+    });
+  });
+
+  describe('rows indented with a tab next to rows indented with spaces', () => {
+    const TAB = '\t';
+    /** Each task as "parent > title: notes". */
+    const read = (lines: string[], knownTasks?: KnownTask[]): string[] => {
+      const { tasks } = parseMarkdownWithHeader(lines.join('\n'), knownTasks);
+      const titles = new Map(
+        tasks.map((task) => [task.id ?? `temp_${task.line}`, task.title]),
+      );
+      return tasks.map(
+        ({ title, parentId, notes }) =>
+          (parentId ? `${titles.get(parentId)} > ` : '') +
+          title +
+          (notes ? `: ${notes}` : ''),
+      );
+    };
+
+    it.each([
+      ['below them', ['- [ ] a', '  - [ ] a1', `${TAB}- [ ] a2`, '- [ ] b']],
+      ['above them', ['- [ ] a', `${TAB}- [ ] a1`, '  - [ ] a2', '- [ ] b']],
+      ['next to four spaces', ['- [ ] a', '    - [ ] a1', `${TAB}- [ ] a2`, '- [ ] b']],
+      ['above four spaces', ['- [ ] a', `${TAB}- [ ] a1`, '    - [ ] a2', '- [ ] b']],
+      ['after two spaces', ['- [ ] a', '    - [ ] a1', `  ${TAB}- [ ] a2`, '- [ ] b']],
+    ])('reads them as subtasks %s', (_, lines) => {
+      expect(read(lines)).toEqual(['a', 'a > a1', 'a > a2', 'b']);
+    });
+
+    it('reads them as subtasks if there are more of them', () => {
+      const lines = [
+        '- [ ] a',
+        '  - [ ] a1',
+        '- [ ] b',
+        `${TAB}- [ ] b1`,
+        `${TAB}- [ ] b2`,
+      ];
+
+      expect(read(lines)).toEqual(['a', 'a > a1', 'b', 'b > b1', 'b > b2']);
+    });
+
+    it('reads what is indented deeper as their notes', () => {
+      const lines = [
+        '- [ ] a',
+        '  - [ ] a1',
+        `${TAB}- [ ] a2`,
+        `${TAB}${TAB}text`,
+        `${TAB}${TAB}- item`,
+        `${TAB}${TAB}${TAB}- nested item`,
+        `${TAB}${TAB}- [ ] checkbox`,
+        `${TAB}- [ ] a3`,
+        `${TAB}  text`,
+        `${TAB}  - [ ] checkbox`,
+        `${TAB}- [ ] a4`,
+        '    text',
+        '  - [ ] a5',
+      ];
+
+      expect(read(lines)).toEqual([
+        'a',
+        'a > a1',
+        `a > a2: text\n- item\n${TAB}- nested item\n- [ ] checkbox`,
+        'a > a3: text\n- [ ] checkbox',
+        'a > a4: text',
+        'a > a5',
+      ]);
+    });
+
+    it('reads a checkbox that is deeper than the subtask above as its notes', () => {
+      const lines = [
+        '- [ ] a',
+        '  - [ ] a1',
+        `${TAB}${TAB}- [ ] checkbox`,
+        '  - [ ] a2',
+        `${TAB}  - [ ] checkbox`,
+        `${TAB}  - [ ] checkbox`,
+        `${TAB}  - [ ] checkbox`,
+      ];
+
+      expect(read(lines)).toEqual([
+        'a',
+        'a > a1: - [ ] checkbox',
+        'a > a2: - [ ] checkbox\n- [ ] checkbox\n- [ ] checkbox',
+      ]);
+    });
+
+    it.each(['  ', '    '])(
+      'reads checkboxes with a tab after "%s" as notes of the subtask above',
+      (spaces) => {
+        // As editors write them that start a line with the indentation of the one above
+        const lines = [
+          '- [ ] a',
+          `${spaces}- [ ] a1`,
+          `${spaces}${TAB}- [ ] checkbox`,
+          `${spaces}${TAB}- [ ] checkbox`,
+          `${spaces}- [ ] a2`,
+        ];
+
+        expect(read(lines)).toEqual([
+          'a',
+          'a > a1: - [ ] checkbox\n- [ ] checkbox',
+          'a > a2',
+        ]);
+      },
+    );
+
+    it('reads one with a space after the tab as a subtask', () => {
+      const lines = ['- [ ] a', '  - [ ] a1', `${TAB} - [ ] a2`];
+
+      expect(read(lines)).toEqual(['a', 'a > a1', 'a > a2']);
+    });
+
+    it('keeps the row of a task as it is in the file', () => {
+      const { tasks } = parseTasks(`- [ ] a\n  - [ ] a1\n${TAB}- [ ] a2`);
+
+      expect(tasks[2].originalLine).toBe(`${TAB}- [ ] a2`);
+    });
+
+    describe('with an ID', () => {
+      const row = (indent: string, id: string): string =>
+        `${indent}- [ ] <!--${id}--> ${id}`;
+      /** Tasks in the app, each as "parent > title: notes". */
+      const inApp = (...tasks: string[]): KnownTask[] =>
+        tasks.map((task) => {
+          const [, parentId = null, title, notes = ''] = task.match(
+            /^(?:(\w+) > )?(\w+)(?:: ([^]+))?$/,
+          )!;
+          return { id: title, title, notes, parentId };
+        });
+
+      it.each([
+        ['a tab next to two spaces', '  ', TAB],
+        ['two tabs next to two spaces', '  ', TAB + TAB],
+        ['two tabs next to three spaces', '   ', TAB + TAB],
+        ['two tabs next to four spaces', '    ', TAB + TAB],
+        ['a tab before its two spaces', '  ', `${TAB}  `],
+        ['a tab before its four spaces', '    ', `${TAB}    `],
+        ['a tab after its two spaces', '  ', `  ${TAB}`],
+        ['a tab after its four spaces', '    ', `    ${TAB}`],
+        ['two spaces and a tab next to four spaces', '    ', `  ${TAB}`],
+      ])('keeps subtasks with %s', (_, spaces, tabs) => {
+        const tasks = ['a', 'a > a1', 'a > a2', 'a > a3', 'b', 'b > b1'];
+        const lines = [
+          row('', 'a'),
+          row(tabs, 'a1'),
+          row(spaces, 'a2'),
+          row(tabs, 'a3'),
+          row('', 'b'),
+          row(tabs, 'b1'),
+        ];
+
+        expect(read(lines, inApp(...tasks))).toEqual(tasks);
+      });
+
+      it('keeps the size of one level when a tab is put before most subtasks', () => {
+        const tasks = ['a', 'a > a1', 'a > a2', 'b', 'b > b1'];
+        const lines = [
+          row('', 'a'),
+          row(`${TAB}  `, 'a1'),
+          row(`${TAB}  `, 'a2'),
+          row('', 'b'),
+          row('  ', 'b1'),
+          '    - [ ] checkbox',
+        ];
+
+        expect(read(lines, inApp(...tasks))).toEqual([
+          ...tasks.slice(0, -1),
+          'b > b1: - [ ] checkbox',
+        ]);
+      });
+
+      it('keeps a task at the top level unless its row was not indented before', () => {
+        const lines = [row('', 'a'), row('  ', 'a1'), row(TAB, 'b')];
+        const tasks = inApp('a', 'a > a1', 'b');
+
+        expect(read(lines, tasks)).toEqual(['a', 'a > a1', 'b']);
+        expect(
+          read(
+            lines,
+            tasks.map((task) => ({ ...task, lastIndent: '' })),
+          ),
+        ).toEqual(['a', 'a > a1', 'a > b']);
+      });
+
+      it.each([
+        [
+          'a checkbox that is deeper than the subtasks',
+          [row('', 'a'), `${TAB}    - [ ] checkbox`, row('  ', 'a1')],
+          ['a:  - [ ] checkbox', 'a > a1'],
+        ],
+        [
+          'a checkbox without a title',
+          [row('', 'a'), row('  ', 'a1'), `${TAB}${TAB}- [ ]`],
+          ['a', 'a > a1'],
+        ],
+        [
+          'a checkbox below a subtask that is not directly below its task',
+          [
+            row('', 'a'),
+            row('  ', 'a1'),
+            '',
+            '## Heading',
+            '',
+            row(TAB, 'a2'),
+            '  - [ ] checkbox',
+          ],
+          ['a', 'a > a1', 'a > a2: - [ ] checkbox'],
+        ],
+      ])('leaves %s as it is', (_, lines, tasks) => {
+        expect(read(lines, inApp(...tasks))).toEqual(tasks);
+      });
+
+      it('keeps a checklist in the notes when the first subtask is added', () => {
+        const notes = '- [ ] checkbox\ntext';
+        const lines = [
+          row('', 'a'),
+          `${TAB}${TAB}- [ ] checkbox`,
+          `${TAB}${TAB}text`,
+          row('', 'b'),
+          '  - [ ] b1',
+        ];
+        const [a, b] = inApp('a', 'b');
+
+        expect(read(lines, [{ ...a, notes }, b])).toEqual([`a: ${notes}`, 'b', 'b > b1']);
+      });
+    });
+
+    it('changes nothing in a file that is indented with tabs only', () => {
+      const lines = [
+        '- [ ] a',
+        `${TAB}- [ ] a1`,
+        `${TAB}${TAB}text`,
+        `${TAB}${TAB}- [ ] checkbox`,
+        `${TAB}- [ ] a2`,
+        '- [ ] b',
+        `${TAB}text`,
+        '  text',
+      ];
+
+      expect(read(lines)).toEqual([
+        'a',
+        'a > a1: text\n- [ ] checkbox',
+        'a > a2',
+        'b: text\n text',
+      ]);
+    });
+
+    it('reads two tabs as one level if all subtasks have two', () => {
+      const lines = [
+        '- [ ] a',
+        `${TAB}${TAB}- [ ] a1`,
+        `${TAB}${TAB}- [ ] a2`,
+        '- [ ] b',
+      ];
+
+      expect(read(lines)).toEqual(['a', 'a > a1', 'a > a2', 'b']);
+    });
+  });
+
+  describe('text between tasks', () => {
+    const readNotes = (...lines: string[]): (string | undefined)[] =>
+      parseTasks(lines.join('\n')).tasks.map(({ notes }) => notes);
+
+    it.each([
+      '## Heading',
+      '- list item',
+      '1. list item',
+      '> quote',
+      '```sh',
+      '---',
+      '<details>',
+    ])('ends the task above with "%s"', (line) => {
+      expect(readNotes('- [ ] A', line, 'more', '- [ ] B')).toEqual([
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it.each(['#tag', '<https://example.com>'])(
+      'needs a blank line above "%s", which starts like any other text',
+      (line) => {
+        expect(readNotes('- [ ] A', line, '- [ ] B')).toEqual([line, undefined]);
+        expect(readNotes('- [ ] A', '', line, '- [ ] B')).toEqual([undefined, undefined]);
+      },
+    );
+
+    it('includes the indented lines below it', () => {
+      const notes = readNotes(
+        '- [ ] A',
+        '  a',
+        '',
+        'Text',
+        '  b',
+        '    - [ ] c',
+        '- [ ] B',
+      );
+
+      expect(notes).toEqual(['a', undefined]);
     });
   });
 

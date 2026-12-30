@@ -28,13 +28,20 @@ import {
   OperationDecryptionError,
   OperationEncryptionService,
 } from './operation-encryption.service';
-import { buildDecryptFailureLogArgs } from './operation-decrypt-failure-log.util';
-import { DecryptNoPasswordError } from '../core/errors/sync-errors';
+import {
+  buildDecryptFailureLogArgs,
+  readPayloadSaltKey,
+} from './operation-decrypt-failure-log.util';
+import {
+  DecryptNoPasswordError,
+  NetworkUnavailableSPError,
+} from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import { SuperSyncStatusService } from './super-sync-status.service';
 import { DownloadResult } from '../core/types/sync-results.types';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
+import { SyncCatchUpProgressService } from './sync-catch-up-progress.service';
 
 /**
  * True when this client's vector clock already accounts for `op`: an author's
@@ -57,6 +64,22 @@ const isOpCoveredByLocalClock = (
     authorCounter <= knownCounter
   );
 };
+
+/**
+ * Remote ops this device downloaded but could not decrypt (#9256). Every
+ * destructive overwrite (Force Overwrite, Change Password, Use Local Data)
+ * runs a clean slate that makes the server delete them, and once a decrypted
+ * prefix was applied the #9931 "holds nothing" refusal no longer fires.
+ */
+export interface UndecryptableRemoteOps {
+  /** Encrypted ops on the failing page: a lower bound on what is at stake. */
+  opCount: number;
+}
+
+interface UndecryptableRemoteOpsMarker extends UndecryptableRemoteOps {
+  /** Active provider when set; a provider switch retires the marker. */
+  providerId: string | undefined;
+}
 
 /**
  * Resume point of the rejected-ops forced seq-0 download, which only collects
@@ -150,6 +173,7 @@ export class OperationLogDownloadService implements OnDestroy {
   private superSyncStatusService = inject(SuperSyncStatusService);
   private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private providerManager = inject(SyncProviderManager);
+  private catchUpProgress = inject(SyncCatchUpProgressService);
 
   /** Track if we've already warned about clock drift this session */
   private hasWarnedClockDrift = false;
@@ -173,6 +197,8 @@ export class OperationLogDownloadService implements OnDestroy {
 
   private forcedDownloadCheckpoint: ForcedDownloadCheckpoint | null = null;
 
+  private _undecryptableRemoteOps: UndecryptableRemoteOpsMarker | null = null;
+
   /**
    * True while a SuperSync backlog is only partly downloaded (#8763). The
    * rejection handler must not resolve conflicts locally meanwhile: judged
@@ -180,6 +206,28 @@ export class OperationLogDownloadService implements OnDestroy {
    */
   hasUnseenRemoteOps(): boolean {
     return this._hasUnseenRemoteOps;
+  }
+
+  /**
+   * Set while the last SuperSync download stopped at ops this device could not
+   * decrypt, until a download reaches the server head, the active provider
+   * changes, or a clean slate replaced the server
+   * ({@link clearUndecryptableRemoteOps}). Deliberately not tied to the sync
+   * epoch: non-destructive guarded operations and overwrites that failed also
+   * bump it, and the ops would still be on the server (#10864). In memory
+   * only: after a restart the next sync attempt re-arms it.
+   */
+  getUndecryptableRemoteOps(): UndecryptableRemoteOps | null {
+    const marker = this._undecryptableRemoteOps;
+    if (!marker || marker.providerId !== this.providerManager.getActiveProvider()?.id) {
+      return null;
+    }
+    return { opCount: marker.opCount };
+  }
+
+  /** A clean slate replaced the server, so the undecryptable ops are gone. */
+  clearUndecryptableRemoteOps(): void {
+    this._undecryptableRemoteOps = null;
   }
 
   ngOnDestroy(): void {
@@ -217,6 +265,30 @@ export class OperationLogDownloadService implements OnDestroy {
     return this._downloadRemoteOpsViaApi(syncProvider, options);
   }
 
+  /**
+   * The provider's stored cursor, or 0 when this op log shows no sign of ever
+   * having synced (#11099). Cursors live in localStorage and survive a lost op
+   * log; reusing one skips everything the remote holds, and a file-based
+   * provider then uploads the near-empty local state over the remote snapshot.
+   * Every real sync leaves a synced op or, after compaction or a snapshot
+   * adoption, a state cache. Without either, download from 0 like a first-time
+   * setup.
+   */
+  private async _getTrustedCursor(syncProvider: OperationSyncCapable): Promise<number> {
+    const storedSeq = await syncProvider.getLastServerSeq();
+    if (
+      storedSeq === 0 ||
+      (await this.opLogStore.hasSyncedOps()) ||
+      (await this.opLogStore.loadStateCache())
+    ) {
+      return storedSeq;
+    }
+    OpLog.warn(
+      `OperationLogDownloadService: Ignoring cursor ${storedSeq}; the op log has never synced. Downloading from seq 0.`,
+    );
+    return 0;
+  }
+
   private async _downloadRemoteOpsViaApi(
     syncProvider: OperationSyncCapable,
     options?: RemoteOpsDownloadOptions,
@@ -238,6 +310,8 @@ export class OperationLogDownloadService implements OnDestroy {
     let snapshotState: unknown | undefined;
     let snapshotAppliedOpIds: string[] | undefined;
     let remoteLastModified: number | undefined;
+    let ownUploadsMissing = false;
+    let snapshotExtendsLastSeen = false;
     // Track encryption state of downloaded operations for detecting encryption config mismatch.
     // When another client disables encryption, all downloaded ops will be unencrypted.
     // We track this BEFORE decryption to detect the server's actual encryption state.
@@ -265,7 +339,9 @@ export class OperationLogDownloadService implements OnDestroy {
       !!(await syncProvider.isEncryptionEnabled?.());
 
     await this.lockService.request(LOCK_NAMES.DOWNLOAD, async () => {
-      const lastServerSeq = forceFromSeq0 ? 0 : await syncProvider.getLastServerSeq();
+      const lastServerSeq = forceFromSeq0
+        ? 0
+        : await this._getTrustedCursor(syncProvider);
       // Raw-rebuild mode: an empty applied set disables the duplicate filter
       // below; a missing clientId makes the server include this client's own ops.
       const appliedOpIds = options?.includeOwnAndAppliedOps
@@ -290,12 +366,10 @@ export class OperationLogDownloadService implements OnDestroy {
       // gate is an allowlist: a future provider mode must opt in explicitly
       // rather than inherit a filter nobody reasoned about for it.
       // Keyed on the CALLER'S intent, never on `forceFromSeq0` alone: that flag
-      // is also set for a provider switch (`SyncWrapperService`), whose whole
-      // point is a fresh state comparison that reaches the conflict gate. A
-      // switch back to a previously-used SuperSync account carries a non-zero
-      // cursor for that provider and a local clock inherited from the other
-      // one, so filtering there would silently drop the server's history, skip
-      // the dialog, and let this device upload its divergent state.
+      // is also set for a switch of provider or account (`SyncWrapperService`). Joining an
+      // account needs its whole history. A return to a previously-used account
+      // discards this result and asks which side to keep, whatever it holds
+      // (`SyncLocalStateService.assertNoReturnToKnownAccount`, #12690).
       //
       // File-based providers (#10119) return their WHOLE op buffer (up to
       // MAX_RECENT_OPS) on every download, so after compaction an old remote op
@@ -362,10 +436,15 @@ export class OperationLogDownloadService implements OnDestroy {
       let sinceSeq = resumeFrom ? resumeFrom.sinceSeq : lastServerSeq;
       let hasResetForGap = false;
       let iterationCount = 0;
+      let isCatchUpReported = false;
       // Run-level password evidence for the failure log: ops decrypted on
       // earlier pages of THIS run prove the key even when nothing in a later
       // failing batch decrypts (e.g. a single corrupt op on the final page).
       let decryptedOpsInEarlierBatches = 0;
+      // Salts of those ops, so the log can say whether a failing op shares a
+      // salt (and so likely the key) with ops that decrypted (#9256).
+      const saltKeysDecryptedEarlier = new Set<string>();
+      const seenOpIds = new Set<string>();
 
       while (hasMore) {
         iterationCount++;
@@ -406,6 +485,11 @@ export class OperationLogDownloadService implements OnDestroy {
             'snapshotAppliedOpIds' in response
               ? response.snapshotAppliedOpIds
               : undefined;
+          ownUploadsMissing =
+            'ownUploadsMissing' in response && response.ownUploadsMissing === true;
+          snapshotExtendsLastSeen =
+            'snapshotExtendsLastSeen' in response &&
+            response.snapshotExtendsLastSeen === true;
           const receivedLastModified =
             'remoteLastModified' in response ? response.remoteLastModified : undefined;
           remoteLastModified =
@@ -434,6 +518,7 @@ export class OperationLogDownloadService implements OnDestroy {
           hasResetForGap = true;
           allNewOps.length = 0; // Clear any ops we may have accumulated
           allOpClocks.length = 0; // Clear clocks too
+          seenOpIds.clear();
           // The re-delivery filter compares against the OLD server's cursor. A
           // gap means a reset/replaced server, so the re-fetched ops carry seqs
           // from a fresh epoch that the old cursor would wrongly cover — and
@@ -448,11 +533,14 @@ export class OperationLogDownloadService implements OnDestroy {
           snapshotState = undefined; // Clear snapshot state to capture fresh one after reset
           snapshotAppliedOpIds = undefined; // Clear snapshot boundary with the stale state
           remoteLastModified = undefined; // Clear timestamp belonging to the stale state
+          ownUploadsMissing = false;
+          snapshotExtendsLastSeen = false;
           sawAnyOps = false; // Reset encryption tracking
           sawEncryptedOp = false;
           // The re-fetched key may differ (password change clean slate), so
           // pre-reset decrypts are no evidence for the key used after it.
           decryptedOpsInEarlierBatches = 0;
+          saltKeysDecryptedEarlier.clear();
 
           // CRITICAL: Re-fetch encryption key after gap detection.
           // Gap usually means server was wiped (e.g., password change clean slate),
@@ -558,18 +646,34 @@ export class OperationLogDownloadService implements OnDestroy {
           }
 
           // Decrypt encrypted operations - let DecryptError propagate to sync-wrapper handler
+          const encryptedPayloadsInPage = syncOps
+            .filter((op) => op.isPayloadEncrypted)
+            .map((op) => op.payload);
           try {
             syncOps = await this.encryptionService.decryptOperations(syncOps, encryptKey);
             decryptedOpsInEarlierBatches += encryptedOpsInPage;
+            for (const payload of encryptedPayloadsInPage) {
+              const saltKey = readPayloadSaltKey(payload);
+              if (saltKey !== undefined) {
+                saltKeysDecryptedEarlier.add(saltKey);
+              }
+            }
           } catch (error) {
+            if (syncProvider.providerMode === 'superSyncOps') {
+              this._undecryptableRemoteOps = {
+                opCount: encryptedOpsInPage,
+                providerId: this.providerManager.getActiveProvider()?.id,
+              };
+            }
             if (error instanceof OperationDecryptionError) {
               OpLog.error(
                 'OperationLogDownloadService: Encrypted operation batch could not be processed.',
-                ...buildDecryptFailureLogArgs(
+                ...(await buildDecryptFailureLogArgs(
                   error.diagnosis,
                   newServerOps.filter((serverOp) => serverOp.op.isPayloadEncrypted),
                   decryptedOpsInEarlierBatches,
-                ),
+                  saltKeysDecryptedEarlier,
+                )),
               );
               if (
                 isDecryptedPrefixKeepable({
@@ -597,9 +701,21 @@ export class OperationLogDownloadService implements OnDestroy {
           }
         }
 
-        // Convert to Operation format
-        const newOps = syncOps.map((op) => syncOpToOperation(op));
+        // Convert to Operation format. Keep only the first copy of an op (#12947): a
+        // device that missed its upload response appends its ops to the sync file again.
+        const newOps = syncOps
+          .filter((op) => !seenOpIds.has(op.id) && seenOpIds.add(op.id))
+          .map((op) => syncOpToOperation(op));
         allNewOps.push(...newOps);
+        if (!isCatchUpReported) {
+          // After decryption, so a device without its password sees only that
+          // prompt. Ends when sync goes idle (SyncCatchUpDialogService).
+          // A server restore can leave millions of unused numbers between the
+          // cursor and the first change (#12710).
+          const seqBeforeFirstNew = Math.max(sinceSeq, response.ops[0].serverSeq - 1);
+          this.catchUpProgress.begin(response.latestSeq - seqBeforeFirstNew);
+          isCatchUpReported = true;
+        }
 
         // Update cursors. A page that claims more data must advance the cursor;
         // otherwise accepting the accumulated prefix would silently skip the
@@ -749,6 +865,16 @@ export class OperationLogDownloadService implements OnDestroy {
             'OperationLogDownloadService: Server migration detected - empty server with synced ops. ' +
               'Full state upload will be required.',
           );
+        } else if (lastServerSeq > 0 && syncProvider.assertStorageAnswers) {
+          // This device has synced here, but its log does not show it, e.g. after a
+          // backup restore. A server that is down can look empty too (#12876), and
+          // starting over from 0 would replace the remote without asking, or have the
+          // next sync ask the user which data to keep.
+          await syncProvider.assertStorageAnswers();
+          const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
+          if (freshCheck.latestSeq !== 0) {
+            throw new NetworkUnavailableSPError('The server came back during this sync.');
+          }
         }
       }
 
@@ -780,6 +906,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // short of the server head, so it must not count as a completed check.
       if (!decryptErrorAfterKeptPrefix) {
         this.superSyncStatusService.markRemoteChecked();
+        this._undecryptableRemoteOps = null;
       }
       this._lastAnnouncedCheckpointSeq = 0;
     } else if (checkpointSeq !== this._lastAnnouncedCheckpointSeq) {
@@ -828,6 +955,8 @@ export class OperationLogDownloadService implements OnDestroy {
         ...(snapshotState ? { snapshotState } : {}),
         ...(snapshotAppliedOpIds ? { snapshotAppliedOpIds } : {}),
         ...(remoteLastModified !== undefined ? { remoteLastModified } : {}),
+        ...(ownUploadsMissing ? { ownUploadsMissing } : {}),
+        ...(snapshotExtendsLastSeen ? { snapshotExtendsLastSeen } : {}),
       };
     }
 

@@ -15,6 +15,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { IS_NATIVE_CAPTURE } from '../matrix';
 
 const TEMPLATE_PATH = path.resolve(__dirname, 'seed.template.json');
 
@@ -26,6 +27,7 @@ const TEMPLATE_PATH = path.resolve(__dirname, 'seed.template.json');
  *
  *   SP_SCREENSHOT_BG_DARK_URL  / SP_SCREENSHOT_BG_LIGHT_URL  to substitute
  *   SP_SCREENSHOT_BG_DISABLE=1                               to drop bg entirely
+ *   SP_SCREENSHOT_BG_BLUR=<px>                               to blur the bg
  *
  * For offline / privacy-sensitive builds, vendor the images and point the
  * env vars at `/assets/...` paths served by the dev bundle.
@@ -96,6 +98,14 @@ export const buildSeed = (baseDate: Date, opts: SeedOptions = {}): AnyRecord => 
     gc.localization = { ...(gc.localization as AnyRecord), lng: opts.locale };
   }
 
+  // Native window capture: use the system title bar so the desktop draws real
+  // decoration, rounded corners and shadow. Must match the Electron simple
+  // store value the fixture writes before launch (see fixture.ts).
+  if (IS_NATIVE_CAPTURE) {
+    const gc = data.globalConfig as AnyRecord;
+    gc.misc = { ...(gc.misc as AnyRecord), isUseCustomWindowTitleBar: false };
+  }
+
   // Custom theme: the active selection lives in localStorage (LS.CUSTOM_THEME)
   // and is wired by `fixture.ts` via addInitScript. No write into the seed
   // is required; `opts.customTheme` flows through to the fixture's init
@@ -156,6 +166,8 @@ export const buildSeed = (baseDate: Date, opts: SeedOptions = {}): AnyRecord => 
     theme.backgroundImageDark = BG_DARK_URL;
     theme.backgroundImageLight = BG_LIGHT_URL;
     theme.backgroundOverlayOpacity = BG_OVERLAY_OPACITY;
+    if (process.env.SP_SCREENSHOT_BG_BLUR)
+      theme.backgroundImageBlur = Number(process.env.SP_SCREENSHOT_BG_BLUR);
   };
   for (const t of Object.values(tagEntities)) {
     if (isRecord(t.theme)) applyBg(t.theme);

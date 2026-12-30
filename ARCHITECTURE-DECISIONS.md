@@ -4,7 +4,7 @@ This document tracks significant architectural decisions and patterns in the Sup
 
 It is also the **index** of accepted decisions: a decision recorded somewhere else — because it is long enough to stand alone, or because it is enforced as a contributor rule — must still be listed under [Decisions Recorded Elsewhere](#decisions-recorded-elsewhere).
 
-**Decisions:** [1. dueDay/dueWithTime Mutual Exclusivity Pattern](#1-duedayduewithtime-mutual-exclusivity-pattern) · [2. TODAY_TAG Virtual Tag Pattern](#2-today_tag-virtual-tag-pattern) · [3. Sync Package Boundary Direction](#3-sync-package-boundary-direction) · [4. Upload Conflict Safety via the lastSeq Row Lock Under RepeatableRead](#4-upload-conflict-safety-via-the-lastseq-row-lock-under-repeatableread) · [5. Project Completion: Decoupled Resolution over Atomic Multi-Entity Op](#5-project-completion-decoupled-resolution-over-atomic-multi-entity-op) · [6. Passkeys Stay Pending Until Email Verification](#6-passkeys-stay-pending-until-email-verification) · [7. Versioned Delete-Wins Semantics for Project Deletion](#7-versioned-delete-wins-semantics-for-project-deletion) · [8. Additive Data-Model Evolution over Schema Bumps](#8-additive-data-model-evolution-over-schema-bumps) · [9. Calendar Writes Live in Plugins, Behind Per-Provider Opt-In](#9-calendar-writes-live-in-plugins-behind-per-provider-opt-in) · [10. Vector Clocks over Server-Side Entity Versioning](#10-vector-clocks-over-server-side-entity-versioning)
+**Decisions:** [1. dueDay/dueWithTime Mutual Exclusivity Pattern](#1-duedayduewithtime-mutual-exclusivity-pattern) · [2. TODAY_TAG Virtual Tag Pattern](#2-today_tag-virtual-tag-pattern) · [3. Sync Package Boundary Direction](#3-sync-package-boundary-direction) · [4. Upload Conflict Safety via the lastSeq Row Lock Under RepeatableRead](#4-upload-conflict-safety-via-the-lastseq-row-lock-under-repeatableread) · [5. Project Completion: Decoupled Resolution over Atomic Multi-Entity Op](#5-project-completion-decoupled-resolution-over-atomic-multi-entity-op) · [6. Passkeys Stay Pending Until Email Verification](#6-passkeys-stay-pending-until-email-verification) · [7. Versioned Delete-Wins Semantics for Project Deletion](#7-versioned-delete-wins-semantics-for-project-deletion) · [8. Additive Data-Model Evolution over Schema Bumps](#8-additive-data-model-evolution-over-schema-bumps) · [9. Calendar Writes Live in Plugins, Behind Per-Provider Opt-In](#9-calendar-writes-live-in-plugins-behind-per-provider-opt-in) · [10. Vector Clocks over Server-Side Entity Versioning](#10-vector-clocks-over-server-side-entity-versioning) · [11. The Third Task Level Is a Fact on the Child](#11-the-third-task-level-is-a-fact-on-the-child)
 
 ## Active Patterns & Decisions
 
@@ -95,11 +95,12 @@ sync primitives.
 
 - ESLint rejects Angular, NgRx, app, shared-schema, sync-core deep imports, and
   dynamic imports inside package sources
-- `@sp/sync-core` has no runtime dependencies and owns vector-clock algorithms
-  used by client/server compatibility paths
-- `packages/shared-schema` compatibility-re-exports generic vector-clock
-  algorithms from `@sp/sync-core`; `@sp/sync-core` must not import
-  `@sp/shared-schema`
+- `@sp/sync-core` owns the vector-clock algorithms that the app and the
+  SuperSync server import directly; its only runtime dependencies are
+  `@noble/ciphers` and `hash-wasm`, used by its encryption primitives
+- `packages/shared-schema` owns schema contracts and validators shared by app
+  and server and has no dependency on `@sp/sync-core`; `@sp/sync-core` must
+  not import `@sp/shared-schema`
 - `@sp/sync-providers` depends on public `@sp/sync-core` plus provider runtime
   helpers, while app factories inject credentials, platform bridges, validators,
   OAuth routing, and config
@@ -339,23 +340,84 @@ recoverable via local undo, not via sync.
 - The shared LWW planner accepts a host-supplied delete-wins classifier. A remote
   marked delete is applied regardless of timestamps. A local marked delete is
   replaced with one operation whose vector clock dominates both conflict sides.
+- **Frontier guard (#11489, applies to projects and tags):** a marked delete
+  wins only while no same-side op re-creates the entity after it. Such an op
+  is causally after the delete (vector clock greater: it saw the delete) and
+  would re-create the entity on replay: a Create, or an LWW Update (matched by
+  its `] LWW Update` action type, so released clients' envelope-less ones
+  count), e.g. a released client's re-creating LWW update, the board's same-id
+  `createTags`, or a pending same-id `addTag`. Then the whole entity falls
+  back to timestamp LWW. A plain update of a deleted id does not block (it is
+  a no-op on replay; blocking on it would reject the delete without a
+  replacement), nor does a recreate-marked `'patch'` delta (ignored while the
+  entity is absent). The planner judges this across all conflicts of the
+  entity, because detection emits one conflict per remote op; without it one
+  entity could get split plans (the delete applied here while a local-win
+  snapshot re-creates it elsewhere). Concurrent same-side ops do not block the
+  delete. For projects the guard is effectively inert: nothing re-creates a
+  project id after a marked delete.
 - SuperSync keeps its generic conflict protocol: if the first delete upload is
   rejected, the existing retry path uploads the causally dominant replacement.
   File-based providers use the same client planner and marker.
 - Do not add per-task/note restoration operations or project-sized snapshots to
   compensate a losing marked project delete.
+- **Notes that reach the project concurrently (#10744)** are kept in the Inbox,
+  not deleted. A marked delete moves notes listed in the project but not named
+  in its payload to the Inbox, and a note move whose target project is gone is
+  applied as a move to the Inbox. Both are derived from state below op capture,
+  so every replay agrees. Tasks still go with the project (#8997 enrichment).
+  This also catches a note added to the project concurrently: the adding device
+  keeps it in the Inbox, while the deleting device never had it (unchanged).
+  Proof: [`supersync-note-move-into-deleted-project.spec.ts`](e2e/tests/sync/supersync-note-move-into-deleted-project.spec.ts).
+
+**Extension — single-tag deletion (#11489, since November 2026)**: new
+`deleteTag` actions carry `tagDeleteWins: true` and win the same way. Under
+timestamp LWW, a concurrent tag rename recreated the tag on the deleting device,
+while that device's delete cascade had already stripped the tag from its live and
+archived tasks. Nothing re-applied the membership, so the devices stayed
+different for good. Restoring that cascade would need affected live and archived
+task ids in the delete payload, and still could not bring back what the cascade
+dropped (orphaned tasks, repeat-config tags, issue-provider default tags). That is
+the same reasoning as for projects.
+
+- Trade-off: a tag rename or other tag edit concurrent with the delete is lost,
+  whichever timestamp is newer.
+- **No schema barrier and no bump.** The marker alone is the discriminator; the
+  classifier still requires the authenticated payload `id` to match the
+  plaintext `entityId` and tolerates a null payload. A released client ignores
+  the marker and resolves the delete by timestamp exactly as before. That leaves
+  the pre-existing membership divergence for that pair, not data loss (unlike the
+  empty project shell that justified v4, which itself needed no bump, see
+  [Bump Policy](docs/sync-and-op-log/operation-log-architecture.md#bump-policy--a-bump-does-not-protect-the-released-fleet)).
+- Mixed fleet: two updated clients converge on the delete in both directions;
+  any pair with a released client behaves as before; deletes stored before this
+  change carry no marker and keep LWW.
+- The frontier guard above applies: a later same-side re-create of the tag
+  returns the entity to timestamp LWW.
+- Trade-off reach: references to the tag that another device adds concurrently
+  (task tags, repeat-config tags, issue-provider default tags) are dropped on
+  that device by the cascade, or left dangling on the deleting device. That
+  was already possible when the delete won by timestamp; it now also applies
+  when a concurrent rename would have kept the tag.
+- `deleteTags` (several tag ids in one op) is excluded: it is never stamped and
+  the classifier accepts only `[Tag] Delete Tag`. Delete-wins for a
+  multi-entity op is a new conflict crossing that needs its own resolution
+  path and E2E (AGENTS.md sync rule 14).
+- Proof: [`supersync-tag-delete-rename-race-11489.spec.ts`](e2e/tests/sync/supersync-tag-delete-rename-race-11489.spec.ts)
+  covers both directions, live and archived.
 
 **Key Files**:
 
 - [`task-shared.actions.ts`](src/app/root-store/meta/task-shared.actions.ts) — the `PROJECT_DELETE_WINS_MARKER` producer
+- [`tag.actions.ts`](src/app/features/tag/store/tag.actions.ts) — the `TAG_DELETE_WINS_MARKER` producer
 - [`conflict-resolution.ts`](packages/sync-core/src/conflict-resolution.ts)
-- [`conflict-resolution.service.ts`](src/app/op-log/sync/conflict-resolution.service.ts) — the delete-wins classifier
+- [`conflict-resolution.util.ts`](src/app/op-log/sync/conflict-resolution.util.ts) — the delete-wins classifier (`isDeleteWinsOperation`)
 - [`schema-version.ts`](packages/shared-schema/src/schema-version.ts)
 - [`project-delete-wins-barrier-v3-to-v4.ts`](packages/shared-schema/src/migrations/project-delete-wins-barrier-v3-to-v4.ts) (registered in [`migrations/index.ts`](packages/shared-schema/src/migrations/index.ts))
 
 **When to Update This Pattern**:
 
-- Changing the cascade performed by `deleteProject`
+- Changing the cascade performed by `deleteProject` or `deleteTag`
 - Adding another operation with delete-wins conflict semantics
 - Changing schema compatibility or LWW replacement behavior
 
@@ -387,9 +449,10 @@ which says when not to bump but not what to do instead.
   safety against the clients actually writing today's data.
 - It cannot be reverted once any op carries the new version, and it hard-blocks
   every lagging post-v18.14.0 client on a frozen cursor.
-- The legacy fleet does not age out on its own: there is **no desktop
-  auto-updater** (the block in `electron/start-app.ts` is commented out) and the
-  update banner's dismissal is persisted. Any policy gated on "wait for the old
+- The legacy fleet does not age out on its own: only the Windows installer build
+  can update itself (`electron/self-update.ts`), only from the first release that
+  has it, and only when the user clicks "Update". Everything else is updated by
+  hand or by a store, and the update banner's dismissal is persisted. Any policy gated on "wait for the old
   fleet to shrink" is a permanent no in disguise.
 - Additive fields are safe by construction here: typia uses `createValidate`
   (excess properties are neither rejected nor stripped) and LWW patch application
@@ -422,7 +485,7 @@ a shipped precedent.
 
 - A change genuinely requires removing or renaming a synced field
 - `CURRENT_SCHEMA_VERSION` is raised (record what earned it)
-- A desktop auto-updater ships — it changes the fleet assumption this rests on
+- Desktop updates install without a click — it changes the fleet assumption this rests on
 
 ---
 
@@ -468,10 +531,13 @@ The boundary today:
 
 **Implementation**:
 
-- Contract: `timeBlock: { upsertEvent, deleteEvent }` in
+- Contract: `timeBlock: { upsertEvent, upsertAllDayEvent?, deleteEvent, logWorkSession? }` in
   [`packages/plugin-api/src/issue-provider-types.ts`](packages/plugin-api/src/issue-provider-types.ts)
 - Driver: [`time-block-sync.effects.ts`](src/app/features/calendar-integration/time-block/time-block-sync.effects.ts),
   registered in [`feature-stores.module.ts`](src/app/root-store/feature-stores.module.ts)
+- Tracked work sessions (#6378, append-only, written only by the tracking device;
+  unwritten sessions wait in device-local `LS.WORK_SESSION_LOG`, never synced):
+  [`work-session-log.effects.ts`](src/app/features/calendar-integration/time-block/work-session-log.effects.ts)
 - Manual per-event actions (reschedule, delete): [`calendar-event-actions.service.ts`](src/app/features/calendar-integration/calendar-event-actions.service.ts)
 - Events themselves are **not** op-log entities — a converted task is an ordinary
   task with a derived stable id
@@ -538,6 +604,67 @@ The server prunes after conflict detection, before storage.
   problem)
 - SuperSync becomes the only supported backend, removing the "file providers need
   the clock path regardless" constraint
+
+---
+
+### 11. The Third Task Level Is a Fact on the Child
+
+**Status**: ✅ Active (since December 2026)
+
+**Decision**: The stored task tree stays two levels deep (`parentId` / `subTaskIds`).
+A nested subtask is an ordinary subtask of the top-level task with an optional
+`nestedUnderId` that names the sibling it is shown under. The third level exists only
+in selectors and the UI. `parentId` never points to a subtask.
+
+**Rationale**:
+
+- Released clients don't age out (record 8), and their reducers assume two levels.
+  With `parentId` three deep they lose the third level when they restore an archived
+  or deleted task, and they diverge on project moves.
+- Nesting uses existing ops on one task each: `updateTask` to nest or un-nest,
+  `addSubTask` to create. A drag that changes both place and level emits a move and a
+  link; losing one of them costs only the place or the grouping. No reducer, action
+  type, schema version or conflict path is new, and a released client stores the field
+  and shows an ordinary subtask.
+- A link that no longer makes sense (target deleted or moved, or a cycle) is ignored on
+  read. No cleanup op is needed, so none can race.
+- Links may chain. A chain shows in the group of the level-2 task it ends at, so a release
+  that shows three levels keeps a deeper task from a later one in its group. This had to
+  be in the first release with nesting, because that release doesn't age out either.
+
+**Accepted costs**:
+
+- Moving a middle task to another main task, deleting it or promoting it leaves its
+  nested children as ordinary subtasks of their original parent. Moving the whole
+  group one row at a time can empty that parent during a concurrent add or delete,
+  leaving a hidden third level or different time totals across devices.
+  Tracking the middle task tracks only that task.
+- Repeat templates don't keep nesting.
+- An ignored link stays stored. It counts again once its target is back among the
+  siblings, also at the end of a chain.
+
+**Implementation**:
+
+- **Reading**: `getNestTarget()` is the only place that decides whether a link counts.
+  Use it or the selectors built on it; never read `nestedUnderId` as a fact.
+- **Writing**: `NestedTaskService` nests and un-nests; `TaskService.addSubTaskTo()` sets
+  the link on a new subtask. "Not nested" is `null` or an absent field.
+- **Display objects** that carry nested children never go into an action.
+
+**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md) (it
+still describes the first rule for chains, which showed them flat)
+
+**Key Files**:
+
+- [`nested-task.ts`](src/app/util/nested-task.ts) — the link rule
+- [`nested-task.selectors.ts`](src/app/features/tasks/store/nested-task.selectors.ts) — the display tree
+- [`nested-task.service.ts`](src/app/features/tasks/nested-task.service.ts) — nest and un-nest
+
+**When to Update This Pattern**:
+
+- A fourth level is proposed
+- An action on a middle task should carry its nested subtasks with it (a multi-task op,
+  sync rule 14)
 
 ---
 

@@ -2,7 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { IS_ELECTRON } from '../../app.constants';
 import { checkKeyCombo } from '../../util/check-key-combo';
-import { isInputElement } from '../../util/dom-element';
+import { isEventFromInputElement } from '../../util/dom-element';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LayoutService } from '../layout/layout.service';
@@ -24,6 +24,13 @@ import { PluginBridgeService } from '../../plugins/plugin-bridge.service';
 import { TaskShortcutService } from '../../features/tasks/task-shortcut.service';
 import { TODAY_TAG } from '../../features/tag/tag.const';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
+import { TaskViewCustomizerService } from '../../features/task-view-customizer/task-view-customizer.service';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+import { SearchPanelService } from '../../features/search/search-panel.service';
+import { SnackService } from '../../core/snack/snack.service';
+import { TranslateService } from '@ngx-translate/core';
+import { KeyboardConfig } from '@sp/keyboard-config';
+import { AppFeaturesConfig } from '../../features/config/global-config.model';
 
 // NOTE: Relying on Angular CDK overlay CSS class names keeps shortcut suppression simple.
 // If CDK changes these class names we only need to adjust the helpers below.
@@ -53,12 +60,22 @@ export const isHelpKeyCombo = (
   return isAltGraph || (!ev.ctrlKey && !ev.metaKey && !ev.altKey);
 };
 
+/** A key that does nothing while its feature is switched off in Settings › App Features. */
+interface FeatureShortcut {
+  key: keyof KeyboardConfig;
+  feature: keyof AppFeaturesConfig;
+  /** The label of the feature's switch. */
+  label: string;
+  open: () => void;
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class ShortcutService {
   private _configService = inject(GlobalConfigService);
   private _router = inject(Router);
+  private _searchPanelService = inject(SearchPanelService);
   private _layoutService = inject(LayoutService);
   private _matDialog = inject(MatDialog);
   private _taskService = inject(TaskService);
@@ -71,6 +88,36 @@ export class ShortcutService {
   private _taskShortcutService = inject(TaskShortcutService);
   private _overlayContainer = inject(OverlayContainer);
   private _isNoteTaskHandoffPending = false;
+  private _taskViewCustomizerService = inject(TaskViewCustomizerService);
+  private _snackService = inject(SnackService);
+  private _translateService = inject(TranslateService);
+
+  private readonly _featureShortcuts: readonly FeatureShortcut[] = [
+    {
+      key: 'goToFocusMode',
+      feature: 'isFocusModeEnabled',
+      label: T.GCF.APP_FEATURES.FOCUS_MODE,
+      open: () => this._store.dispatch(showFocusOverlay()),
+    },
+    {
+      key: 'goToScheduledView',
+      feature: 'isSchedulerEnabled',
+      label: T.GCF.APP_FEATURES.SCHEDULE,
+      open: () => this._router.navigate(['/schedule']),
+    },
+    {
+      key: 'goToPlanner',
+      feature: 'isPlannerEnabled',
+      label: T.GCF.APP_FEATURES.PLANNER,
+      open: () => this._router.navigate(['/planner']),
+    },
+    {
+      key: 'showSearchBar',
+      feature: 'isSearchEnabled',
+      label: T.GCF.APP_FEATURES.SEARCH,
+      open: () => this._searchPanelService.open(),
+    },
+  ];
 
   isCtrlPressed$: Observable<boolean> = fromEvent(document, 'keydown').pipe(
     switchMap((ev: Event) => {
@@ -196,13 +243,18 @@ export class ShortcutService {
   }
 
   async handleKeyDown(ev: KeyboardEvent): Promise<void> {
+    // Material handles Escape on the body, even while focus is still on the task
+    // row. Let that keypress close the menu without also clearing the selection.
+    if (ev.key === 'Escape' && ev.defaultPrevented) {
+      return;
+    }
+
     const cfg = this._configService.cfg();
     if (!cfg) {
       throw new Error();
     }
 
     const keys = cfg.keyboard;
-    const el = ev.target as HTMLElement;
     const hasBlockingOverlay =
       this._matDialog.openDialogs.length > 0 || this._hasOpenCdkOverlay();
 
@@ -210,7 +262,7 @@ export class ShortcutService {
     // Overlay detection intentionally keys off CDK CSS class names for now (see constants above).
     if (
       !ev.metaKey &&
-      (isInputElement(el) || hasBlockingOverlay || this._isEventFromOverlay(ev))
+      (isEventFromInputElement(ev) || hasBlockingOverlay || this._isEventFromOverlay(ev))
     ) {
       return;
     }
@@ -219,6 +271,8 @@ export class ShortcutService {
     if (this._taskShortcutService.handleTaskShortcuts(ev)) {
       return;
     }
+
+    let switchedOffFeature: FeatureShortcut | undefined;
 
     if (
       checkKeyCombo(ev, keys.toggleBacklog) &&
@@ -240,6 +294,13 @@ export class ShortcutService {
       });
     } else if (checkKeyCombo(ev, keys.goToFocusMode) && this.isFocusModeEnabled()) {
       this._store.dispatch(showFocusOverlay());
+    } else if (
+      checkKeyCombo(ev, keys.goToWorkView) &&
+      this._router.url.startsWith('/boards')
+    ) {
+      // A view is already a task list: focus its first task instead of
+      // jumping to the last open project (#12453).
+      document.querySelector<HTMLElement>('boards task, boards planner-task')?.focus();
     } else if (checkKeyCombo(ev, keys.goToWorkView)) {
       this._router.navigate(['/active/tasks']).then(() => {
         window.setTimeout(() => {
@@ -255,6 +316,11 @@ export class ShortcutService {
       this._configService.appFeatures().isSchedulerEnabled
     ) {
       this._router.navigate(['/schedule']);
+    } else if (
+      checkKeyCombo(ev, keys.goToPlanner) &&
+      this._configService.appFeatures().isPlannerEnabled
+    ) {
+      this._router.navigate(['/planner']);
 
       // } else if (checkKeyCombo(ev, keys.goToDailyAgenda)) {
       //   this._router.navigate(['/daily-agenda']);
@@ -265,7 +331,7 @@ export class ShortcutService {
       checkKeyCombo(ev, keys.showSearchBar) &&
       this._configService.appFeatures().isSearchEnabled
     ) {
-      this._router.navigate(['/search']);
+      void this._searchPanelService.open();
       ev.preventDefault();
     } else if (checkKeyCombo(ev, keys.focusSideNav)) {
       this._focusSideNav();
@@ -283,7 +349,10 @@ export class ShortcutService {
           await import('../../features/project/dialogs/create-project/dialog-create-project.component');
         if (this._matDialog.openDialogs.length === 0) {
           this._matDialog
-            .open(DialogCreateProjectComponent, { restoreFocus: true })
+            .open(DialogCreateProjectComponent, {
+              restoreFocus: true,
+              autoFocus: DIALOG_AUTO_FOCUS_TYPING,
+            })
             .afterClosed()
             .subscribe((newProjectId: string | undefined) => {
               if (newProjectId) {
@@ -317,7 +386,7 @@ export class ShortcutService {
       this._layoutService.toggleNotes();
     } else if (checkKeyCombo(ev, keys.toggleTaskViewCustomizerPanel)) {
       ev.preventDefault();
-      this._layoutService.toggleTaskViewCustomizerPanel();
+      this._taskViewCustomizerService.requestOpenMenu();
     } else if (checkKeyCombo(ev, keys.toggleIssuePanel)) {
       ev.preventDefault();
       this._layoutService.toggleAddTaskPanel();
@@ -334,6 +403,11 @@ export class ShortcutService {
       document.activeElement.getAttribute('routerlink') === '/procrastination'
     ) {
       throw new Error('Intentional Error Fun (dont worry)');
+    } else {
+      switchedOffFeature = this._featureShortcuts.find(
+        ({ key, feature }) =>
+          !this._configService.appFeatures()[feature] && checkKeyCombo(ev, keys[key]),
+      );
     }
 
     // special hidden dev tools combo to use them for production
@@ -364,6 +438,27 @@ export class ShortcutService {
         return;
       }
     }
+
+    // Nothing else uses the key: say why it does nothing.
+    if (switchedOffFeature) {
+      this._offerToSwitchOn(switchedOffFeature);
+    }
+  }
+
+  private _offerToSwitchOn({ feature, label, open }: FeatureShortcut): void {
+    this._snackService.open({
+      msg: T.MH.FEATURE_OFF_SNACK,
+      translateParams: { featureName: this._translateService.instant(label) },
+      actionStr: T.MH.SWITCH_FEATURE_ON,
+      actionFn: () => {
+        this._configService.updateSection(
+          'appFeatures',
+          { [feature]: true } as Partial<AppFeaturesConfig>,
+          true,
+        );
+        open();
+      },
+    });
   }
 
   private _focusSideNav(): void {

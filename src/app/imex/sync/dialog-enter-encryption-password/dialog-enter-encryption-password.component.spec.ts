@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password.component';
 import { SyncConfigService } from '../sync-config.service';
@@ -39,19 +39,20 @@ describe('DialogEnterEncryptionPasswordComponent', () => {
     mockSyncLocalStateService = jasmine.createSpyObj('SyncLocalStateService', [
       'hasNothingWorthUploading',
       'warnNothingWorthUploading',
+      'confirmOverwriteOfUndecryptableRemoteOps',
     ]);
     mockSyncLocalStateService.hasNothingWorthUploading.and.resolveTo(false);
+    mockSyncLocalStateService.confirmOverwriteOfUndecryptableRemoteOps.and.returnValue(
+      true,
+    );
     mockProviderManager.getActiveProvider.and.returnValue({
       id: SyncProviderId.SuperSync,
     } as any);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogEnterEncryptionPasswordComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogEnterEncryptionPasswordComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncConfigService, useValue: mockSyncConfigService },
         {
@@ -126,7 +127,7 @@ describe('DialogEnterEncryptionPasswordComponent', () => {
 
       expect(mockEncryptionPasswordChangeService.changePassword).toHaveBeenCalledWith(
         'password123',
-        { allowUnsyncedOps: true },
+        { allowUnsyncedOps: true, skipSync: true },
       );
       expect(mockDialogRef.close).toHaveBeenCalledWith({ forceOverwrite: true });
       expect(component.isLoading()).toBe(false);
@@ -189,6 +190,25 @@ describe('DialogEnterEncryptionPasswordComponent', () => {
       expect(mockMatDialog.open).not.toHaveBeenCalled();
       expect(mockEncryptionPasswordChangeService.changePassword).not.toHaveBeenCalled();
       expect(mockDialogRef.close).not.toHaveBeenCalled();
+    });
+
+    it('stops when the user declines deleting undecryptable remote ops', async () => {
+      // A synced device passes the empty-device check, but the clean slate
+      // still deletes the remote ops it could not decrypt.
+      mockMatDialog.open.and.returnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown>);
+      mockSyncLocalStateService.confirmOverwriteOfUndecryptableRemoteOps.and.returnValue(
+        false,
+      );
+      component.passwordVal = 'some-password';
+
+      await component.forceOverwrite();
+
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
+      expect(mockEncryptionPasswordChangeService.changePassword).not.toHaveBeenCalled();
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      expect(component.isLoading()).toBe(false);
     });
   });
 });

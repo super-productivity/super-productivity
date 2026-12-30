@@ -7,10 +7,9 @@ import { Log } from '../../../core/log';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { CaptureKeyConfig } from '../../config/global-config.model';
 import { INBOX_PROJECT } from '../../project/project.const';
+import { Project } from '../../project/project.model';
 import { WorkContextType } from '../../work-context/work-context.model';
-import { DEFAULT_TASK, Task, TaskReminderOptionId } from '../task.model';
-import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
-import { isValidDBDateStr } from '../../../util/get-db-date-str';
+import { DEFAULT_TASK, TaskReminderOptionId } from '../task.model';
 import { addTaskRepeatCfgToTask } from '../../task-repeat-cfg/store/task-repeat-cfg.actions';
 import { nanoid } from 'nanoid';
 import {
@@ -18,6 +17,15 @@ import {
   parseCaptureRepeat,
   toCaptureRepeatCfg,
 } from './capture-repeat-cfg';
+import {
+  parseDueDay,
+  parseDueTime,
+  parseEstimateMinutes,
+  toDeadline,
+  toSchedule,
+  toStartTime,
+} from './capture-schedule';
+import { getDeadlineAutoPlanFields } from '../util/get-deadline-auto-plan-fields';
 import { NativeCaptureSource } from '../native-capture/native-capture-importer.service';
 
 /** Never rename: installs keep their receipts under it. */
@@ -26,7 +34,8 @@ export const AGENT_CAPTURE_RECEIPTS_KEY = 'sp-agent-capture-receipts';
 // Server limits (capture.const.ts), re-checked before a payload becomes a synced task.
 const TITLE_MAX_CHARS = 500;
 const NOTES_MAX_CHARS = 8 * 1024;
-const DUE_TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const LINK_MAX_CHARS = 2048;
+const PROJECT_MAX_CHARS = 200;
 
 /** The server has no capture routes (feature off, rollback, other server). */
 export class CaptureUnsupportedError extends Error {
@@ -46,6 +55,16 @@ export interface AgentCapture {
     /** `[hours, minutes]` on `dueDay`, in this device's time zone. */
     dueTime?: [number, number];
     repeat?: CaptureRepeat;
+    /** An http(s) URL, added as the task's one LINK attachment. */
+    link?: string;
+    /** Wanted project title; resolved against this device's projects on create. */
+    project?: string;
+    /** `YYYY-MM-DD`; a calendar day. */
+    deadlineDay?: string;
+    /** `[hours, minutes]` on `deadlineDay`, in this device's time zone. */
+    deadlineTime?: [number, number];
+    /** Whole minutes; replaces the default estimate. */
+    estimateMinutes?: number;
   } | null;
 }
 
@@ -60,6 +79,13 @@ export interface AgentCaptureRun {
   defaultRemindOption: TaskReminderOptionId;
   /** This device's logical today, `YYYY-MM-DD`: where an undated series starts. */
   todayStr: string;
+  /**
+   * Projects a capture may name, read at create time so a project deleted
+   * mid-run is never the target.
+   */
+  getTargetProjects: () => Pick<Project, 'id' | 'title'>[];
+  /** With `todayStr`: decides whether a deadline today plans the task for today. */
+  startOfNextDayDiffMs: number;
   /** Throws SyncEpochChangedError once the account, provider or password changed. */
   assertUnchanged: (context: string) => void;
 }
@@ -105,10 +131,23 @@ export const createSuperSyncCaptureSource = (
     isValid: (capture) => capture.task !== null,
     createTask: (capture) => {
       const active = currentRun('createTask');
-      deps.dispatch(
-        addInboxTaskAction(capture, active.defaultEstimate, active.defaultRemindOption),
+      const projectId = findCaptureProjectId(
+        capture.task?.project,
+        active.getTargetProjects(),
       );
-      const repeatAction = addRepeatCfgAction(capture, active);
+      deps.dispatch(
+        addCaptureTaskAction(
+          capture,
+          active.defaultEstimate,
+          active.defaultRemindOption,
+          projectId,
+          {
+            todayStr: () => active.todayStr,
+            getStartOfNextDayDiffMs: () => active.startOfNextDayDiffMs,
+          },
+        ),
+      );
+      const repeatAction = addRepeatCfgAction(capture, active, projectId);
       if (repeatAction) deps.dispatch(repeatAction);
     },
     acknowledge: async (id) => {
@@ -171,19 +210,6 @@ export const neutralizeAutoloadMedia = (notes: string): string =>
   // `!+`: dropping one `!` of `!![` would leave a working `![`.
   notes.replace(/!+\[/g, '[').replace(AUTOLOAD_TAG, '&lt;');
 
-// Years 0000-0099 pass the shape check but `new Date(y, …)` maps them to
-// 19xx; the server never seals them, so drop them like any other bad day.
-const parseDueDay = (value: unknown): string | undefined =>
-  typeof value === 'string' && isValidDBDateStr(value) && !value.startsWith('00')
-    ? value
-    : undefined;
-
-const parseDueTime = (value: unknown): [number, number] | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const m = DUE_TIME_RE.exec(value);
-  return m ? [Number(m[1]), Number(m[2])] : undefined;
-};
-
 /**
  * Optional v1 fields. An invalid day or time is dropped rather than failing
  * the capture: the task still lands, unscheduled, as on apps before them.
@@ -197,8 +223,78 @@ const toDue = (
   return dueTime ? { dueDay, dueTime } : { dueDay };
 };
 
-/** Validates an opened payload; null when it cannot become a task. */
-export const toCaptureTask = (payload: unknown): AgentCapture['task'] => {
+/**
+ * Optional v1 fields, dropped when invalid like `toDue`. A deadline is dropped
+ * from a recurring capture: a repeat config has no deadline (the server never
+ * seals that combination).
+ */
+const toDeadlineAndEstimate = (
+  p: Record<string, unknown>,
+): Pick<
+  NonNullable<AgentCapture['task']>,
+  'deadlineDay' | 'deadlineTime' | 'estimateMinutes'
+> => {
+  const estimateMinutes = parseEstimateMinutes(p.estimateMinutes);
+  const estimate = estimateMinutes ? { estimateMinutes } : {};
+  const deadlineDay = parseDueDay(p.deadlineDate);
+  if (!deadlineDay || p.repeat !== undefined) return estimate;
+  const deadlineTime = parseDueTime(p.deadlineTime);
+  return deadlineTime
+    ? { deadlineDay, deadlineTime, ...estimate }
+    : { deadlineDay, ...estimate };
+};
+
+/**
+ * Optional v1 field (Android share): only http(s), so a crafted capture can't
+ * add a `javascript:` or `file:` link.
+ */
+const parseLink = (value: unknown): string | undefined => {
+  if (typeof value !== 'string' || value.length > LINK_MAX_CHARS) return undefined;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Optional v1 field: a project title, trimmed; anything else is dropped. */
+const parseProject = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const project = value.trim();
+  const chars = [...project].length;
+  return chars > 0 && chars <= PROJECT_MAX_CHARS ? project : undefined;
+};
+
+/** Case- and locale-independent, so every device resolves a title alike. */
+const projectKey = (title: string): string => title.trim().normalize('NFC').toLowerCase();
+
+/**
+ * The one project of `projects` titled `wanted` (ignoring case and surrounding
+ * space), else the Inbox. A missing or ambiguous match keeps the capture, as
+ * on apps that predate the field; a project is never created.
+ */
+export const findCaptureProjectId = (
+  wanted: string | undefined,
+  projects: Pick<Project, 'id' | 'title'>[],
+): string => {
+  if (wanted === undefined) return INBOX_PROJECT.id;
+  const key = projectKey(wanted);
+  const matches = projects.filter((p) => projectKey(p.title) === key);
+  return matches.length === 1 ? matches[0].id : INBOX_PROJECT.id;
+};
+
+/**
+ * Validates an opened payload; null when it cannot become a task.
+ * `notesMaxChars`: the server's limit by default; a share from this device's
+ * own inbox may keep more.
+ */
+export const toCaptureTask = (
+  payload: unknown,
+  notesMaxChars: number = NOTES_MAX_CHARS,
+): AgentCapture['task'] => {
   const p = payload as Record<string, unknown> | null;
   if (!p || p.v !== 1 || typeof p.title !== 'string') return null;
   const title = p.title.trim();
@@ -208,73 +304,73 @@ export const toCaptureTask = (payload: unknown): AgentCapture['task'] => {
   // Code points, so a cut never splits a surrogate pair.
   const notes =
     typeof p.notes === 'string'
-      ? neutralizeAutoloadMedia([...p.notes].slice(0, NOTES_MAX_CHARS).join(''))
+      ? neutralizeAutoloadMedia([...p.notes].slice(0, notesMaxChars).join(''))
       : '';
+  const link = parseLink(p.link);
   const createdAt = typeof p.createdAt === 'number' ? p.createdAt : Date.now();
   const repeat = parseCaptureRepeat(p.repeat);
+  const project = parseProject(p.project);
   return {
     title,
-    ...(notes ? { notes } : {}),
+    // The link alone as notes is only there for apps that predate `link`.
+    ...(notes && notes.trim() !== link ? { notes } : {}),
     createdAt,
     ...toDue(p),
     ...(repeat ? { repeat } : {}),
+    ...(link ? { link } : {}),
+    ...(project ? { project } : {}),
+    ...toDeadlineAndEstimate(p),
   };
 };
 
 /**
- * A day alone becomes `dueDay`; with a time, `dueWithTime` in this device's
- * time zone (dueDay cleared, ARCHITECTURE-DECISIONS.md Decision #1). Resolved
- * here, before the op, so replay never depends on the replaying device.
+ * One addTask for a validated capture in the resolved project; its link and deadline
+ * ride along. When today is given, a deadline today plans the task for today.
  */
-const toSchedule = (
-  task: NonNullable<AgentCapture['task']>,
-  defaultRemindOption: TaskReminderOptionId,
-): Pick<Task, 'dueDay' | 'dueWithTime' | 'hasPlannedTime' | 'remindAt'> => {
-  if (!task.dueDay) return {};
-  if (!task.dueTime) return { dueDay: task.dueDay };
-  const [year, month, day] = task.dueDay.split('-').map(Number);
-  const dueWithTime = new Date(
-    year,
-    month - 1,
-    day,
-    task.dueTime[0],
-    task.dueTime[1],
-  ).getTime();
-  const remindAt = remindOptionToMilliseconds(dueWithTime, defaultRemindOption);
-  return {
-    dueDay: undefined,
-    dueWithTime,
-    hasPlannedTime: true,
-    ...(remindAt === undefined ? {} : { remindAt }),
-  };
-};
-
-const addInboxTaskAction = (
+export const addCaptureTaskAction = (
   capture: AgentCapture,
   defaultEstimate: number,
   defaultRemindOption: TaskReminderOptionId,
+  projectId: string,
+  today?: Parameters<typeof getDeadlineAutoPlanFields>[0],
 ): ReturnType<typeof TaskSharedActions.addTask> => {
   const task = capture.task as NonNullable<AgentCapture['task']>;
+  const deadline = toDeadline(task);
   return TaskSharedActions.addTask({
     task: {
       ...DEFAULT_TASK,
       id: capture.id,
       title: task.title,
       notes: task.notes ?? '',
-      projectId: INBOX_PROJECT.id,
+      projectId,
       created: task.createdAt,
-      timeEstimate: defaultEstimate,
-      ...toSchedule(task, defaultRemindOption),
+      timeEstimate: task.estimateMinutes ? task.estimateMinutes * 60000 : defaultEstimate,
+      ...toSchedule(task, defaultRemindOption, task.createdAt),
+      ...deadline,
+      // Inside the addTask, so the capture stays one op. LINK is fixed: an
+      // IMG attachment would load the URL as soon as the task is shown.
+      attachments: task.link
+        ? [
+            {
+              id: nanoid(),
+              type: 'LINK',
+              path: task.link,
+              title: task.title,
+              icon: 'link',
+            },
+          ]
+        : [],
     },
-    workContextId: INBOX_PROJECT.id,
+    workContextId: projectId,
     workContextType: WorkContextType.PROJECT,
     isAddToBacklog: false,
     isAddToBottom: true,
     isIgnoreShortSyntax: true,
+    ...(today && task.deadlineDay
+      ? getDeadlineAutoPlanFields(today, deadline.deadlineDay, deadline.deadlineWithTime)
+      : {}),
   });
 };
-
-const pad2 = (n: number): string => String(n).padStart(2, '0');
 
 /**
  * Makes a recurring capture's task repeatable, as the add-task bar does after
@@ -283,19 +379,20 @@ const pad2 = (n: number): string => String(n).padStart(2, '0');
 const addRepeatCfgAction = (
   capture: AgentCapture,
   run: AgentCaptureRun,
+  projectId: string,
 ): ReturnType<typeof addTaskRepeatCfgToTask> | null => {
   const task = capture.task as NonNullable<AgentCapture['task']>;
   if (!task.repeat) return null;
-  const startTime = task.dueTime
-    ? `${pad2(task.dueTime[0])}:${pad2(task.dueTime[1])}`
-    : undefined;
+  const startTime = toStartTime(task.dueTime);
   const cfg = toCaptureRepeatCfg(task.repeat, {
     title: task.title,
     notes: task.notes,
-    projectId: INBOX_PROJECT.id,
+    projectId,
     startDay: task.dueDay ?? run.todayStr,
     startTime,
-    defaultEstimate: run.defaultEstimate,
+    defaultEstimate: task.estimateMinutes
+      ? task.estimateMinutes * 60000
+      : run.defaultEstimate,
     remindOption: run.defaultRemindOption,
   });
   return addTaskRepeatCfgToTask({

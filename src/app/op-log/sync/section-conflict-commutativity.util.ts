@@ -196,6 +196,128 @@ const getSectionOrder = (operation: Operation): SectionOrder | undefined => {
   return { contextId, sectionIds: ids };
 };
 
+const getDeletedSectionId = (operation: Operation): string | undefined => {
+  if (
+    operation.actionType !== ActionType.SECTION_DELETE ||
+    operation.entityType !== 'SECTION' ||
+    operation.opType !== OpType.Delete
+  ) {
+    return undefined;
+  }
+  const id = getActionPayload(operation)?.['id'];
+  return typeof id === 'string' &&
+    operation.entityId === id &&
+    hasExactEntityIds(operation, [id])
+    ? id
+    : undefined;
+};
+
+/**
+ * A cross-section move commutes with the delete of either section it declares
+ * (#11139). A section delete only removes the section (its tasks become
+ * unsectioned) and the move's reducer skips a missing section, so both orders
+ * end with the section deleted and the task in the destination if it survives,
+ * unsectioned otherwise. The move therefore stays applicable on a device where
+ * one of its sections is already gone.
+ */
+export const isCrossSectionMoveDeclaring = (
+  operation: Operation,
+  sectionId: string,
+): boolean => {
+  const move = getSectionMove(operation);
+  return (
+    !!move &&
+    (move.sourceSectionId === sectionId || move.destinationSectionId === sectionId)
+  );
+};
+
+/** A cross-section move: the download-time reissue covers it (#11139). */
+export const isCrossSectionMove = (operation: Operation): boolean =>
+  !!getSectionMove(operation);
+
+export const isSectionDeleteAndMovePair = (
+  deleteOperation: Operation,
+  moveOperation: Operation,
+): boolean => {
+  const deletedSectionId = getDeletedSectionId(deleteOperation);
+  return (
+    !!deletedSectionId && isCrossSectionMoveDeclaring(moveOperation, deletedSectionId)
+  );
+};
+
+/**
+ * A placement or removal: it writes the `taskIds` of the sections it declares
+ * (and a removal the work context's undeclared task order), nothing else.
+ */
+export const isSectionTaskListWrite = (operation: Operation): boolean =>
+  !!getSectionPlacement(operation) || !!getSectionRemoval(operation);
+
+interface SectionListWrite {
+  taskId: string;
+  anchor: string | null;
+  /** The list the anchor is in. */
+  anchorList: string;
+  /** The lists the task is inserted into, moved in or removed from. */
+  lists: string[];
+}
+
+const sectionList = (sectionId: string): string => `section:${sectionId}`;
+
+const getSectionListWrite = (operation: Operation): SectionListWrite | undefined => {
+  const placement = getSectionPlacement(operation);
+  if (placement) {
+    const destination = sectionList(placement.destinationSectionId);
+    return {
+      taskId: placement.taskId,
+      anchor: placement.afterTaskId,
+      anchorList: destination,
+      lists: placement.sourceSectionId
+        ? [sectionList(placement.sourceSectionId), destination]
+        : [destination],
+    };
+  }
+  const removal = getSectionRemoval(operation);
+  if (!removal) return undefined;
+  const workContext = `${removal.workContextType}:${removal.workContextId}`;
+  return {
+    taskId: removal.taskId,
+    anchor: removal.workContextAfterTaskId,
+    anchorList: workContext,
+    lists: [sectionList(removal.sectionId), workContext],
+  };
+};
+
+const isAnchoredOnMovedTask = (
+  anchored: SectionListWrite,
+  other: SectionListWrite,
+): boolean =>
+  anchored.anchor === other.taskId && other.lists.includes(anchored.anchorList);
+
+/**
+ * Placements and removals of different tasks each write only their own task's
+ * membership, so membership commutes in either order. Position can depend on
+ * order; the device whose upload is rejected reissues its op from the merged
+ * state (`projectSectionReplayAgainstState`), which converges it (#10969).
+ * The reissue repositions only the rejected op's task, so an op anchored on a
+ * task the other op moves within the anchor's list keeps the stop: its task
+ * would land elsewhere on each device. An anchor in a list the other op leaves
+ * alone (a removal's work-context anchor vs a placement) stays put.
+ */
+const areSectionListWritesOfDifferentTasks = (
+  first: Operation,
+  second: Operation,
+): boolean => {
+  const a = getSectionListWrite(first);
+  const b = getSectionListWrite(second);
+  return (
+    !!a &&
+    !!b &&
+    a.taskId !== b.taskId &&
+    !isAnchoredOnMovedTask(a, b) &&
+    !isAnchoredOnMovedTask(b, a)
+  );
+};
+
 const isSectionOrderAndPlacementPair = (
   orderOperation: Operation,
   placementOperation: Operation,
@@ -242,8 +364,11 @@ export const areCommutingSectionOperations = (
   }
 
   return (
+    areSectionListWritesOfDifferentTasks(first, second) ||
     isSectionOrderAndPlacementPair(first, second) ||
-    isSectionOrderAndPlacementPair(second, first)
+    isSectionOrderAndPlacementPair(second, first) ||
+    isSectionDeleteAndMovePair(first, second) ||
+    isSectionDeleteAndMovePair(second, first)
   );
 };
 
@@ -466,6 +591,26 @@ export const projectSectionReplayAgainstState = (
             destination.id,
           ),
           position: destination.taskIds.indexOf(placement.taskId),
+        },
+      };
+    }
+
+    if (sourceSection && !destinationSection) {
+      // #11139: the destination was deleted. The original move strips the task
+      // from the source and skips the missing destination on every receiver
+      // (as since v18.4.0), which is this state; it writes no work-context
+      // order, so it needs no Project/Tag snapshot.
+      return {
+        kind: 'replay',
+        operation,
+        order: {
+          scope: getReplayScope(
+            'section-tasks',
+            sourceSection.contextType,
+            sourceSection.contextId,
+            sourceSection.id,
+          ),
+          position: 0,
         },
       };
     }

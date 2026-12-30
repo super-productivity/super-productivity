@@ -183,7 +183,7 @@ operations with stale vector clocks that immediately conflict.
   captured op's write attempt has completed (do not call it while holding the
   operation-log lock).
 
-⚠️ `local-rules/no-multi-entity-effect` (`warn`) flags this heuristically — it
+⚠️ `local-rules/no-multi-entity-effect` (`error`) flags this heuristically — it
 catches the array-literal fan-out shape (`map(() => [a(), b()])`), not every
 multi-entity dispatch (e.g. a `of(a(), b())` varargs fan-out slips past). The
 blessed pattern is a `task-shared-meta-reducers/` reducer.
@@ -254,11 +254,20 @@ added (measured 2026-09 in
    them: a child field that shadows one goes stale (review §4.2), and a new
    action that must update one should reuse the action that already maintains
    it. True multi-entity transitions that no child fact can express, such as a
-   delete cascade, still follow the atomicity rule above. One recorded
-   exception: an LWW recreate of a NOTE re-adds it to `project.noteIds` and,
+   delete cascade, still follow the atomicity rule above. Recorded
+   exceptions: an LWW recreate of a NOTE re-adds it to `project.noteIds` and,
    when pinned, `note.todayOrder` without declaring PROJECT, the inverse of
    `deleteNote`'s own undeclared write, as the TASK recreate does for
-   `project.taskIds` (#10380, decided on #10393).
+   `project.taskIds` (#10380, decided on #10393). An LWW Update of an existing
+   NOTE likewise keeps `project.noteIds` in step with its `projectId`, as the
+   local `moveNoteToOtherProject` does undeclared (#11656). An LWW Update of a
+   subtask updates the time and estimate totals stored on its parent, as every
+   local time or estimate edit of a subtask does undeclared (#12609).
+   `deleteTask` takes the task's subtasks along but declares only the task, so
+   it never conflicts with a `moveSubTask` into that task from another device.
+   The moving device writes the subtask back under its old parent when such a
+   delete arrives (`subtask-move-crossing.util.ts`, #12633). Archiving the
+   task instead is still open.
 3. **No new crossing may reach the fail-closed stop.** A PR that adds a
    multi-entity action, or changes what one declares or writes, names the path
    that resolves its conflicts with concurrent edits of every entity it
@@ -287,22 +296,36 @@ largest sync fixes between the op-log merge (2026-01-11) and 2026-09-26, 27
 everything an analysis can find keeps the fix rate high without evidence that
 users are harmed.
 
+Until 2026-12-26, data loss, a sync stop or permanent divergence that we had
+only reproduced ourselves also qualified for a fix. That kept the rate high:
+from 2026-11-12 to 2026-12-25, 98 sync fixes to the app landed, and users had
+noticed 15 to 20 of the faults (counted 2026-12). The maintainer dropped it.
+
 A sync fix lands only for one of:
 
-- **A user report** of the problem.
-- **A regression on unreleased master** (`git tag --contains <commit>` prints
-  nothing). Revert the change that introduced it first, unless the revert
-  brings back a bug that a released version has; then fix forward with the
-  narrowest change.
-- **Data loss, a sync stop, or permanent content divergence** on a path that
-  released clients or default settings take, shown by a reproduction: an E2E,
-  or a fuzz seed that fails on every replay. Order-only differences, and
-  disagreement that the next sync repairs, do not qualify.
+- **Someone noticed the fault in real use:** a user, the maintainer, or the
+  hosted server in operation. Link the report in the PR, or say who noticed it.
+- **A newer version broke it.** It worked in the release before the latest one
+  and fails in the latest one or on master. While the change that broke it is
+  unreleased (`git tag --contains <commit>` prints nothing), revert it first,
+  unless the revert brings back a bug that a released version has; then fix
+  forward with the narrowest change.
 
-Everything else found by audits, reviews, fuzzing or reading code becomes an
-issue with the reproduction and the affected path, not a PR. Among fixes that
-qualify, prefer the one that removes a special case or adds the least ongoing
-machinery, and say in the PR which category the fix meets.
+Everything else that audits, reviews, fuzzing, simulations or reading code turn
+up becomes an issue with the reproduction and the affected path, not a PR. That
+includes reproduced data loss. Label the issue `parked` and say that it waits
+until someone notices the fault, so that nobody starts on a fix.
+
+This leaves known faults in, also silent ones that users rarely report
+([severity triage](./sync-severity-triage.md), rule 4). So:
+
+- **Exceptions** are the maintainer's, one issue at a time, and the PR links the
+  decision. Ask for one only if the fault can wipe or break a whole account.
+- **Security and privacy faults** are exempt. Report vulnerabilities as
+  [SECURITY.md](../../SECURITY.md) says, not in a public issue.
+
+Among fixes that qualify, prefer the one that removes a special case or adds the
+least ongoing machinery, and say in the PR which category the fix meets.
 
 **Flow limit.** At most five sync PRs are open at a time (raised from three
 by the maintainer on 2026-09-30, #10393), so the next fix is not built on a
@@ -373,21 +396,26 @@ pin in `conflict-resolution.service.spec.ts`).
 Do **not** invent in-band sentinels (`null`, `0`, marker strings): remote
 reducers apply payload values verbatim, so released clients would persist the
 sentinel and fail typia state validation.
+A field whose model type already allows `null` (`Task.dueWithTime`,
+`Task.dueDay`) is not a sentinel case: `null` is a valid value there and
+survives the wire, so a pull clears it with `null` (CalDAV, Plainspace).
 
 ---
 
 ## Decision table — "I'm writing an effect"
 
-| Question                                                        | Answer                                                                                                    | Linter                                           |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Does it inject the actions stream?                              | Use `LOCAL_ACTIONS` (not `Actions`)                                                                       | ✅ `no-actions-in-effects` (error)               |
-| Can a selector emission be safely retried by the next emission? | Drop it with `skipDuringSyncWindow()`                                                                     | ✅ `require-hydration-guard` (error)             |
-| Is the selector emission a sparse/unrecoverable edge?           | Enter through the required initial-sync gate, capture its state, then defer it with `waitForSyncWindow()` | ✅ window guard only; initial gate is convention |
-| Does one replay-atomic transition change **>1 entity**?         | Make it a meta-reducer, not an effect                                                                     | ⚠️ `no-multi-entity-effect` (warn)               |
-| Does it dispatch in a **loop of 50+**?                          | Yield once afterward for capture ordering; it is not batching                                             | — (convention)                                   |
+| Question                                                        | Answer                                                                                                                                            | Linter                                              |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Does it inject the actions stream?                              | Use `LOCAL_ACTIONS` (not `Actions`)                                                                                                               | ✅ `no-actions-in-effects` (error)                  |
+| Can a selector emission be safely retried by the next emission? | Drop it with `skipDuringSyncWindow()`                                                                                                             | ✅ `require-hydration-guard` (error)                |
+| Is the selector emission a sparse/unrecoverable edge?           | Enter through the required initial-sync gate, capture its state, then defer it with `waitForSyncWindow()`                                         | ✅ window guard only; initial gate is convention    |
+| Does one replay-atomic transition change **>1 entity**?         | Make it a meta-reducer, not an effect                                                                                                             | ✅ `no-multi-entity-effect` (error; one shape only) |
+| Does it dispatch in a **loop**?                                 | Prefer one meta-reducer action; a loop needs no yield. If a follow-up depends on its ops, await `OperationWriteFlushService.flushPendingWrites()` | — (convention)                                      |
 
-Two of the three are mechanically enforced — you do not need to memorize them,
-only understand _why_ (the invariant at the top).
+The first, second and fourth rows are lint errors (the fourth catches only the
+array-literal fan-out shape); the third enforces only the window guard, and the
+loop row is convention. You do not need to memorize the enforced ones, only
+understand _why_ (the invariant at the top).
 
 ---
 

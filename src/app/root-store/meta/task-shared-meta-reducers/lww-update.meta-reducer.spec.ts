@@ -21,6 +21,17 @@ import { TIME_TRACKING_FEATURE_KEY } from '../../../features/time-tracking/store
 import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { SIMPLE_COUNTER_FEATURE_NAME } from '../../../features/simple-counter/store/simple-counter.reducer';
+import { EMPTY_SIMPLE_COUNTER } from '../../../features/simple-counter/simple-counter.const';
+import { TASK_REPEAT_CFG_FEATURE_NAME } from '../../../features/task-repeat-cfg/store/task-repeat-cfg.selectors';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TaskRepeatCfg,
+} from '../../../features/task-repeat-cfg/task-repeat-cfg.model';
+import { createLWWUpdateOp } from '../../../op-log/sync/lww-update-op.util';
+import {
+  localWinningFieldGroups,
+  mergedSnapshotState,
+} from '../../../op-log/sync/conflict-field-patch.util';
 import {
   SimpleCounter,
   SimpleCounterType,
@@ -1087,6 +1098,76 @@ describe('lwwUpdateMetaReducer', () => {
       expect(result.success).toBe(true);
     });
 
+    // Since #11474 the losing delete carries the whole counter. Backfilling it
+    // gave the copy streak fields the original (streaks off) never had (#11496).
+    describe('recreating from a whole counter (#11496)', () => {
+      const wholeCounter = {
+        id: 'cnt_whole',
+        title: 'Stopwatch',
+        isEnabled: true,
+        icon: null,
+        type: SimpleCounterType.StopWatch,
+        countOnDay: {},
+        isOn: false,
+        isTrackStreaks: false,
+      };
+      const recreateOp = (actionPayload: Record<string, unknown>): Operation => ({
+        id: 'op-counter-recreate',
+        actionType: '[SIMPLE_COUNTER] LWW Update' as ActionType,
+        opType: OpType.Update,
+        entityType: 'SIMPLE_COUNTER',
+        entityId: actionPayload['id'] as string,
+        payload: {
+          actionPayload,
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          recreatesEntityAfterDelete: true,
+        },
+        clientId: 'clientB',
+        vectorClock: { clientB: 2 },
+        timestamp: 1700000000000,
+        schemaVersion: 1,
+      });
+      const recreate = (
+        actionPayload: Record<string, unknown>,
+      ): { entities: Record<string, unknown> } | undefined => {
+        reducer(makeStateWithCounters(), convertOpToAction(recreateOp(actionPayload)));
+        const updated = mockReducer.calls.mostRecent().args[0] as Record<
+          string,
+          { entities: Record<string, unknown> } | undefined
+        >;
+        return updated[SIMPLE_COUNTER_FEATURE_NAME];
+      };
+
+      it('adds it as it is, without fields the original lacks', () => {
+        const counterState = recreate(wholeCounter);
+        const counter = counterState?.entities['cnt_whole'] as Record<string, unknown>;
+        const withoutModified = { ...counter };
+        delete withoutModified['modified'];
+        expect(withoutModified).toEqual(wholeCounter);
+        expect(appDataValidators.simpleCounter(counterState as never).success).toBe(true);
+      });
+
+      it('backfills a counter whose non-nullable whole-entity key is null', () => {
+        const nulled = { ...wholeCounter, id: 'cnt_null', title: null, type: null };
+        const counterState = recreate(nulled);
+        const counter = counterState?.entities['cnt_null'] as SimpleCounter;
+        expect(counter.type).toBe(EMPTY_SIMPLE_COUNTER.type);
+        expect(counter.title).toBe(EMPTY_SIMPLE_COUNTER.title);
+        expect(appDataValidators.simpleCounter(counterState as never).success).toBe(true);
+      });
+
+      it('still backfills a counter that lacks a whole-entity key', () => {
+        const partial: Record<string, unknown> = { ...wholeCounter, id: 'cnt_part' };
+        delete partial['isOn'];
+        const counterState = recreate(partial);
+        const counter = counterState?.entities['cnt_part'] as SimpleCounter;
+        expect(counter.isOn).toBe(false);
+        expect(counter.streakMode).toBe(EMPTY_SIMPLE_COUNTER.streakMode);
+        expect(appDataValidators.simpleCounter(counterState as never).success).toBe(true);
+      });
+    });
+
     // A local-win conflict resolution ships the whole habit as a 'replace'
     // snapshot. The action envelope's `type` shadows SimpleCounter.type, so a
     // plain setOne on the receiver dropped it; typia then failed and repair
@@ -1282,6 +1363,118 @@ describe('lwwUpdateMetaReducer', () => {
         expect(counter.type).toBe(SimpleCounterType.StopWatch);
         expect(appDataValidators.simpleCounter(counterState as never).success).toBe(true);
       });
+    });
+  });
+
+  // #10958: a repeat-config crossing re-sends ONE merged replace snapshot. This
+  // reducer path for TASK_REPEAT_CFG is the one v19.1.0 and v19.2.0 run (no
+  // RECREATE_FALLBACK entry there or here), so these are released receivers.
+  describe('[TASK_REPEAT_CFG] merged snapshot on a receiver (#10958)', () => {
+    const base: TaskRepeatCfg = {
+      ...DEFAULT_TASK_REPEAT_CFG,
+      id: 'cfg-1',
+      title: 'Daily',
+      skipOverdue: false,
+      lastTaskCreation: 1000,
+      lastTaskCreationDay: '2026-06-15',
+    };
+    const cfgEdit = (
+      id: string,
+      clientId: string,
+      timestamp: number,
+      changes: Partial<TaskRepeatCfg>,
+    ): Operation => ({
+      id,
+      actionType: '[TaskRepeatCfg] Update TaskRepeatCfg' as ActionType,
+      opType: OpType.Update,
+      entityType: 'TASK_REPEAT_CFG',
+      entityId: 'cfg-1',
+      payload: { taskRepeatCfg: { id: 'cfg-1', changes } },
+      clientId,
+      vectorClock: { [clientId]: 2 },
+      timestamp,
+      schemaVersion: 1,
+    });
+    // Device B resolves: its pending generation against A's skipOverdue edit.
+    const sides = {
+      localOps: [
+        cfgEdit('gen', 'B', 2000, {
+          lastTaskCreation: 2000,
+          lastTaskCreationDay: '2026-06-16',
+        }),
+      ],
+      remoteOps: [cfgEdit('skip', 'A', 1000, { skipOverdue: true })],
+      payloadKey: 'taskRepeatCfg',
+      entityId: 'cfg-1',
+    };
+    const groups = localWinningFieldGroups(sides);
+    const resolverState = {
+      ...base,
+      lastTaskCreation: 2000,
+      lastTaskCreationDay: '2026-06-16',
+    };
+    const overTheWire = (op: Operation): Operation => JSON.parse(JSON.stringify(op));
+    const rowOf = (
+      payload: Record<string, unknown>,
+      mode: 'replace' | 'patch',
+    ): Operation =>
+      overTheWire(
+        createLWWUpdateOp(
+          'TASK_REPEAT_CFG',
+          'cfg-1',
+          payload,
+          'B',
+          { A: 2, B: 3 },
+          2000,
+          mode,
+        ),
+      );
+    const applyToReceiver = (
+      op: Operation,
+      entities: Record<string, TaskRepeatCfg>,
+    ): { ids: string[]; entities: Record<string, TaskRepeatCfg> } => {
+      reducer(
+        {
+          [TASK_REPEAT_CFG_FEATURE_NAME]: { ids: Object.keys(entities), entities },
+        } as unknown as Partial<RootState>,
+        convertOpToAction(op),
+      );
+      const updated = mockReducer.calls.mostRecent().args[0] as Record<string, unknown>;
+      return updated[TASK_REPEAT_CFG_FEATURE_NAME] as {
+        ids: string[];
+        entities: Record<string, TaskRepeatCfg>;
+      };
+    };
+    const snapshot = (): Operation =>
+      rowOf(mergedSnapshotState(resolverState, sides, groups)!, 'replace');
+
+    it('replaces a receiver config with both edits', () => {
+      const cfgState = applyToReceiver(snapshot(), {
+        [base.id]: { ...base, skipOverdue: true },
+      });
+      const cfg = cfgState.entities['cfg-1'];
+      expect(cfg.skipOverdue).toBe(true);
+      expect(cfg.lastTaskCreationDay).toBe('2026-06-16');
+      expect(cfg.title).toBe('Daily');
+      expect(appDataValidators.taskRepeatCfg(cfgState as never).success).toBe(true);
+    });
+
+    // A receiver that applied a concurrent `deleteTaskRepeatCfg` (or never
+    // had the config) and loses to the snapshot adds it raw: it is whole.
+    it('recreates a valid config on a receiver without it', () => {
+      const cfgState = applyToReceiver(snapshot(), {});
+      const cfg = cfgState.entities['cfg-1'];
+      expect(cfg.skipOverdue).toBe(true);
+      expect(cfg.lastTaskCreationDay).toBe('2026-06-16');
+      expect(cfg.repeatCycle).toBe(base.repeatCycle);
+      expect(appDataValidators.taskRepeatCfg(cfgState as never).success).toBe(true);
+    });
+
+    // Why not a patch row: the same receiver adds a partial patch raw too.
+    it('would add a partial patch row as an invalid config', () => {
+      const cfgState = applyToReceiver(rowOf(groups[0].changes, 'patch'), {});
+      expect(cfgState.entities['cfg-1'].title).toBeUndefined();
+      expect(appDataValidators.taskRepeatCfg(cfgState as never).success).toBe(false);
     });
   });
 
@@ -1743,14 +1936,19 @@ describe('lwwUpdateMetaReducer', () => {
       expect(result[NOTE_FEATURE_NAME]!.todayOrder).toEqual([NOTE_ID]);
     });
 
-    it('leaves project noteIds alone when the note still exists', () => {
+    // An existing note's project list follows its projectId (#11656); an edit
+    // that keeps the project must not duplicate or reorder it.
+    it('leaves project noteIds alone when the note still exists in its project', () => {
       const result = run(
-        createStateWithNotes([createNote()], [], []),
+        createStateWithNotes([createNote()], [NOTE_ID, OTHER_NOTE_ID], []),
         lwwNote(createNote({ content: 'Edited' })),
       );
 
       expect(result[NOTE_FEATURE_NAME]!.entities[NOTE_ID]!.content).toBe('Edited');
-      expect(result[PROJECT_FEATURE_NAME]!.entities[PROJECT_ID]!.noteIds).toEqual([]);
+      expect(result[PROJECT_FEATURE_NAME]!.entities[PROJECT_ID]!.noteIds).toEqual([
+        NOTE_ID,
+        OTHER_NOTE_ID,
+      ]);
       expect(result[NOTE_FEATURE_NAME]!.todayOrder).toEqual([]);
     });
   });
@@ -1847,6 +2045,118 @@ describe('lwwUpdateMetaReducer', () => {
       reducer(stateWith([other, createNote()], [OTHER_NOTE_ID]), action);
       const once = mockReducer.calls.mostRecent().args[0] as Partial<RootState>;
       expect(todayOrderAfter(once, action)).toEqual([NOTE_ID, OTHER_NOTE_ID]);
+    });
+  });
+
+  describe('[NOTE] LWW Update of an existing note keeps its project in step (#11656)', () => {
+    const NOTE_ID = 'note1';
+    const note = (projectId: string | null): Note => ({
+      id: NOTE_ID,
+      content: 'Note content',
+      projectId,
+      isPinnedToToday: false,
+      created: 100,
+      modified: 100,
+    });
+    // The note lives in the Inbox; PROJECT_ID exists and lists nothing.
+    const stateInInbox = (): Partial<RootState> => {
+      const base = createMockState();
+      const projects = base[PROJECT_FEATURE_NAME]!;
+      return {
+        ...base,
+        [PROJECT_FEATURE_NAME]: {
+          ...projects,
+          entities: {
+            ...projects.entities,
+            [INBOX_PROJECT.id]: createMockProject({
+              id: INBOX_PROJECT.id,
+              noteIds: ['other', NOTE_ID],
+            }),
+          },
+        },
+        [NOTE_FEATURE_NAME]: {
+          ids: [NOTE_ID],
+          entities: { [NOTE_ID]: note(INBOX_PROJECT.id) },
+          todayOrder: [],
+        },
+      } as Partial<RootState>;
+    };
+    const lwwNote = (winner: Note): Action =>
+      ({
+        type: '[NOTE] LWW Update',
+        ...winner,
+        meta: {
+          isPersistent: true,
+          entityType: 'NOTE',
+          entityId: winner.id,
+          isRemote: true,
+          lwwUpdateMode: 'replace',
+        },
+      }) as unknown as Action;
+    const after = (
+      action: Action,
+      state = stateInInbox(),
+    ): { projectId: string | null; noteIds: Record<string, string[]> } => {
+      reducer(state, action);
+      const next = mockReducer.calls.mostRecent().args[0] as RootState;
+      return {
+        projectId: next[NOTE_FEATURE_NAME].entities[NOTE_ID]!.projectId,
+        noteIds: {
+          inbox: next[PROJECT_FEATURE_NAME].entities[INBOX_PROJECT.id]!.noteIds,
+          project: next[PROJECT_FEATURE_NAME].entities[PROJECT_ID]!.noteIds,
+        },
+      };
+    };
+
+    it('moves the note between project lists when the winner changes its project', () => {
+      expect(after(lwwNote(note(PROJECT_ID)))).toEqual({
+        projectId: PROJECT_ID,
+        noteIds: { inbox: ['other'], project: [NOTE_ID] },
+      });
+    });
+
+    it('sends a note whose winner names a deleted project to the Inbox', () => {
+      expect(after(lwwNote(note('deleted-project')))).toEqual({
+        projectId: INBOX_PROJECT.id,
+        noteIds: { inbox: ['other', NOTE_ID], project: [] },
+      });
+    });
+
+    it('takes a note whose winner has no project out of every project list', () => {
+      expect(after(lwwNote(note(null)))).toEqual({
+        projectId: null,
+        noteIds: { inbox: ['other'], project: [] },
+      });
+    });
+
+    // A patch without projectId keeps the note's own project, so a device whose
+    // lists had drifted from it is brought back in line.
+    it('lists a note in its own project when a patch leaves the project as is', () => {
+      const drifted = stateInInbox();
+      const notes = drifted[NOTE_FEATURE_NAME]!;
+      const patch = {
+        type: '[NOTE] LWW Update',
+        id: NOTE_ID,
+        content: 'Edited',
+        meta: {
+          isPersistent: true,
+          entityType: 'NOTE',
+          entityId: NOTE_ID,
+          isRemote: true,
+        },
+      } as unknown as Action;
+      expect(
+        after(patch, {
+          ...drifted,
+          [NOTE_FEATURE_NAME]: {
+            ...notes,
+            entities: { [NOTE_ID]: note(PROJECT_ID) },
+          },
+        } as Partial<RootState>),
+      ).toEqual({
+        projectId: PROJECT_ID,
+        noteIds: { inbox: ['other'], project: [NOTE_ID] },
+      });
     });
   });
 
@@ -4603,6 +4913,242 @@ describe('lwwUpdateMetaReducer', () => {
 
       // Order should be preserved after removal
       expect(parentA.subTaskIds).toEqual(['first', 'last']);
+    });
+  });
+
+  describe('parent totals on a subtask row (#12609)', () => {
+    const PARENT = 'parent-a';
+    const OTHER_PARENT = 'parent-b';
+    const SUB = 'subtask-1';
+    const SIBLING = 'subtask-2';
+    const DAY = '2026-12-01';
+
+    const createState = (): Partial<RootState> => ({
+      ...createMockState(),
+      [TASK_FEATURE_NAME]: {
+        ...createMockState()[TASK_FEATURE_NAME]!,
+        ids: [PARENT, OTHER_PARENT, SUB, SIBLING],
+        entities: {
+          [PARENT]: createMockTask({
+            id: PARENT,
+            parentId: undefined,
+            subTaskIds: [SUB, SIBLING],
+            timeSpent: 300,
+            timeSpentOnDay: { [DAY]: 300 },
+            // Set before the time was tracked, which leaves an estimate alone.
+            timeEstimate: 2000,
+          }),
+          [OTHER_PARENT]: createMockTask({ id: OTHER_PARENT, parentId: undefined }),
+          [SUB]: createMockTask({
+            id: SUB,
+            parentId: PARENT,
+            timeSpent: 200,
+            timeSpentOnDay: { [DAY]: 200 },
+            timeEstimate: 1000,
+          }),
+          [SIBLING]: createMockTask({
+            id: SIBLING,
+            parentId: PARENT,
+            timeSpent: 100,
+            timeSpentOnDay: { [DAY]: 100 },
+            timeEstimate: 1000,
+          }),
+        },
+      },
+    });
+
+    const applyRow = (
+      changes: Partial<Task>,
+      lwwUpdateMode: 'patch' | 'replace',
+      state = createState(),
+    ): Record<string, Task> => {
+      const base =
+        lwwUpdateMode === 'replace'
+          ? createState()[TASK_FEATURE_NAME]!.entities[SUB]
+          : {};
+      reducer(state, {
+        type: '[TASK] LWW Update',
+        ...base,
+        ...changes,
+        id: SUB,
+        meta: {
+          isPersistent: true,
+          entityType: 'TASK',
+          entityId: SUB,
+          lwwUpdateMode,
+        },
+      } as Action);
+      const updated = mockReducer.calls.mostRecent().args[0] as RootState;
+      return updated[TASK_FEATURE_NAME].entities as Record<string, Task>;
+    };
+
+    it('should add the time of a replacement to its siblings and keep the estimate', () => {
+      const tasks = applyRow(
+        { timeSpent: 700, timeSpentOnDay: { [DAY]: 200, ['2026-12-02']: 500 } },
+        'replace',
+      );
+
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 300, ['2026-12-02']: 500 });
+      expect(tasks[PARENT].timeSpent).toBe(800);
+      expect(tasks[PARENT].timeEstimate).toBe(2000);
+    });
+
+    it('should count only the sibling in the estimate when a patch completes it', () => {
+      const tasks = applyRow({ isDone: true }, 'patch');
+
+      expect(tasks[PARENT].timeEstimate).toBe(900);
+      expect(tasks[PARENT].timeSpent).toBe(300);
+    });
+
+    it('should recalculate the estimate when a patch changes the one of a subtask', () => {
+      const tasks = applyRow({ timeEstimate: 5000 }, 'patch');
+
+      expect(tasks[PARENT].timeEstimate).toBe(5700);
+    });
+
+    it('should not touch the parent when a patch changes neither', () => {
+      const state = createState();
+      const before = state[TASK_FEATURE_NAME]!.entities[PARENT];
+
+      expect(applyRow({ title: 'New' }, 'patch', state)[PARENT]).toBe(before as Task);
+    });
+
+    it('should count a subtask that the row recreates', () => {
+      const state = createState();
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const parent = {
+        ...(taskState.entities[PARENT] as Task),
+        subTaskIds: [SIBLING],
+        timeSpent: 100,
+        timeSpentOnDay: { [DAY]: 100 },
+        timeEstimate: 900,
+      };
+      const withoutSub: Partial<RootState> = {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          ids: [PARENT, SIBLING],
+          entities: { [PARENT]: parent, [SIBLING]: taskState.entities[SIBLING] },
+        },
+      };
+
+      const tasks = applyRow({}, 'replace', withoutSub);
+
+      expect(tasks[PARENT].subTaskIds).toContain(SUB);
+      expect(tasks[PARENT].timeSpent).toBe(300);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 300 });
+      expect(tasks[PARENT].timeEstimate).toBe(1700);
+    });
+
+    const withParentTime = (id: string, timeSpent: number): Partial<RootState> => {
+      const state = createState();
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const parent = {
+        ...(taskState.entities[id] as Task),
+        timeSpent,
+        timeSpentOnDay: { [DAY]: timeSpent },
+      };
+      return {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          entities: { ...taskState.entities, [id]: parent },
+        },
+      };
+    };
+
+    it('should keep the time tracked on the parent itself', () => {
+      const tasks = applyRow(
+        { timeSpent: 700, timeSpentOnDay: { [DAY]: 700 } },
+        'replace',
+        withParentTime(PARENT, 5300),
+      );
+
+      expect(tasks[PARENT].timeSpent).toBe(5300);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 5300 });
+    });
+
+    it("should not count a row twice when the parent's own row arrived first", () => {
+      const tasks = applyRow(
+        { timeSpent: 700, timeSpentOnDay: { [DAY]: 700 } },
+        'replace',
+        withParentTime(PARENT, 800),
+      );
+
+      expect(tasks[PARENT].timeSpent).toBe(800);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 800 });
+    });
+
+    it('should keep the time tracked on the new parent when the row moves the subtask', () => {
+      const tasks = applyRow(
+        { parentId: OTHER_PARENT },
+        'replace',
+        withParentTime(OTHER_PARENT, 5000),
+      );
+
+      expect(tasks[OTHER_PARENT].timeSpent).toBe(5000);
+      expect(tasks[OTHER_PARENT].timeEstimate).toBe(800);
+      expect(tasks[PARENT].timeSpent).toBe(100);
+    });
+
+    it('should repair a total that is below the time of the subtasks', () => {
+      const tasks = applyRow({}, 'replace', withParentTime(PARENT, 50));
+
+      expect(tasks[PARENT].timeSpent).toBe(300);
+    });
+
+    it('should not count a subtask twice when the row brings the last one back', () => {
+      const state = withParentTime(OTHER_PARENT, 4200);
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const entities = { ...taskState.entities };
+      delete entities[SUB];
+
+      const tasks = applyRow({ parentId: OTHER_PARENT }, 'replace', {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          ids: [PARENT, OTHER_PARENT, SIBLING],
+          entities,
+        },
+      });
+
+      expect(tasks[OTHER_PARENT].subTaskIds).toEqual([SUB]);
+      expect(tasks[OTHER_PARENT].timeSpent).toBe(4200);
+    });
+
+    it('should drop a subtask that the row makes a main task', () => {
+      const tasks = applyRow({ parentId: undefined }, 'replace');
+
+      expect(tasks[SUB].parentId).toBeUndefined();
+      expect(tasks[PARENT].timeSpent).toBe(100);
+      expect(tasks[PARENT].timeEstimate).toBe(900);
+    });
+
+    it('should apply the row when its parent no longer exists', () => {
+      const tasks = applyRow({ parentId: 'deleted-parent', title: 'Moved' }, 'replace');
+
+      expect(tasks[SUB].title).toBe('Moved');
+      expect(tasks['deleted-parent']).toBeUndefined();
+      expect(tasks[PARENT].timeSpent).toBe(100);
+    });
+
+    it('should recalculate both parents when the row moves the subtask', () => {
+      const tasks = applyRow({ parentId: OTHER_PARENT }, 'replace');
+
+      expect(tasks[PARENT]).toEqual(
+        jasmine.objectContaining({
+          timeSpent: 100,
+          timeSpentOnDay: { [DAY]: 100 },
+          timeEstimate: 900,
+        }),
+      );
+      expect(tasks[OTHER_PARENT]).toEqual(
+        jasmine.objectContaining({
+          timeSpent: 200,
+          timeSpentOnDay: { [DAY]: 200 },
+          timeEstimate: 800,
+        }),
+      );
     });
   });
 

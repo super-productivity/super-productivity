@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { createMissingTags } from '../../utils/view-helpers';
 
 /**
  * Regression for #7498 (Kanban path): the default Kanban DONE column used to
@@ -15,26 +16,14 @@ test.describe('Boards #7498 — Kanban', () => {
   }) => {
     await workViewPage.waitForTaskList();
 
-    await page.goto('/#/boards');
+    await page.goto('/#/boards/KANBAN_DEFAULT');
     await page.waitForLoadState('networkidle');
     await expect(page.locator('boards')).toBeVisible({ timeout: 10000 });
 
-    // Switch to the Kanban Default board.
-    const kanbanTab = page
-      .locator('mat-tab-group [role="tab"]')
-      .filter({ hasText: /kanban/i })
-      .first();
-    await kanbanTab.waitFor({ state: 'visible', timeout: 10000 });
-    await kanbanTab.click();
-
     // On a fresh profile the Kanban panels reference KANBAN_IN_PROGRESS which
-    // doesn't exist yet — the board renders a "Create Tag" prompt instead of
-    // the columns. Match the singular Kanban label exactly so we don't also
-    // pick up the Eisenhower tab's "Create Tags" button when both tab bodies
-    // are momentarily in the DOM during the mat-tab transition.
-    const createTagBtn = page.getByRole('button', { name: 'Create Tag', exact: true });
-    await createTagBtn.waitFor({ state: 'visible', timeout: 10000 });
-    await createTagBtn.click();
+    // doesn't exist yet — the board shows a "Create Tag" prompt above the
+    // columns, and the In Progress column takes no new tasks until it exists.
+    await createMissingTags(page);
 
     const inProgressPanel = page
       .locator('board-panel')
@@ -42,9 +31,12 @@ test.describe('Boards #7498 — Kanban', () => {
       .first();
     await expect(inProgressPanel).toBeVisible({ timeout: 10000 });
 
-    // Add a task via the IN_PROGRESS panel's inline-add bar — its
+    // Add a task via the IN_PROGRESS panel's header "+" — its
     // `additionalTaskFields` auto-tags the task with IN_PROGRESS_TAG.
-    await inProgressPanel.locator('add-task-inline button').first().click();
+    await inProgressPanel
+      .locator('header')
+      .getByRole('button', { name: /^Add task to / })
+      .click();
 
     const taskName = `${testPrefix}repro7498-kanban`;
     const inlineInput = inProgressPanel.locator('add-task-bar .main-input').first();
@@ -65,7 +57,7 @@ test.describe('Boards #7498 — Kanban', () => {
     // retries until the state settles after the toggle animation.
     const donePanel = page
       .locator('board-panel')
-      .filter({ has: page.locator('header .title', { hasText: /^done$/i }) })
+      .filter({ has: page.locator('header .title', { hasText: /^\s*done\s*$/i }) })
       .first();
     await expect(
       donePanel.locator('planner-task').filter({ hasText: taskName }).first(),

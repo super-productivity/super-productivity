@@ -1,3 +1,4 @@
+import { For } from 'solid-js';
 import { Condition, ConditionType } from '../../types';
 
 interface ConditionInputProps {
@@ -16,20 +17,18 @@ export function ConditionInput(props: ConditionInputProps) {
   ];
 
   return (
-    <div class="grid" style={{ 'margin-bottom': '0.5rem' }}>
-      <div>
+    <div class="row">
+      <div class="grow">
         <select
           value={props.condition.type}
           onChange={(e) =>
             props.onChange({ ...props.condition, type: e.currentTarget.value as ConditionType })
           }
         >
-          {types.map((t) => (
-            <option value={t}>{t}</option>
-          ))}
+          <For each={types}>{(t) => <option value={t}>{t}</option>}</For>
         </select>
       </div>
-      <div>
+      <div class="grow">
         <input
           type="text"
           value={props.condition.value}
@@ -37,16 +36,16 @@ export function ConditionInput(props: ConditionInputProps) {
           placeholder="Value"
         />
       </div>
-      <div style={{ width: 'auto', flex: '0' }}>
-        <button
-          class="secondary outline"
-          onClick={props.onRemove}
-          style={{ width: 'auto' }}
-          title="Remove Condition"
-        >
-          ✕
-        </button>
-      </div>
+      <button
+        class="btn-icon"
+        onClick={props.onRemove}
+        title="Remove Condition"
+        aria-label="Remove Condition"
+      >
+        <span class="material-icons" aria-hidden="true">
+          close
+        </span>
+      </button>
     </div>
   );
 }

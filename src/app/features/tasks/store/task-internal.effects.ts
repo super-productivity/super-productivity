@@ -10,12 +10,13 @@ import {
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { select, Store } from '@ngrx/store';
 import { filter, map, mergeMap, withLatestFrom } from 'rxjs/operators';
-import { selectTaskFeatureState } from './task.selectors';
+import { mapSubTasksToTask, selectTaskFeatureState } from './task.selectors';
 import {
   selectConfigFeatureState,
   selectTasksConfig,
 } from '../../config/store/global-config.reducer';
 import { Task, TaskState } from '../task.model';
+import { isCompletedTask } from '../util/is-wont-do-task';
 import { EMPTY, of } from 'rxjs';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
@@ -24,8 +25,11 @@ import {
   moveProjectTaskToBacklogListAuto,
 } from '../../project/store/project.actions';
 import { DateService } from '../../../core/date/date.service';
+import { markAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { filterOutTodayTag } from '../../../root-store/meta/task-shared-meta-reducers/task-shared-helpers';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
+import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
+import { getEndOfTodayTime, isLaterTodayEntryUpcoming } from '../util/later-today-window';
 
 @Injectable()
 export class TaskInternalEffects {
@@ -54,10 +58,14 @@ export class TaskInternalEffects {
           return false;
         }
         const parent = state.entities[task.parentId] as Task;
-        const undoneSubTasks = parent.subTaskIds.filter(
-          (id) => !(state.entities[id] as Task).isDone,
-        );
-        return undoneSubTasks.length === 0;
+        // Marking a done parent done again would only stamp a new `doneOn`,
+        // which turns a won't-do parent into a completed one.
+        if (parent.isDone) {
+          return false;
+        }
+        const subTasks = parent.subTaskIds.map((id) => state.entities[id] as Task);
+        // A parent whose subtasks were all finished as won't do wasn't completed.
+        return subTasks.every((t) => t.isDone) && subTasks.some(isCompletedTask);
       }),
       map(([action, miscCfg, state]) =>
         TaskSharedActions.updateTask({
@@ -80,19 +88,22 @@ export class TaskInternalEffects {
           (action.task.parentId || (action.type === addSubTask.type && action.parentId)
             ? cfg.timeTracking.defaultEstimateSubTasks
             : cfg.timeTracking.defaultEstimate) || 0,
-        task: action.task,
+        action,
       })),
       filter(({ timeEstimate }) => timeEstimate > 0),
-      map(({ task, timeEstimate }) =>
-        TaskSharedActions.updateTask({
+      map(({ action, timeEstimate }) => {
+        const update = TaskSharedActions.updateTask({
           task: {
-            id: task.id,
+            id: action.task.id,
             changes: {
               timeEstimate,
             },
           },
-        }),
-      ),
+        });
+        // Time blocking decides on `addTask` whether a new task gets an event. It
+        // ignores `addSubTask`, so a timed subtask gets its event from this update.
+        return action.type === addSubTask.type ? update : markAutomaticAction(update);
+      }),
     ),
   );
 
@@ -234,6 +245,7 @@ export class TaskInternalEffects {
         TaskSharedActions.updateTask,
         TaskSharedActions.deleteTask,
         TaskSharedActions.moveToArchive,
+        TaskSharedActions.batchUpdateForProject,
 
         moveProjectTaskToBacklogList.type,
         moveProjectTaskToBacklogListAuto.type,
@@ -257,7 +269,7 @@ export class TaskInternalEffects {
           case toggleStart.type: {
             nextId = state.currentTaskId
               ? null
-              : this._findNextTask(state, todaysTaskIds);
+              : this._findNextTaskNowFirst(state, todaysTaskIds);
             break;
           }
 
@@ -270,9 +282,32 @@ export class TaskInternalEffects {
             nextId =
               isDone && isCurrent
                 ? isAutoStartNextTask
-                  ? this._findNextTask(state, todaysTaskIds, oldId as string)
+                  ? this._findNextTaskNowFirst(state, todaysTaskIds, oldId as string)
                   : null
                 : 'NO_UPDATE';
+            break;
+          }
+
+          case TaskSharedActions.batchUpdateForProject.type: {
+            const { operations } = action as ReturnType<
+              typeof TaskSharedActions.batchUpdateForProject
+            >;
+            const isCompletingCurrent = operations.some(
+              (op) =>
+                op.type === 'update' && op.taskId === currentId && op.updates.isDone,
+            );
+            if (!currentId) {
+              nextId = 'NO_UPDATE';
+            } else if (!state.entities[currentId]) {
+              // the batch deleted the tracked task
+              nextId = null;
+            } else if (isCompletingCurrent && state.entities[currentId].isDone) {
+              nextId = isAutoStartNextTask
+                ? this._findNextTaskNowFirst(state, todaysTaskIds, currentId)
+                : null;
+            } else {
+              nextId = 'NO_UPDATE';
+            }
             break;
           }
 
@@ -310,6 +345,42 @@ export class TaskInternalEffects {
     ),
   );
 
+  /**
+   * Today shows upcoming appointments in "Later Today", below the main list,
+   * but they keep their place in `taskIds`. Only fall back to one of them when
+   * nothing else is left to track. One tagged "In Progress" stays a candidate.
+   */
+  private _findNextTaskNowFirst(
+    state: TaskState,
+    todaysTaskIds: string[],
+    oldCurrentId?: string,
+  ): string | null {
+    if (this._workContextSession.activeWorkContextId !== TODAY_TAG.id) {
+      return this._findNextTask(state, todaysTaskIds, oldCurrentId);
+    }
+    const now = Date.now();
+    const endOfTodayTime = getEndOfTodayTime(
+      this._dateService.todayStr(),
+      this._dateService.getStartOfNextDayDiffMs(),
+    );
+    const isInProgress = (task: Task): boolean =>
+      !task.isDone && task.tagIds.includes(IN_PROGRESS_TAG.id);
+    const nowTaskIds = todaysTaskIds.filter((id) => {
+      const task = mapSubTasksToTask(state.entities[id] ?? null, state);
+      return (
+        !task ||
+        id === oldCurrentId ||
+        isInProgress(task) ||
+        task.subTasks.some(isInProgress) ||
+        !isLaterTodayEntryUpcoming(task, now, endOfTodayTime)
+      );
+    });
+    return (
+      this._findNextTask(state, nowTaskIds, oldCurrentId) ??
+      this._findNextTask(state, todaysTaskIds, oldCurrentId)
+    );
+  }
+
   private _findNextTask(
     state: TaskState,
     todaysTaskIds: string[],
@@ -318,8 +389,9 @@ export class TaskInternalEffects {
     let nextId: string | null = null;
     const { entities } = state;
 
+    // A parent can list a subtask that a later part of a plugin batch creates
     const filterUndoneNotCurrent = (id: string): boolean =>
-      !(entities[id] as Task).isDone && id !== oldCurrentId;
+      !!entities[id] && !entities[id].isDone && id !== oldCurrentId;
     const flattenToSelectable = (arr: string[]): string[] =>
       arr.reduce((acc: string[], next: string) => {
         return (entities[next] as Task).subTaskIds.length > 0
@@ -331,7 +403,7 @@ export class TaskInternalEffects {
       const oldCurTask = entities[oldCurrentId];
       if (oldCurTask && oldCurTask.parentId) {
         (entities[oldCurTask.parentId] as Task).subTaskIds.some((id) => {
-          return id !== oldCurrentId && !(entities[id] as Task).isDone
+          return filterUndoneNotCurrent(id)
             ? (nextId = id) && true // assign !!!
             : false;
         });
@@ -359,9 +431,24 @@ export class TaskInternalEffects {
       if (isLastSelectable) {
         nextId = state.lastCurrentTaskId;
       } else {
-        const selectable =
-          flattenToSelectable(todaysTaskIds).find(filterUndoneNotCurrent);
-        nextId = Array.isArray(selectable) ? selectable[0] : selectable;
+        const selectableIds = flattenToSelectable(todaysTaskIds);
+        const isInProgress = (id: string): boolean => {
+          const task = entities[id];
+          if (!task) {
+            return false;
+          }
+          if (task.tagIds?.includes(IN_PROGRESS_TAG.id)) {
+            return true;
+          }
+          const parent = task.parentId ? entities[task.parentId] : undefined;
+          return (
+            !!parent && !parent.isDone && !!parent.tagIds?.includes(IN_PROGRESS_TAG.id)
+          );
+        };
+        nextId =
+          selectableIds.find((id) => filterUndoneNotCurrent(id) && isInProgress(id)) ??
+          selectableIds.find(filterUndoneNotCurrent) ??
+          null;
       }
     }
 

@@ -1,6 +1,6 @@
 # Agent task capture
 
-Oct 11, 2026 · status: decided, nothing built · rev. 3; rev. 2 after an adversarial
+Oct 11, 2026 · status: M1+M2 shipped in #10759 (scheduling: #10829, #10899; project targeting: #11280; deadlines & estimates: #11593); M3 shipped in [#10759](https://github.com/super-productivity/super-productivity/pull/10759), extended in [#10785](https://github.com/super-productivity/super-productivity/pull/10785) (ChatGPT OAuth and token setup for more clients); M4 open (directory prep & privacy-policy text landed in `1df35f78b3`, see `2026-10-26-assistant-connector-directories.md`, verified 2026-12-15 against `63f778da81`; legal review of the privacy section and a redeploy remain) · rev. 3; rev. 2 after an adversarial
 review and a Codex review
 
 Let any AI agent add a task to Super Productivity: Claude (web, desktop,
@@ -56,7 +56,8 @@ bump.
 ## Tool contract
 
 `create_task(title, notes?)`: `title` 1–500 characters after trimming,
-`notes` up to 8 KiB UTF-8, `additionalProperties: false`. Always the Inbox;
+`notes` up to 8 KiB UTF-8, `additionalProperties: false`. The Inbox unless
+`project` names one (added Oct 29, below);
 `#tag`, `+project` and dates stay literal (`isIgnoreShortSyntax: true`).
 Annotations `readOnlyHint: false`, `destructiveHint: false`.
 
@@ -81,8 +82,36 @@ the existing effects pick the first occurrence. An invalid `repeat` is
 dropped, leaving a one-off task. The tool stays write-only: its only answer
 is "Saved", so no task or setting data reaches the assistant.
 
-The local `create_task` of #10251 keeps `title` and `notes` only for now;
-the same optional fields there are a follow-up issue (#10833).
+The local `create_task` of #10251 takes the same optional fields with the
+same validation (#10833); invalid input is rejected, not dropped, and a timed
+one-off is likewise scheduled in its one `addTask`.
+
+Added Oct 29 2026: optional `project`, the title of an existing project (1–200
+characters after trimming). It travels as an optional v1 field like the
+schedule, so released apps ignore it and use the Inbox. The importing device
+reads its projects when it creates the task, not when it claims, and files
+the task (and its repeat config) into the one whose title matches ignoring
+case and surrounding space, still in the one `addTask`. Only unarchived,
+visible projects that no enabled issue provider is bound to count: the
+`addTask` would otherwise auto-create an issue (implicitly for Plainspace) and
+post text an assistant may have been steered into writing to a shared or
+public tracker. No match or
+several matches keep the Inbox; a project is never created. The server can't
+check the title against sealed state, so the answer stays "Saved" either way
+and names the Inbox fallback; no project data reaches the assistant. The
+retry window keys on `project` too. The local `create_task` does not take it
+yet.
+
+Also added, on both tools: optional `deadlineDate` (`YYYY-MM-DD`),
+`deadlineTime` (`HH:MM`, needs `deadlineDate`) and `estimateMinutes` (whole
+minutes, 1–10080). Same rules as the due fields: optional v1 payload fields
+that released apps ignore, resolved in the importing device's time zone
+into `deadlineDay` or `deadlineWithTime` and `timeEstimate` inside the one
+`addTask` (the add-task bar's own way of setting a deadline at creation, so
+no `setDeadline` op), with the `addTask` auto-plan fields so a deadline of
+today plans the task for today. A deadline is refused with `repeat` (a
+repeat config has no deadline; the hosted import drops it), and the retry
+window keys on all three.
 
 ## Flow
 
@@ -181,8 +210,11 @@ server scales out.` A deliberate identical repeat within 10 minutes is merged.
 | `POST /api/capture/connect-code`                                      | Mint the code (replaces the previous one)                                                                                                                                                                                 |
 | `POST /api/capture/tokens`                                            | Create a capture token                                                                                                                                                                                                    |
 | `GET /api/capture/grants`, `DELETE /api/capture/grants/:id?discard=1` | List and revoke                                                                                                                                                                                                           |
+| `POST /api/capture/items`                                             | Store `{ id, fingerprint, ciphertext }` a device sealed itself (Android share, [plan](2026-10-24-android-share-capture.md)). Idempotent by `id`; 409 `switched_off`, `key_mismatch`, `queue_full`, `id_conflict`          |
 
-**`taskId` rule.** An item gets `taskId = itemId` on first lease. A
+**`taskId` rule.** An item gets `taskId = itemId` on first lease; a
+device-sealed item (`POST /items`) gets a server-issued `taskId` at insert
+instead, since its id is the device's own. A
 different `deviceId` taking over an expired lease gets a fresh `taskId`. A
 device always gets back the `taskId` it was given. So two devices never create
 the same task id, and acks from an old lease can't delete a newer one.
@@ -310,7 +342,8 @@ user key`; AES-256-GCM, 12-byte random IV, 16-byte tag, AAD = version byte
 | Device creates a task, then goes offline more than 24 h without acking; another device takes over  | Possibly a duplicate, or a deleted task reappears, once the first device returns. Never same-id divergence                                                            | New `taskId` on takeover. **Accepted** (see decisions)                                                                                                          |
 | Same takeover, for a recurring capture                                                             | Possibly two repeat series that both keep creating tasks, until the user deletes one                                                                                  | New `taskId` and repeat config id on takeover. **Accepted** with the row above                                                                                  |
 | `addTask` persists, `addTaskRepeatCfgToTask` fails                                                 | The task stays a one-off; the retry skips it because the task exists                                                                                                  | Persist failure stops the run. **Accepted**: rare; a fix needs the shared importer to re-run follow-ups                                                         |
-| Timed one-off capture with calendar auto time-blocking on                                          | No time-block event, no plugin `taskUpdate`; reminder and Today work                                                                                                  | Added in one `addTask`, no `scheduleTaskWithTime` (avoids a second op and a snack per import). **Accepted** (Oct 15 2026); timed recurring captures do get both |
+| Local `create_task`: `addTask` persists, `addTaskRepeatCfgToTask` fails                            | `OUTCOME_UNKNOWN` with the task id; the task may be a one-off; a retry creates a duplicate                                                                            | Sticky persist-failure flag after the flush. **Accepted**: rare; the tool tells the assistant to check the Inbox first                                          |
+| Timed one-off capture with calendar auto time-blocking on                                          | No plugin `taskUpdate`; reminder, Today and time-block event (#12510) work                                                                                            | Added in one `addTask`, no `scheduleTaskWithTime` (avoids a second op and a snack per import). **Accepted** (Oct 15 2026); timed recurring captures do get both |
 | Account switch or password change mid-import                                                       | Nothing created or acked; retried later                                                                                                                               | Epoch fence; `deviceId` survives the new client id                                                                                                              |
 | Concurrent `SYNC_IMPORT` elsewhere drops the `addTask`                                             | Task lost, like any local edit                                                                                                                                        | By design (sync rule 7)                                                                                                                                         |
 | Two devices enable at once                                                                         | Synced key converges by LWW; the first claim fixes the server key; items sealed to the losing key dropped                                                             | `key_mismatch` → replace                                                                                                                                        |
@@ -368,7 +401,7 @@ Each step has its check; the next starts only after it passes.
 
 ## Out of scope
 
-Reading tasks remotely, editing, project/tag, DCR, generic CIMD
+Reading tasks remotely, editing, tags, project creation, DCR, generic CIMD
 fetching, WebSocket push for captures, server-created ops, non-SuperSync
 providers.
 

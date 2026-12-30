@@ -1,15 +1,19 @@
 import { WorkContext, WorkContextType } from '../../work-context/work-context.model';
 import { Dictionary, EntityState } from '@ngrx/entity';
 import { Task } from '../../tasks/task.model';
+import { calcTotalTimeSpent } from '../../tasks/util/calc-total-time-spent';
+import { sumSubTaskTimeLeft } from '../../tasks/util/sum-sub-task-time-left';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { resolveDisplayTagIds } from '../../tasks/util/resolve-display-tag-ids.util';
+import { WorklogContextTask } from '../worklog.model';
+import { getTimeWithoutSubtasks } from './get-time-without-subtasks';
 
 export const getCompleteStateForWorkContext = (
-  workContext: WorkContext,
+  workContext: Pick<WorkContext, 'id' | 'type'>,
   taskState: EntityState<Task>,
   archive: EntityState<Task>,
 ): {
-  completeStateForWorkContext: EntityState<Task>;
+  completeStateForWorkContext: EntityState<WorklogContextTask>;
   nonArchiveTaskIds: string[];
 } => {
   const wid = workContext.id;
@@ -39,14 +43,37 @@ export const getCompleteStateForWorkContext = (
 
   const unarchivedEntities = _limitStateToIds(taskState, unarchivedIds);
   const archivedEntities = _limitStateToIds(archive, archivedIdsForTag);
+  const entities: Dictionary<WorklogContextTask> = {
+    ...unarchivedEntities,
+    ...archivedEntities,
+  };
+
+  if (workContext.type === WorkContextType.TAG) {
+    // Exclude the time of children with different tags from the parent row.
+    for (const parent of Object.values(entities)) {
+      if (!parent?.subTaskIds.some((id) => !entities[id])) continue;
+      const visible = parent.subTaskIds
+        .map((id) => entities[id])
+        .filter((child): child is Task => !!child);
+      const timeSpentOnDay = getTimeWithoutSubtasks(parent, (id) =>
+        entities[id] ? undefined : (taskState.entities[id] ?? archive.entities[id]),
+      );
+      entities[parent.id] = {
+        ...parent,
+        unfilteredTask: parent,
+        // History and export count a task directly when it has no visible children.
+        subTaskIds: visible.map((task) => task.id),
+        timeSpentOnDay,
+        timeSpent: calcTotalTimeSpent(timeSpentOnDay),
+        timeEstimate: sumSubTaskTimeLeft(visible),
+      };
+    }
+  }
 
   return {
     completeStateForWorkContext: {
       ids: [...unarchivedIds, ...archivedIdsForTag],
-      entities: {
-        ...unarchivedEntities,
-        ...archivedEntities,
-      },
+      entities,
     },
     nonArchiveTaskIds: unarchivedIds,
   };

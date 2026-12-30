@@ -1,6 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { fillMarkdownEditor, markdownEditor } from '../utils/markdown-editor';
+import { waitForMenuSettled } from '../utils/waits';
 
 export const isProjectTasksRoute = (url: string): boolean =>
   /\/#\/project\/[^/]+\/tasks(?:[/?#]|$)/.test(url);
@@ -15,6 +16,7 @@ export class ProjectPage extends BasePage {
   readonly workCtxTitle: Locator;
   readonly projectSettingsBtn: Locator;
   readonly moveToArchiveBtn: Locator;
+  readonly archivedProjectsLink: Locator;
   readonly globalErrorAlert: Locator;
 
   constructor(page: Page, testPrefix: string = '') {
@@ -29,7 +31,7 @@ export class ProjectPage extends BasePage {
       .locator('dialog-create-project input[type="text"]')
       .first();
     this.submitBtn = page.locator('dialog-create-project button[type=submit]');
-    this.workCtxMenu = page.locator('work-context-menu');
+    this.workCtxMenu = page.locator('.work-context-menu-panel');
     // Use more specific selector to avoid matching titles in other areas
     this.workCtxTitle = page
       .locator('main .page-title, .route-wrapper .page-title')
@@ -38,6 +40,8 @@ export class ProjectPage extends BasePage {
       .locator('button[aria-label="Project Settings"]')
       .or(this.workCtxMenu.locator('button').nth(3));
     this.moveToArchiveBtn = page.locator('.e2e-move-done-to-archive');
+    // Last row of the sidebar Projects list, shown while a project is archived.
+    this.archivedProjectsLink = page.locator('magic-side-nav .archived-projects-link a');
     this.globalErrorAlert = page.locator('.global-error-alert');
   }
 
@@ -45,55 +49,42 @@ export class ProjectPage extends BasePage {
     const prefixedProjectName = this.applyPrefix(projectName);
 
     try {
-      // Check for empty state first (single "Create Project" button)
-      const emptyStateBtn = this.page
-        .locator('nav-item')
-        .filter({ hasText: 'Create Project' })
-        .locator('button');
-      try {
-        await emptyStateBtn.waitFor({ state: 'visible', timeout: 5000 });
-        await emptyStateBtn.click();
-        // Continue to dialog handling below
-      } catch {
-        // Not in empty state, continue with normal flow
-        // Find the Projects group item and wait for it to be visible
-        const projectsGroup = this.page
-          .locator('nav-list-tree')
-          .filter({ hasText: 'Projects' })
-          .locator('nav-item button')
-          .first();
-        await projectsGroup.waitFor({ state: 'visible', timeout: 10000 }); // Increased for CI stability
+      const projectsGroup = this.page
+        .locator('nav-list-tree')
+        .filter({ hasText: 'Projects' })
+        .locator('nav-item button')
+        .first();
+      await projectsGroup.waitFor({ state: 'visible', timeout: 10000 }); // Increased for CI stability
 
-        // Ensure expanded
-        const isExpanded = await projectsGroup.getAttribute('aria-expanded');
-        if (isExpanded !== 'true') {
-          await projectsGroup.click();
-          await this.page.waitForTimeout(500);
-        }
-
-        // Get the Projects nav-list-tree container to scope the button search
-        const projectsTree = this.page
-          .locator('nav-list-tree')
-          .filter({ hasText: 'Projects' });
-
-        // Hover over the Projects group to show additional buttons
-        await projectsGroup.hover();
-
-        // Wait a bit for the hover effect to take place
+      // Ensure expanded
+      const isExpanded = await projectsGroup.getAttribute('aria-expanded');
+      if (isExpanded !== 'true') {
+        await projectsGroup.click();
         await this.page.waitForTimeout(500);
+      }
 
-        // Look for the create project button (add icon) within the Projects tree only
-        const createProjectBtn = projectsTree.locator(
-          '.additional-btns button[mat-icon-button]:has(mat-icon:text("add"))',
-        );
-        // Try to wait for visibility, but if it fails, try forcing click if attached
-        try {
-          await createProjectBtn.waitFor({ state: 'visible', timeout: 5000 });
-          await createProjectBtn.click();
-        } catch (e) {
-          console.log('Additional button not visible via hover, trying force click...');
-          await createProjectBtn.click({ force: true });
-        }
+      // Get the Projects nav-list-tree container to scope the button search
+      const projectsTree = this.page
+        .locator('nav-list-tree')
+        .filter({ hasText: 'Projects' });
+
+      // Hover over the Projects group to show additional buttons
+      await projectsGroup.hover();
+
+      // Wait a bit for the hover effect to take place
+      await this.page.waitForTimeout(500);
+
+      // Look for the create project button (add icon) within the Projects tree only
+      const createProjectBtn = projectsTree.locator(
+        '.additional-btns button[mat-icon-button]:has(mat-icon:text("add"))',
+      );
+      // Try to wait for visibility, but if it fails, try forcing click if attached
+      try {
+        await createProjectBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await createProjectBtn.click();
+      } catch (e) {
+        console.log('Additional button not visible via hover, trying force click...');
+        await createProjectBtn.click({ force: true });
       }
     } catch (error) {
       // If the specific selectors fail, try a more general approach
@@ -122,10 +113,17 @@ export class ProjectPage extends BasePage {
 
     // Wait for the submit button to be enabled (Angular form validation completes)
     await expect(this.submitBtn).toBeEnabled({ timeout: 5000 });
+    const urlBefore = this.page.url();
     await this.submitBtn.click();
 
     // Wait for dialog to close by waiting for input to be hidden
     await this.projectNameInput.waitFor({ state: 'hidden', timeout: 3000 }); // Increased for CI stability
+
+    // The app opens the new project only once the dialog has faded out. Wait for
+    // it, or the page changes in the middle of the caller's next steps.
+    await this.page.waitForURL(
+      ({ href }) => href !== urlBefore && isProjectTasksRoute(href),
+    );
   }
 
   async getProject(index: number): Promise<Locator> {
@@ -277,29 +275,16 @@ export class ProjectPage extends BasePage {
     // Wait for the nav to be fully loaded
     await this.sidenav.waitFor({ state: 'visible', timeout: 3000 }); // Reduced from 5s to 3s
 
-    // Handle empty state vs existing projects scenario
-    const addProjectBtn = this.page
-      .locator('nav-item')
-      .filter({ hasText: 'Create Project' })
-      .locator('button');
     const projectsGroupBtn = this.page
       .locator('nav-list-tree')
       .filter({ hasText: 'Projects' })
       .locator('nav-item button')
       .first();
-
-    // Check if we're in empty state (no projects yet) or if projects group exists
-    try {
-      await addProjectBtn.waitFor({ state: 'visible', timeout: 1000 });
-      // Empty state: just create project directly since button is already visible
-    } catch {
-      // Normal state: expand projects group first
-      await projectsGroupBtn.waitFor({ state: 'visible', timeout: 5000 });
-      const projectsGroupExpanded = await projectsGroupBtn.getAttribute('aria-expanded');
-      if (projectsGroupExpanded !== 'true') {
-        await projectsGroupBtn.click();
-        await this.page.waitForTimeout(500); // Wait for expansion animation
-      }
+    await projectsGroupBtn.waitFor({ state: 'visible', timeout: 5000 });
+    const projectsGroupExpanded = await projectsGroupBtn.getAttribute('aria-expanded');
+    if (projectsGroupExpanded !== 'true') {
+      await projectsGroupBtn.click();
+      await this.page.waitForTimeout(500); // Wait for expansion animation
     }
 
     // Create a new default project
@@ -418,9 +403,12 @@ export class ProjectPage extends BasePage {
   }
 
   async addNote(noteContent: string, projectId?: string): Promise<void> {
-    // Ensure we are on the correct project route if an id is provided
-    if (projectId && !this.page.url().includes(projectId)) {
-      await this.page.goto(`/#/project/${projectId}`);
+    // Ensure we are on the project's task list if an id is provided. A bare
+    // `/project/:id` matches only the componentless parent route: the outlet
+    // stays empty, and `work-view` below is found only while the previous page
+    // is still animating out.
+    if (projectId && !this.page.url().includes(`/project/${projectId}/tasks`)) {
+      await this.page.goto(`/#/project/${projectId}/tasks`);
       await this.page.waitForLoadState('networkidle');
     }
 
@@ -514,6 +502,8 @@ export class ProjectPage extends BasePage {
 
             try {
               await menuAddNote.waitFor({ state: 'visible', timeout: 2000 });
+
+              await waitForMenuSettled(this.page);
 
               await menuAddNote.click({ force: true });
 
@@ -657,6 +647,7 @@ export class ProjectPage extends BasePage {
       .filter({ hasText: /delete/i })
       .first();
     await deleteBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
     await deleteBtn.click();
 
     // Handle confirmation dialog
@@ -698,6 +689,7 @@ export class ProjectPage extends BasePage {
     await this.page
       .locator('.mat-mdc-menu-content')
       .waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
   }
 
   /** The archived-projects row for a project, matched by its prefixed title. */

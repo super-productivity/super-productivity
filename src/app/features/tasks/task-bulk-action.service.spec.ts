@@ -4,7 +4,10 @@ import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
 import { defer, Observable, of } from 'rxjs';
 import { TaskBulkActionService } from './task-bulk-action.service';
+import { TaskDuplicateService } from './task-duplicate.service';
+import { WorkContextType } from '../work-context/work-context.model';
 import { TaskService } from './task.service';
+import { TaskSchedulingService } from './task-scheduling.service';
 import { TaskMultiSelectService } from './task-multi-select.service';
 import { TaskMoveToProjectService } from './task-move-to-project.service';
 import { ProjectService } from '../project/project.service';
@@ -16,6 +19,7 @@ import { DEFAULT_TASK, Task, TaskReminderOptionId } from './task.model';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { T } from '../../t.const';
 import { PLAINSPACE_TYPE } from '../issue/issue.const';
+import { IssueSyncStateService } from '../issue/two-way-sync/issue-sync-state.service';
 import { TranslateService, TranslateStore } from '@ngx-translate/core';
 import { LocaleDatePipe } from '../../ui/pipes/locale-date.pipe';
 import { PlannerActions } from '../planner/store/planner.actions';
@@ -23,6 +27,7 @@ import { PlannerActions } from '../planner/store/planner.actions';
 describe('TaskBulkActionService', () => {
   let service: TaskBulkActionService;
   let taskService: jasmine.SpyObj<TaskService>;
+  let taskSchedulingService: jasmine.SpyObj<TaskSchedulingService>;
   let currentTaskId: ReturnType<typeof signal<string | null>>;
   let store: { dispatch: jasmine.Spy; selectSignal: jasmine.Spy; select: jasmine.Spy };
   let matDialog: { open: jasmine.Spy };
@@ -48,7 +53,9 @@ describe('TaskBulkActionService', () => {
   };
   let dialogResult: unknown;
   let isConfirmBeforeDelete: boolean;
+  let startOfNextDayDiffMs: number;
   let isEnableBacklog: boolean;
+  let duplicateService: jasmine.SpyObj<TaskDuplicateService>;
 
   const t = (id: string, overrides: Partial<Task> = {}): Task => ({
     ...DEFAULT_TASK,
@@ -70,10 +77,13 @@ describe('TaskBulkActionService', () => {
     store.dispatch.calls.allArgs().map(([action]) => (action as { type: string }).type);
 
   beforeEach(() => {
+    duplicateService = jasmine.createSpyObj('TaskDuplicateService', ['duplicate']);
+    duplicateService.duplicate.and.callFake((task) => `copy-${task.id}`);
     entities = signal<Record<string, Task>>({});
     selectedIds = signal<ReadonlySet<string>>(new Set());
     dialogResult = true;
     isConfirmBeforeDelete = true;
+    startOfNextDayDiffMs = 0;
     isEnableBacklog = true;
 
     taskService = jasmine.createSpyObj<TaskService>('TaskService', [
@@ -83,6 +93,8 @@ describe('TaskBulkActionService', () => {
       'removeMultipleTasks',
       'updateTags',
       'update',
+    ]);
+    taskSchedulingService = jasmine.createSpyObj('TaskSchedulingService', [
       'scheduleTask',
     ]);
     currentTaskId = signal<string | null>(null);
@@ -133,8 +145,10 @@ describe('TaskBulkActionService', () => {
     TestBed.configureTestingModule({
       providers: [
         TaskBulkActionService,
+        { provide: TaskDuplicateService, useValue: duplicateService },
         { provide: Store, useValue: store },
         { provide: TaskService, useValue: taskService },
+        { provide: TaskSchedulingService, useValue: taskSchedulingService },
         { provide: TaskMultiSelectService, useValue: multiSelect },
         { provide: TaskMoveToProjectService, useValue: moveToProjectService },
         {
@@ -147,7 +161,7 @@ describe('TaskBulkActionService', () => {
           provide: DateService,
           useValue: {
             todayStr: () => '2026-09-05',
-            getStartOfNextDayDiffMs: () => 0,
+            getStartOfNextDayDiffMs: () => startOfNextDayDiffMs,
             isToday: () => false,
           },
         },
@@ -165,14 +179,22 @@ describe('TaskBulkActionService', () => {
           provide: WorkContextService,
           useValue: {
             flatDoneTodayNr$: of(0),
-            activeWorkContext$: defer(() => of({ isEnableBacklog })),
+            activeWorkContext$: defer(() =>
+              of({
+                id: 'p1',
+                type: WorkContextType.PROJECT,
+                taskIds: [],
+                backlogTaskIds: [],
+                isEnableBacklog,
+              }),
+            ),
           },
         },
         {
           provide: TranslateService,
           useValue: {
-            currentLang: 'en',
-            defaultLang: 'en',
+            getCurrentLang: () => 'en',
+            getFallbackLang: () => 'en',
             instant: (key: string) => key,
           },
         },
@@ -181,6 +203,48 @@ describe('TaskBulkActionService', () => {
       ],
     });
     service = TestBed.inject(TaskBulkActionService);
+  });
+
+  describe('duplicateSelected', () => {
+    it('delegates each selected root once in visual order and keeps the selection', async () => {
+      select([t('a'), t('b')]);
+      await service.duplicateSelected();
+      expect(
+        duplicateService.duplicate.calls
+          .allArgs()
+          .map(([task, isBulk]) => [task.id, isBulk]),
+      ).toEqual([
+        ['a', true],
+        ['b', true],
+      ]);
+      expect(store.dispatch).not.toHaveBeenCalled();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+      expect([...selectedIds()]).toEqual(['a', 'b']);
+    });
+
+    it('copies a selected parent and its child only once', async () => {
+      select([
+        t('parent', { subTaskIds: ['child'] }),
+        t('child', { parentId: 'parent' }),
+      ]);
+      await service.duplicateSelected();
+      expect(duplicateService.duplicate).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          id: 'parent',
+          subTasks: [jasmine.objectContaining({ id: 'child' })],
+        }),
+        true,
+      );
+    });
+
+    it('delegates a selected standalone subtask', async () => {
+      select([t('child', { parentId: 'parent' })]);
+      await service.duplicateSelected();
+      expect(duplicateService.duplicate).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'child', parentId: 'parent', subTasks: [] }),
+        true,
+      );
+    });
   });
 
   describe('markDone', () => {
@@ -316,6 +380,41 @@ describe('TaskBulkActionService', () => {
       }
     });
 
+    it("focuses the board column's header + when every selected card is removed", async () => {
+      isConfirmBeforeDelete = false;
+      select([t('only')]);
+      const root = document.createElement('div');
+      // The other column's "+" must not be reached.
+      root.innerHTML = `
+        <board-panel data-board-selection-scope="first">
+          <header><button data-add-task-btn></button></header>
+        </board-panel>
+        <board-panel data-board-selection-scope="second">
+          <header><button data-add-task-btn></button></header>
+          <planner-task data-task-selectable="true" data-task-id="only" tabindex="0"></planner-task>
+        </board-panel>`;
+      document.body.appendChild(root);
+      try {
+        const panel = root.querySelector<HTMLElement>(
+          '[data-board-selection-scope="second"]',
+        )!;
+        const row = panel.querySelector<HTMLElement>('[data-task-id="only"]')!;
+        const add = panel.querySelector<HTMLElement>('[data-add-task-btn]')!;
+        multiSelect.selectionScope = () => panel;
+        spyOnProperty(document, 'activeElement', 'get').and.returnValue(row);
+        let isDestroyed = false;
+        multiSelect.isDestroyedHost = (el: Element) => isDestroyed && el === row;
+        taskService.remove.and.callFake(() => {
+          isDestroyed = true;
+        });
+        spyOn(add, 'focus');
+        await service.deleteSelected();
+        expect(add.focus).toHaveBeenCalled();
+      } finally {
+        root.remove();
+      }
+    });
+
     it('restores focus in the originating board panel when the bulk menu had focus', async () => {
       isConfirmBeforeDelete = false;
       select([t('selected')]);
@@ -419,6 +518,20 @@ describe('TaskBulkActionService', () => {
         jasmine.objectContaining({
           data: jasmine.objectContaining({
             message: 'F.TASK.MULTI_SELECT.D_CONFIRM_DELETE.MSG_PLAINSPACE.OTHER',
+          }),
+        }),
+      );
+    });
+
+    it('does not warn for Plainspace tasks Plainspace no longer lists for me', async () => {
+      TestBed.inject(IssueSyncStateService).setMissing(['gone'], ['gone']);
+      select([t('a'), t('gone', { issueType: PLAINSPACE_TYPE })]);
+      await service.deleteSelected();
+      expect(matDialog.open).toHaveBeenCalledWith(
+        jasmine.anything(),
+        jasmine.objectContaining({
+          data: jasmine.objectContaining({
+            message: 'F.TASK.MULTI_SELECT.D_CONFIRM_DELETE.MSG.OTHER',
           }),
         }),
       );
@@ -558,9 +671,45 @@ describe('TaskBulkActionService', () => {
       expect(multiSelect.clear).not.toHaveBeenCalled();
     });
 
+    it('ends after a tag toggle only when the bulk menu closes, so more tags can be toggled (#11943)', async () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: [] }), t('b', { tagIds: [] })]);
+      await service.toggleTag('x');
+      await service.toggleTag('y');
+      expect(taskService.updateTags).toHaveBeenCalledTimes(4);
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).toHaveBeenCalledTimes(1);
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves nothing pending when the selection ended before the bulk menu closed', async () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: [] })]);
+      await service.toggleTag('x');
+      service.onSelectionEnded();
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
+    it('is not ended by closing the bulk menu when no tag was toggled', () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: ['x'] })]);
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
     it('is not ended on desktop, where the selection is a working set', async () => {
       select([t('a'), t('b')]);
       await service.setEstimate(1000);
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
+    it('is not ended on desktop by a tag toggle or the bulk menu closing', async () => {
+      select([t('a', { tagIds: [] })]);
+      await service.toggleTag('x');
+      service.onBulkMenuClosed();
       expect(multiSelect.clear).not.toHaveBeenCalled();
     });
   });
@@ -728,10 +877,11 @@ describe('TaskBulkActionService', () => {
       expect(plan[0].task.id).toBe('a');
       expect(plan[0].isShowSnack).toBeFalse();
       // timed task keeps its time on the new day
-      expect(taskService.scheduleTask).toHaveBeenCalledWith(
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
         jasmine.objectContaining({ id: 'b' }),
         jasmine.any(Number),
         TaskReminderOptionId.DoNotRemind,
+        false,
         false,
       );
       expect(snackService.open).toHaveBeenCalledWith(
@@ -754,6 +904,22 @@ describe('TaskBulkActionService', () => {
       expect(action.taskIds).toEqual(['a', 'b']);
     });
 
+    it('offers reminders up to 1 hour when every picked task repeats', async () => {
+      dialogResult = undefined;
+      select([t('a', { repeatCfgId: 'c1' }), t('b', { repeatCfgId: 'c2' })]);
+      await service.openScheduleDialog();
+      const data = matDialog.open.calls.mostRecent().args[1].data;
+      expect(data.reminderOptions.map((o: { value: string }) => o.value)).toEqual([
+        TaskReminderOptionId.DoNotRemind,
+        TaskReminderOptionId.AtStart,
+        TaskReminderOptionId.m5,
+        TaskReminderOptionId.m10,
+        TaskReminderOptionId.m15,
+        TaskReminderOptionId.m30,
+        TaskReminderOptionId.h1,
+      ]);
+    });
+
     it('schedules with the picked time for every task', async () => {
       select([t('a'), t('b')]);
       await service.scheduleFor({
@@ -761,11 +927,126 @@ describe('TaskBulkActionService', () => {
         time: '09:30',
         remindOption: null,
       });
-      expect(taskService.scheduleTask).toHaveBeenCalledTimes(2);
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledTimes(2);
+    });
+
+    // #12012: with the day starting at 04:00, 02:00 of Sep 10 is the night after it
+    it('puts a time before a custom day start at the end of the picked day', async () => {
+      startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
+      select([t('a')]);
+      await service.scheduleFor({
+        date: new Date(2026, 8, 10),
+        time: '02:00',
+        remindOption: null,
+      });
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'a' }),
+        new Date(2026, 8, 11, 2, 0).getTime(),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+        false,
+      );
+    });
+
+    // #11816: a repeat config holds at most a 1h lead and would overwrite a
+    // longer one on the next series edit
+    it('caps a day/week lead to 1 hour for repeating tasks only', async () => {
+      select([t('plain'), t('repeating', { repeatCfgId: 'cfg1' })]);
+      await service.scheduleFor({
+        date: new Date(2026, 8, 10),
+        time: '09:30',
+        remindOption: TaskReminderOptionId.w1,
+      });
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'plain' }),
+        jasmine.any(Number),
+        TaskReminderOptionId.w1,
+        false,
+        false,
+      );
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'repeating' }),
+        jasmine.any(Number),
+        TaskReminderOptionId.h1,
+        false,
+        false,
+      );
+    });
+
+    it('marks the dates of a board move as not picked by the user', async () => {
+      const tasks = [t('a'), t('b', { dueWithTime: 1_000 })];
+      select(tasks);
+      await service.scheduleFor(
+        { date: new Date(2026, 8, 10), time: null, remindOption: null },
+        tasks,
+        true,
+      );
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: PlannerActions.planTaskForDay.type,
+          isIndirectDateChange: true,
+        }),
+      );
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'b' }),
+        jasmine.any(Number),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+        true,
+      );
     });
   });
 
   describe('openDeadlineDialog', () => {
+    beforeEach(() => {
+      // a time that already passed gets no reminder, so pin "now" before it
+      spyOn(Date, 'now').and.returnValue(new Date(2026, 8, 9, 10).getTime());
+    });
+
+    it('sets a past deadline time without a reminder (#12434)', async () => {
+      select([t('a')]);
+      dialogResult = {
+        date: new Date(2026, 8, 1),
+        time: '14:00',
+        remindOption: TaskReminderOptionId.AtStart,
+      };
+
+      await service.openDeadlineDialog();
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.setDeadline({
+          taskId: 'a',
+          deadlineWithTime: new Date(2026, 8, 1, 14).getTime(),
+          deadlineRemindAt: undefined,
+        }),
+      );
+    });
+
+    it('sets and displays the next calendar morning for a deadline before the day start', async () => {
+      startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
+      select([t('a'), t('b')]);
+      dialogResult = {
+        date: new Date(2026, 8, 10),
+        time: '02:00',
+        remindOption: TaskReminderOptionId.h1,
+      };
+      const formatDate = spyOn(
+        TestBed.inject(LocaleDatePipe),
+        'transform',
+      ).and.callThrough();
+
+      await service.openDeadlineDialog();
+
+      const deadlineWithTime = new Date(2026, 8, 11, 2).getTime();
+      const deadlineRemindAt = new Date(2026, 8, 11, 1).getTime();
+      for (const taskId of ['a', 'b']) {
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.setDeadline({ taskId, deadlineWithTime, deadlineRemindAt }),
+        );
+      }
+      expect(formatDate).toHaveBeenCalledWith(deadlineWithTime, 'short');
+    });
+
     it("reports a removal when the dialog's Remove button closes with a null date", async () => {
       // DialogDeadlineComponent.remove() closes with {date: null, ...}, which is
       // a removal, not a set. Reporting DEADLINE_SET renders "Set the deadline

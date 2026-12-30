@@ -22,6 +22,21 @@ describe('buildRepeatQuickSettingOptions', () => {
     translateService = createTranslateServiceMock();
   });
 
+  it('names Gregorian repeat dates in Persian', () => {
+    const options = buildRepeatQuickSettingOptions(
+      new Date(2026, 0, 15),
+      'fa',
+      translateService,
+      'fa',
+    );
+    expect(options.find((o) => o.value === 'MONTHLY_CURRENT_DATE')?.label).toContain(
+      '"dateDayStr":"۱۵"',
+    );
+    expect(options.find((o) => o.value === 'YEARLY_CURRENT_DATE')?.label).toContain(
+      '"dayAndMonthStr":"۱/۱۵"',
+    );
+  });
+
   it('should build the full set of quick-setting options for a valid date', () => {
     const options = buildRepeatQuickSettingOptions(
       new Date(2026, 5, 2),
@@ -48,6 +63,26 @@ describe('buildRepeatQuickSettingOptions', () => {
     // Verify it uses the NTH/dative variant to ensure correct grammar in non-English locales
     expect(monthlyNthWeekdayOption?.label).toContain('F.TASK_REPEAT.F.ORD_FIRST_NTH');
     expect(monthlyNthWeekdayOption?.label).not.toContain('F.TASK_REPEAT.F.ORD_FIRST:');
+  });
+
+  it('gives each preset an icon for its cadence, shared by the monthly variants', () => {
+    const options = buildRepeatQuickSettingOptions(
+      new Date(2026, 5, 2),
+      'en-US',
+      translateService,
+      'en-US',
+    );
+    expect(options.map((o) => o.icon)).toEqual([
+      'today',
+      'work',
+      'calendar_view_week',
+      'calendar_month',
+      'calendar_month',
+      'calendar_month',
+      'calendar_month',
+      'cake',
+      'tune',
+    ]);
   });
 
   // Regression test for #7945: a Date the form's `defaultValue` left unparsed

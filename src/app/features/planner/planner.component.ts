@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Store } from '@ngrx/store';
 import { DateService } from '../../core/date/date.service';
 import { PlannerActions } from './store/planner.actions';
-import { selectTaskFeatureState } from '../tasks/store/task.selectors';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { T } from '../../t.const';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
@@ -12,6 +11,7 @@ import { PlannerCalendarNavComponent } from './planner-calendar-nav/planner-cale
 import { PlannerService } from './planner.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { selectPlannerDayMap } from './store/planner.selectors';
+import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 
 @Component({
   selector: 'planner',
@@ -29,6 +29,7 @@ export class PlannerComponent {
   private _store = inject(Store);
   private _dateService = inject(DateService);
   private _plannerService = inject(PlannerService);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   layoutService = inject(LayoutService);
 
   readonly T = T;
@@ -63,16 +64,12 @@ export class PlannerComponent {
   });
 
   constructor() {
-    this._store
-      .select(selectTaskFeatureState)
+    this._globalTrackingIntervalService.todayDateStr$
       .pipe(takeUntilDestroyed())
-      .subscribe((taskState) => {
+      .subscribe(() =>
         this._store.dispatch(
-          PlannerActions.cleanupOldAndUndefinedPlannerTasks({
-            today: this._dateService.todayStr(),
-            allTaskIds: taskState.ids as string[],
-          }),
-        );
-      });
+          PlannerActions.cleanupOldPlannerDays({ today: this._dateService.todayStr() }),
+        ),
+      );
   }
 }

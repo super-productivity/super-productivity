@@ -74,6 +74,10 @@ plugin.registerHook('currentTaskChange' as any, (payload: CurrentTaskChangePaylo
   }
 });
 
+// Rules also change through sync. Returning the promise makes the host finish the
+// reload before it notifies the rules UI, which then fetches the new list.
+plugin.registerHook('persistedDataChanged' as any, () => automationManager.reloadRules());
+
 // Register UI commands
 if (plugin.onMessage) {
   plugin.onMessage(async (message: any) => {

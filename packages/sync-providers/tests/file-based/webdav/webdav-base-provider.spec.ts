@@ -14,6 +14,7 @@ import type { SyncProviderBase } from '../../../src/provider-types';
 import type { NativeHttpExecutor } from '../../../src/http';
 import {
   MissingCredentialsSPError,
+  NetworkUnavailableSPError,
   UploadRevToMatchMismatchAPIError,
 } from '../../../src/errors';
 import { createStatefulCredentialStore } from '../../helpers/credential-store';
@@ -253,6 +254,87 @@ describe('NextcloudProvider', () => {
     expect(request.headers.Authorization).toBe(
       `Basic ${btoa('alice@example.com:secret')}`,
     );
+  });
+
+  it('getFileReadRequest matches the request downloadFile sends', async () => {
+    const nativeHttp = vi.fn().mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: 'real-payload',
+    });
+    const provider = new NextcloudProvider(
+      {
+        logger: NOOP_SYNC_LOGGER,
+        platformInfo: {
+          isNativePlatform: true,
+          isAndroidWebView: false,
+          isIosNative: false,
+        },
+        webFetch: () => globalThis.fetch as typeof fetch,
+        nativeHttp,
+        credentialStore: fakeStore<typeof PROVIDER_ID_NEXTCLOUD, NextcloudPrivateCfg>({
+          ...validNextcloudCfg,
+          loginName: 'alice@example.com',
+          syncFolderPath: 'my folder',
+        }),
+      },
+      '/DEV',
+    );
+
+    await provider.downloadFile('sync-data.json');
+    const sent = nativeHttp.mock.calls[0]?.[0] as {
+      url: string;
+      headers: Record<string, string>;
+    };
+
+    expect(await provider.getFileReadRequest('sync-data.json')).toEqual({
+      url: sent.url,
+      authorization: sent.headers.Authorization,
+    });
+    expect(sent.url).toBe(
+      'https://cloud.example.com/remote.php/dav/files/alice/my%20folder/DEV/sync-data.json',
+    );
+  });
+
+  it('assertStorageAnswers asks for its base address and its sync folder (#12876)', async () => {
+    const nativeHttp = vi.fn().mockResolvedValue({
+      status: 404,
+      headers: {},
+      data: '404 page not found',
+    });
+    const provider = new NextcloudProvider(
+      {
+        logger: NOOP_SYNC_LOGGER,
+        platformInfo: {
+          isNativePlatform: true,
+          isAndroidWebView: false,
+          isIosNative: false,
+        },
+        webFetch: () => globalThis.fetch as typeof fetch,
+        nativeHttp,
+        credentialStore: fakeStore<typeof PROVIDER_ID_NEXTCLOUD, NextcloudPrivateCfg>({
+          ...validNextcloudCfg,
+          syncFolderPath: 'my folder',
+        }),
+      },
+      '/DEV',
+    );
+
+    await expect(provider.assertStorageAnswers()).rejects.toBeInstanceOf(
+      NetworkUnavailableSPError,
+    );
+    const base = 'https://cloud.example.com/remote.php/dav/files/alice/';
+    expect(
+      nativeHttp.mock.calls.map(([request]) => [
+        (request as { method: string }).method,
+        (request as { url: string }).url,
+      ]),
+    ).toEqual([
+      ['PROPFIND', base],
+      ['PROPFIND', `${base}my%20folder/DEV/`],
+      ['GET', `${base}my%20folder/DEV/`],
+      ['MKCOL', `${base}my%20folder/DEV/`],
+    ]);
   });
 
   it('uses Nextcloud canonical OC-ETag revisions', async () => {

@@ -20,11 +20,19 @@ import {
   OpType,
 } from '../core/operation.types';
 import { toLwwUpdateActionType } from '../core/lww-update-action-types';
+import { TAG_DELETE_WINS_MARKER } from '../../features/tag/store/tag.actions';
 import { OpLog } from '../../core/log';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
+import { toEntityKey } from '../util/entity-key.util';
 import { firstValueFrom } from 'rxjs';
 import { ENTITY_REGISTRY, isSingletonEntityId } from '../core/entity-registry';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
+import type { LWWResolution } from './conflict-resolution.util';
+import { foldSyncTimeSpentDeltas, isSyncTimeSpentOp } from './fold-sync-time-spent.util';
+import {
+  hasRecreateReplay,
+  replayUpdateOnRecreatedEntity,
+} from './replay-update-on-recreated-entity.util';
 
 /**
  * Reads current entity state and entity-shaped payloads for conflict resolution.
@@ -83,6 +91,68 @@ export class ConflictEntityStateService {
   }
 
   /**
+   * `_convertToLWWUpdatesIfNeeded` for the remote winners of `resolutions`.
+   * Detection makes one conflict per remote op, so each entity's winners are
+   * converted as one conflict: every converted op must carry all of them, or
+   * the one applied last erases the others (#10380). They also carry the edits
+   * that lost to the local delete: the delete itself loses to a newer edit, so
+   * every other device keeps those too (#10861).
+   */
+  _remoteWinnerConverter(
+    resolutions: Pick<LWWResolution, 'winner' | 'conflict' | 'localWinOp'>[],
+  ): (conflict: EntityConflict) => Operation[] {
+    const keyOf = ({ entityType, entityId }: EntityConflict): string =>
+      toEntityKey(entityType, entityId);
+    const remoteWonKeys = new Set(
+      resolutions.filter((r) => r.winner === 'remote').map((r) => keyOf(r.conflict)),
+    );
+    const byEntity = new Map<string, EntityConflict>();
+    for (const { winner, conflict, localWinOp } of resolutions) {
+      const key = keyOf(conflict);
+      const isLostToLosingDelete =
+        remoteWonKeys.has(key) &&
+        localWinOp?.opType === OpType.Delete &&
+        conflict.remoteOps.every((op) => this._namesWrittenFields(op));
+      if (winner !== 'remote' && !isLostToLosingDelete) continue;
+      const prev = byEntity.get(key);
+      byEntity.set(
+        key,
+        prev
+          ? {
+              ...prev,
+              localOps: [...prev.localOps, ...conflict.localOps],
+              remoteOps: [...prev.remoteOps, ...conflict.remoteOps],
+            }
+          : conflict,
+      );
+    }
+    const converted = new Map(
+      [...byEntity.values()]
+        .flatMap((merged) => this._convertToLWWUpdatesIfNeeded(merged))
+        .map((op) => [op.id, op]),
+    );
+    return (conflict) => conflict.remoteOps.map((op) => converted.get(op.id) ?? op);
+  }
+
+  /**
+   * False for an update that carries its entity from before the edit
+   * (`scheduleTaskWithTime`, `moveToOtherProject`), which would write old values
+   * back if read as fields, or only its arguments (`setDeadline`).
+   */
+  private _namesWrittenFields(op: Operation): boolean {
+    if (op.opType !== OpType.Update) return false;
+    const update = extractActionPayload(op.payload)?.[
+      this._resolvePayloadKey(op.entityType)
+    ] as { changes?: unknown } | undefined;
+    return (
+      !!update?.changes ||
+      isSyncTimeSpentOp(op) ||
+      isLwwUpdatePayload(op.payload) ||
+      hasRecreateReplay(op.entityType)
+    );
+  }
+
+  /**
    * Makes winning remote updates recreate entities deleted locally.
    *
    * Generic updates become LWW snapshots. Archive/restore actions already recreate
@@ -97,20 +167,29 @@ export class ConflictEntityStateService {
       return conflict.remoteOps;
     }
 
-    const convertibleRemoteOps = conflict.remoteOps.filter(
+    // A winning archive or restore applies by its own payload, and a restore
+    // returns the task to state: only the winners before the first of them
+    // apply to the deleted task. Later ones apply to the restored task as they
+    // are; folding them in would overwrite what the restore set.
+    const barrier = conflict.remoteOps.findIndex(
       (op) =>
-        op.actionType !== ActionType.TASK_SHARED_MOVE_TO_ARCHIVE &&
-        op.actionType !== ActionType.TASK_SHARED_RESTORE &&
+        op.actionType === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE ||
+        op.actionType === ActionType.TASK_SHARED_RESTORE,
+    );
+    const convertibleRemoteOps = (
+      barrier < 0 ? conflict.remoteOps : conflict.remoteOps.slice(0, barrier)
+    ).filter(
+      (op) =>
         // A multi-entity row must never be rewritten into a single-entity LWW
         // replace: it would drop the row's effect on every other entity, and
         // the converted copy shares the original's op id across several
-        // conflicts. Today that mangling is MASKED downstream by accident (the
-        // recreate path re-routes the original op and the same-id copy dies in
-        // the append duplicate check) — this guard makes the invariant
-        // explicit instead. Consequence for multi-entity delete-vs-update:
-        // recreation finds no converted op, so the locally deleted entity
-        // stays deleted (the same logged degrade as the legacy bulk-delete
-        // case) while the bulk row still applies to its other entities.
+        // conflicts. Before this guard that mangling was masked downstream by
+        // accident (the same-id copy died in the append duplicate check) —
+        // this guard makes the invariant explicit instead. Consequence for
+        // multi-entity delete-vs-update: no recreate snapshot is built, so the
+        // entity stays deleted on this client while other clients keep it
+        // (ConflictResolutionService logs the degrade); the bulk row still
+        // applies to its other entities.
         getOpEntityIds(op).length <= 1,
     );
     if (convertibleRemoteOps.length === 0) {
@@ -133,6 +212,28 @@ export class ConflictEntityStateService {
         toLwwUpdateActionType: (entityType) =>
           toLwwUpdateActionType(entityType as EntityType),
         isSingletonEntityId,
+        // A task delete carries `TaskWithSubTasks`; `subTasks` is no task field.
+        // A tag delete's `{ id, tagDeleteWins }` payload is read as the entity;
+        // the delete-wins marker is no tag field (#11489).
+        toBaseEntity: (entity, entityType) => {
+          if (entityType === 'TAG' && TAG_DELETE_WINS_MARKER in entity) {
+            const tag = { ...entity };
+            delete tag[TAG_DELETE_WINS_MARKER];
+            return tag;
+          }
+          if (entityType !== 'TASK' || !('subTasks' in entity)) return entity;
+          const task = { ...entity };
+          delete task['subTasks'];
+          return task;
+        },
+        // A winning syncTimeSpent delta adds to the recreated task's time, as
+        // its reducer does everywhere else; its arguments are no fields (#10380).
+        // Types with semantic updates (a counter's `setSimpleCounterCounterToday`)
+        // replay them through their own reducer instead (#11465).
+        applyAdditiveUpdate: (entity, op) =>
+          isSyncTimeSpentOp(op)
+            ? foldSyncTimeSpentDeltas(conflict.entityId, entity, [op])
+            : replayUpdateOnRecreatedEntity(entity, op),
         onMissingBaseEntity: ({ localDeletePayloadKeys, remoteOp }) => {
           // Fallback: no full base entity available. Returning the op unchanged
           // is equivalent to rewriting actionType to LWW Update — both no-op at

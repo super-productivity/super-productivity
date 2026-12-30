@@ -7,7 +7,9 @@ import {
 } from '@capacitor/local-notifications';
 import { Log } from '../log';
 import { CapacitorPlatformService } from './capacitor-platform.service';
-import { Subject } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
+import { T } from '../../t.const';
 
 /**
  * Notification action IDs for reminder notifications
@@ -44,12 +46,17 @@ export interface ScheduleNotificationOptions {
    */
   actionTypeId?: string;
   /**
-   * Sound to play. Use 'default' for the system notification sound.
-   * On iOS, omitting this results in a silent notification.
+   * Sound to play. Use 'default' for the system notification sound, or `null`
+   * for a silent notification (iOS plays nothing without a sound).
    *
    * @default 'default'
    */
-  sound?: string;
+  sound?: string | null;
+  /**
+   * iOS: `false` keeps the notification from being presented while the app is
+   * in the foreground. Unset leaves the platform default (presented).
+   */
+  isShownInForeground?: boolean;
 }
 
 export interface NotificationActionEvent {
@@ -69,7 +76,9 @@ export interface NotificationActionEvent {
 })
 export class CapacitorNotificationService {
   private _platformService = inject(CapacitorPlatformService);
+  private readonly _translateService = inject(TranslateService);
   private _actionsRegistered = false;
+  private _langChangeSub?: Subscription;
 
   /**
    * Subject that emits when a notification action is performed
@@ -93,29 +102,14 @@ export class CapacitorNotificationService {
     }
 
     try {
-      // Register action types with Done, Snooze 10m, and Snooze 1h buttons
-      await LocalNotifications.registerActionTypes({
-        types: [
-          {
-            id: REMINDER_ACTION_TYPE_ID,
-            actions: [
-              {
-                id: NOTIFICATION_ACTION.DONE,
-                title: 'Done',
-                destructive: true,
-              },
-              {
-                id: NOTIFICATION_ACTION.SNOOZE_10M,
-                title: 'Snooze 10m',
-              },
-              {
-                id: NOTIFICATION_ACTION.SNOOZE_1H,
-                title: 'Snooze 1h',
-              },
-            ],
-          },
-        ],
+      // This runs before the settings are loaded, so the first registration has
+      // no translations yet; every registration replaces the previous one.
+      this._langChangeSub ??= this._translateService.onLangChange.subscribe(() => {
+        this._registerActionTypes().catch((error) =>
+          Log.err('CapacitorNotificationService: Failed to translate actions', error),
+        );
       });
+      await this._registerActionTypes();
 
       // Listen for action events
       await LocalNotifications.addListener(
@@ -139,6 +133,36 @@ export class CapacitorNotificationService {
     } catch (error) {
       Log.err('CapacitorNotificationService: Failed to register actions', error);
     }
+  }
+
+  /** Registers the Done, Snooze 10m and Snooze 1h buttons in the current language. */
+  private async _registerActionTypes(): Promise<void> {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: REMINDER_ACTION_TYPE_ID,
+          actions: [
+            {
+              id: NOTIFICATION_ACTION.DONE,
+              title: this._translateService.instant(T.F.BOARDS.DEFAULT.DONE),
+              destructive: true,
+            },
+            {
+              id: NOTIFICATION_ACTION.SNOOZE_10M,
+              title: this._translateService.instant(T.F.TASK.D_REMINDER_VIEW.SNOOZE_FOR, {
+                m: 10,
+              }),
+            },
+            {
+              id: NOTIFICATION_ACTION.SNOOZE_1H,
+              title: this._translateService.instant(T.F.TASK.D_REMINDER_VIEW.SNOOZE_FOR, {
+                m: 60,
+              }),
+            },
+          ],
+        },
+      ],
+    });
   }
 
   /**
@@ -225,7 +249,8 @@ export class CapacitorNotificationService {
             body: options.body,
             extra: options.extra,
             // Default to system sound — without this, iOS notifications are silent
-            sound: options.sound ?? 'default',
+            sound: options.sound === null ? undefined : (options.sound ?? 'default'),
+            foreground: options.isShownInForeground,
             // Include action type for iOS notification actions
             actionTypeId: options.actionTypeId,
             schedule: options.scheduleAt

@@ -41,8 +41,9 @@ test.describe('Recurring Task - Edit must not strand today (#7951)', () => {
     const taskTitle = `${testPrefix}-EditStrands7951`;
 
     // Fix today to Tuesday, June 16 2026 so both Daily and Mon-Fri include today.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIXED_TODAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Create the task and open its detail panel.
@@ -69,14 +70,14 @@ test.describe('Recurring Task - Edit must not strand today (#7951)', () => {
 
     const dayToday = page
       .locator('planner-day')
-      .filter({ has: page.locator('.date', { hasText: /^16\/6$/ }) });
+      .filter({ has: page.locator('.date', { hasText: /^16\/06$/ }) });
     await expect(
       dayToday.locator('planner-task').filter({ hasText: taskTitle }),
     ).toHaveCount(1, { timeout: 15000 });
 
     const dayTomorrow = page
       .locator('planner-day')
-      .filter({ has: page.locator('.date', { hasText: /^17\/6$/ }) });
+      .filter({ has: page.locator('.date', { hasText: /^17\/06$/ }) });
     await expect(
       dayTomorrow.locator('planner-task').filter({ hasText: taskTitle }),
     ).toHaveCount(0);

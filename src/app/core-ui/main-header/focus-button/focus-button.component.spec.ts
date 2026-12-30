@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal, Signal, WritableSignal } from '@angular/core';
 import { of } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { FocusButtonComponent } from './focus-button.component';
 import { FocusModeService } from '../../../features/focus-mode/focus-mode.service';
@@ -58,8 +58,9 @@ describe('FocusButtonComponent', () => {
     const mockDialog = jasmine.createSpyObj('MatDialog', ['open']);
 
     TestBed.configureTestingModule({
-      imports: [FocusButtonComponent, TranslateModule.forRoot()],
+      imports: [FocusButtonComponent],
       providers: [
+        provideTranslateService(),
         { provide: FocusModeService, useValue: mockFocusMode },
         { provide: MetricService, useValue: mockMetric },
         { provide: GlobalConfigService, useValue: mockGlobalConfig },

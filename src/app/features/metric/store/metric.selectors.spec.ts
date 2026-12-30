@@ -1,10 +1,13 @@
+import { T } from '../../../t.const';
 import {
+  selectEvaluationLineChartData,
   selectFocusSessionLineChartData,
   selectFocusSessionLineChartDataComplete,
   selectSimpleCounterClickCounterLineChartData,
   selectSimpleCounterStopWatchLineChartData,
 } from './metric.selectors';
 import { MetricState } from '../metric.model';
+import { initialSimpleCounterState } from '../../simple-counter/store/simple-counter.reducer';
 import {
   SimpleCounter,
   SimpleCounterType,
@@ -223,9 +226,9 @@ describe('Metric Selectors - Focus Sessions', () => {
     const chart = selectFocusSessionLineChartDataComplete.projector(mockState);
 
     expect(chart.labels).toEqual([dayOne, dayTwo]);
-    expect(chart.datasets[0].label).toBe('Focus sessions');
+    expect(chart.datasets[0].label).toBe(T.F.METRIC.FOCUS_SESSION_DIALOG.TITLE);
     expect(chart.datasets[0].data).toEqual([2, 0]);
-    expect(chart.datasets[1].label).toBe('Focus minutes');
+    expect(chart.datasets[1].label).toBe(T.F.METRIC.CMP.CHART_FOCUS_MINUTES);
     expect(chart.datasets[1].data).toEqual([40, 0]);
   });
 
@@ -236,5 +239,94 @@ describe('Metric Selectors - Focus Sessions', () => {
     expect(sliced.labels).toEqual([dayTwo]);
     expect(sliced.datasets[0].data).toEqual([0]);
     expect(sliced.datasets[1].data).toEqual([0]);
+  });
+});
+
+describe('Metric Selectors - Evaluation', () => {
+  it('should chart impact and energy for rated days in date order', () => {
+    const mockState: MetricState = {
+      ids: ['2024-01-03', '2024-01-01', '2024-01-02'],
+      entities: {
+        '2024-01-01': { id: '2024-01-01', impactOfWork: 3, energyCheckin: 2 },
+        '2024-01-02': { id: '2024-01-02', focusSessions: [60000] },
+        '2024-01-03': { id: '2024-01-03', impactOfWork: null, energyCheckin: 1 },
+      },
+    };
+
+    const chart = selectEvaluationLineChartData.projector(mockState);
+
+    expect(chart.labels).toEqual(['2024-01-01', '2024-01-03']);
+    expect(chart.datasets[0].label).toBe(T.F.METRIC.CMP.CHART_IMPACT);
+    expect(chart.datasets[0].data).toEqual([3, undefined]);
+    expect(chart.datasets[1].label).toBe(T.F.METRIC.CMP.CHART_ENERGY);
+    expect(chart.datasets[1].data).toEqual([2, 1]);
+  });
+
+  it('should treat a cleared impact rating (0) as a gap', () => {
+    const mockState: MetricState = {
+      ids: ['2024-01-01'],
+      entities: { '2024-01-01': { id: '2024-01-01', impactOfWork: 0, energyCheckin: 3 } },
+    };
+
+    const chart = selectEvaluationLineChartData.projector(mockState);
+
+    expect(chart.labels).toEqual(['2024-01-01']);
+    expect(chart.datasets[0].data).toEqual([undefined]);
+    expect(chart.datasets[1].data).toEqual([3]);
+  });
+
+  it('should return no labels when no day is rated', () => {
+    const mockState: MetricState = {
+      ids: ['2024-01-01'],
+      entities: { '2024-01-01': { id: '2024-01-01', focusSessions: [] } },
+    };
+
+    expect(selectEvaluationLineChartData.projector(mockState).labels).toEqual([]);
+  });
+});
+
+describe('Metric chart selectors with concurrent chart subscriptions', () => {
+  it('keeps unchanged chart references across unrelated tracking ticks', () => {
+    const clickProps = { howMany: 60 };
+    const stopwatchProps = { howMany: 60 };
+    const state = { simpleCounter: initialSimpleCounterState, tick: 0 };
+    const clicks = selectSimpleCounterClickCounterLineChartData(state, clickProps);
+    const stopwatch = selectSimpleCounterStopWatchLineChartData(state, stopwatchProps);
+    const next = { ...state, tick: 1 };
+
+    expect(selectSimpleCounterClickCounterLineChartData(next, clickProps)).toBe(clicks);
+    expect(selectSimpleCounterStopWatchLineChartData(next, stopwatchProps)).toBe(
+      stopwatch,
+    );
+  });
+
+  it('still updates both charts when their counter data changes', () => {
+    const clickProps = { howMany: 60 };
+    const stopwatchProps = { howMany: 60 };
+    const state = { simpleCounter: initialSimpleCounterState };
+    const clicks = selectSimpleCounterClickCounterLineChartData(state, clickProps);
+    const stopwatch = selectSimpleCounterStopWatchLineChartData(state, stopwatchProps);
+    const next = {
+      simpleCounter: {
+        ids: ['click', 'watch'],
+        entities: {
+          click: createMockSimpleCounter({
+            id: 'click',
+            countOnDay: { '2026-10-23': 3 },
+          }),
+          watch: createMockSimpleCounter({
+            id: 'watch',
+            type: SimpleCounterType.StopWatch,
+            countOnDay: { '2026-10-23': 120000 },
+          }),
+        },
+      },
+    };
+    const nextClicks = selectSimpleCounterClickCounterLineChartData(next, clickProps);
+    const nextStopwatch = selectSimpleCounterStopWatchLineChartData(next, stopwatchProps);
+    expect(nextClicks).not.toBe(clicks);
+    expect(nextStopwatch).not.toBe(stopwatch);
+    expect(nextClicks.datasets[0].data).toEqual([3]);
+    expect(nextStopwatch.datasets[0].data).toEqual([2]);
   });
 });

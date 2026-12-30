@@ -47,6 +47,17 @@
 
   <mat-divider></mat-divider>
 
+  <!-- Only when there is something to save; also while Views are off: saving one turns them on -->
+  @if (customizerService.isCustomized()) {
+    <button
+      mat-menu-item
+      (click)="saveAsView()"
+    >
+      <mat-icon>bookmark_add</mat-icon>
+      <span>{{ T.F.BOARDS.V.SAVE_AS_VIEW | translate }}</span>
+    </button>
+  }
+
   <!-- Reset All -->
   <button
     mat-menu-item
@@ -160,6 +171,23 @@
     </span>
   </button>
 
+  @if (customizerService.projectFolders().length) {
+    <button
+      mat-menu-item
+      [matMenuTriggerFor]="filterFolderMenu"
+      [class.active]="
+        customizerService.selectedFilter().type === OPTIONS.filter.types.folder
+      "
+    >
+      <span class="menu-item-content">
+        <span>{{ T.F.PROJECT_FOLDER.SELECT.LABEL | translate }}</span>
+        @if (customizerService.selectedFilter().type === OPTIONS.filter.types.folder) {
+          <mat-icon class="check-icon">check</mat-icon>
+        }
+      </span>
+    </button>
+  }
+
   <button
     mat-menu-item
     [matMenuTriggerFor]="filterScheduledDateMenu"
@@ -260,23 +288,39 @@
   <div
     class="menu-input-wrapper"
     (click)="$event.stopPropagation()"
+    (keydown)="$event.stopPropagation()"
   >
-    <mat-form-field
-      class="menu-input"
-      subscriptSizing="dynamic"
-    >
-      <input
-        matInput
-        [ngModel]="
-          customizerService.selectedFilter().preset === OPTIONS.filter.types.tag
-            ? customizerService.selectedFilter().preset
-            : ''
-        "
-        (ngModelChange)="onFilterInputChange(OPTIONS.filter.types.tag, $event)"
-        [placeholder]="T.F.TASK_VIEW.CUSTOMIZER.ENTER_TAG | translate"
-        (keydown.enter)="$event.stopPropagation()"
-      />
-    </mat-form-field>
+    <!-- deferred: this panel is created with the page title on every start;
+         loading the chip input (Material chips + autocomplete) on idle keeps
+         it out of the initial bundle -->
+    @defer (on idle) {
+      <chip-list-input
+        [label]="T.F.TASK_VIEW.CUSTOMIZER.FILTER_TAG | translate"
+        [suggestions]="allTags()"
+        [model]="tagFilterIds()"
+        (addItem)="addTagFilter($event)"
+        (removeItem)="removeTagFilter($event)"
+      ></chip-list-input>
+    }
+
+    @if (tagFilterIds().length >= 2) {
+      <div class="tag-filter-mode-toggle">
+        <button
+          mat-button
+          [class.is-active]="tagFilterMode() === 'OR'"
+          (click)="setTagFilterMode('OR')"
+        >
+          {{ T.F.TASK_VIEW.CUSTOMIZER.TAG_FILTER_OR | translate }}
+        </button>
+        <button
+          mat-button
+          [class.is-active]="tagFilterMode() === 'AND'"
+          (click)="setTagFilterMode('AND')"
+        >
+          {{ T.F.TASK_VIEW.CUSTOMIZER.TAG_FILTER_AND | translate }}
+        </button>
+      </div>
+    }
   </div>
 </mat-menu>
 
@@ -290,10 +334,11 @@
       class="menu-input"
       subscriptSizing="dynamic"
     >
+      <!-- eslint-disable-next-line no-restricted-syntax -- only keeps the menu from taking the key -->
       <input
         matInput
         [ngModel]="
-          customizerService.selectedFilter().preset === OPTIONS.filter.types.project
+          customizerService.selectedFilter().type === OPTIONS.filter.types.project
             ? customizerService.selectedFilter().preset
             : ''
         "
@@ -303,6 +348,26 @@
       />
     </mat-form-field>
   </div>
+</mat-menu>
+
+<mat-menu #filterFolderMenu="matMenu">
+  @for (folder of customizerService.projectFolders(); track folder.id) {
+    @let filter = customizerService.selectedFilter();
+    @let selected =
+      filter.type === OPTIONS.filter.types.folder && filter.preset === folder.id;
+    <button
+      mat-menu-item
+      [class.active]="selected"
+      (click)="onFilterInputChange(OPTIONS.filter.types.folder, folder.id)"
+    >
+      <span class="menu-item-content">
+        <span>{{ folder.path }}</span>
+        @if (selected) {
+          <mat-icon class="check-icon">check</mat-icon>
+        }
+      </span>
+    </button>
+  }
 </mat-menu>
 
 <!-- Filter: Scheduled Date submenu -->

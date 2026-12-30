@@ -12,12 +12,15 @@ import {
   PluginAppState,
   PluginBaseCfg,
   PluginCreateTaskData,
+  PluginTaskRepeatCfgSchedule,
+  PluginUpdateTaskOptions,
   PluginHeaderBtnCfg,
   PluginHookHandler,
   PluginHooks,
   PluginManifest,
   PluginMenuEntryCfg,
   PluginTaskContextMenuEntryCfg,
+  PluginTaskDetailBlockCfg,
   PluginNodeScriptRequest,
   PluginNodeScriptResult,
   PluginRequestOptions,
@@ -25,7 +28,10 @@ import {
   PluginSidePanelBtnCfg,
   PluginWorkContextHeaderBtnCfg,
   ActiveWorkContext,
+  PluginDayContext,
   Project,
+  ProjectFolderMove,
+  ProjectTreeNode,
   SnackCfg,
   Tag,
   Task,
@@ -34,14 +40,9 @@ import { PluginBridgeService } from './plugin-bridge.service';
 import { PluginLog } from '../core/log';
 import { PluginI18nService } from './plugin-i18n.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
-import {
-  projectCopyToProjectData,
-  projectDataToPartialProjectCopy,
-  tagCopyToTagData,
-  tagDataToPartialTagCopy,
-  taskCopyToTaskData,
-  taskDataToPartialTaskCopy,
-} from './plugin-api-mapper';
+import { taskDataToPartialTaskCopy } from './plugin-api-mapper';
+import { ProjectCopy } from '../features/project/project.model';
+import { TagCopy } from '../features/tag/tag.model';
 
 /**
  * PluginAPI implementation that uses direct bridge service injection
@@ -133,6 +134,10 @@ export class PluginAPI implements PluginAPIInterface {
     this.#boundMethods.registerTaskContextMenuEntry(cfg);
   }
 
+  registerTaskDetailBlock(cfg: PluginTaskDetailBlockCfg): void {
+    this.#boundMethods.registerTaskDetailBlock(cfg);
+  }
+
   registerConfigHandler(handler: () => void): void {
     PluginLog.log(`Plugin ${this.#pluginId} registered config handler`);
     this.#boundMethods.registerConfigHandler(handler);
@@ -201,34 +206,52 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#boundMethods.getActiveWorkContext();
   }
 
+  async getDayContext(): Promise<PluginDayContext> {
+    return this.#boundMethods.getDayContext();
+  }
+
+  async startTracking(taskId: string): Promise<void> {
+    await this.#boundMethods.startTracking(taskId);
+    PluginLog.log(`Plugin ${this.#pluginId} started tracking`, { taskId });
+  }
+
+  async stopTracking(): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} stopped tracking`);
+    return this.#boundMethods.stopTracking();
+  }
+
+  async openProject(projectId: string): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} opened a project`, { projectId });
+    return this.#boundMethods.openProject(projectId);
+  }
+
   async getTasks(): Promise<Task[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested all tasks`);
     const tasks = await this.#pluginBridge.getTasks();
-    return tasks.map(taskCopyToTaskData);
+    // plugin code runs in this realm, so hand out copies of the store's arrays
+    return [...tasks];
   }
 
   async getArchivedTasks(): Promise<Task[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested archived tasks`);
     const tasks = await this.#pluginBridge.getArchivedTasks();
-    return tasks.map(taskCopyToTaskData);
+    return [...tasks];
   }
 
   async getCurrentContextTasks(): Promise<Task[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested current context tasks`);
     const tasks = await this.#pluginBridge.getCurrentContextTasks();
-    return tasks.map(taskCopyToTaskData);
+    return [...tasks];
   }
 
   async getSelectedTask(): Promise<Task | null> {
     PluginLog.log(`Plugin ${this.#pluginId} requested selected task`);
-    const task = await this.#boundMethods.getSelectedTask();
-    return task ? taskCopyToTaskData(task) : null;
+    return this.#boundMethods.getSelectedTask();
   }
 
   async getFocusedTask(): Promise<Task | null> {
     PluginLog.log(`Plugin ${this.#pluginId} requested focused task`);
-    const task = await this.#boundMethods.getFocusedTask();
-    return task ? taskCopyToTaskData(task) : null;
+    return this.#boundMethods.getFocusedTask();
   }
 
   async getAppState(): Promise<PluginAppState> {
@@ -240,10 +263,14 @@ export class PluginAPI implements PluginAPIInterface {
     PluginLog.log(`Plugin ${this.#pluginId} requested data re-init`);
     return this.#pluginBridge.reInitData();
   }
-  async updateTask(taskId: string, updates: Partial<Task>): Promise<void> {
+  async updateTask(
+    taskId: string,
+    updates: Partial<Task>,
+    options?: PluginUpdateTaskOptions,
+  ): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to update task ${taskId}`);
     const taskCopyUpdates = taskDataToPartialTaskCopy(updates);
-    return this.#pluginBridge.updateTask(taskId, taskCopyUpdates);
+    return this.#pluginBridge.updateTask(taskId, taskCopyUpdates, options);
   }
 
   async addTask(taskData: PluginCreateTaskData): Promise<string> {
@@ -259,19 +286,17 @@ export class PluginAPI implements PluginAPIInterface {
   async getAllProjects(): Promise<Project[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested all projects`);
     const projects = await this.#pluginBridge.getAllProjects();
-    return projects.map(projectCopyToProjectData);
+    return [...projects];
   }
 
   async addProject(projectData: Partial<Project>): Promise<string> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to add project`);
-    const projectCopyData = projectDataToPartialProjectCopy(projectData);
-    return this.#pluginBridge.addProject(projectCopyData);
+    return this.#pluginBridge.addProject(projectData as Partial<ProjectCopy>);
   }
 
   async updateProject(projectId: string, updates: Partial<Project>): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to update project ${projectId}`);
-    const projectCopyUpdates = projectDataToPartialProjectCopy(updates);
-    return this.#pluginBridge.updateProject(projectId, projectCopyUpdates);
+    return this.#pluginBridge.updateProject(projectId, updates as Partial<ProjectCopy>);
   }
 
   async deleteProject(projectId: string): Promise<void> {
@@ -279,22 +304,50 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#boundMethods.deleteProject(projectId);
   }
 
+  async getProjectTree(): Promise<ProjectTreeNode[]> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested the project tree`);
+    return this.#boundMethods.getProjectTree();
+  }
+
+  async moveProjectsToFolders(moves: ProjectFolderMove[]): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to move projects to folders`, {
+      count: moves.length,
+    });
+    return this.#boundMethods.moveProjectsToFolders(moves);
+  }
+
   async getAllTags(): Promise<Tag[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested all tags`);
     const tags = await this.#pluginBridge.getAllTags();
-    return tags.map(tagCopyToTagData);
+    return [...tags];
   }
 
   async addTag(tagData: Partial<Tag>): Promise<string> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to add tag`);
-    const tagCopyData = tagDataToPartialTagCopy(tagData);
-    return this.#pluginBridge.addTag(tagCopyData);
+    return this.#pluginBridge.addTag(tagData as Partial<TagCopy>);
   }
 
   async updateTag(tagId: string, updates: Partial<Tag>): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to update tag ${tagId}`);
-    const tagCopyUpdates = tagDataToPartialTagCopy(updates);
-    return this.#pluginBridge.updateTag(tagId, tagCopyUpdates);
+    return this.#pluginBridge.updateTag(tagId, updates as Partial<TagCopy>);
+  }
+
+  async addTaskRepeatCfg(
+    taskId: string,
+    schedule?: PluginTaskRepeatCfgSchedule,
+  ): Promise<string> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to add repeat config to ${taskId}`);
+    return this.#boundMethods.addTaskRepeatCfg(taskId, schedule);
+  }
+
+  async updateTaskRepeatCfg(
+    repeatCfgId: string,
+    updates: PluginTaskRepeatCfgSchedule,
+  ): Promise<void> {
+    PluginLog.log(
+      `Plugin ${this.#pluginId} requested to update repeat config ${repeatCfgId}`,
+    );
+    return this.#boundMethods.updateTaskRepeatCfg(repeatCfgId, updates);
   }
 
   async reorderTasks(
@@ -352,6 +405,10 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#boundMethods.getConfig();
   }
 
+  listSyncedDataKeys(prefix?: string): Promise<string[]> {
+    return this.#boundMethods.listSyncedDataKeys(prefix);
+  }
+
   async downloadFile(filename: string, data: string): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to download file "${filename}"`);
     return this.#boundMethods.downloadFile(filename, data);
@@ -379,10 +436,11 @@ export class PluginAPI implements PluginAPIInterface {
 
   /**
    * Register a callback the host invokes when the plugin is disabled, reloaded,
-   * or uninstalled. Code-based plugins must clear timers/listeners they created
-   * here, since they run directly in the renderer and outlive their unload
-   * otherwise. The returned promise is not awaited — do synchronous cleanup
-   * before any await. Registering again replaces the previous callback.
+   * or uninstalled. Code-based plugins run directly in the renderer: the host
+   * stops plain setTimeout/setInterval timers and ignores API calls after
+   * unload, but listeners etc. must be cleared here. The returned promise is
+   * not awaited — do cleanup and API calls before any await. Registering
+   * again replaces the previous callback.
    */
   onUnload(fn: () => void | Promise<void>): void {
     this.#onUnloadRegister?.(fn);

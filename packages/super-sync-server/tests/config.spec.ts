@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const originalEnv = { ...process.env };
 
@@ -406,4 +406,77 @@ describe('loadConfigFromEnv - TRUST_PROXY parsing', () => {
       expect(() => loadConfigFromEnv()).toThrow(/Invalid TRUST_PROXY/);
     },
   );
+});
+
+describe('loadConfigFromEnv - capture reviewer code', () => {
+  beforeEach(() => {
+    resetEnv();
+    process.env.CAPTURE_REVIEW_EMAIL = 'demo@example.com';
+    process.env.CAPTURE_REVIEW_CODE = 'REVIEW-ABCD-EFGH-JKMN-PQRS';
+  });
+
+  afterEach(() => {
+    resetEnv();
+    vi.restoreAllMocks();
+  });
+
+  const reviewWarnings = async (): Promise<unknown[][]> => {
+    const { Logger } = await import('../src/logger');
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+    const { loadConfigFromEnv } = await importConfig();
+    loadConfigFromEnv();
+    return warn.mock.calls.filter((args) => String(args[0]).includes('CAPTURE_REVIEW'));
+  };
+
+  // An operator who forgets the connector flag would otherwise see the reviewer
+  // fail with no hint why.
+  it('warns when the reviewer code is set but the connector is off', async () => {
+    expect(await reviewWarnings()).toHaveLength(1);
+  });
+
+  it('does not warn when the connector is on', async () => {
+    process.env.CAPTURE_CONNECTOR_ENABLED = 'true';
+    expect(await reviewWarnings()).toHaveLength(0);
+  });
+});
+
+describe('loadConfigFromEnv - PLAINSPACE_URL', () => {
+  beforeEach(() => {
+    resetEnv();
+    delete process.env.PLAINSPACE_URL;
+  });
+
+  afterEach(() => {
+    resetEnv();
+  });
+
+  it('should advertise no Plainspace server by default', async () => {
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBeNull();
+  });
+
+  it('should treat an empty PLAINSPACE_URL as unset', async () => {
+    // compose passes `PLAINSPACE_URL=` when PLAINSPACE_DOMAIN is not set
+    process.env.PLAINSPACE_URL = '';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBeNull();
+  });
+
+  it('should load PLAINSPACE_URL without a trailing slash', async () => {
+    process.env.PLAINSPACE_URL = ' https://team.example.com/ ';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBe('https://team.example.com');
+  });
+
+  it('should reject a PLAINSPACE_URL that is not https', async () => {
+    process.env.PLAINSPACE_URL = 'http://team.example.com';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(() => loadConfigFromEnv()).toThrow(/PLAINSPACE_URL/);
+  });
+
+  it('should reject a PLAINSPACE_URL with a path', async () => {
+    process.env.PLAINSPACE_URL = 'https://example.com/plainspace';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(() => loadConfigFromEnv()).toThrow(/PLAINSPACE_URL/);
+  });
 });

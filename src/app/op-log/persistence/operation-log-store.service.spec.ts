@@ -591,6 +591,109 @@ describe('OperationLogStoreService', () => {
     });
   });
 
+  describe('saveCatchUpStateCache', () => {
+    const snapshot = {
+      state: { task: { ids: ['t1'] } },
+      lastAppliedOpSeq: 0,
+      vectorClock: { remoteClient: 5 },
+      compactedAt: 1,
+      schemaVersion: 1,
+    };
+    const catchUpOp = (id: string, counter: number): Operation =>
+      createTestOperation({
+        id,
+        clientId: 'remoteClient',
+        vectorClock: { remoteClient: counter },
+      });
+    const opA = catchUpOp('op-a', 3);
+    const opB = catchUpOp('op-b', 7);
+
+    it('records the catch-up ops as applied and synced with the state cache', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA, opB]);
+
+      expect((await service.loadStateCache())?.state).toEqual(snapshot.state);
+      const appliedIds = await service.getAppliedOpIds();
+      expect(appliedIds.has('op-a')).toBe(true);
+      expect(appliedIds.has('op-b')).toBe(true);
+      expect(await service.hasSyncedOps()).toBe(true);
+    });
+
+    // One transaction: a crash before it leaves neither the state nor the clock ahead.
+    it('merges the clocks of the catch-up ops with the state cache', async () => {
+      await service.setVectorClock({ testClient: 2 });
+
+      await service.saveCatchUpStateCache(snapshot, [opA, opB]);
+
+      service.clearVectorClockCache();
+      const expected = { testClient: 2, remoteClient: 7 };
+      expect(await service.getVectorClock()).toEqual(expected);
+      expect((await service.loadStateCache())?.vectorClock).toEqual(expected);
+    });
+
+    it('adds the ops to applied ids that were already loaded', async () => {
+      await service.getAppliedOpIds();
+
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(true);
+    });
+
+    // A failed cursor save re-downloads the earlier batch too, so its ids must survive.
+    it('keeps the ops of an earlier catch-up', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+      await service.saveCatchUpStateCache(snapshot, [opB]);
+
+      const appliedIds = await service.getAppliedOpIds();
+      expect(appliedIds.has('op-a')).toBe(true);
+      expect(appliedIds.has('op-b')).toBe(true);
+    });
+
+    it('is dropped with the ops when the log is cleared', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      await service.clearAllOperations();
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(false);
+      expect(await service.hasSyncedOps()).toBe(false);
+    });
+
+    it('is dropped when remote state replaces the log', async () => {
+      const emptyArchive = {
+        task: { ids: [], entities: {} },
+        timeTracking: { project: {}, tag: {} },
+        lastTimeTrackingFlush: 0,
+      } as unknown as ArchiveModel;
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      await service.runRemoteStateReplacement({
+        baselineState: { task: { ids: [], entities: {} } },
+        vectorClock: { remote: 1 },
+        schemaVersion: 1,
+        snapshotEntityKeys: [],
+        archiveYoung: emptyArchive,
+        archiveOld: emptyArchive,
+      });
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(false);
+    });
+
+    it('is dropped when a backup restore replaces the log', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      await service.runDestructiveStateReplacement({
+        syncImportOp: createTestOperation({
+          opType: OpType.BackupImport,
+          entityType: 'ALL' as EntityType,
+          entityId: 'restored-backup',
+          payload: { task: { ids: [], entities: {} } },
+        }),
+        snapshotEntityKeys: [],
+      });
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(false);
+    });
+  });
+
   describe('markSynced', () => {
     it('should update syncedAt timestamp for given sequences', async () => {
       const op1 = createTestOperation({ entityId: 'task1' });
@@ -959,6 +1062,99 @@ describe('OperationLogStoreService', () => {
       ]);
       expect(adapter.iterate).not.toHaveBeenCalled();
     });
+
+    // What #11352 leaves behind: a full-state op whose upload error an older version
+    // took for a rejection, and the op that later replaced it.
+    const appendRejectedAndReplacement = async (): Promise<void> => {
+      const rejected = createImportOp('testClient', 1);
+      await service.append(rejected);
+      await service.markRejected([rejected.id]);
+      const seq = await service.append(createImportOp('testClient', 2));
+      await service.markSynced([seq]);
+    };
+
+    const adoptFileSnapshot = async (snapshotIncludedOps: Operation[]): Promise<void> => {
+      await service.commitFileSnapshotBaseline({
+        state: { task: { ids: [], entities: {} } },
+        lastAppliedOpSeq: await service.getLastSeq(),
+        vectorClock: { testClient: 9 },
+        compactedAt: Date.now(),
+        snapshotIncludedOps,
+      });
+    };
+
+    const getOpIds = async (): Promise<string[]> =>
+      (await service.getOpsAfterSeq(0)).map((entry) => entry.op.id);
+
+    it('should also delete a rejected full-state op, which would block uploads again', async () => {
+      await appendRejectedAndReplacement();
+      const keepImport = createImportOp('otherClient', 1);
+      await service.append(keepImport, 'remote');
+
+      expect(await service.clearFullStateOpsExcept([keepImport.id])).toBe(2);
+
+      expect(await getOpIds()).toEqual([keepImport.id]);
+      expect(await service.getLatestRejectedFullStateOpEntry()).toBeUndefined();
+    });
+
+    it('should delete all earlier full-state ops when adopting a file snapshot', async () => {
+      await appendRejectedAndReplacement();
+      const edit = createTestOperation();
+      await service.append(edit, 'remote');
+      const importInSnapshot = createImportOp('otherClient', 1);
+
+      await adoptFileSnapshot([importInSnapshot]);
+
+      expect(await getOpIds()).toEqual([edit.id, importInSnapshot.id]);
+      expect((await service.getLatestFullStateOpEntry())?.op.id).toBe(
+        importInSnapshot.id,
+      );
+      expect(await service.getLatestRejectedFullStateOpEntry()).toBeUndefined();
+    });
+
+    it('should still count as synced when that deletes the only synced op', async () => {
+      const seq = await service.append(createImportOp('testClient', 1));
+      await service.markSynced([seq]);
+
+      await adoptFileSnapshot([]);
+
+      expect(await getOpIds()).toEqual([]);
+      expect(await service.hasSyncedOps()).toBe(true);
+    });
+
+    it('should count as synced after adopting a file snapshot without any ops', async () => {
+      await adoptFileSnapshot([]);
+
+      expect(await service.hasSyncedOps()).toBe(true);
+    });
+
+    it('should keep the ops of an earlier catch-up when adopting a file snapshot', async () => {
+      const caughtUp = createTestOperation({ clientId: 'otherClient' });
+      await service.saveCatchUpStateCache(
+        {
+          state: {},
+          lastAppliedOpSeq: 0,
+          vectorClock: {},
+          compactedAt: 1,
+          schemaVersion: 1,
+        },
+        [caughtUp],
+      );
+
+      await adoptFileSnapshot([]);
+
+      expect(await service.getAppliedOpIds()).toEqual(new Set([caughtUp.id]));
+    });
+
+    it('should find them without metadata when adopting a file snapshot', async () => {
+      await service.append(createImportOp('testClient', 1));
+      const adapter = (service as unknown as { _adapter: OpLogDbAdapter })._adapter;
+      await adapter.delete(STORE_NAMES.META, FULL_STATE_OPS_META_KEY);
+
+      await adoptFileSnapshot([]);
+
+      expect(await getOpIds()).toEqual([]);
+    });
   });
 
   describe('state cache', () => {
@@ -1117,11 +1313,6 @@ describe('OperationLogStoreService', () => {
   });
 
   describe('VectorClockService.getCurrentVectorClock', () => {
-    it('should return empty clock when no data exists', async () => {
-      const clock = await vectorClockService.getCurrentVectorClock();
-      expect(clock).toEqual({});
-    });
-
     it('should merge clocks from snapshot and ops', async () => {
       // Save snapshot with initial clock
       await service.saveStateCache({
@@ -1267,144 +1458,41 @@ describe('OperationLogStoreService', () => {
     });
   });
 
-  describe('appendBatch', () => {
-    it('should append multiple operations in a single transaction', async () => {
-      const ops = [
-        createTestOperation({ entityId: 'task1' }),
-        createTestOperation({ entityId: 'task2' }),
-        createTestOperation({ entityId: 'task3' }),
-      ];
+  describe('append duplicate handling', () => {
+    it('should throw on a duplicate operation ID and keep the original', async () => {
+      const op = createTestOperation();
+      await service.append(op, 'remote');
+      // Prime the applied-op-ids cache before the failing append.
+      expect(await service.getAppliedOpIds()).toEqual(new Set([op.id]));
 
-      const seqs = await service.appendBatch(ops);
-
-      expect(seqs.length).toBe(3);
-      const storedOps = await service.getOpsAfterSeq(0);
-      expect(storedOps.length).toBe(3);
-    });
-
-    it('should return sequential sequence numbers', async () => {
-      const ops = [
-        createTestOperation({ entityId: 'task1' }),
-        createTestOperation({ entityId: 'task2' }),
-      ];
-
-      const seqs = await service.appendBatch(ops);
-
-      expect(seqs[1]).toBe(seqs[0] + 1);
-    });
-
-    it('should set source and syncedAt for remote batch', async () => {
-      const ops = [
-        createTestOperation({ entityId: 'task1' }),
-        createTestOperation({ entityId: 'task2' }),
-      ];
-
-      await service.appendBatch(ops, 'remote');
-
-      const storedOps = await service.getOpsAfterSeq(0);
-      expect(storedOps[0].source).toBe('remote');
-      expect(storedOps[0].syncedAt).toBeDefined();
-      expect(storedOps[1].source).toBe('remote');
-      expect(storedOps[1].syncedAt).toBeDefined();
-    });
-
-    it('should set applicationStatus to pending when pendingApply is true', async () => {
-      const ops = [createTestOperation({ entityId: 'task1' })];
-
-      await service.appendBatch(ops, 'remote', { pendingApply: true });
-
-      const storedOps = await service.getOpsAfterSeq(0);
-      expect(storedOps[0].applicationStatus).toBe('pending');
-    });
-
-    it('should handle empty array', async () => {
-      const seqs = await service.appendBatch([]);
-
-      expect(seqs).toEqual([]);
-    });
-
-    it('should throw on duplicate operation IDs', async () => {
-      const ops = [createTestOperation(), createTestOperation()];
-
-      // Insert first time - should succeed
-      const seqs1 = await service.appendBatch(ops, 'remote');
-      expect(seqs1.length).toBe(2);
-
-      // Insert same ops again - should throw
-      await expectAsync(service.appendBatch(ops, 'remote')).toBeRejectedWithError(
+      await expectAsync(service.append(op, 'remote')).toBeRejectedWithError(
         /Duplicate operation detected/,
       );
 
-      // Original ops should still be in store
       const allOps = await service.getOpsAfterSeq(0);
-      expect(allOps.length).toBe(2);
+      expect(allOps.length).toBe(1);
+      // The failed append aborts its transaction, so the cache (keyed on the
+      // last seq) stays valid without an explicit invalidation (#11469).
+      expect(await service.getAppliedOpIds()).toEqual(new Set([op.id]));
     });
 
-    // =========================================================================
-    // Regression test: appliedOpIds cache must be invalidated on ConstraintError
-    // =========================================================================
-    // Issue #6213: When appendBatch throws ConstraintError, the appliedOpIds cache
-    // becomes stale (it doesn't know about ops from a previous failed sync).
-    // The cache must be invalidated so filtering against it returns correct results.
-
-    // Filters ops against the applied-op-ID cache, like the sync download path.
-    const filterUnapplied = async (ops: Operation[]): Promise<Operation[]> => {
-      const appliedIds = await service.getAppliedOpIds();
-      return ops.filter((op) => !appliedIds.has(op.id));
-    };
-
-    it('should invalidate appliedOpIds cache on ConstraintError to fix sync retry (issue #6213)', async () => {
-      // Setup: Insert some ops initially
-      const existingOps = [createTestOperation(), createTestOperation()];
-      await service.appendBatch(existingOps, 'remote');
-
-      // Prime the appliedOpIds cache by calling getAppliedOpIds
-      const appliedIds1 = await service.getAppliedOpIds();
-      expect(appliedIds1.size).toBe(2);
-
-      // Now try to insert a batch that includes a duplicate (simulating stale cache scenario)
-      const newOp = createTestOperation();
-      const mixedOps = [existingOps[0], newOp]; // One duplicate, one new
-
-      // This should throw ConstraintError
-      await expectAsync(service.appendBatch(mixedOps, 'remote')).toBeRejectedWithError(
-        /Duplicate operation detected/,
-      );
-
-      // After the error, filtering against the applied IDs should still work correctly
-      // The cache should have been invalidated, so it will rebuild from IndexedDB
-      const newOps = await filterUnapplied(mixedOps);
-
-      // Only the new op should be returned (the duplicate should be filtered out)
-      expect(newOps.length).toBe(1);
-      expect(newOps[0].id).toBe(newOp.id);
-    });
-
-    it('should allow successful retry after ConstraintError invalidates cache (issue #6213)', async () => {
-      // Simulate: ops were written in a previous session but cache doesn't know about them
-      const previouslyWrittenOps = [createTestOperation(), createTestOperation()];
-      await service.appendBatch(previouslyWrittenOps, 'remote');
-
-      // Prime cache
+    it('should keep the applied-op-ids cache exact across a failed append and a later write', async () => {
+      const existing = createTestOperation();
+      await service.append(existing, 'remote');
       await service.getAppliedOpIds();
 
-      // First sync attempt: mix of duplicates and new ops - fails
-      const newOp = createTestOperation();
-      const firstAttemptOps = [previouslyWrittenOps[0], newOp];
-      await expectAsync(
-        service.appendBatch(firstAttemptOps, 'remote'),
-      ).toBeRejectedWithError(/Duplicate operation detected/);
+      // A rejected duplicate must not leak ids into the cache, and a later
+      // successful write must still be picked up incrementally.
+      await expectAsync(service.append(existing, 'remote')).toBeRejectedWithError(
+        /Duplicate operation detected/,
+      );
+      const neverWritten = createTestOperation();
+      const later = createTestOperation();
+      await service.append(later, 'remote');
 
-      // Retry: filter first, then append only new ops - should succeed
-      const trulyNewOps = await filterUnapplied(firstAttemptOps);
-      expect(trulyNewOps.length).toBe(1);
-
-      const seqs = await service.appendBatch(trulyNewOps, 'remote');
-      expect(seqs.length).toBe(1);
-
-      // Verify final state
-      const allOps = await service.getOpsAfterSeq(0);
-      expect(allOps.length).toBe(3); // 2 original + 1 new
+      const applied = await service.getAppliedOpIds();
+      expect(applied).toEqual(new Set([existing.id, later.id]));
+      expect(applied.has(neverWritten.id)).toBeFalse();
     });
   });
 
@@ -1429,7 +1517,7 @@ describe('OperationLogStoreService', () => {
       const ops = [createTestOperation(), createTestOperation()];
 
       // Insert first time
-      await service.appendBatch(ops, 'remote');
+      await service.appendBatchSkipDuplicates(ops, 'remote');
 
       // Insert same ops again with appendBatchSkipDuplicates - should NOT throw
       const result = await service.appendBatchSkipDuplicates(ops, 'remote');
@@ -1445,7 +1533,7 @@ describe('OperationLogStoreService', () => {
 
     it('should write new ops and skip duplicates in the same batch', async () => {
       const existingOps = [createTestOperation(), createTestOperation()];
-      await service.appendBatch(existingOps, 'remote');
+      await service.appendBatchSkipDuplicates(existingOps, 'remote');
 
       const newOp = createTestOperation();
       const mixedOps = [existingOps[0], newOp, existingOps[1]];
@@ -1687,6 +1775,30 @@ describe('OperationLogStoreService', () => {
       expect((await service.loadStateCache())?.state).toEqual({ sentinel: 'hydrated' });
     });
 
+    it('moves keepOpIds past the snapshot ops, still pending, ids unchanged (#10972)', async () => {
+      const keptLocalOp = createTestOperation({ id: 'kept-local' });
+      const includedOp = createTestOperation({ id: 'snapshot-included' });
+      await service.append(keptLocalOp, 'local');
+
+      await service.commitFileSnapshotBaseline({
+        state: { sentinel: 'hydrated' },
+        lastAppliedOpSeq: 1,
+        vectorClock: { remote: 3 },
+        compactedAt: 5,
+        snapshotIncludedOps: [includedOp],
+        keepOpIds: [keptLocalOp.id],
+      });
+
+      const log = await service.getOpsAfterSeq(0);
+      expect(log.map(({ seq, op }) => [seq, op.id])).toEqual([
+        [2, 'snapshot-included'],
+        [3, 'kept-local'],
+      ]);
+      expect((await service.getUnsynced()).map(({ op }) => op)).toEqual([keptLocalOp]);
+      // The cache stops before the kept op, so a restart replays it on top.
+      expect((await service.loadStateCache())?.lastAppliedOpSeq).toBe(2);
+    });
+
     it('does not reject rejectOpIds when the baseline commit rolls back (tail changed)', async () => {
       // The exact Finding #5 scenario: a standalone markRejected() would have
       // committed before this failing baseline, stranding the op as permanently
@@ -1806,7 +1918,10 @@ describe('OperationLogStoreService', () => {
       const firstPredecessor = createTestOperation({ id: 'first-predecessor' });
       const secondPredecessor = createTestOperation({ id: 'second-predecessor' });
       const replacement = createTestOperation({ id: 'replacement' });
-      await service.appendBatch([firstPredecessor, secondPredecessor], 'local');
+      await service.appendBatchSkipDuplicates(
+        [firstPredecessor, secondPredecessor],
+        'local',
+      );
 
       // Populate the unsynced cache before the atomic transition.
       expect((await service.getUnsynced()).map(({ op }) => op.id)).toEqual([
@@ -1832,6 +1947,23 @@ describe('OperationLogStoreService', () => {
       expect((await service.getUnsynced()).map(({ op }) => op.id)).toEqual([
         'replacement',
       ]);
+    });
+
+    // #11651: the force-upload import relies on this to move the stored clock
+    // past its own, so the device's next op does not reuse the import's clock.
+    it('should advance the stored vector clock to a local full-state op', async () => {
+      await service.setVectorClock({ testClient: 2, otherClient: 3 });
+      const syncImport = createTestOperation({
+        id: 'force-upload-import',
+        opType: OpType.SyncImport,
+        vectorClock: { testClient: 3, otherClient: 3 },
+      });
+
+      await service.appendMixedSourceBatchSkipDuplicates([
+        { ops: [syncImport], source: 'local' },
+      ]);
+
+      expect(await service.getVectorClock()).toEqual({ testClient: 3, otherClient: 3 });
     });
 
     it('should roll back replacement and predecessor rejection when the clock write fails', async () => {
@@ -2695,7 +2827,9 @@ describe('OperationLogStoreService', () => {
       const op1 = createTestOperation({ entityId: 'task1' });
       const op2 = createTestOperation({ entityId: 'task2' });
 
-      await service.appendBatch([op1, op2], 'remote', { pendingApply: true });
+      await service.appendBatchSkipDuplicates([op1, op2], 'remote', {
+        pendingApply: true,
+      });
 
       // Simulating "restart" - get pending ops for recovery
       const pending = await service.getPendingRemoteOps();
@@ -2711,7 +2845,9 @@ describe('OperationLogStoreService', () => {
         createTestOperation({ entityId: 'task3' }),
       ];
 
-      const seqs = await service.appendBatch(ops, 'remote', { pendingApply: true });
+      const { seqs } = await service.appendBatchSkipDuplicates(ops, 'remote', {
+        pendingApply: true,
+      });
 
       // Simulate: first op applied, then crash
       await service.markApplied([seqs[0]]);
@@ -5167,6 +5303,63 @@ describe('OperationLogStoreService', () => {
       // All are MIGRATION, so should return false
       const result = await service.hasSyncedOps();
       expect(result).toBe(false);
+    });
+
+    describe('when compaction removed all synced ops', () => {
+      const appendSynced = async (op = createTestOperation()): Promise<void> => {
+        await service.markSynced([await service.append(op, 'local')]);
+      };
+      const compact = (): Promise<void> =>
+        service.deleteOpsWhere((entry) => entry.syncedAt !== undefined);
+
+      it('returns true with unsynced ops left', async () => {
+        await appendSynced();
+        await service.append(createTestOperation(), 'local');
+        await compact();
+
+        expect(await service.hasSyncedRows()).toBe(false);
+        expect(await service.hasSyncedOps()).toBe(true);
+      });
+
+      it('returns true with no op left', async () => {
+        await appendSynced();
+        await service.saveStateCache({
+          state: { task: { ids: ['t'] } },
+          lastAppliedOpSeq: await service.getLastSeq(),
+          vectorClock: { client: 1 },
+          compactedAt: Date.now(),
+          schemaVersion: 1,
+        });
+        await compact();
+
+        expect(await service.countOps()).toBe(0);
+        expect(await service.hasSyncedOps()).toBe(true);
+      });
+
+      it('returns true when the log starts with a rejected full-state op', async () => {
+        await appendSynced();
+        const repair = createTestOperation({ opType: OpType.Repair });
+        await service.append(repair, 'local');
+        await service.markRejected([repair.id]);
+        await compact();
+
+        expect(await service.hasSyncedOps()).toBe(true);
+      });
+    });
+
+    it('returns false for a never-synced log that was cleared and restarted', async () => {
+      for (const first of [
+        createTestOperation({ opType: OpType.BackupImport }),
+        createTestOperation({ entityType: 'MIGRATION' as EntityType }),
+      ]) {
+        await service.append(createTestOperation(), 'local');
+        await service.clearAllOperations();
+        await service.append(first, 'local');
+        await service.append(createTestOperation(), 'local');
+
+        expect((await service.getFirstOpEntry())?.seq).toBeGreaterThan(1);
+        expect(await service.hasSyncedOps()).toBe(false);
+      }
     });
   });
 

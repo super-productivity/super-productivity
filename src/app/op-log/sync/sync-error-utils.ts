@@ -1,12 +1,6 @@
 /**
  * Utility functions for handling common sync errors.
  */
-import { alertDialog } from '../../util/native-dialogs';
-
-const STORAGE_QUOTA_ALERT =
-  'Sync storage is full! Your data is NOT syncing to the server. ' +
-  'Please archive old tasks or upgrade your plan to continue syncing.';
-
 export const getSyncErrorCode = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null) {
     return undefined;
@@ -34,14 +28,6 @@ const getSyncErrorMessage = (error: unknown): string | undefined => {
     return typeof message === 'string' ? message : undefined;
   }
   return undefined;
-};
-
-export const handleStorageQuotaError = (error: unknown): boolean => {
-  if (isStorageQuotaError(error)) {
-    alertDialog(STORAGE_QUOTA_ALERT);
-    return true;
-  }
-  return false;
 };
 
 export const isStorageQuotaError = (error: unknown): boolean => {

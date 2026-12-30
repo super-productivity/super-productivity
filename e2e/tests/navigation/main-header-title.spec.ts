@@ -18,7 +18,7 @@ const createClickCounter = async (page: Page, title: string): Promise<void> => {
   await page.goto('/#/habits');
   await page.waitForURL(/habits/);
 
-  await page.locator('.add-habit-btn').click();
+  await page.locator('.add-habit-btn').first().click();
   const dialog = page.locator('dialog-simple-counter-edit-settings');
   await expect(dialog).toBeVisible();
 
@@ -128,8 +128,8 @@ test.describe('main header title and action row', () => {
       });
       expect(title, 'no page title rendered').not.toBeNull();
       const { shown, natural, nameFloor } = title!;
-      // The floor is a real length above 600px, and the name outgrows it — so
-      // neither assertion below is trivially true.
+      // The floor is a real length, and the name outgrows it — so neither
+      // assertion below is trivially true.
       expect(
         nameFloor,
         'the desktop title floor should reserve room for the name',
@@ -144,6 +144,34 @@ test.describe('main header title and action row', () => {
         `only ${shown}px of a ${natural}px name survived a ${nameFloor}px floor`,
       ).toBeGreaterThanOrEqual(nameFloor - 1);
     }).toPass({ timeout: 10000 });
+  });
+
+  /**
+   * On phones the filter button gives its place to the name: with it, "Today"
+   * read "T…" at 360px. The ⋮ menu opens its menu there, and the button comes
+   * back while a sort, group or filter is active.
+   */
+  test('leaves the filter to the ⋮ menu on a phone', async ({ page, workViewPage }) => {
+    await workViewPage.waitForTaskList();
+    await page.setViewportSize({ width: 360, height: 800 });
+    const name = page.locator('.page-title-text');
+    const filterButton = page.locator('page-title .task-filter-btn');
+
+    await expect(name).toHaveText('Today');
+    await expect
+      .poll(() => name.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(0);
+    await expect(filterButton).toHaveCSS('width', '0px');
+
+    await page.locator('page-title .project-settings-btn').click();
+    await page.getByRole('menuitem', { name: 'Open filter/group/sort menu' }).click();
+    await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Name', exact: true }).click();
+
+    await expect(filterButton).toBeInViewport();
+    await filterButton.click();
+    await page.getByRole('menuitem', { name: 'Reset All' }).click();
+    await expect(filterButton).toHaveCSS('width', '0px');
   });
 
   /**
@@ -267,6 +295,48 @@ test.describe('main header title and action row', () => {
     const counter = page.locator('#mobile-simple-counter-menu simple-counter-button');
     await expect(counter).toHaveCount(1);
     await expect(counter).toBeInViewport();
+  });
+
+  /**
+   * A tray longer than the screen scrolls, but it must stop above the bottom
+   * nav: on an iPhone the notch and home-indicator insets pushed its last
+   * counter under the nav, out of reach (#5936). The insets are emulated
+   * through the same custom properties native code publishes.
+   */
+  test('keeps the last counter of a long tray above the bottom nav', async ({
+    page,
+    workViewPage,
+  }) => {
+    test.setTimeout(120000);
+    await workViewPage.waitForTaskList();
+    for (let i = 1; i <= 13; i++) {
+      await createClickCounter(page, `Counter ${i}`);
+    }
+    await page.setViewportSize({ width: 390, height: 700 });
+    // What the iOS app sets: notch and home-indicator insets, and the body
+    // padding that shifts the whole layout below the notch.
+    await page.evaluate(() => {
+      const root = document.documentElement.style;
+      root.setProperty('--safe-area-inset-top', '47px');
+      root.setProperty('--safe-area-inset-bottom', '34px');
+      document.body.classList.add('isNativeMobile', 'isIOS');
+    });
+
+    await page.locator('.mobile-dropdown-wrapper button').first().click();
+    const tray = page.locator('#mobile-simple-counter-menu');
+    const counters = tray.locator('simple-counter-button');
+    await expect(counters).toHaveCount(13);
+
+    const navTop = (await page
+      .locator('mobile-bottom-nav .mobile-bottom-nav')
+      .boundingBox())!.y;
+    // Measure once the slide-in transform has landed: until then it both
+    // shortens the scroll height and lifts the counter.
+    const last = counters.last();
+    await expect(last).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    await tray.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    const box = (await last.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(navTop);
   });
 
   /**

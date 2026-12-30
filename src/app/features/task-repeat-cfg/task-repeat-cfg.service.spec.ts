@@ -3,21 +3,27 @@ import { TaskRepeatCfgService } from './task-repeat-cfg.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { TaskService } from '../tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
+import { TaskArchiveService } from '../archive/task-archive.service';
 import { WorkContextService } from '../work-context/work-context.service';
 import {
   addTaskRepeatCfgToTask,
   deleteTaskRepeatCfgs,
   updateTaskRepeatCfg,
   updateTaskRepeatCfgs,
-  upsertTaskRepeatCfg,
 } from './store/task-repeat-cfg.actions';
-import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from './task-repeat-cfg.model';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TASK_REPEAT_WEEKDAY_MAP,
+  TaskRepeatCfg,
+} from './task-repeat-cfg.model';
 import { of } from 'rxjs';
+import { Action } from '@ngrx/store';
 import { WorkContextType } from '../work-context/work-context.model';
 import {
   selectAllTaskRepeatCfgs,
   selectAllUnprocessedTaskRepeatCfgs,
-  selectTaskRepeatCfgsForExactDay,
+  selectTaskRepeatCfgByIdAllowUndefined,
 } from './store/task-repeat-cfg.selectors';
 import {
   DEFAULT_TASK,
@@ -25,6 +31,7 @@ import {
   TaskWithSubTasks,
   TaskReminderOptionId,
 } from '../tasks/task.model';
+import { selectRepeatCfgIdsWithUndoneInstance } from '../tasks/store/task.selectors';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { TODAY_TAG } from '../tag/tag.const';
@@ -32,12 +39,17 @@ import { getRepeatableTaskId } from './get-repeatable-task-id.util';
 import { DateService } from '../../core/date/date.service';
 import { getDateTimeFromClockString } from '../../util/get-date-time-from-clock-string';
 import { remindOptionToMilliseconds } from '../tasks/util/remind-option-to-milliseconds';
+import { addTaskToSection } from '../section/store/section.actions';
+import { selectSectionFeatureState } from '../section/store/section.selectors';
+import { Section, SectionState } from '../section/section.model';
 
 describe('TaskRepeatCfgService', () => {
   let service: TaskRepeatCfgService;
   let store: MockStore;
   let matDialog: jasmine.SpyObj<MatDialog>;
   let taskService: jasmine.SpyObj<TaskService>;
+  let taskArchiveOrchestrator: jasmine.SpyObj<TaskArchiveOrchestratorService>;
+  let taskArchiveService: jasmine.SpyObj<TaskArchiveService>;
   let dispatchSpy: jasmine.Spy;
 
   const formatIsoDate = (d: Date): string => getDbDateStr(d);
@@ -78,8 +90,13 @@ describe('TaskRepeatCfgService', () => {
       'createNewTaskWithDefaults',
       'getTasksWithSubTasksByRepeatCfgId$',
       'getTasksByRepeatCfgId$',
+      'setDone',
+    ]);
+    taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchiveTasksForRepeatCfgId',
     ]);
+    taskArchiveService = jasmine.createSpyObj('TaskArchiveService', ['hasTask']);
+    taskArchiveService.hasTask.and.resolveTo(false);
     const workContextServiceSpy = jasmine.createSpyObj('WorkContextService', [], {
       activeWorkContextType: WorkContextType.PROJECT,
       activeWorkContextId: 'test-project',
@@ -98,6 +115,8 @@ describe('TaskRepeatCfgService', () => {
         }),
         { provide: MatDialog, useValue: matDialogSpy },
         { provide: TaskService, useValue: taskServiceSpy },
+        { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
+        { provide: TaskArchiveService, useValue: taskArchiveService },
         { provide: WorkContextService, useValue: workContextServiceSpy },
         {
           provide: DateService,
@@ -126,22 +145,6 @@ describe('TaskRepeatCfgService', () => {
       store.refreshState();
 
       service.taskRepeatCfgs$.subscribe((configs) => {
-        expect(configs).toEqual(mockConfigs);
-        done();
-      });
-    });
-  });
-
-  describe('getRepeatableTasksForExactDay$', () => {
-    it('should return configs due for the specified day', (done) => {
-      const dayDate = new Date(2022, 0, 10).getTime();
-      const mockConfigs = [mockTaskRepeatCfg];
-
-      // Mock the selector to return our test data
-      store.overrideSelector(selectTaskRepeatCfgsForExactDay, mockConfigs);
-      store.refreshState();
-
-      service.getRepeatableTasksForExactDay$(dayDate).subscribe((configs) => {
         expect(configs).toEqual(mockConfigs);
         done();
       });
@@ -259,6 +262,28 @@ describe('TaskRepeatCfgService', () => {
         }),
       );
     });
+
+    it('gives the new notes to open copies with the old ones, only when asked to', () => {
+      const cfg = { ...mockTaskRepeatCfg, notes: 'Old' };
+      const copy = { ...mockTask, id: 'copy', repeatCfgId: cfg.id, notes: 'Old' };
+      const edited = { ...copy, id: 'edited', notes: 'Old, but mine' };
+      const setNotes = (notes: string): void =>
+        store.setState({
+          taskRepeatCfg: { ids: [cfg.id], entities: { [cfg.id]: { ...cfg, notes } } },
+          tasks: { ids: ['copy', 'edited'], entities: { copy, edited } },
+        });
+      setNotes('Old');
+      service.updateTaskRepeatCfg(cfg.id, { notes: 'New' }, true);
+      setNotes('New');
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+
+      service.updateNotesOfOpenCopies(cfg.id, 'New');
+
+      expect(dispatchSpy).toHaveBeenCalledTimes(2);
+      expect(dispatchSpy.calls.mostRecent().args[0]).toEqual(
+        TaskSharedActions.updateTask({ task: { id: 'copy', changes: { notes: 'New' } } }),
+      );
+    });
   });
 
   describe('updateTaskRepeatCfgs', () => {
@@ -273,19 +298,6 @@ describe('TaskRepeatCfgService', () => {
           type: updateTaskRepeatCfgs.type,
           ids,
           changes,
-        }),
-      );
-    });
-  });
-
-  describe('upsertTaskRepeatCfg', () => {
-    it('should dispatch upsertTaskRepeatCfg action', () => {
-      service.upsertTaskRepeatCfg(mockTaskRepeatCfg);
-
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: upsertTaskRepeatCfg.type,
-          taskRepeatCfg: mockTaskRepeatCfg,
         }),
       );
     });
@@ -334,6 +346,29 @@ describe('TaskRepeatCfgService', () => {
   });
 
   describe('createRepeatableTask', () => {
+    for (const [priority, expected] of [
+      [3, 3],
+      ['high', 3],
+      [null, null],
+      [undefined, null],
+    ] as const) {
+      it(`creates occurrences with priority ${String(priority)}`, async () => {
+        taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+        taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
+
+        await service.createRepeatableTask(
+          { ...mockTaskRepeatCfg, priority },
+          Date.now(),
+        );
+
+        expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            additional: jasmine.objectContaining({ priority: expected }),
+          }),
+        );
+      });
+    }
+
     it('should create actions for a new repeatable task', async () => {
       const today = new Date();
       const targetDayDate = today.getTime();
@@ -494,6 +529,32 @@ describe('TaskRepeatCfgService', () => {
       );
     });
 
+    it('uses a deterministic occurrence day even when its timestamp reads as today in this timezone', async () => {
+      const today = new Date();
+      const dueDay = getDbDateStr(today);
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      const existing = {
+        ...mockTaskWithSubTasks,
+        id: getRepeatableTaskId(mockTaskRepeatCfg.id, getDbDateStr(yesterday)),
+        created: today.getTime(),
+      };
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([existing]));
+      taskService.createNewTaskWithDefaults.and.returnValue({
+        ...mockTask,
+        id: getRepeatableTaskId(mockTaskRepeatCfg.id, dueDay),
+        dueDay,
+      });
+      const actions = await service._getActionsForTaskRepeatCfg(
+        mockTaskRepeatCfg,
+        today.getTime(),
+      );
+      const create = actions.find(
+        (action) => action.type === TaskSharedActions.addTask.type,
+      ) as ReturnType<typeof TaskSharedActions.addTask> | undefined;
+      expect(create?.task.id).toBe(getRepeatableTaskId(mockTaskRepeatCfg.id, dueDay));
+    });
+
     it('should not create duplicate but advance lastTaskCreationDay for legacy task with matching created date', async () => {
       const today = new Date();
       const targetDayDate = today.getTime();
@@ -586,6 +647,74 @@ describe('TaskRepeatCfgService', () => {
   });
 
   describe('getActionsForTaskRepeatCfg', () => {
+    it('creates nothing for a paused config, even when a copy is completed', async () => {
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+
+      const actions = await service._getActionsForTaskRepeatCfg(
+        { ...mockTaskRepeatCfg, isPaused: true, waitForCompletion: true },
+        Date.now(),
+      );
+
+      expect(actions).toEqual([]);
+      expect(taskService.createNewTaskWithDefaults).not.toHaveBeenCalled();
+    });
+
+    describe('paused until a day (#4865)', () => {
+      const dayAt = (offset: number): Date => {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + offset);
+        return d;
+      };
+      // Weekly on the weekday of three days ago; the pause ended yesterday.
+      const weekly = (): TaskRepeatCfg => {
+        const due = dayAt(-3);
+        const weekday = TASK_REPEAT_WEEKDAY_MAP[due.getDay()];
+        return {
+          ...mockTaskRepeatCfg,
+          repeatCycle: 'WEEKLY',
+          startDate: getDbDateStr(dayAt(-30)),
+          lastTaskCreationDay: getDbDateStr(dayAt(-10)),
+          monday: false,
+          tuesday: false,
+          wednesday: false,
+          thursday: false,
+          friday: false,
+          saturday: false,
+          sunday: false,
+          [weekday]: true,
+          isPaused: true,
+          resumeOnDay: getDbDateStr(dayAt(-1)),
+        };
+      };
+
+      beforeEach(() => {
+        taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      });
+
+      it('creates nothing while today is before the resume day', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, isPaused: true, resumeOnDay: getDbDateStr(dayAt(1)) },
+          Date.now(),
+        );
+        expect(actions).toEqual([]);
+      });
+
+      it('does not create the date that fell into the pause afterwards', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(weekly(), Date.now());
+        expect(actions).toEqual([]);
+      });
+
+      it('creates the copy of a fixed schedule due on or after the resume day', async () => {
+        taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, isPaused: true, resumeOnDay: getDbDateStr(dayAt(0)) },
+          Date.now(),
+        );
+        expect(actions.some((a) => a.type === TaskSharedActions.addTask.type)).toBe(true);
+      });
+    });
+
     it('should return updateTaskRepeatCfg (not addTask) when task already exists for day (#7923)', async () => {
       const today = new Date();
       const targetDayDate = today.getTime();
@@ -656,6 +785,29 @@ describe('TaskRepeatCfgService', () => {
       expect(actions[0].type).toBe(updateTaskRepeatCfg.type);
       expect((actions[0] as any).taskRepeatCfg.changes.lastTaskCreationDay).toBe(
         expectedDueDay,
+      );
+    });
+
+    it('should give each occurrence a deadline offset from its day (#10983)', async () => {
+      const targetDayDate = new Date().getTime();
+      const dueDay = getDbDateStr(targetDayDate);
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      taskService.createNewTaskWithDefaults.and.returnValue({ ...mockTask, dueDay });
+
+      await service._getActionsForTaskRepeatCfg(
+        { ...mockTaskRepeatCfg, deadlineOffsetDays: 4 },
+        targetDayDate,
+      );
+
+      const expected = new Date(targetDayDate);
+      expected.setDate(expected.getDate() + 4);
+      expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          additional: jasmine.objectContaining({
+            dueDay,
+            deadlineDay: getDbDateStr(expected),
+          }),
+        }),
       );
     });
 
@@ -794,7 +946,7 @@ describe('TaskRepeatCfgService', () => {
       expect(scheduleAction).toBeDefined();
 
       // What scheduleRepeatReminders$ computes for the same (cfg, day) — see
-      // _getUpcomingRepeatReminders in mobile-notification.effects.ts.
+      // getUpcomingRepeatReminders in get-upcoming-repeat-reminders.ts.
       const dueDayStr = getDbDateStr(targetDayDate);
       const expectedId = getRepeatableTaskId(cfg.id, dueDayStr);
       const expectedDueWithTime = getDateTimeFromClockString('09:00', targetDayDate);
@@ -813,7 +965,7 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       await expectAsync(
-        service._getActionsForTaskRepeatCfg(cfgWithoutId as any),
+        service._getActionsForTaskRepeatCfg(cfgWithoutId as any, Date.now()),
       ).toBeRejectedWithError('No taskRepeatCfg.id');
     });
 
@@ -826,7 +978,10 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       // Should not throw, but return actions with fallback date handling
-      const result = await service._getActionsForTaskRepeatCfg(cfgInvalid as any);
+      const result = await service._getActionsForTaskRepeatCfg(
+        cfgInvalid as any,
+        Date.now(),
+      );
       // When startDate is undefined, it falls back to '1970-01-01' and should work
       expect(result).toBeDefined();
     });
@@ -844,6 +999,603 @@ describe('TaskRepeatCfgService', () => {
 
       // Should return empty array when no valid target date can be computed
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('deleteTaskRepeatCfgInstance (#11699)', () => {
+    const SKIP_DAY = '2026-06-20';
+
+    const skip = async (cfg: TaskRepeatCfg | undefined): Promise<void> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      await service.deleteTaskRepeatCfgInstance('test-cfg-id', SKIP_DAY);
+    };
+
+    it('writes the skip as a field update of the skipped dates', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: ['2026-06-18'] });
+
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: 'test-cfg-id',
+            changes: { deletedInstanceDates: ['2026-06-18', SKIP_DAY] },
+          },
+        }),
+      );
+    });
+
+    it('starts the list when the series skips nothing yet', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: undefined });
+
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: [SKIP_DAY] });
+    });
+
+    it('does nothing when the day is already skipped or the series is gone', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: [SKIP_DAY] });
+      await skip(undefined);
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('detachTaskRepeatCfgInstance (#11694)', () => {
+    const OCCURRENCE_DAY = '2026-06-20';
+    let nextGeneratedId: number;
+
+    const dispatched = (): { type: string }[] =>
+      dispatchSpy.calls.allArgs().map(([action]) => action as { type: string });
+
+    /** Detaches OCCURRENCE_DAY from the series as the store holds it. */
+    const detach = async (cfg: TaskRepeatCfg = mockTaskRepeatCfg): Promise<void> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      await service.detachTaskRepeatCfgInstance(cfg.id, OCCURRENCE_DAY);
+    };
+
+    beforeEach(() => {
+      nextGeneratedId = 1;
+      // Like the real one: a generated id unless one is passed, and
+      // `additional` spread over the defaults.
+      taskService.createNewTaskWithDefaults.and.callFake(
+        ({ title, id, additional }) =>
+          ({
+            ...DEFAULT_TASK,
+            projectId: 'default-project',
+            ...additional,
+            id: id ?? `generated-${nextGeneratedId++}`,
+            title: title ?? '',
+          }) as Task,
+      );
+    });
+
+    it('skips the occurrence first, then adds an unlinked task for that day', async () => {
+      await detach();
+
+      expect(dispatched().map((a) => a.type)).toEqual([
+        '[TaskRepeatCfg] Update TaskRepeatCfg',
+        TaskSharedActions.addTask.type,
+      ]);
+      // Only the skipped dates: the creation cursor of the series stays put.
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg,
+      ).toEqual({
+        id: 'test-cfg-id',
+        changes: { deletedInstanceDates: [OCCURRENCE_DAY] },
+      });
+      const addTaskAction = dispatchSpy.calls.argsFor(1)[0] as ReturnType<
+        typeof TaskSharedActions.addTask
+      >;
+      expect(addTaskAction.task).toEqual(
+        jasmine.objectContaining({
+          id: 'generated-1',
+          title: 'Test Repeat Task',
+          notes: 'Test notes',
+          timeEstimate: 3600000,
+          projectId: 'test-project',
+          tagIds: ['tag1', 'tag2'],
+          dueDay: OCCURRENCE_DAY,
+        }),
+      );
+      expect(addTaskAction.task.repeatCfgId).toBeUndefined();
+      expect(addTaskAction.workContextId).toBe('test-project');
+      expect(addTaskAction.workContextType).toBe(WorkContextType.PROJECT);
+    });
+
+    it('keeps the dates the series already skips', async () => {
+      await detach({
+        ...mockTaskRepeatCfg,
+        deletedInstanceDates: ['2026-06-18', OCCURRENCE_DAY],
+      });
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: ['2026-06-18', OCCURRENCE_DAY] });
+
+      dispatchSpy.calls.reset();
+      await detach({ ...mockTaskRepeatCfg, deletedInstanceDates: ['2026-06-18'] });
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: ['2026-06-18', OCCURRENCE_DAY] });
+    });
+
+    it('does nothing when the series no longer exists', async () => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, undefined);
+      store.refreshState();
+
+      await service.detachTaskRepeatCfgInstance('test-cfg-id', OCCURRENCE_DAY);
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not use the deterministic id of a series instance', async () => {
+      await detach();
+
+      expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: undefined }),
+      );
+      expect(taskService.createNewTaskWithDefaults).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: `rpt_test-cfg-id_${OCCURRENCE_DAY}` }),
+      );
+    });
+
+    it('schedules the task at the start time of the series on that day', async () => {
+      await detach({
+        ...mockTaskRepeatCfg,
+        startTime: '10:00',
+        remindAt: TaskReminderOptionId.AtStart,
+      });
+
+      expect(dispatched().map((a) => a.type)).toEqual([
+        '[TaskRepeatCfg] Update TaskRepeatCfg',
+        TaskSharedActions.addTask.type,
+        TaskSharedActions.scheduleTaskWithTime.type,
+      ]);
+      const tenOClock = new Date(2026, 5, 20, 10, 0).getTime();
+      expect(dispatchSpy.calls.argsFor(2)[0]).toEqual(
+        jasmine.objectContaining({
+          task: jasmine.objectContaining({ id: 'generated-1' }),
+          dueWithTime: tenOClock,
+          remindAt: tenOClock,
+          isSkipAutoRemoveFromToday: false,
+        }),
+      );
+    });
+
+    it('adds the subtask templates under the new task, with ids of their own', async () => {
+      await detach({
+        ...mockTaskRepeatCfg,
+        shouldInheritSubtasks: true,
+        subTaskTemplates: [
+          { title: 'SubTask 1', notes: 'Notes 1', timeEstimate: 60000 },
+          { title: 'SubTask 2' },
+        ],
+      });
+
+      expect(dispatched().map((a) => a.type)).toEqual([
+        '[TaskRepeatCfg] Update TaskRepeatCfg',
+        TaskSharedActions.addTask.type,
+        '[Task] Add SubTask',
+        '[Task] Add SubTask',
+      ]);
+      expect(dispatchSpy.calls.argsFor(2)[0]).toEqual(
+        jasmine.objectContaining({
+          parentId: 'generated-1',
+          task: jasmine.objectContaining({
+            id: 'generated-2',
+            title: 'SubTask 1',
+            notes: 'Notes 1',
+            timeEstimate: 60000,
+            parentId: 'generated-1',
+            projectId: 'test-project',
+            isDone: false,
+          }),
+        }),
+      );
+      expect(dispatchSpy.calls.argsFor(3)[0]).toEqual(
+        jasmine.objectContaining({
+          parentId: 'generated-1',
+          task: jasmine.objectContaining({ id: 'generated-3', title: 'SubTask 2' }),
+        }),
+      );
+    });
+
+    it('adds no subtasks when the series does not inherit them', async () => {
+      await detach({
+        ...mockTaskRepeatCfg,
+        shouldInheritSubtasks: false,
+        subTaskTemplates: [{ title: 'SubTask 1' }],
+      });
+
+      expect(dispatched().map((a) => a.type)).not.toContain('[Task] Add SubTask');
+    });
+  });
+
+  describe('completeTaskRepeatCfgInstance (#8452)', () => {
+    const FUTURE_DAY = '2099-06-20';
+    const COPY_ID = `rpt_test-cfg-id_${FUTURE_DAY}`;
+
+    const complete = async (cfg: TaskRepeatCfg | undefined): Promise<void> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      await service.completeTaskRepeatCfgInstance('test-cfg-id', FUTURE_DAY);
+    };
+    const dispatched = (): Action[] => dispatchSpy.calls.allArgs().map(([a]) => a);
+
+    beforeEach(() => {
+      taskService.createNewTaskWithDefaults.and.callFake(
+        ({ title, id, additional }) =>
+          ({ ...DEFAULT_TASK, ...additional, id, title: title ?? '' }) as Task,
+      );
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
+    });
+
+    it("adds the series' own copy for that day, skips the day and marks the copy done", async () => {
+      await complete({ ...mockTaskRepeatCfg, deletedInstanceDates: ['2099-06-18'] });
+
+      expect(dispatched()).toEqual([
+        // Not the creation cursor: the days before are still to come.
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: 'test-cfg-id',
+            changes: { deletedInstanceDates: ['2099-06-18', FUTURE_DAY] },
+          },
+        }),
+        jasmine.objectContaining({
+          type: TaskSharedActions.addTask.type,
+          task: jasmine.objectContaining({
+            id: COPY_ID,
+            repeatCfgId: 'test-cfg-id',
+            dueDay: FUTURE_DAY,
+            created: new Date(2099, 5, 20, 12).getTime(),
+            isDone: false,
+          }),
+        }),
+      ]);
+      expect(taskService.setDone).toHaveBeenCalledOnceWith(COPY_ID);
+      expect(dispatchSpy).toHaveBeenCalledBefore(taskService.setDone);
+    });
+
+    it("keeps the series' time and subtasks, but sets no reminder", async () => {
+      await complete({
+        ...mockTaskRepeatCfg,
+        startTime: '09:00',
+        remindAt: TaskReminderOptionId.AtStart,
+        shouldInheritSubtasks: true,
+        subTaskTemplates: [{ title: 'Sub A' }],
+      });
+
+      const [, add, addSub, ...rest] = dispatched();
+      const { task } = add as ReturnType<typeof TaskSharedActions.addTask>;
+      expect(task.dueWithTime).toBe(new Date(2099, 5, 20, 9).getTime());
+      expect(task.dueDay).toBeUndefined();
+      expect(task.remindAt).toBeUndefined();
+      expect(addSub).toEqual(
+        jasmine.objectContaining({
+          type: '[Task] Add SubTask',
+          parentId: COPY_ID,
+          task: jasmine.objectContaining({ id: `${COPY_ID}_sub_0` }),
+        }),
+      );
+      expect(rest).toEqual([]);
+    });
+
+    it("adds today's copy for a series that repeats after completion", async () => {
+      await complete({ ...mockTaskRepeatCfg, repeatFromCompletionDate: true });
+
+      const today = getDbDateStr();
+      const [updateCfg, add] = dispatched();
+      expect(
+        (updateCfg as ReturnType<typeof updateTaskRepeatCfg>).taskRepeatCfg.changes,
+      ).toEqual({
+        lastTaskCreation: new Date().setHours(12, 0, 0, 0),
+        lastTaskCreationDay: today,
+      });
+      expect((add as ReturnType<typeof TaskSharedActions.addTask>).task.dueDay).toBe(
+        today,
+      );
+      expect(taskService.setDone).toHaveBeenCalledOnceWith(`rpt_test-cfg-id_${today}`);
+    });
+
+    // Its day was lost from the skip list when another device wrote that list
+    // at the same time.
+    for (const isArchived of [false, true]) {
+      it(`only skips the day if it has a copy already (${isArchived ? 'archived' : 'live'})`, async () => {
+        const copy = { ...mockTaskWithSubTasks, id: COPY_ID, isDone: true };
+        if (isArchived) {
+          taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([copy]);
+        } else {
+          taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([copy]));
+        }
+        await complete(mockTaskRepeatCfg);
+
+        expect(dispatched()).toEqual([
+          updateTaskRepeatCfg({
+            taskRepeatCfg: {
+              id: 'test-cfg-id',
+              changes: { deletedInstanceDates: [FUTURE_DAY] },
+            },
+          }),
+        ]);
+        expect(taskService.setDone).not.toHaveBeenCalled();
+      });
+    }
+
+    it('does nothing for a day that is on the skip list', async () => {
+      await complete({ ...mockTaskRepeatCfg, deletedInstanceDates: [FUTURE_DAY] });
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+      expect(taskService.setDone).not.toHaveBeenCalled();
+    });
+
+    it('keeps a day that is skipped while the archive loads', async () => {
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.callFake(async () => {
+        store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, {
+          ...mockTaskRepeatCfg,
+          deletedInstanceDates: ['2099-06-18'],
+        });
+        store.refreshState();
+        return [];
+      });
+      await complete(mockTaskRepeatCfg);
+
+      expect(
+        (dispatched()[0] as ReturnType<typeof updateTaskRepeatCfg>).taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: ['2099-06-18', FUTURE_DAY] });
+    });
+
+    it('is offered after completion only without an open copy', () => {
+      const cfg: TaskRepeatCfg = {
+        ...mockTaskRepeatCfg,
+        repeatFromCompletionDate: true,
+        repeatEvery: 7,
+        // Completed yesterday
+        startDate: mockTaskRepeatCfg.lastTaskCreationDay,
+      };
+      const nextDate = new Date();
+      nextDate.setDate(nextDate.getDate() - 1 + 7);
+      const nextDay = getDbDateStr(nextDate);
+      store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, []);
+      store.refreshState();
+      expect(service.isInstanceCompletable(cfg, nextDay)).toBe(true);
+      store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, [cfg.id]);
+      store.refreshState();
+      expect(service.isInstanceCompletable(cfg, nextDay)).toBe(false);
+    });
+
+    it('does nothing if the series is gone', async () => {
+      await complete(undefined);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+      expect(taskService.setDone).not.toHaveBeenCalled();
+    });
+
+    // Two devices finish different days at the same time: the skip list of one
+    // is lost, and its copy may be archived before its day comes.
+    describe('on the day itself', () => {
+      const todaysId = `rpt_test-cfg-id_${getDbDateStr()}`;
+
+      it('does not create an archived early copy again', async () => {
+        taskArchiveService.hasTask.withArgs(todaysId).and.resolveTo(true);
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, deletedInstanceDates: [FUTURE_DAY] },
+          Date.now(),
+        );
+        expect(actions.map((a) => a.type)).toEqual([updateTaskRepeatCfg.type]);
+      });
+
+      it('does not load the archive for a series without skipped days', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(
+          mockTaskRepeatCfg,
+          Date.now(),
+        );
+        expect(actions[0].type).toBe(TaskSharedActions.addTask.type);
+        expect(taskArchiveService.hasTask).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('addCopyOfPastOccurrence (#12243)', () => {
+    const PAST_DAY = '2026-06-20';
+
+    const add = (cfg: TaskRepeatCfg | undefined): Promise<boolean> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      return service.addCopyOfPastOccurrence('test-cfg-id', PAST_DAY);
+    };
+
+    beforeEach(() => {
+      taskService.createNewTaskWithDefaults.and.callFake(
+        ({ title, id, additional }) =>
+          ({ ...DEFAULT_TASK, ...additional, id, title: title ?? '' }) as Task,
+      );
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
+    });
+
+    it('adds the open copy for that day and leaves the cursor alone', async () => {
+      expect(await add(mockTaskRepeatCfg)).toBe(true);
+
+      // No section, reminder or subtasks in this cfg, so only the addTask: the
+      // creation cursor (lastTaskCreationDay) is left alone, and marking it
+      // done is the caller's separate op.
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      const action = dispatchSpy.calls.argsFor(0)[0] as ReturnType<
+        typeof TaskSharedActions.addTask
+      >;
+      expect(action.type).toBe(TaskSharedActions.addTask.type);
+      expect(action.task).toEqual(
+        jasmine.objectContaining({
+          id: 'rpt_test-cfg-id_2026-06-20',
+          repeatCfgId: 'test-cfg-id',
+          title: 'Test Repeat Task',
+          projectId: 'test-project',
+          dueDay: PAST_DAY,
+          created: new Date(2026, 5, 20, 12).getTime(),
+          isDone: false,
+        }),
+      );
+    });
+
+    // The same ops the series would have made on that day: another device that
+    // creates the copy too then sends identical ops, which keep the Done.
+    it('adds the reminder and subtasks the series gives the copy', async () => {
+      expect(
+        await add({
+          ...mockTaskRepeatCfg,
+          startTime: '09:00',
+          remindAt: TaskReminderOptionId.AtStart,
+          shouldInheritSubtasks: true,
+          subTaskTemplates: [{ title: 'Sub A' }, { title: 'Sub B' }],
+        }),
+      ).toBe(true);
+
+      const nineAm = new Date(2026, 5, 20, 9).getTime();
+      expect(dispatchSpy.calls.allArgs().map(([a]) => a)).toEqual([
+        jasmine.objectContaining({ type: TaskSharedActions.addTask.type }),
+        jasmine.objectContaining({
+          type: TaskSharedActions.scheduleTaskWithTime.type,
+          dueWithTime: nineAm,
+          remindAt: nineAm,
+        }),
+        jasmine.objectContaining({
+          type: '[Task] Add SubTask',
+          parentId: 'rpt_test-cfg-id_2026-06-20',
+          task: jasmine.objectContaining({ id: 'rpt_test-cfg-id_2026-06-20_sub_0' }),
+        }),
+        jasmine.objectContaining({
+          type: '[Task] Add SubTask',
+          task: jasmine.objectContaining({ id: 'rpt_test-cfg-id_2026-06-20_sub_1' }),
+        }),
+      ]);
+    });
+
+    // Otherwise the copy, newest by `created`, would be the "previous
+    // instance" the next series copy takes its section from (#10812).
+    it('adds the copy to the section of the previous copy', async () => {
+      const previous = {
+        ...mockTaskWithSubTasks,
+        id: 'previous-instance',
+        repeatCfgId: 'test-cfg-id',
+        created: new Date(2026, 5, 19, 12).getTime(),
+      };
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([previous]));
+      store.overrideSelector(selectSectionFeatureState, {
+        ids: ['s1'],
+        entities: {
+          s1: {
+            id: 's1',
+            contextId: 'test-project',
+            contextType: WorkContextType.PROJECT,
+            title: 's1',
+            taskIds: ['a', 'previous-instance'],
+          },
+        },
+      } as SectionState);
+
+      expect(await add(mockTaskRepeatCfg)).toBe(true);
+
+      expect(dispatchSpy.calls.allArgs().map(([a]) => a)).toEqual([
+        jasmine.objectContaining({ type: TaskSharedActions.addTask.type }),
+        addTaskToSection({
+          sectionId: 's1',
+          taskId: 'rpt_test-cfg-id_2026-06-20',
+          afterTaskId: 'a',
+          sourceSectionId: null,
+        }),
+      ]);
+    });
+
+    // An op the series makes and the back-fill lacks lost the Done when another
+    // device created the copy too (repeat-done-copy.issue-12243 sync spec).
+    it('dispatches the ops the series makes for that day, minus the cursor', async () => {
+      const cfg: TaskRepeatCfg = {
+        ...mockTaskRepeatCfg,
+        startDate: '2026-06-01',
+        lastTaskCreationDay: '2026-06-19',
+        startTime: '09:00',
+        remindAt: TaskReminderOptionId.AtStart,
+        shouldInheritSubtasks: true,
+        subTaskTemplates: [{ title: 'Sub A' }],
+      };
+      const previous = {
+        ...mockTaskWithSubTasks,
+        id: 'previous-instance',
+        repeatCfgId: 'test-cfg-id',
+        created: new Date(2026, 5, 19, 12).getTime(),
+      };
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([previous]));
+      store.overrideSelector(selectSectionFeatureState, {
+        ids: ['s1'],
+        entities: {
+          s1: {
+            id: 's1',
+            contextId: 'test-project',
+            contextType: WorkContextType.PROJECT,
+            title: 's1',
+            taskIds: ['previous-instance'],
+          },
+        },
+      } as SectionState);
+      store.refreshState();
+
+      const seriesOps = (
+        await service._getActionsForTaskRepeatCfg(
+          cfg,
+          new Date(2026, 5, 20, 12).getTime(),
+        )
+      ).filter((a) => a.type !== updateTaskRepeatCfg.type);
+      expect(await add(cfg)).toBe(true);
+
+      expect(seriesOps.map((a) => a.type)).toEqual([
+        TaskSharedActions.addTask.type,
+        addTaskToSection.type,
+        TaskSharedActions.scheduleTaskWithTime.type,
+        '[Task] Add SubTask',
+      ]);
+      expect(dispatchSpy.calls.allArgs().map(([a]) => a)).toEqual(seriesOps);
+    });
+
+    [
+      { label: 'the series was deleted', cfg: undefined },
+      { label: 'the series is paused', cfg: { ...mockTaskRepeatCfg, isPaused: true } },
+      {
+        label: 'the day was skipped',
+        cfg: { ...mockTaskRepeatCfg, deletedInstanceDates: [PAST_DAY] },
+      },
+    ].forEach(({ label, cfg }) => {
+      it(`adds nothing when ${label}`, async () => {
+        expect(await add(cfg)).toBe(false);
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    it('adds nothing when the copy for that day exists in the archive', async () => {
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([
+        { ...mockTask, id: 'rpt_test-cfg-id_2026-06-20', isDone: true },
+      ]);
+
+      expect(await add(mockTaskRepeatCfg)).toBe(false);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('adds nothing when a legacy-id copy for that day is still live', async () => {
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(
+        of([
+          {
+            ...mockTaskWithSubTasks,
+            id: 'legacy-id',
+            created: new Date(2026, 5, 20, 12).getTime(),
+          },
+        ]),
+      );
+
+      expect(await add(mockTaskRepeatCfg)).toBe(false);
+      expect(dispatchSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -1691,7 +2443,9 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(
         of([uncompletedTask]),
       );
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
 
       const actions = await service._getActionsForTaskRepeatCfg(
         cfgWithWaitForCompletion,
@@ -1725,7 +2479,9 @@ describe('TaskRepeatCfgService', () => {
         isDone: true,
       };
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([completedTask]));
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
       taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
 
       const actions = await service._getActionsForTaskRepeatCfg(
@@ -1756,7 +2512,9 @@ describe('TaskRepeatCfgService', () => {
 
       // No prior instances exist
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
       taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
 
       const actions = await service._getActionsForTaskRepeatCfg(
@@ -1796,7 +2554,9 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(
         of([uncompletedTask]),
       );
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
 
       const actions = await service._getActionsForTaskRepeatCfg(
         cfgWithBothFlags,
@@ -1831,7 +2591,9 @@ describe('TaskRepeatCfgService', () => {
         isDone: true,
       };
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([completedTask]));
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
       taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
 
       const actions = await service._getActionsForTaskRepeatCfg(
@@ -1880,7 +2642,9 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(
         of([uncompletedTask1, uncompletedTask2]),
       );
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
 
       const actions = await service._getActionsForTaskRepeatCfg(
         cfgWithWaitForCompletion,
@@ -1914,7 +2678,7 @@ describe('TaskRepeatCfgService', () => {
         isDone: false,
       };
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
         Promise.resolve([archivedUncompletedTask]),
       );
 
@@ -1925,7 +2689,7 @@ describe('TaskRepeatCfgService', () => {
 
       // Should block creation because archived uncompleted instance exists
       expect(actions).toEqual([]);
-      expect(taskService.getArchiveTasksForRepeatCfgId).toHaveBeenCalledWith(
+      expect(taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId).toHaveBeenCalledWith(
         cfgWithWaitForCompletion.id,
       );
     });
@@ -1953,7 +2717,7 @@ describe('TaskRepeatCfgService', () => {
         isDone: true,
       };
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
         Promise.resolve([archivedCompletedTask]),
       );
       taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
@@ -1991,7 +2755,9 @@ describe('TaskRepeatCfgService', () => {
         isDone: true,
       };
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([completedTask]));
-      taskService.getArchiveTasksForRepeatCfgId.and.returnValue(Promise.resolve([]));
+      taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+        Promise.resolve([]),
+      );
 
       const actions = await service._getActionsForTaskRepeatCfg(
         cfgWithWaitForCompletion,
@@ -2187,6 +2953,99 @@ describe('TaskRepeatCfgService', () => {
       expect(addTaskAction?.task?.id)
         .withContext('task must use deterministic id')
         .toBe(expectedId);
+    });
+  });
+
+  describe('a repeat instance goes into the section of the previous one (#10812)', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const previous: TaskWithSubTasks = {
+      ...mockTaskWithSubTasks,
+      id: 'previous-instance',
+      repeatCfgId: mockTaskRepeatCfg.id,
+      created: Date.now() - DAY_MS,
+    };
+    const older: TaskWithSubTasks = {
+      ...previous,
+      id: 'older-instance',
+      created: previous.created - DAY_MS,
+    };
+    const section = (
+      id: string,
+      taskIds: string[],
+      contextId = 'test-project',
+      contextType = WorkContextType.PROJECT,
+    ): Section => ({ id, contextId, contextType, title: id, taskIds });
+    const withSections = (...sections: Section[]): void => {
+      store.overrideSelector(selectSectionFeatureState, {
+        ids: sections.map((s) => s.id),
+        entities: Object.fromEntries(sections.map((s) => [s.id, s])),
+      } as SectionState);
+      store.refreshState();
+    };
+    const actionsFor = async (
+      cfg: TaskRepeatCfg = mockTaskRepeatCfg,
+    ): Promise<{ type: string }[]> => {
+      taskService.createNewTaskWithDefaults.and.callFake(
+        (args: any) => ({ ...mockTask, ...args.additional, id: args.id }) as Task,
+      );
+      return service._getActionsForTaskRepeatCfg(cfg, Date.now());
+    };
+    const newId = getRepeatableTaskId(mockTaskRepeatCfg.id, getDbDateStr());
+
+    it('adds it to the project section right before the previous instance, after addTask', async () => {
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(
+        of([older, previous]),
+      );
+      withSections(
+        section('first', ['previous-instance', 'x']),
+        section('later', ['a', 'previous-instance']),
+        section('older-only', ['older-instance']),
+      );
+
+      const actions = await actionsFor();
+
+      expect(actions[0].type).toBe(TaskSharedActions.addTask.type);
+      expect(actions.slice(1, 3)).toEqual([
+        addTaskToSection({
+          sectionId: 'first',
+          taskId: newId,
+          afterTaskId: null,
+          sourceSectionId: null,
+        }),
+        addTaskToSection({
+          sectionId: 'later',
+          taskId: newId,
+          afterTaskId: 'a',
+          sourceSectionId: null,
+        }),
+      ]);
+      expect(actions[3].type).toBe(updateTaskRepeatCfg.type);
+    });
+
+    it('leaves the sections of other contexts alone', async () => {
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([previous]));
+      withSections(
+        section('other-project', ['previous-instance'], 'other-project'),
+        section('today', ['previous-instance'], TODAY_TAG.id, WorkContextType.TAG),
+      );
+
+      const actions = await actionsFor();
+
+      expect(actions.some((a) => a.type === addTaskToSection.type)).toBe(false);
+    });
+
+    it('adds it to no section for the first instance, or a config without project', async () => {
+      withSections(section('first', ['previous-instance']));
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      expect((await actionsFor()).some((a) => a.type === addTaskToSection.type)).toBe(
+        false,
+      );
+
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([previous]));
+      const noProject = { ...mockTaskRepeatCfg, projectId: null };
+      expect(
+        (await actionsFor(noProject)).some((a) => a.type === addTaskToSection.type),
+      ).toBe(false);
     });
   });
 });

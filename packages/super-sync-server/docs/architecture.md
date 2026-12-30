@@ -22,7 +22,7 @@ For the client and whole-system context, start with the
 - Upload conflicts are detected server-side and returned as rejections. The
   client resolves them by producing or applying subsequent operations.
 - All HTTP sync routes require bearer authentication. The WebSocket endpoint
-  verifies the same full-access, 365-day JWT from the `token` query parameter;
+  verifies the same full-access JWT from the `token` query parameter;
   it sends only lightweight “new operations available” notifications, while
   payloads still move over HTTP.
 
@@ -110,7 +110,12 @@ This serialization mechanism is a load-bearing decision; see
   neither advances nor reads it.
 - Normal sync bootstraps from operation rows. `GET /ops` can fast-forward to the
   latest causal full-state operation; clients do not download the server's
-  cached snapshot blob.
+  cached snapshot blob. A device that synced before is not fast-forwarded past
+  a causal `REPAIR` that is at most 10,000 operations ahead, while the
+  operations between its cursor and that `REPAIR` are retained and hold no
+  other full-state operation (an import or any `REPAIR`): a client with
+  unsynced edits drops an incoming causal `REPAIR` and relies on having
+  applied those operations.
 - The snapshot cache is an optional server-replay optimization for plaintext
   data. Encrypted full-state uploads remain operations but cannot become a
   server-readable state cache.

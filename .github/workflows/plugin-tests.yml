@@ -8,6 +8,11 @@ on:
       - 'packages/plugin-dev/**'
       - 'packages/plugin-api/**'
       - 'packages/vite-plugin/**'
+      - 'packages/plugin-starter/**'
+      - 'tools/check-plugin-starter.js'
+      # A TypeScript bump can break the starter check.
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/plugin-tests.yml'
   workflow_dispatch:
 
@@ -39,13 +44,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          # Derive runnable suites from package manifests so new plugin tests
-          # or typechecks cannot be omitted from CI.
+          # Derive runnable suites from package manifests so new plugin tests,
+          # typechecks or lints cannot be omitted from CI.
           PACKAGE_JSONS=(packages/plugin-dev/*/package.json)
           jq empty "${PACKAGE_JSONS[@]}"
           mapfile -t PLUGINS < <(
             for package_json in "${PACKAGE_JSONS[@]}"; do
-              if jq -e '[.scripts.test?, .scripts.typecheck?] | any(type == "string" and length > 0)' "$package_json" > /dev/null; then
+              if jq -e '[.scripts.test?, .scripts.typecheck?, .scripts.lint?] | any(type == "string" and length > 0)' "$package_json" > /dev/null; then
                 plugin_dir="${package_json%/package.json}"
                 printf '%s\n' "${plugin_dir##*/}"
               fi
@@ -111,6 +116,39 @@ jobs:
       - name: Typecheck plugin
         working-directory: packages/plugin-dev/${{ matrix.plugin }}
         run: npm run typecheck --if-present
+      # Root ESLint ignores plugin-dev, so this is the only lint plugins get.
+      # Most plugins alias lint to their typecheck command; don't run it twice.
+      - name: Lint plugin
+        working-directory: packages/plugin-dev/${{ matrix.plugin }}
+        run: |
+          if jq -e '.scripts | .lint == .typecheck' package.json > /dev/null; then
+            echo 'No separate lint command, skipping.'
+          else
+            npm run lint --if-present
+          fi
       - name: Run plugin tests
         working-directory: packages/plugin-dev/${{ matrix.plugin }}
         run: npm test --if-present
+
+  # The starter is copied out of the repo by plugin authors, so nothing else
+  # would notice it falling behind the API. Typecheck it against the packed
+  # plugin-api (what npm would publish) and check that it packs into an
+  # installable ZIP.
+  starter:
+    name: Plugin starter
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version-file: .nvmrc
+      # plugin-api's own dependencies only; the starter needs no others.
+      # --ignore-scripts skips the root install scripts, whose tools this
+      # partial install does not include.
+      - name: Install plugin-api dependencies
+        run: npm ci --workspace=@super-productivity/plugin-api --ignore-scripts --no-audit --no-fund
+      - name: Typecheck and pack the starter
+        run: npm run plugin-starter:check

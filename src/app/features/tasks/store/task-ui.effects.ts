@@ -5,6 +5,7 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { getLastDeletePayload } from '../../../root-store/meta/undo-task-delete.meta-reducer';
 import { select, Store } from '@ngrx/store';
 import {
+  concatMap,
   delay,
   distinctUntilChanged,
   filter,
@@ -19,6 +20,7 @@ import {
 import {
   selectCurrentTask,
   selectCurrentTaskId,
+  selectTaskEntities,
   selectUnplannedDeadlineTasksForToday,
 } from './task.selectors';
 import { NotifyService } from '../../../core/notify/notify.service';
@@ -32,7 +34,8 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { playDoneSound } from '../util/play-done-sound';
-import { Task } from '../task.model';
+import { Task, TaskWithSubTasks } from '../task.model';
+import { isWontDoTask } from '../util/is-wont-do-task';
 import { EMPTY } from 'rxjs';
 import { selectProjectById } from '../../project/store/project.selectors';
 import { Project } from '../../project/project.model';
@@ -40,12 +43,19 @@ import { INBOX_PROJECT } from '../../project/project.const';
 import { Router } from '@angular/router';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
-import { LS } from '../../../core/persistence/storage-keys.const';
 import { skipWhileApplyingRemoteOps } from '../../../util/skip-during-sync.operator';
 import { DateService } from '../../../core/date/date.service';
 import { isBlankTask } from '../util/is-blank-task';
+import { isTimeEstimateNotifiedNatively } from '../../android/native-time-estimate.util';
+import { selectTimer } from '../../focus-mode/store/focus-mode.selectors';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 import { TASK_DELETE_UNDO_WINDOW_MS } from '../../../app.constants';
+import {
+  isRecentlyDeletedTrashable,
+  RECENTLY_DELETED_RETENTION_DAYS,
+} from '../recently-deleted/recently-deleted.util';
+import { TranslateService } from '@ngx-translate/core';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Injectable()
 export class TaskUiEffects {
@@ -54,6 +64,7 @@ export class TaskUiEffects {
   private _notifyService = inject(NotifyService);
   private _taskService = inject(TaskService);
   private _router = inject(Router);
+  private _translateService = inject(TranslateService);
   private _bannerService = inject(BannerService);
   private _snackService = inject(SnackService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -62,13 +73,15 @@ export class TaskUiEffects {
   private _layoutService = inject(LayoutService);
   private _dateService = inject(DateService);
   private _taskMultiSelectService = inject(TaskMultiSelectService);
+  private _focusTimer = this._store$.selectSignal(selectTimer);
 
   taskCreatedSnack$ = createEffect(
     () =>
       this._actions$.pipe(
         ofType(TaskSharedActions.addTask),
         // Skip the created snack for accidentally created tasks with no title
-        filter(({ task }) => !!task.title.trim()),
+        // and for the example tasks of a new install
+        filter(({ task, isExampleTask }) => !!task.title.trim() && !isExampleTask),
         withLatestFrom(this._workContextService.mainListTaskIds$),
         switchMap(([{ task }, activeContextTaskIds]) => {
           if (task.projectId) {
@@ -91,10 +104,7 @@ export class TaskUiEffects {
         tap(({ project, task, activeContextTaskIds }) => {
           const isTaskVisibleOnCurrentPage = activeContextTaskIds.includes(task.id);
 
-          if (
-            isTaskVisibleOnCurrentPage ||
-            !localStorage.getItem(LS.ONBOARDING_HINTS_DONE)
-          ) {
+          if (isTaskVisibleOnCurrentPage) {
             return;
           }
 
@@ -102,7 +112,9 @@ export class TaskUiEffects {
             type: 'SUCCESS',
             translateParams: {
               taskTitle: truncate(task.title),
-              projectTitle: project ? truncate(project.title) : '',
+              projectTitle: project
+                ? truncate(getProjectDisplayTitle(project, this._translateService))
+                : '',
             },
             msg: task.projectId
               ? T.F.TASK.S.CREATED_FOR_PROJECT
@@ -131,8 +143,9 @@ export class TaskUiEffects {
           this._snackService.open({
             translateParams: {
               title: truncate(task.title),
+              days: RECENTLY_DELETED_RETENTION_DAYS,
             },
-            msg: T.F.TASK.S.DELETED,
+            msg: this._getDeletedSnackMsg(task),
             config: { duration: TASK_DELETE_UNDO_WINDOW_MS },
             actionStr: T.G.UNDO,
             actionFn: () => {
@@ -215,11 +228,22 @@ export class TaskUiEffects {
         // A bulk "mark done" plays the sound once itself.
         filter(() => !this._taskMultiSelectService.isBulkFeedbackSuppressed()),
         withLatestFrom(
-          this._workContextService.flatDoneTodayNr$,
           this._globalConfigService.sound$,
+          this._store$.select(selectTaskEntities),
         ),
-        filter(([, , soundCfg]) => !!soundCfg.doneSound),
-        tap(([, doneToday, soundCfg]) => playDoneSound(soundCfg, doneToday)),
+        filter(([{ task }, soundCfg, entities]) => {
+          const doneTask = entities[task.id as string];
+          return !!soundCfg.doneSound && !(doneTask && isWontDoTask(doneTask));
+        }),
+        // Read the count on demand: holding flatDoneTodayNr$ via withLatestFrom
+        // kept it subscribed, re-scanning every task each time-tracking tick.
+        concatMap(([, soundCfg]) =>
+          this._workContextService.flatDoneTodayNr$.pipe(
+            first(),
+            map((doneToday) => ({ soundCfg, doneToday })),
+          ),
+        ),
+        tap(({ soundCfg, doneToday }) => playDoneSound(soundCfg, doneToday)),
       ),
     { dispatch: false },
   );
@@ -257,7 +281,9 @@ export class TaskUiEffects {
             type: 'SUCCESS',
             translateParams: {
               taskTitle: truncate(task.title),
-              projectTitle: truncate(project.title),
+              projectTitle: truncate(
+                getProjectDisplayTitle(project, this._translateService),
+              ),
             },
             msg: T.F.TASK.S.MOVED_TO_PROJECT,
             ico: 'add',
@@ -275,11 +301,15 @@ export class TaskUiEffects {
   private _notifyAboutTimeEstimateExceeded(currentTask: Task): void {
     const title = truncate(currentTask.title);
 
-    this._notifyService.notify({
-      title: T.F.TASK.N.ESTIMATE_EXCEEDED,
-      body: T.F.TASK.N.ESTIMATE_EXCEEDED_BODY,
-      translateParams: { title },
-    });
+    // On Android the tracking service notifies natively, also while the
+    // WebView is paused (#11896); posting here too would double it.
+    if (!isTimeEstimateNotifiedNatively(this._focusTimer().purpose !== null)) {
+      this._notifyService.notify({
+        title: T.F.TASK.N.ESTIMATE_EXCEEDED,
+        body: T.F.TASK.N.ESTIMATE_EXCEEDED_BODY,
+        translateParams: { title },
+      });
+    }
 
     this._bannerService.open({
       msg: T.F.TASK.B.ESTIMATE_EXCEEDED,
@@ -344,4 +374,15 @@ export class TaskUiEffects {
       ),
     { dispatch: false },
   );
+
+  // Point at the shortest way back once the undo window is gone: Search lists
+  // trashed tasks; without Search, the trash link at the bottom of History.
+  private _getDeletedSnackMsg(task: TaskWithSubTasks): string {
+    if (!isRecentlyDeletedTrashable(task, task.subTasks ?? [])) {
+      return T.F.TASK.S.DELETED;
+    }
+    return this._globalConfigService.appFeatures().isSearchEnabled
+      ? T.F.TASK.S.DELETED_FIND_IN_SEARCH
+      : T.F.TASK.S.DELETED_FIND_IN_HISTORY;
+  }
 }

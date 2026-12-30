@@ -14,6 +14,9 @@ import { plannerReducer } from '../../features/planner/store/planner.reducer';
 import { Section, SectionState } from '../../features/section/section.model';
 import {
   addSection,
+  addTaskToSection,
+  deleteSection,
+  removeTaskFromSection,
   updateSection,
   updateSectionOrder,
 } from '../../features/section/store/section.actions';
@@ -71,10 +74,12 @@ import { EntityConflict, Operation, OpType } from '../core/operation.types';
 import { PersistentAction } from '../core/persistent-action.interface';
 import {
   areCommutingReorderAndContentOperations,
+  isDownloadReissuable,
   isReissuedReorderCrossing,
   keptCommutingReorders,
   KeptReorders,
   nonCommutingPendingOps,
+  projectReorderConflictAgainstState,
   rebaseKeptReorders,
   selectCrossedPendingReorders,
 } from './reorder-conflict.util';
@@ -129,10 +134,10 @@ const apply = (s: State, actions: Action[]): State => actions.reduce(reduce, s);
 
 const provider = (id: string): IssueProvider =>
   ({
-    ...DEFAULT_ISSUE_PROVIDER_CFGS.GITLAB,
+    ...DEFAULT_ISSUE_PROVIDER_CFGS.JIRA,
     ...ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
     id,
-    issueProviderKey: 'GITLAB',
+    issueProviderKey: 'JIRA',
     isEnabled: true,
   }) as IssueProvider;
 
@@ -173,7 +178,7 @@ const buildBase = (): State => {
             title: id,
             contextId: id === 'foreign' ? 'TODAY' : P,
             contextType: id === 'foreign' ? WorkContextType.TAG : WorkContextType.PROJECT,
-            taskIds: [],
+            taskIds: id === 'alpha' ? ['s-a', 's-b'] : id === 'beta' ? ['s-c'] : [],
           },
         }),
       ),
@@ -230,6 +235,7 @@ const COUNTER_FIELDS: Required<SimpleCounterCopy> = {
   streakMode: 'weekly-frequency',
   streakWeekDays: Object.fromEntries([[1, true]]),
   streakWeeklyFrequency: 2,
+  streakDirection: 'avoid',
   countdownDuration: 60000,
   countOnDay: Object.fromEntries([[DAY, 4]]),
   isOn: true,
@@ -247,6 +253,7 @@ const BOARD_FIELDS: Required<BoardCfg> = {
   title: 'changed',
   cols: 4,
   panels: [{ ...DEFAULT_PANEL_CFG, id: 'panel-new', title: 'new' }],
+  boardCols: 3,
 };
 // The shared and plugin fields, plus every key of each built-in provider.
 const PROVIDER_BASE_FIELDS: Required<IssueProviderPluginType> = {
@@ -341,6 +348,52 @@ const reorders: Reorder[] = [
         ),
       ),
   },
+  // Section placements write the `taskIds` of the sections they declare (#10969).
+  ...[
+    {
+      name: 'cross-section task move',
+      action: addTaskToSection({
+        sectionId: 'beta',
+        taskId: 's-a',
+        afterTaskId: 's-c',
+        sourceSectionId: 'alpha',
+      }),
+    },
+    {
+      name: 'task placement within a section',
+      action: addTaskToSection({
+        sectionId: 'alpha',
+        taskId: 's-b',
+        afterTaskId: null,
+        sourceSectionId: 'alpha',
+      }),
+    },
+    {
+      name: 'task removal from a section',
+      action: removeTaskFromSection({
+        sectionId: 'alpha',
+        taskId: 's-a',
+        workContextId: P,
+        workContextType: WorkContextType.PROJECT,
+        workContextAfterTaskId: null,
+      }),
+    },
+  ].map(
+    ({ name, action }): Reorder => ({
+      name,
+      action,
+      list: (s) => [
+        ...s.section.entities['alpha']!.taskIds,
+        '|',
+        ...s.section.entities['beta']!.taskIds,
+      ],
+      members: (s) =>
+        sorted([
+          ...s.section.entities['alpha']!.taskIds,
+          ...s.section.entities['beta']!.taskIds,
+        ]),
+    }),
+  ),
   {
     name: 'issue providers',
     action: IssueProviderActions.sortIssueProvidersFirst({ ids: ['b', 'a', 'u'] }),
@@ -424,7 +477,8 @@ const patchesFor = (reorder: Reorder): Patch[] => {
  */
 const expectedStop = (reorder: Reorder, patch: Patch): string | undefined => {
   const fields = Object.keys(patch.changes);
-  const listed = (reorder.action as unknown as { ids: string[] }).ids;
+  const { entityIds, entityId } = reorder.action.meta;
+  const listed = entityIds ?? [entityId];
   if (!listed.includes(patch.target)) return 'the order does not list it';
   if (fields.includes('id') && patch.changes['id'] !== patch.target) return 'identity';
   if (reorder.action.meta.entityType === 'NOTE') {
@@ -549,6 +603,32 @@ describe('reissued reorder crossings (#10377)', () => {
       activeContextId: contextId,
     });
   const deleteA = deleteNote({ id: 'a', projectId: P, isPinnedToToday: true });
+  /** A whole-note resolution row of `a` as it is in `base`, with `fields`. */
+  const noteRow = (fields: Partial<Note>): PersistentAction => {
+    const id = fields.id ?? 'a';
+    return {
+      type: '[NOTE] LWW Update',
+      ...base.note.entities['a'],
+      ...fields,
+      id,
+      meta: {
+        isPersistent: true,
+        entityType: 'NOTE',
+        entityId: id,
+        opType: OpType.Update,
+        isRemote: true,
+        lwwUpdateMode: 'replace',
+      },
+    } as unknown as PersistentAction;
+  };
+  /** The same note order with `ids`, as the reissue carries it. */
+  const noteOrderOf = (order: PersistentAction, ids: string[]): PersistentAction => {
+    const { activeContextType, activeContextId } = order as unknown as {
+      activeContextType: WorkContextType;
+      activeContextId: string;
+    };
+    return updateNoteOrder({ ids, activeContextType, activeContextId });
+  };
   const lists = [
     {
       name: 'project notes',
@@ -601,7 +681,68 @@ describe('reissued reorder crossings (#10377)', () => {
       expect(list(deletedFirst)).not.toContain('a');
       expect(deletedFirst).toEqual(apply(base, [order, deleteA]));
     });
+
+    it(`${name}: admits a listed note's resolution row beside a pending order only (#11661)`, () => {
+      const orderOp = toOp(order);
+      const row = toOp(noteRow({}));
+      expect(isReissuedReorderCrossing(orderOp, row)).toBeTrue();
+      // A pending row beside a remote order is not reissued: it keeps the stop.
+      expect(isReissuedReorderCrossing(row, orderOp)).toBeFalse();
+      expect(nonCommutingPendingOps(row, [orderOp])).toEqual([]);
+      expect(nonCommutingPendingOps(orderOp, [row])).toEqual([row]);
+      expect(isReissuedReorderCrossing(orderOp, toOp(noteRow({ id: 'x' })))).toBeFalse();
+      // A habit row, a row declaring another entity type, or several entities.
+      const habitRow = { ...row, actionType: '[SIMPLE_COUNTER] LWW Update' };
+      for (const other of [
+        habitRow as unknown as Operation,
+        { ...row, entityType: 'SIMPLE_COUNTER' } as Operation,
+        { ...row, entityIds: ['a', 'b'] },
+      ]) {
+        expect(isReissuedReorderCrossing(orderOp, other)).toBeFalse();
+      }
+    });
+
+    for (const [change, fields] of [
+      ['content and lock', { content: 'changed', isLock: true }],
+      ['a move to another project', { projectId: OTHER_PROJECT }],
+      ['an unpin', { isPinnedToToday: false }],
+    ] as const) {
+      it(`${name}: the reissue after a row with ${change} converges (#11661)`, () => {
+        const row = noteRow(fields);
+        // The reordering device: its order, then the row, then the reissue of
+        // its order from the list as it now stands.
+        const crossed = apply(base, [order]);
+        const here = apply(crossed, [row]);
+        const reissue = noteOrderOf(order, list(here));
+        expect(apply(here, [reissue])).toEqual(here);
+        // The row changes membership only: the order's other positions stay.
+        expect(list(here)).toEqual(list(crossed).filter((id) => list(here).includes(id)));
+        // Every other device: the row (on the server first), then the reissue.
+        const there = apply(base, [row, reissue]);
+        // A row stamps `modified` with each device's apply time.
+        expect(there.note.entities['a']).toEqual({
+          ...here.note.entities['a']!,
+          modified: there.note.entities['a']!.modified,
+        });
+        expect(there.note.todayOrder).toEqual(here.note.todayOrder);
+        for (const project of [P, OTHER_PROJECT]) {
+          expect(there.projects.entities[project]!.noteIds).toEqual(
+            here.projects.entities[project]!.noteIds,
+          );
+        }
+      });
+    }
   }
+
+  it('selects a pending note order crossed by a listed note row (#11661)', () => {
+    const pending = { ...toOp(noteOrder(['b', 'a', 'w'], P)), vectorClock: { local: 1 } };
+    const row = { ...toOp(noteRow({ content: 'x' })), vectorClock: { remote: 2 } };
+    const seen = { ...row, id: 'seen', vectorClock: { local: 1, remote: 3 } };
+    expect(selectCrossedPendingReorders([pending], [row])).toEqual([
+      { opId: pending.id, op: pending, existingClock: row.vectorClock },
+    ]);
+    expect(selectCrossedPendingReorders([pending], [seen])).toEqual([]);
+  });
 
   it('admits competing habit orders but not a habit delete', () => {
     const order = toOp(updateSimpleCounterOrder({ ids: ['b', 'a', 'u'] }));
@@ -664,6 +805,71 @@ describe('reissued reorder crossings (#10377)', () => {
     // A remote op that already saw the pending order does not cross it.
     expect(selectCrossedPendingReorders([pending], [seen])).toEqual([]);
   });
+
+  it('selects a pending cross-section move crossed by a delete of its section (#11139)', () => {
+    const move = {
+      ...toOp(
+        addTaskToSection({
+          sectionId: 's2',
+          taskId: 't',
+          afterTaskId: null,
+          sourceSectionId: 's1',
+        }),
+      ),
+      vectorClock: { local: 1 },
+    };
+    const placement = {
+      ...toOp(
+        addTaskToSection({
+          sectionId: 's2',
+          taskId: 't',
+          afterTaskId: null,
+          sourceSectionId: null,
+        }),
+      ),
+      vectorClock: { local: 1 },
+    };
+    const deleteS1 = { ...toOp(deleteSection({ id: 's1' })), vectorClock: { remote: 1 } };
+    const deleteS3 = { ...toOp(deleteSection({ id: 's3' })), vectorClock: { remote: 2 } };
+    const seen = { ...deleteS1, vectorClock: { local: 1, remote: 3 } };
+    expect(isDownloadReissuable(move)).toBeTrue();
+    expect(isDownloadReissuable(placement)).toBeFalse();
+    expect(selectCrossedPendingReorders([move, placement], [deleteS1, deleteS3])).toEqual(
+      [{ opId: move.id, op: move, existingClock: deleteS1.vectorClock }],
+    );
+    // A delete that already saw the move, or of another section, does not cross it.
+    expect(selectCrossedPendingReorders([move], [seen, deleteS3])).toEqual([]);
+  });
+});
+
+describe('a reissued habit count (#12925)', () => {
+  const project = (action: PersistentAction): unknown => {
+    const snapshot = {
+      simpleCounter: { ids: ['a'], entities: { a: { countOnDay: { [DAY]: 2 } } } },
+    } as unknown as Parameters<typeof projectReorderConflictAgainstState>[1];
+    const projection = projectReorderConflictAgainstState(toOp(action), snapshot);
+    return projection.kind === 'replay' && projection.operation.payload;
+  };
+
+  it('keeps the value it started from', () => {
+    expect(
+      project(
+        setSimpleCounterCounterToday({ id: 'a', newVal: 1, today: DAY, increaseBy: 1 }),
+      ),
+    ).toEqual(
+      jasmine.objectContaining({
+        actionPayload: jasmine.objectContaining({ newVal: 2, increaseBy: 2 }),
+      }),
+    );
+  });
+
+  it('does not turn a set value into a count', () => {
+    expect(
+      JSON.stringify(
+        project(setSimpleCounterCounterToday({ id: 'a', newVal: 1, today: DAY })),
+      ),
+    ).not.toContain('increaseBy');
+  });
 });
 
 describe('a pending order beside a conflict on a listed entity (#10420)', () => {
@@ -725,11 +931,26 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
     }
   });
 
-  it('keeps the stop for a row of an unlisted habit, a note row and other lists', () => {
+  it('commutes with the create of a habit it lists, which both devices made', () => {
+    const listed = base.simpleCounter.entities['a']!;
+    const create = addSimpleCounter({ simpleCounter: listed });
+    const [order, edit] = [toOp(habitOrder), toOp(create)];
+    expect(areCommutingReorderAndContentOperations(order, edit)).toBeTrue();
+    expect(areCommutingReorderAndContentOperations(edit, order)).toBeTrue();
+    expect(reduce(reduce(base, habitOrder), create)).toEqual(
+      reduce(reduce(base, create), habitOrder),
+    );
+    // A create of any other habit adds an id to the list.
+    const other = toOp(addSimpleCounter({ simpleCounter: { ...listed, id: 'new' } }));
+    expect(areCommutingReorderAndContentOperations(order, other)).toBeFalse();
+  });
+
+  it('does not commute a row of an unlisted habit, a note row or other lists', () => {
     const order = toOp(habitOrder);
     const unlisted = toOp(lwwRow('SIMPLE_COUNTER', 'disabled', 'patch', { title: 'x' }));
     expect(areCommutingReorderAndContentOperations(order, unlisted)).toBeFalse();
-    // A note row carries the routed `projectId` and `isPinnedToToday`.
+    // A note row carries the routed `projectId` and `isPinnedToToday`: a
+    // pending note order it crosses is reissued instead (#11661).
     const noteOrder = toOp(
       updateNoteOrder({
         ids: ['b', 'a', 'w'],
@@ -798,7 +1019,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
           entityId: 'alpha',
           localOps: [local],
           remoteOps: [rename('remote')],
-          suggestedResolution: 'remote',
         },
       ],
       new Map([['SECTION:alpha', [order, local]]]),
@@ -819,7 +1039,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
       entityId,
       localOps,
       remoteOps: [{ ...count, id: `remote-${entityId}`, vectorClock: remote }],
-      suggestedResolution: 'remote',
     });
     const pendingByEntity = new Map([
       ['SIMPLE_COUNTER:a', [order, count]],
@@ -859,7 +1078,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
           entityId: 'a',
           localOps: [edit],
           remoteOps: [remoteDelete],
-          suggestedResolution: 'remote',
         },
       ],
       new Map([
@@ -922,7 +1140,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
           entityId: 'a',
           localOps: [edit],
           remoteOps: [remoteEdit],
-          suggestedResolution: 'remote',
         },
       ],
       new Map([

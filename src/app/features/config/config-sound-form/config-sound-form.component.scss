@@ -5,6 +5,13 @@
   config-form {
     display: block;
   }
+
+  // Unlike its sibling fields, the toggle is not inside a mat-form-field (that
+  // wrapper crashed, #6013), so it lacks the bottom margin `.mat-mdc-form-field`
+  // gets globally and the next field touched it (#9238).
+  mat-slide-toggle {
+    margin-bottom: var(--s2);
+  }
 }
 
 .width100 {

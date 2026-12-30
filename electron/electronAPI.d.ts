@@ -12,10 +12,8 @@ import {
   TaskWidgetConfig,
 } from '../src/app/features/config/global-config.model';
 import { KeyboardConfig } from './shared-with-frontend/keyboard-config.model';
-import { AppDataCompleteLegacy } from '../src/app/imex/sync/sync.model';
 import { Task } from '../src/app/features/tasks/task.model';
 import { LocalBackupMeta } from '../src/app/imex/local-backup/local-backup.model';
-import { AppDataComplete } from '../src/app/op-log/model/model-config';
 import { PluginNodeExecutionElectronApi } from './shared-with-frontend/plugin-node-execution.model';
 import {
   LocalRestApiRequestPayload,
@@ -23,6 +21,7 @@ import {
   LocalRestApiState,
 } from './shared-with-frontend/local-rest-api.model';
 import { ElectronDistChannel } from './shared-with-frontend/get-dist-channel';
+import { CertTrustElectronApi } from './shared-with-frontend/cert-trust-hosts';
 import {
   AssistantAccessCredentialResult,
   AssistantAccessScope,
@@ -237,14 +236,32 @@ export interface ElectronAPI {
 
   setDoneRegisterBeforeClose(id: string): void;
 
+  cancelBeforeClose(): void;
+
   setProgressBar(args: {
     progress: number;
     progressBarMode: 'normal' | 'paused' | 'none';
   }): void;
+  setDueTaskBadge(count: number, iconDataUrl?: string): void;
 
   sendAppSettingsToElectron(globalCfg: GlobalConfigState): void;
 
   sendSettingsUpdate(globalCfg: GlobalConfigState): void;
+
+  // This device's OS login item (#5572). Both resolve to what the OS reports, and
+  // to false on builds without login item support.
+  getOpenAtLogin(): Promise<boolean>;
+
+  setOpenAtLogin(isOpenAtLogin: boolean): Promise<boolean>;
+
+  /** Whether this build can install an update itself (Windows installer, one user). */
+  isSelfUpdateSupported(): Promise<boolean>;
+
+  /** Resolves to the version that is ready to install, or null if it failed. */
+  downloadUpdate(): Promise<string | null>;
+
+  /** Quits, installs and reopens. False if there is no downloaded update. */
+  installUpdate(): Promise<boolean>;
 
   updateTaskWidgetSettings(cfg: TaskWidgetConfig): void;
 
@@ -254,18 +271,18 @@ export interface ElectronAPI {
 
   showFullScreenBlocker(args: { msg?: string; takeABreakCfg: TakeABreakConfig }): void;
 
-  backupAppData(args: {
-    data: AppDataCompleteLegacy | AppDataComplete;
-    maxBackupFiles?: number | null;
-  }): Promise<void>;
+  /** `data` is the snapshot as JSON, serialized in the renderer. */
+  backupAppData(args: { data: string; maxBackupFiles?: number | null }): Promise<void>;
 
   updateCurrentTask(
     task: Task | null,
     isPomodoroEnabled: boolean,
     currentPomodoroSessionTime: number,
-    isFocusModeEnabled?: boolean,
-    currentFocusSessionTime?: number,
-    focusModeMode?: string,
+    isFocusModeEnabled: boolean,
+    currentFocusSessionTime: number,
+    focusModeMode: string,
+    focusTimerProgress: number | undefined,
+    isFocusTimerRunning: boolean,
   );
 
   updateTodayTasks(
@@ -275,6 +292,8 @@ export interface ElectronAPI {
   onSwitchTask(listener: (taskId: string) => void): void;
 
   consumeJiraApi(): JiraElectronApi | null;
+
+  consumeCertTrustApi(): CertTrustElectronApi | null;
 
   consumePluginNodeExecutionApi(): PluginNodeExecutionElectronApi | null;
 

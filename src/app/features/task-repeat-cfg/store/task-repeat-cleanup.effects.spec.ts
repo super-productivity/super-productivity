@@ -22,12 +22,16 @@ import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clo
 import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
+import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
+import { GlobalConfigState } from '../../config/global-config.model';
+import { getRepeatableTaskId } from '../get-repeatable-task-id.util';
 
 describe('TaskRepeatCleanupEffects', () => {
   let effects: TaskRepeatCleanupEffects;
   let store: jasmine.SpyObj<Store>;
   let repeatableTasks$: BehaviorSubject<TaskWithSubTasks[]>;
   let repeatCfgs$: BehaviorSubject<TaskRepeatCfg[]>;
+  let globalCfg$: BehaviorSubject<Partial<GlobalConfigState>>;
   let taskTimeSync: jasmine.SpyObj<TaskTimeSyncService>;
   let startOfNextDayDiffMs: number;
 
@@ -55,13 +59,21 @@ describe('TaskRepeatCleanupEffects', () => {
   beforeEach(() => {
     repeatableTasks$ = new BehaviorSubject<TaskWithSubTasks[]>([]);
     repeatCfgs$ = new BehaviorSubject<TaskRepeatCfg[]>([]);
+    globalCfg$ = new BehaviorSubject<Partial<GlobalConfigState>>({
+      timeTracking: {
+        defaultEstimate: 0,
+        defaultEstimateSubTasks: 0,
+      } as GlobalConfigState['timeTracking'],
+    });
     startOfNextDayDiffMs = 0;
 
     const storeSpy = jasmine.createSpyObj<Store>('Store', ['select', 'dispatch']);
     storeSpy.select.and.callFake((selector: unknown) =>
       selector === selectAllTaskRepeatCfgs
         ? (repeatCfgs$.asObservable() as ReturnType<Store['select']>)
-        : (repeatableTasks$.asObservable() as ReturnType<Store['select']>),
+        : selector === selectConfigFeatureState
+          ? (globalCfg$.asObservable() as ReturnType<Store['select']>)
+          : (repeatableTasks$.asObservable() as ReturnType<Store['select']>),
     );
 
     const syncTriggerSpy = {
@@ -287,6 +299,83 @@ describe('TaskRepeatCleanupEffects', () => {
       sub.unsubscribe();
     }));
 
+    it("keeps another timezone's previous-day instance whose creation time reads as today", fakeAsync(() => {
+      // Created at noon of yesterday on a device behind this timezone: the
+      // timestamp reads as today here, the id names yesterday.
+      const eightHoursMs = 8 * 60 * 60 * 1000;
+      const yesterdayElsewhere: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: getRepeatableTaskId('cfg-tz', getDbDateStr(yesterdayMs)),
+        repeatCfgId: 'cfg-tz',
+        created: todayMs - eightHoursMs,
+        dueDay: getDbDateStr(yesterdayMs),
+        isDone: false,
+        timeSpent: 0,
+      };
+      const todayInstance: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: getRepeatableTaskId('cfg-tz', getDbDateStr(todayMs)),
+        repeatCfgId: 'cfg-tz',
+        created: todayMs,
+        dueDay: getDbDateStr(todayMs),
+        isDone: false,
+        timeSpent: 0,
+      };
+
+      repeatableTasks$.next([
+        wrapWithSubTasks(yesterdayElsewhere),
+        wrapWithSubTasks(todayInstance),
+      ]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds()).toEqual([]);
+
+      sub.unsubscribe();
+    }));
+
+    it('keeps a legacy-id instance whose creation time reads as the day of a deterministic one', fakeAsync(() => {
+      // The task made repeatable on a device behind this timezone keeps its
+      // random id; its creation time reads as yesterday here, its day was the
+      // day before.
+      const fourHoursMs = 4 * 60 * 60 * 1000;
+      const convertedElsewhere: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: 'converted-elsewhere',
+        repeatCfgId: 'cfg-tz2',
+        created: yesterdayMs - fourHoursMs,
+        dueDay: getDbDateStr(yesterdayMs - DAY_MS),
+        isDone: false,
+        timeSpent: 0,
+      };
+      const yesterdayInstance: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: getRepeatableTaskId('cfg-tz2', getDbDateStr(yesterdayMs)),
+        repeatCfgId: 'cfg-tz2',
+        created: yesterdayMs,
+        dueDay: getDbDateStr(yesterdayMs),
+        isDone: false,
+        timeSpent: 0,
+      };
+
+      repeatableTasks$.next([
+        wrapWithSubTasks(convertedElsewhere),
+        wrapWithSubTasks(yesterdayInstance),
+      ]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds()).toEqual([]);
+
+      sub.unsubscribe();
+    }));
+
     it('does nothing when only a single instance exists per repeatCfgId', fakeAsync(() => {
       const onlyInstance: Task = {
         ...DEFAULT_TASK,
@@ -360,6 +449,60 @@ describe('TaskRepeatCleanupEffects', () => {
       expect(getDispatchedDeleteIds())
         .withContext('the empty stale overdue instance is removed, today survives')
         .toEqual(['so-yesterday']);
+
+      sub.unsubscribe();
+    }));
+
+    // It replaces the overdue one only from its own day on.
+    it('keeps an EMPTY overdue instance next to one finished before its day (#8452)', fakeAsync(() => {
+      repeatCfgs$.next([skipOverdueCfg('cfg-early', '', { title: 'Water plants' })]);
+      const instance = (day: string, isDone: boolean): Task => ({
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: getRepeatableTaskId('cfg-early', day),
+        title: 'Water plants',
+        repeatCfgId: 'cfg-early',
+        created: new Date(`${day}T12:00:00`).getTime(),
+        dueDay: day,
+        isDone,
+      });
+      repeatableTasks$.next([
+        wrapWithSubTasks(instance(getDbDateStr(yesterdayMs), false)),
+        wrapWithSubTasks(instance('2099-06-20', true)),
+      ]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds()).toEqual([]);
+      sub.unsubscribe();
+    }));
+
+    it('deletes an EMPTY overdue instance that has a deterministic id', fakeAsync(() => {
+      repeatCfgs$.next([skipOverdueCfg('cfg-so-rpt', '', { title: 'Water plants' })]);
+      const instance = (dayMs: number): Task => ({
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: getRepeatableTaskId('cfg-so-rpt', getDbDateStr(dayMs)),
+        title: 'Water plants',
+        repeatCfgId: 'cfg-so-rpt',
+        created: dayMs,
+        dueDay: getDbDateStr(dayMs),
+        isDone: false,
+        timeSpent: 0,
+      });
+
+      repeatableTasks$.next([
+        wrapWithSubTasks(instance(yesterdayMs)),
+        wrapWithSubTasks(instance(todayMs)),
+      ]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds())
+        .withContext('"Only keep the latest" groups by config, whatever the ids name')
+        .toEqual([getRepeatableTaskId('cfg-so-rpt', getDbDateStr(yesterdayMs))]);
 
       sub.unsubscribe();
     }));
@@ -685,6 +828,63 @@ describe('TaskRepeatCleanupEffects', () => {
       sub.unsubscribe();
     }));
 
+    [
+      {
+        name: 'deletes an overdue instance whose deadline came from the template',
+        yesterdayDeadlineMs: todayMs,
+        expectedDeleteIds: ['dl-yesterday'],
+      },
+      {
+        name: 'keeps an overdue instance whose template deadline the user moved',
+        yesterdayDeadlineMs: tomorrowMs,
+        expectedDeleteIds: [],
+      },
+    ].forEach(({ name, yesterdayDeadlineMs, expectedDeleteIds }) => {
+      it(`${name} (#10983)`, fakeAsync(() => {
+        repeatCfgs$.next([
+          skipOverdueCfg('cfg-dl', '', { title: 'Water plants', deadlineOffsetDays: 1 }),
+        ]);
+        const yesterdayInstance: Task = {
+          ...DEFAULT_TASK,
+          projectId: 'p1',
+          id: 'dl-yesterday',
+          title: 'Water plants',
+          repeatCfgId: 'cfg-dl',
+          created: yesterdayMs,
+          dueDay: getDbDateStr(yesterdayMs),
+          deadlineDay: getDbDateStr(yesterdayDeadlineMs),
+          isDone: false,
+          timeSpent: 0,
+        };
+        const todayInstance: Task = {
+          ...DEFAULT_TASK,
+          projectId: 'p1',
+          id: 'dl-today',
+          title: 'Water plants',
+          repeatCfgId: 'cfg-dl',
+          created: todayMs,
+          dueDay: getDbDateStr(todayMs),
+          deadlineDay: getDbDateStr(tomorrowMs),
+          isDone: false,
+          timeSpent: 0,
+        };
+
+        repeatableTasks$.next([
+          wrapWithSubTasks(yesterdayInstance),
+          wrapWithSubTasks(todayInstance),
+        ]);
+
+        const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+        tick(3001);
+
+        expect(getDispatchedDeleteIds())
+          .withContext('only an untouched template deadline may be reaped')
+          .toEqual(expectedDeleteIds);
+
+        sub.unsubscribe();
+      }));
+    });
+
     it('ignores TODAY_TAG when checking whether tags match the template', fakeAsync(() => {
       repeatCfgs$.next([
         skipOverdueCfg('cfg-today-tag', '', {
@@ -726,6 +926,97 @@ describe('TaskRepeatCleanupEffects', () => {
       tick(3001);
 
       expect(getDispatchedDeleteIds()).toEqual(['today-tag-yesterday']);
+
+      sub.unsubscribe();
+    }));
+
+    for (const [cfgPriority, taskPriority, shouldDelete] of [
+      [3, 3, true],
+      ['high', 3, true],
+      [3, null, false],
+      [undefined, 3, false],
+    ] as const) {
+      it(`compares template priority ${cfgPriority} with occurrence priority ${taskPriority} before cleanup`, fakeAsync(() => {
+        repeatCfgs$.next([
+          skipOverdueCfg('cfg-priority', '', {
+            title: 'Water plants',
+            priority: cfgPriority,
+          }),
+        ]);
+        const task: Task = {
+          ...DEFAULT_TASK,
+          projectId: 'p1',
+          title: 'Water plants',
+          id: 'priority-yesterday',
+          repeatCfgId: 'cfg-priority',
+          created: yesterdayMs,
+          dueDay: getDbDateStr(yesterdayMs),
+          priority: taskPriority,
+        };
+        repeatableTasks$.next([
+          wrapWithSubTasks(task),
+          wrapWithSubTasks({
+            ...task,
+            id: 'priority-today',
+            created: todayMs,
+            dueDay: getDbDateStr(todayMs),
+          }),
+        ]);
+        const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+        tick(3001);
+        expect(getDispatchedDeleteIds()).toEqual(
+          shouldDelete ? ['priority-yesterday'] : [],
+        );
+        sub.unsubscribe();
+      }));
+    }
+
+    // Providers that push every new task (Plainspace) link each copy to its own
+    // remote item; keeping those would pile them up locally and remotely
+    it('reaps an overdue issue-linked instance and hands its issue to the remote delete', fakeAsync(() => {
+      repeatCfgs$.next([skipOverdueCfg('cfg-issue', '', { title: 'Water plants' })]);
+      const yesterdayLinked: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: 'issue-yesterday',
+        title: 'Water plants',
+        repeatCfgId: 'cfg-issue',
+        created: yesterdayMs,
+        dueDay: getDbDateStr(yesterdayMs),
+        isDone: false,
+        timeSpent: 0,
+        issueId: 'ps-yesterday',
+        issueType: 'PLAINSPACE',
+        issueProviderId: 'plainspace-provider',
+      };
+      const todayInstance: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: 'issue-today',
+        title: 'Water plants',
+        repeatCfgId: 'cfg-issue',
+        created: todayMs,
+        dueDay: getDbDateStr(todayMs),
+        isDone: false,
+        timeSpent: 0,
+      };
+
+      repeatableTasks$.next([
+        wrapWithSubTasks(yesterdayLinked),
+        wrapWithSubTasks(todayInstance),
+      ]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds()).toEqual(['issue-yesterday']);
+      expect(TestBed.inject(DeletedTaskIssueSidecarService).set).toHaveBeenCalledWith([
+        {
+          issueId: 'ps-yesterday',
+          issueType: 'PLAINSPACE',
+          issueProviderId: 'plainspace-provider',
+        },
+      ]);
 
       sub.unsubscribe();
     }));
@@ -816,6 +1107,136 @@ describe('TaskRepeatCleanupEffects', () => {
 
       sub.unsubscribe();
     }));
+
+    describe('global default estimate (#10202)', () => {
+      const MIN = 60 * 1000;
+      const setGlobalDefaults = (defaultEstimate: number, subTasks = 0): void =>
+        globalCfg$.next({
+          timeTracking: {
+            defaultEstimate,
+            defaultEstimateSubTasks: subTasks,
+          } as GlobalConfigState['timeTracking'],
+        });
+      // Shape the app produces: the template has no estimate, so
+      // setDefaultEstimateIfNonGiven$ fills in the global default on creation.
+      const instance = (id: string, createdMs: number, timeEstimate: number): Task => ({
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id,
+        title: 'Water plants',
+        repeatCfgId: 'cfg-global-est',
+        created: createdMs,
+        dueDay: getDbDateStr(createdMs),
+        isDone: false,
+        timeSpent: 0,
+        timeEstimate,
+      });
+
+      it('reaps an instance left from the last open N days ago when the global default estimate filled it', fakeAsync(() => {
+        setGlobalDefaults(30 * MIN);
+        repeatCfgs$.next([
+          skipOverdueCfg('cfg-global-est', '', { title: 'Water plants' }),
+        ]);
+        const daysClosedMs = 4 * DAY_MS;
+        const lastOpenedMs = todayMs - daysClosedMs;
+
+        repeatableTasks$.next([
+          wrapWithSubTasks(instance('global-est-old', lastOpenedMs, 30 * MIN)),
+          wrapWithSubTasks(instance('global-est-today', todayMs, 30 * MIN)),
+        ]);
+
+        const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+        tick(3001);
+
+        expect(getDispatchedDeleteIds())
+          .withContext('an untouched instance carrying the global default is a template')
+          .toEqual(['global-est-old']);
+
+        sub.unsubscribe();
+      }));
+
+      it('still reaps a 0-estimate instance created before the global default was set', fakeAsync(() => {
+        setGlobalDefaults(30 * MIN);
+        repeatCfgs$.next([
+          skipOverdueCfg('cfg-global-est', '', { title: 'Water plants' }),
+        ]);
+
+        repeatableTasks$.next([
+          wrapWithSubTasks(instance('global-est-old', yesterdayMs, 0)),
+          wrapWithSubTasks(instance('global-est-today', todayMs, 30 * MIN)),
+        ]);
+
+        const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+        tick(3001);
+
+        expect(getDispatchedDeleteIds())
+          .withContext('the template estimate itself stays valid')
+          .toEqual(['global-est-old']);
+
+        sub.unsubscribe();
+      }));
+
+      it('keeps an instance whose estimate matches neither template nor global default', fakeAsync(() => {
+        setGlobalDefaults(30 * MIN);
+        repeatCfgs$.next([
+          skipOverdueCfg('cfg-global-est', '', { title: 'Water plants' }),
+        ]);
+
+        repeatableTasks$.next([
+          wrapWithSubTasks(instance('global-est-old', yesterdayMs, 45 * MIN)),
+          wrapWithSubTasks(instance('global-est-today', todayMs, 30 * MIN)),
+        ]);
+
+        const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+        tick(3001);
+
+        expect(getDispatchedDeleteIds())
+          .withContext('a user-edited estimate must be preserved')
+          .toEqual([]);
+
+        sub.unsubscribe();
+      }));
+
+      it('reaps an instance whose subtask got the global subtask default estimate', fakeAsync(() => {
+        setGlobalDefaults(0, 10 * MIN);
+        repeatCfgs$.next([
+          skipOverdueCfg('cfg-global-est', '', {
+            title: 'Water plants',
+            shouldInheritSubtasks: true,
+            subTaskTemplates: [{ title: 'Check soil', timeEstimate: 0, notes: '' }],
+          }),
+        ]);
+        const withSubTask = (parent: Task): TaskWithSubTasks => ({
+          ...parent,
+          subTasks: [
+            {
+              ...DEFAULT_TASK,
+              projectId: 'p1',
+              id: `${parent.id}-sub`,
+              title: 'Check soil',
+              parentId: parent.id,
+              isDone: false,
+              timeSpent: 0,
+              timeEstimate: 10 * MIN,
+            },
+          ],
+        });
+
+        repeatableTasks$.next([
+          withSubTask(instance('global-est-old', yesterdayMs, 0)),
+          withSubTask(instance('global-est-today', todayMs, 0)),
+        ]);
+
+        const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+        tick(3001);
+
+        expect(getDispatchedDeleteIds())
+          .withContext('an untouched subtask carrying the global default is a template')
+          .toEqual(['global-est-old']);
+
+        sub.unsubscribe();
+      }));
+    });
 
     it('keeps an overdue instance whose tags differ from the template', fakeAsync(() => {
       repeatCfgs$.next([
@@ -918,6 +1339,58 @@ describe('TaskRepeatCleanupEffects', () => {
       expect(getDispatchedDeleteIds())
         .withContext('an instance with user-edited subtasks must be preserved')
         .toEqual([]);
+
+      sub.unsubscribe();
+    }));
+
+    it('deletes an overdue instance whose subtasks were only nested', fakeAsync(() => {
+      const titles = ['Check soil', 'Fetch can'];
+      repeatCfgs$.next([
+        skipOverdueCfg('cfg-nested', '', {
+          title: 'Water plants',
+          shouldInheritSubtasks: true,
+          subTaskTemplates: titles.map((title) => ({
+            title,
+            timeEstimate: 0,
+            notes: '',
+          })),
+        }),
+      ]);
+      const instance = (id: string, created: number): TaskWithSubTasks => {
+        const task = wrapWithSubTasks({
+          ...DEFAULT_TASK,
+          projectId: 'p1',
+          id,
+          title: 'Water plants',
+          repeatCfgId: 'cfg-nested',
+          created,
+          dueDay: getDbDateStr(created),
+        } as Task);
+        titles.forEach((title, i) =>
+          task.subTasks.push({
+            ...DEFAULT_TASK,
+            projectId: 'p1',
+            id: `${id}-${i}`,
+            title,
+            parentId: id,
+          } as Task),
+        );
+        return task;
+      };
+      const yesterdayNested = instance('nested-yesterday', yesterdayMs);
+      yesterdayNested.subTasks[1] = {
+        ...yesterdayNested.subTasks[1],
+        nestedUnderId: yesterdayNested.subTasks[0].id,
+      };
+
+      repeatableTasks$.next([yesterdayNested, instance('nested-today', todayMs)]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds())
+        .withContext('nesting alone is no edit of the template')
+        .toEqual(['nested-yesterday']);
 
       sub.unsubscribe();
     }));

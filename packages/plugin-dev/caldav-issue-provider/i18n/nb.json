@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Navnet på CalDav-ressursen (kalenderen)",
+    "CALDAV_URL": "CalDav URL (den grunnleggende URL-en)",
+    "CALDAV_USER": "Ditt CalDav-brukernavn",
+    "CALDAV_PASSWORD": "CalDav-passordet ditt",
+    "CATEGORY_FILTER": "Kategori å filtrere saker etter (la stå tom for ingen)",
+    "IS_ADD_SUB_TASKS": "Importer også deloppgaver når en oppgave legges til",
+    "POLL_INTERVAL_MINUTES": "Pollingsintervall (minutter)",
+    "DELETE_ON_SERVER": "Slett CalDAV-oppgaven når den koblede oppgaven slettes",
+    "DELETE_ON_SERVER_DESC": "Bare oppgaver slettet i Super Productivity. En enkelt oppgave slettes på serveren når angrefristen er over; flere valgte oppgaver rett etter at du bekrefter."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sammendrag",
+    "START": "Start",
+    "DUE": "Forfallsdato",
+    "DESCRIPTION": "Beskrivelse",
+    "STATUS": "Status",
+    "LOCATION": "Plassering",
+    "LABELS": "Etiketter"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" ikke funnet",
+    "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" er skrivebeskyttet"
+  }
+}

@@ -25,6 +25,8 @@ import {
   createJiraPreloadApiConsumer,
   toPayloadOnlyIpcListener,
 } from './shared-with-frontend/preload-api';
+import { createOneShotApiConsumer } from './shared-with-frontend/one-shot-api-consumer';
+import { CertTrustElectronApi } from './shared-with-frontend/cert-trust-hosts';
 
 let pluginNodeExecutionApiConsumed = false;
 
@@ -36,6 +38,10 @@ const _invoke: (channel: IPCEventValue, ...args: unknown[]) => Promise<unknown> 
 ) => ipcRenderer.invoke(channel, ...args);
 
 const consumeJiraApi = createJiraPreloadApiConsumer(_invoke);
+const consumeCertTrustApi = createOneShotApiConsumer<CertTrustElectronApi>(() => ({
+  setTrustedHosts: (hosts) =>
+    _invoke('SET_CERT_TRUSTED_HOSTS', hosts).then(() => undefined),
+}));
 
 const ea: ElectronAPI = {
   on: (channel: string, listener: (...args: unknown[]) => void) => {
@@ -196,15 +202,24 @@ const ea: ElectronAPI = {
       success: boolean;
       error?: string;
     }>,
+  isSelfUpdateSupported: () => _invoke('SELF_UPDATE_IS_SUPPORTED') as Promise<boolean>,
+  downloadUpdate: () => _invoke('SELF_UPDATE_DOWNLOAD') as Promise<string | null>,
+  installUpdate: () => _invoke('SELF_UPDATE_INSTALL') as Promise<boolean>,
   scheduleRegisterBeforeClose: (id) => _send('REGISTER_BEFORE_CLOSE', { id }),
   unscheduleRegisterBeforeClose: (id) => _send('UNREGISTER_BEFORE_CLOSE', { id }),
   setDoneRegisterBeforeClose: (id) => _send('BEFORE_CLOSE_DONE', { id }),
+  cancelBeforeClose: () => _send('BEFORE_CLOSE_CANCELLED'),
 
   setProgressBar: (args) => _send('SET_PROGRESS_BAR', args),
+  setDueTaskBadge: (count, iconDataUrl) =>
+    _send('SET_DUE_TASK_BADGE', count, iconDataUrl),
 
   sendAppSettingsToElectron: (globalCfg) =>
     _send('TRANSFER_SETTINGS_TO_ELECTRON', globalCfg),
   sendSettingsUpdate: (globalCfg) => _send('UPDATE_SETTINGS', globalCfg),
+  getOpenAtLogin: () => _invoke(IPC.GET_OPEN_AT_LOGIN) as Promise<boolean>,
+  setOpenAtLogin: (isOpenAtLogin: boolean) =>
+    _invoke(IPC.SET_OPEN_AT_LOGIN, isOpenAtLogin) as Promise<boolean>,
   updateTaskWidgetSettings: (cfg) => _send('UPDATE_TASK_WIDGET_SETTINGS', cfg),
   updateTitleBarDarkMode: (isDarkMode: boolean) =>
     _send('UPDATE_TITLE_BAR_DARK_MODE', isDarkMode),
@@ -218,9 +233,11 @@ const ea: ElectronAPI = {
     task,
     isPomodoroEnabled,
     currentPomodoroSessionTime,
-    isFocusModeEnabled?,
-    currentFocusSessionTime?,
-    focusModeMode?,
+    isFocusModeEnabled,
+    currentFocusSessionTime,
+    focusModeMode,
+    focusTimerProgress,
+    isFocusTimerRunning,
   ) =>
     _send(
       'CURRENT_TASK_UPDATED',
@@ -230,6 +247,8 @@ const ea: ElectronAPI = {
       isFocusModeEnabled,
       currentFocusSessionTime,
       focusModeMode,
+      focusTimerProgress,
+      isFocusTimerRunning,
     ),
 
   updateTodayTasks: (tasks: any[]) => _send('TODAY_TASKS_UPDATED', tasks),
@@ -241,6 +260,8 @@ const ea: ElectronAPI = {
   },
 
   consumeJiraApi: () => consumeJiraApi(),
+
+  consumeCertTrustApi: () => consumeCertTrustApi(),
 
   // Plugin API
   consumePluginNodeExecutionApi: () => {

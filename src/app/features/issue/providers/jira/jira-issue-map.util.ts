@@ -98,9 +98,22 @@ export const mapResponse = (res: JiraApiEnvelope): unknown => res.response;
 export const mapIssueResponse = (res: JiraIssueEnvelope, cfg: JiraCfg): JiraIssue =>
   mapIssue(res.response, cfg);
 
+// Number fields return a number, text fields a string, select lists `{ value }`
+const parseStoryPoints = (value: unknown): number | undefined => {
+  const raw =
+    value !== null && typeof value === 'object'
+      ? (value as { value?: unknown }).value
+      : value;
+  const points = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+  return typeof points === 'number' && Number.isFinite(points) ? points : undefined;
+};
+
 export const mapIssue = (issue: JiraIssueOriginal, cfg: JiraCfg): JiraIssue => {
   const issueCopy = Object.assign({}, issue);
   const fields = issueCopy.fields;
+  const storyPoints = cfg.storyPointFieldId
+    ? parseStoryPoints((fields as Record<string, unknown>)[cfg.storyPointFieldId])
+    : undefined;
   IssueLog.log('Jira issue fields mapped', {
     issueKey: issueCopy.key,
     componentCount: fields.components?.length ?? 0,
@@ -110,9 +123,7 @@ export const mapIssue = (issue: JiraIssueOriginal, cfg: JiraCfg): JiraIssue => {
     issueLinkCount: fields.issuelinks?.length ?? 0,
     hasDescription: !!fields.description,
     hasAssignee: !!fields.assignee,
-    hasStoryPoints: !!(
-      cfg.storyPointFieldId && (fields as Record<string, unknown>)[cfg.storyPointFieldId]
-    ),
+    hasStoryPoints: storyPoints !== undefined,
   });
 
   return {
@@ -127,11 +138,7 @@ export const mapIssue = (issue: JiraIssueOriginal, cfg: JiraCfg): JiraIssue => {
     updated: fields.updated,
     status: fields.status,
     priority: fields.priority,
-    storyPoints:
-      !!cfg.storyPointFieldId &&
-      !!(fields as Record<string, unknown>)[cfg.storyPointFieldId]
-        ? ((fields as Record<string, unknown>)[cfg.storyPointFieldId] as number)
-        : undefined,
+    storyPoints,
     attachments: fields.attachment && fields.attachment.map(mapAttachment),
     comments:
       !!fields.comment && !!fields.comment.comments

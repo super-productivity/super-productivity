@@ -1,41 +1,36 @@
-For all current downloads, package links, and platform-specific notes: [check the wiki](https://github.com/super-productivity/super-productivity/wiki/2.01-Downloads-and-Install).
+For all current downloads, package links, and platform-specific notes: [see the docs](https://super-productivity.com/docs/how-to/downloads-and-install/).
 
-### New features
+## Super Productivity 20.4.0
 
-- Set numeric task priorities with icon presets.
-- Drag selected tasks between sections and projects, and select multiple tasks in the mobile planner.
-- Find projects and tags in search.
-- Undo task unscheduling and preview the next recurring task and inherited subtasks.
-- Added App Auto Track and TickTick CSV import plugins, plus Caffeine Tracker to the community plugin list.
-- Moved Redmine and Nextcloud Deck integrations to plugins.
-- Simplified first-run setup with an offer to track your first task.
-- Custom styles.css changes now reload automatically.
+### Tasks and time tracking
 
-### Mobile and reminders
+- Pause recurring tasks until a date you choose. Recurring tasks also have their own context menu. (#12394, #12566)
+- Search opens in a panel over your current view. (#12393)
+- Task details now show the parent task directly below the title.
+- Track streaks for habits you want to avoid. (#12078)
+- The app asks before you take over a timer running on another device. (#12323)
+- History now uses a single column. Your daily summary links to the week in History. (#12463, #12458)
 
-- Android: receive native deadline reminders up to one week ahead; reminders are rescheduled as exact alarms when permission is granted.
-- Android: fixed double-counted time, lost time after app termination or restart, background Pomodoro tracking, and missing focus notifications.
-- iOS: share links and text to your inbox, and recover focus sessions after a web view restart.
-- Session endings no longer steal focus; Windows reminders bring the window forward without taking focus.
+### Mobile
 
-### Sync and backups
+- On Android, alarm-style reminders keep ringing until you respond. The widget can show overdue tasks or tasks with a specific tag. (#12547, #12443)
+- On iOS, tap the status bar to scroll to the top. The widget and launch screen now support dark mode. (#12345)
+- On phones, Search, Help and Settings stay pinned in the navigation drawer. (#12456)
 
-- Fixed sync issues that could lose tracked time or overwrite concurrent task edits.
-- Fixed conflicts involving task restores and bulk archiving, note deletions, habit edits, and list reordering.
-- Improved concurrent OneDrive writes, WebDAV upload handling, and recovery from interrupted mobile sync downloads.
-- Failed desktop backups are no longer recorded as successful; backups still invalid after repair are rejected.
-- Kept HTTP error URLs and bodies out of exported logs.
+### Languages and integrations
 
-### Fixes and polish
-
-- Fixed calendar month navigation, unwanted jumps to the current time, and all-day events spanning multiple dates.
-- Preserved subtask due dates when duplicating tasks and corrected recurring times before a custom day start.
-- Saved pending note edits before switching tasks, fixed repeated checklist insertion, and kept hover controls clear of note text.
-- Improved CalDAV/iCloud discovery, mobile OneDrive sign-in, and GitLab, Gitea, and Azure DevOps integrations.
-- Improved dialog keyboard focus, mobile onboarding hints, and settings search.
-- Updated Romanian, Brazilian Portuguese, Polish, and Vietnamese translations, plus localized planner labels and heatmap dates.
-- Reduced planner processing during time tracking and removed looping Flowtime animations.
+- Use Super Productivity in Hebrew with a right-to-left layout. (#11087)
+- Microsoft To Do imports now include upcoming reminders. GitLab issue descriptions appear in task notes. (#12386, #12397)
+- Find Daily Report and Vikunja in the community plugin catalog. (#12331, #10583)
 
 ### Self-hosting
 
-- Added ARM64 SuperSync server images, versioned release images, configurable trusted proxy ranges and daily cleanup time, and fixes for fresh deployments.
+- Set up SuperSync with one Compose file and automatically generated secrets. SMTP is optional. (#12466, #12467)
+- You can use your own reverse proxy, serve the web app at `/app/` and host Plainspace alongside SuperSync. (#12473, #12470, #12567)
+
+### Fixes and performance
+
+- Fixed sync issues that could undo task completion or overwrite tracked time and note edits. (#12372, #12309)
+- Overnight calendar events now show the correct duration on each day. (#12388)
+- Fixed ISO 8601 formatting for compact task dates and device last-seen timestamps. (#11448, #11543)
+- The app starts faster. (#12334)

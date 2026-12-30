@@ -14,15 +14,19 @@ import {
   MatDialogRef,
 } from '@angular/material/dialog';
 import { Task, TaskReminderOption, TaskReminderOptionId } from '../task.model';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { ExactAlarmHintComponent } from '../../reminder/exact-alarm-hint/exact-alarm-hint.component';
 import { T } from 'src/app/t.const';
 import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { DEADLINE_REMINDER_OPTIONS } from './deadline-reminder-options.const';
 import { FormsModule } from '@angular/forms';
-import { millisecondsDiffToDeadlineRemindOption } from '../util/remind-option-to-milliseconds';
-import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
-import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
+import { millisecondsDiffToRemindOption } from '../util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from '../util/remind-option-to-milliseconds';
+import {
+  getLogicalDayOfTimestamp,
+  getRepeatDueWithTime,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { normalizeClockStr } from '../../../util/normalize-clock-str';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -90,7 +94,6 @@ export class DialogDeadlineComponent implements AfterViewInit {
   selectedDate: Date | null = null;
   selectedTime: string | null = null;
   selectedReminderCfgId: TaskReminderOptionId = TaskReminderOptionId.DoNotRemind;
-  minDate = new Date();
 
   hasExistingDeadline = false;
 
@@ -98,7 +101,12 @@ export class DialogDeadlineComponent implements AfterViewInit {
     if (this.task) {
       if (this.task.deadlineWithTime) {
         this.hasExistingDeadline = true;
-        this.selectedDate = new Date(this.task.deadlineWithTime);
+        this.selectedDate = dateStrToUtcDate(
+          getLogicalDayOfTimestamp(
+            this.task.deadlineWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          ),
+        );
         this.selectedTime = new Date(this.task.deadlineWithTime).toLocaleTimeString(
           'en-GB',
           {
@@ -108,12 +116,12 @@ export class DialogDeadlineComponent implements AfterViewInit {
           },
         );
         if (this.task.deadlineRemindAt) {
-          this.selectedReminderCfgId = millisecondsDiffToDeadlineRemindOption(
+          this.selectedReminderCfgId = millisecondsDiffToRemindOption(
             this.task.deadlineWithTime,
             this.task.deadlineRemindAt,
           );
         } else {
-          this.selectedReminderCfgId = this._defaultTaskRemindCfgId();
+          this.selectedReminderCfgId = TaskReminderOptionId.DoNotRemind;
         }
       } else if (this.task.deadlineDay) {
         this.hasExistingDeadline = true;
@@ -193,10 +201,14 @@ export class DialogDeadlineComponent implements AfterViewInit {
 
     if (this.task) {
       if (time && isValidSplitTime(time)) {
-        const deadlineTimestamp = getDateTimeFromClockString(time, this.selectedDate!);
+        const deadlineTimestamp = getRepeatDueWithTime(
+          time,
+          this.selectedDate,
+          this._dateService.getStartOfNextDayDiffMs(),
+        );
         const deadlineRemindAt =
           this.selectedReminderCfgId !== TaskReminderOptionId.DoNotRemind
-            ? remindOptionToMilliseconds(deadlineTimestamp, this.selectedReminderCfgId)
+            ? getRemindAtForPickedTime(deadlineTimestamp, this.selectedReminderCfgId)
             : undefined;
 
         this._store.dispatch(
@@ -230,7 +242,7 @@ export class DialogDeadlineComponent implements AfterViewInit {
   }
 
   private _getQuickDate(option: QuickDeadline): Date {
-    const d = new Date();
+    const d = this._dateService.getLogicalTodayDate();
     d.setMinutes(0, 0, 0);
     switch (option) {
       case 'today':

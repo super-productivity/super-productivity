@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createSignal, For } from 'solid-js';
 import { Action, ActionType } from '../../types';
 import { Dialog } from './Dialog';
 
@@ -94,9 +94,7 @@ export function ActionDialog(props: ActionDialogProps) {
           value={action().type}
           onChange={(e) => handleTypeChange(e.currentTarget.value as ActionType)}
         >
-          {availableTypes().map((t) => (
-            <option value={t}>{t}</option>
-          ))}
+          <For each={availableTypes()}>{(t) => <option value={t}>{t}</option>}</For>
         </select>
       </label>
       <label>
@@ -107,9 +105,7 @@ export function ActionDialog(props: ActionDialogProps) {
             onChange={(e) => setAction({ ...action(), value: e.currentTarget.value })}
           >
             <option value="">Select Project</option>
-            {props.projects.map((p) => (
-              <option value={p.id}>{p.title}</option>
-            ))}
+            <For each={props.projects}>{(p) => <option value={p.id}>{p.title}</option>}</For>
           </select>
         ) : (
           <input
@@ -122,13 +118,7 @@ export function ActionDialog(props: ActionDialogProps) {
         )}
       </label>
       {action().type === 'webhook' && (
-        <p
-          style={{
-            color: 'var(--color-warning)',
-            'font-size': '0.875em',
-            'margin-top': 'var(--s)',
-          }}
-        >
+        <p class="callout callout--warning text-sm">
           ⚠️ Warning: Your full task data (including title, description, etc.) will be sent to this
           URL. Ensure the endpoint is secure.
         </p>

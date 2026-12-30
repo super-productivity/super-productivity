@@ -15,7 +15,32 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import android.util.Log
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+/**
+ * True when TLS failed because the server certificate is not trusted (unknown
+ * issuer, expired, not yet valid) or does not match the host name — a
+ * persistent misconfiguration, not a network blip (#2855). Android wraps
+ * trust failures as SSLHandshakeException -> CertificateException ->
+ * CertPathValidatorException; OkHttp reports host name mismatches as
+ * SSLPeerUnverifiedException. Other handshake failures (e.g. connection reset
+ * mid-handshake) carry no certificate cause and are not matched.
+ */
+internal fun isCertificateTrustFailure(e: Throwable): Boolean {
+    if (e is SSLPeerUnverifiedException) return true
+    if (e !is SSLHandshakeException) return false
+    var cause: Throwable? = e.cause
+    var depth = 0
+    while (cause != null && depth < 10) {
+        if (cause is CertificateException || cause is CertPathValidatorException) return true
+        cause = cause.cause
+        depth++
+    }
+    return false
+}
 
 @CapacitorPlugin(name = "WebDavHttp")
 class WebDavHttpPlugin : Plugin() {
@@ -50,6 +75,11 @@ class WebDavHttpPlugin : Plugin() {
                         ) {
                             throw e
                         }
+                        // Certificate problems fail the same way on every
+                        // attempt; retrying only delays the error (#2855).
+                        if (isCertificateTrustFailure(e)) {
+                            throw e
+                        }
                         tryCount++
                         if (tryCount >= maxRetries) {
                             throw e
@@ -81,7 +111,8 @@ class WebDavHttpPlugin : Plugin() {
         }
     }
 
-    private fun performRequest(call: PluginCall): JSObject {
+    // Internal, not private, for WebDavHttpPluginTest.
+    internal fun performRequest(call: PluginCall): JSObject {
         val urlString = call.getString("url")
             ?: throw IllegalArgumentException("URL is required")
         val method = call.getString("method") ?: "GET"
@@ -165,11 +196,15 @@ class WebDavHttpPlugin : Plugin() {
                 responseHeaders.put(name.lowercase(), value)
             }
 
-            // Get response body
+            // A download that breaks off is a network error. Returned as an empty
+            // body it looks like an empty remote file, which the app then offers
+            // to overwrite (#12727). For writes and error statuses the status
+            // alone is the answer, so an unreadable body must not hide it.
             val responseBody = try {
                 response.body?.string() ?: ""
-            } catch (e: Exception) {
-                Log.w("WebDavHttp", "Failed to read response body for $urlString: ${e.message}")
+            } catch (e: IOException) {
+                val isWrite = method.uppercase() in setOf("PUT", "MKCOL", "DELETE")
+                if (response.isSuccessful && !isWrite) throw e
                 ""
             }
 
@@ -197,6 +232,13 @@ class WebDavHttpPlugin : Plugin() {
     }
 
     private fun handleError(call: PluginCall, e: Exception) {
+        // Before the generic SSL/IO branches: SSLPeerUnverifiedException is an
+        // IOException and would otherwise be classified as a transient
+        // NETWORK_ERROR, hiding the problem on automatic syncs.
+        if (isCertificateTrustFailure(e)) {
+            call.reject("SSL certificate error: ${e.message}", "SSL_CERT_ERROR", e)
+            return
+        }
         when (e) {
             is UnknownHostException -> {
                 call.reject("Network error: Unable to resolve host", "NETWORK_ERROR", e)

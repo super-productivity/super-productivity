@@ -1,11 +1,13 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import {
   gotoHashRoute,
+  gotoToday,
   openRecurDialog,
   openRecurDialogFromProjection,
   saveRecurDialog,
   setRecurStartDate,
 } from '../../utils/recurring-task-helpers';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/issues/7923
@@ -48,8 +50,9 @@ test.describe('Recurring Task - Move startDate to Today Creates Real Instance (#
     const taskTitle = `${testPrefix}-StartDateToday7923`;
 
     // Fix today to May 1, 2026 so date arithmetic is deterministic.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIXED_TODAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Create the task and make it recurring (daily) starting May 10 (9 days
@@ -69,9 +72,12 @@ test.describe('Recurring Task - Move startDate to Today Creates Real Instance (#
     await gotoHashRoute(page, '/#/project/INBOX_PROJECT/tasks', taskRows.first());
     const contextMenu = page.locator('.mat-mdc-menu-content');
     await expect(async () => {
+      // A menu that an earlier attempt left open covers the row.
+      await page.keyboard.press('Escape');
       await taskRows.first().click({ button: 'right', timeout: 4000 });
       await expect(contextMenu).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20000 });
+    await waitForMenuSettled(page);
     await contextMenu.locator('button.color-warn').click();
     const confirmBtn = page.locator('[e2e="confirmBtn"]');
     await expect(confirmBtn).toBeVisible({ timeout: 5000 });
@@ -96,11 +102,7 @@ test.describe('Recurring Task - Move startDate to Today Creates Real Instance (#
     //    lastTaskCreationDay to yesterday and addAllDueToday() materialises
     //    the task for May 1. The task must appear in the Today list as a real
     //    task element, NOT as a planner-repeat-projection.
-    await gotoHashRoute(
-      page,
-      '/#/tag/TODAY/tasks',
-      page.locator('task').filter({ hasText: taskTitle }).first(),
-    );
+    await gotoToday(page);
     const realTaskInToday = page.locator('task').filter({ hasText: taskTitle }).first();
     await expect(realTaskInToday).toBeVisible({ timeout: 15000 });
 

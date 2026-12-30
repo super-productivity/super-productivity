@@ -54,7 +54,7 @@
 
   [mat-icon-button] {
     opacity: 0.6;
-    transition: opacity 0.2s ease;
+    transition: opacity var(--transition-duration-m) ease;
 
     &:hover {
       opacity: 1;
@@ -114,9 +114,16 @@
     gap: 4px;
   }
 
+  // No room for a column of names: each gets its own line above the days.
   @include mq(xs, max) {
-    grid-template-columns: 40px repeat(7, 1fr);
-    gap: 0;
+    grid-template-columns: repeat(7, 1fr);
+    gap: var(--s-half) 0;
+  }
+}
+
+.header-spacer {
+  @include mq(xs, max) {
+    display: none;
   }
 }
 
@@ -180,6 +187,10 @@
     .day-cell {
       flex: 0 0 48px;
     }
+
+    @include mq(xs, max) {
+      display: grid;
+    }
   }
 
   &.cdk-drag-placeholder {
@@ -188,7 +199,7 @@
 }
 
 .cdk-drag-animating {
-  transition: transform 250ms cubic-bezier(0, 0, 0.2, 1);
+  transition: transform var(--transition-duration-m) var(--ani-enter-timing);
 }
 
 .habit-title {
@@ -204,11 +215,12 @@
     opacity: 0.7;
   }
 
+  // Only as wide as the name, so a tap just above a day doesn't open the settings.
   @include mq(xs, max) {
-    flex: 0 0 40px;
-    width: 40px;
-    justify-content: center;
-    padding: 0;
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   .habit-icon {
@@ -262,10 +274,6 @@
     font-weight: 500;
     @include truncateText();
     min-width: 0;
-
-    @include mq(xs, max) {
-      display: none;
-    }
   }
 }
 
@@ -428,7 +436,7 @@
   }
 
   .progress-ring-circle {
-    transition: stroke-dashoffset 0.3s;
+    transition: stroke-dashoffset var(--transition-duration-m);
     color: var(--c-primary);
   }
 }

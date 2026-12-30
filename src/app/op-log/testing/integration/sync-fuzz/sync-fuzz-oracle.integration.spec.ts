@@ -4,7 +4,7 @@ import { OperationLogStoreService } from '../../../persistence/operation-log-sto
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { executeIntent, FuzzStep, fuzzDay } from './sync-fuzz-actions';
 import { SyncFuzzHarness } from './sync-fuzz-harness';
-import { runFuzz } from './sync-fuzz-runner';
+import { FuzzFailure, runFuzz } from './sync-fuzz-runner';
 
 interface Entities {
   ids: string[];
@@ -12,14 +12,16 @@ interface Entities {
 }
 
 /** Corrupt only snapshots read by the oracles, after the real pipeline ran. */
-const corruptOutcome = (corrupt: (state: AppStateSnapshot) => void): void => {
+const corruptOutcome = (
+  corrupt: (state: AppStateSnapshot, device: string) => void,
+): void => {
   const original = SyncFuzzHarness.prototype.syncedState;
   spyOn(SyncFuzzHarness.prototype, 'syncedState').and.callFake(async function (
     this: SyncFuzzHarness,
     device,
   ) {
     const state = structuredClone(await original.call(this, device));
-    corrupt(state);
+    corrupt(state, device.name);
     return state;
   });
 };
@@ -48,6 +50,227 @@ describe('sync fuzz oracle real-path negative controls', () => {
       expect(lost.failures.map((f) => f.signature)).toContain('lost-entity:note');
     }, 60_000);
   }
+
+  it('runs a trace through the file adapter with the same oracles', async () => {
+    const steps: FuzzStep[] = [
+      { d: 'A', a: ['editNote', 'n1', 'content', 'newer'] },
+      { d: 'A', s: 1 },
+      { d: 'B', s: 1 },
+    ];
+    const kept = await runFuzz({ steps, fileTransport: {} });
+    expect(kept.failures).withContext(JSON.stringify(kept.failures)).toEqual([]);
+    corruptOutcome((state) => removeNote(state, 'n1'));
+    const lost = await runFuzz({ steps, fileTransport: {} });
+    expect(lost.failures.map((f) => f.signature)).toContain('lost-entity:note');
+  }, 60_000);
+
+  it('answers the conflict dialog file sync opens over unsynced changes', async () => {
+    const conflict =
+      'sync-error:LocalDataConflictError: Local data conflict: * unsynced changes would be lost';
+    const trace = (k?: 'L' | 'R'): FuzzStep[] => [
+      { d: 'A', a: ['renameTask', 't1', 'A1'], s: 1 },
+      { d: 'B', s: 1 },
+      { d: 'A', a: ['forceUpload'] },
+      { d: 'B', a: ['renameTask', 't2', 'B1'], s: 1, ...(k ? { k } : {}) },
+    ];
+    const signatures = async (k?: 'L' | 'R'): Promise<string[]> =>
+      (await runFuzz({ steps: trace(k), fileTransport: {} })).failures.map(
+        (f) => f.signature,
+      );
+    expect(await signatures()).toContain(conflict);
+    expect(await signatures('R')).toEqual([]);
+    expect(await signatures('L')).toEqual([]);
+    const answered = await runFuzz({ steps: trace('R'), fileTransport: {} });
+    expect(answered.answeredConflicts).toBe(1);
+  }, 60_000);
+
+  it('marks a list difference as order-only until one device differs in members', async () => {
+    const noteIds = async (): Promise<FuzzFailure | undefined> =>
+      (await runFuzz({ steps: [] })).failures.find(
+        (f) => f.signature === 'divergence:.note.ids.*',
+      );
+    let swapsMember = false;
+    corruptOutcome((state, device) => {
+      const ids = (state.note as Entities).ids;
+      if (device === 'A') ids.reverse();
+      if (device === 'B' && swapsMember) ids[0] = 'not-a-note';
+    });
+    expect((await noteIds())?.orderOnly).toBeTrue();
+    swapsMember = true;
+    expect((await noteIds())?.orderOnly).toBeFalse();
+  }, 60_000);
+
+  it('reports a moved task that its project does not list, lists twice, or that two projects list', async () => {
+    const steps: FuzzStep[] = [
+      { d: 'A', a: ['moveTask', 't3', 'p1'], s: 1 },
+      { d: 'B', s: 1 },
+      { d: 'C', s: 1 },
+    ];
+    const kept = await runFuzz({ steps });
+    expect(kept.steps).toEqual(steps);
+    expect(kept.failures).withContext(JSON.stringify(kept.failures)).toEqual([]);
+
+    const projects = (state: AppStateSnapshot): Entities['entities'] =>
+      (state.project as Entities).entities;
+    let corrupt = (state: AppStateSnapshot): void => {
+      projects(state)['p1']['taskIds'] = [];
+    };
+    corruptOutcome((state) => corrupt(state));
+    const unlisted = await runFuzz({ steps });
+    expect(unlisted.failures.map((f) => f.signature)).toContain(
+      'membership:unlisted-in-own-project',
+    );
+
+    corrupt = (state) => {
+      projects(state)['p2']['taskIds'] = ['t3'];
+      projects(state)['p1']['backlogTaskIds'] = ['t3'];
+      projects(state)['INBOX_PROJECT']['taskIds'] = [
+        ...(projects(state)['INBOX_PROJECT']['taskIds'] as string[]),
+        'gone',
+      ];
+    };
+    const stale = await runFuzz({ steps });
+    expect(stale.failures.map((f) => f.signature)).toEqual(
+      jasmine.arrayContaining([
+        'membership:listed-in-other-project',
+        'membership:listed-twice',
+        'membership:lists-missing-task',
+      ]),
+    );
+  }, 60_000);
+
+  it('detects a move that reverted', async () => {
+    corruptOutcome((state) => {
+      (state.task as Entities).entities['t3']['projectId'] = 'INBOX_PROJECT';
+    });
+    const { failures } = await runFuzz({
+      steps: [{ d: 'A', a: ['moveTask', 't3', 'p1'], s: 1 }],
+    });
+    expect(failures.map((f) => f.signature)).toContain('field-reverted:task.projectId');
+  }, 60_000);
+
+  it('creates the other projects and checks membership only in a run that moves tasks', async () => {
+    let projectIds: string[] = [];
+    corruptOutcome((state) => {
+      const projects = state.project as Entities;
+      projectIds = projects.ids;
+      const inbox = projects.entities['INBOX_PROJECT'];
+      inbox['taskIds'] = (inbox['taskIds'] as string[]).filter((id) => id !== 't1');
+    });
+    const membership = (failures: { signature: string }[]): string[] => [
+      ...new Set(
+        failures.map((f) => f.signature).filter((s) => s.startsWith('membership:')),
+      ),
+    ];
+    const plain = await runFuzz({
+      steps: [{ d: 'A', a: ['renameTask', 't3', 'x'], s: 1 }],
+    });
+    expect(projectIds).toEqual(['INBOX_PROJECT']);
+    expect(membership(plain.failures)).toEqual([]);
+    const moved = await runFuzz({
+      steps: [{ d: 'A', a: ['moveTask', 't3', 'p2'], s: 1 }],
+    });
+    expect(projectIds).toEqual(['INBOX_PROJECT', 'p1', 'p2']);
+    expect(membership(moved.failures)).toEqual(['membership:unlisted-in-own-project']);
+  }, 60_000);
+
+  it('detects a nesting or unnesting that reverted, in a run that alone creates the families', async () => {
+    const steps: FuzzStep[] = [
+      { d: 'A', a: ['nestTask', 's2', 's1'], s: 1 },
+      { d: 'B', a: ['unnestTask', 's3'], s: 1 },
+      { d: 'C', a: ['addSubTask', 's11', 't1', 's2'], s: 1 },
+      { d: 'A', s: 1 },
+      { d: 'B', s: 1 },
+    ];
+    let tasks: Entities | undefined;
+    let reverted: Record<string, unknown> = {};
+    corruptOutcome((state) => {
+      tasks = state.task as Entities;
+      for (const [id, link] of Object.entries(reverted)) {
+        tasks.entities[id]['nestedUnderId'] = link;
+      }
+    });
+    // Also the release gate's broken-build check: a client that drops a
+    // remote outdent (`nestedUnderId: null`) fails this run with divergence,
+    // older-write-won and restart signatures.
+    const kept = await runFuzz({ steps });
+    expect(kept.steps).toEqual(steps);
+    expect(kept.failures).withContext(JSON.stringify(kept.failures)).toEqual([]);
+    const nesting = (id: string): unknown => tasks!.entities[id]['nestedUnderId'];
+    expect(['s2', 's3', 's11'].map(nesting)).toEqual(['s1', null, 's2']);
+    expect(tasks!.entities['t1']['subTaskIds']).toEqual(['s1', 's2', 's3', 's11']);
+
+    const failuresWhenReverting = async (
+      links: Record<string, unknown>,
+    ): Promise<string[]> => {
+      reverted = links;
+      const { failures } = await runFuzz({ steps });
+      reverted = {};
+      return failures
+        .filter((f) => f.signature.endsWith(':task.nestedUnderId'))
+        .map((f) => `${f.signature} ${f.detail.split('.')[0]}`)
+        .sort();
+    };
+    // s3's link was written twice (NEST_SETUP, then the unnest), so going
+    // back to the first write is an older write winning.
+    expect(await failuresWhenReverting({ s2: undefined, s3: 's1' })).toEqual([
+      'field-reverted:task.nestedUnderId task:s2',
+      'older-write-won:task.nestedUnderId task:s3',
+    ]);
+    // A run reports each signature once, so the added subtask's link is
+    // reverted on its own.
+    expect(await failuresWhenReverting({ s11: undefined })).toEqual([
+      'field-reverted:task.nestedUnderId task:s11',
+    ]);
+
+    await runFuzz({ steps: [{ d: 'A', a: ['renameTask', 't3', 'x'], s: 1 }] });
+    expect(tasks!.ids).not.toContain('s1');
+  }, 60_000);
+
+  it('leaves out the subtask steps that take subtasks along or move time onto a task', async () => {
+    const step = (a: FuzzStep['a']): FuzzStep => ({ d: 'A', a });
+    const steps: FuzzStep[] = [
+      step(['addSubTask', 's11', 't1', null]),
+      // Play on a parent starts a subtask instead.
+      step(['track', 't1', 1000]),
+      // A parent's delete or archive takes its subtasks along.
+      step(['deleteTask', 't1']),
+      step(['doneTask', 't1', true]),
+      step(['archiveTask', 't1']),
+      // t3's last subtask copies its time onto t3 when deleted.
+      step(['deleteTask', 's4']),
+      step(['deleteTask', 's5']),
+      // A first subtask takes over its parent's time.
+      step(['track', 't2', 1000]),
+      step(['addSubTask', 's12', 't2', null]),
+    ];
+    const { steps: executed } = await runFuzz({ steps });
+    expect(executed).toEqual([steps[0], steps[3], steps[5], steps[7]]);
+  }, 60_000);
+
+  it('tracks a subtask as starting it does: planned for today unless its parent is', async () => {
+    let tasks: Entities | undefined;
+    corruptOutcome((state) => {
+      tasks = state.task as Entities;
+    });
+    const steps: FuzzStep[] = [
+      { d: 'A', a: ['track', 's1', 2000] },
+      { d: 'A', a: ['track', 's4', 3000], s: 1 },
+      { d: 'B', a: ['addSubTask', 's11', 't1', null], s: 1 },
+    ];
+    const { failures } = await runFuzz({ steps });
+    expect(failures).withContext(JSON.stringify(failures)).toEqual([]);
+    const day = fuzzDay();
+    const of = (id: string): unknown[] => [
+      tasks!.entities[id]['dueDay'],
+      tasks!.entities[id]['timeSpent'],
+    ];
+    // t1 is in Today (SETUP_INTENTS), t3 is not.
+    expect(of('s1')).toEqual([undefined, 2000]);
+    expect(of('t1')).toEqual([day, 2000]);
+    expect(of('s4')).toEqual([day, 3000]);
+    expect(of('t3')).toEqual([undefined, 3000]);
+  }, 60_000);
 
   it('checks supplied creation values without treating defaults as user edits', async () => {
     expect((await runFuzz({ steps: [] })).failures).toEqual([]);
@@ -115,7 +338,7 @@ describe('sync fuzz oracle real-path negative controls', () => {
     expect(failures.map((f) => f.signature)).toContain('older-write-won:task.dueDay');
   }, 60_000);
 
-  it('accepts a whole-entity winner carrying the creation baseline, but not invented content', async () => {
+  it('accepts a rename crossing a tracked auto-plan, but not invented content', async () => {
     const steps: FuzzStep[] = [
       { d: 'B', a: ['renameTask', 't3', 'newer title'] },
       { d: 'C', a: ['track', 't3', 1000] },
@@ -123,11 +346,9 @@ describe('sync fuzz oracle real-path negative controls', () => {
       { d: 'C', s: 1 },
     ];
     const kept = await runFuzz({ steps });
-    // The existing Today-order divergence remains a failure; the baseline
-    // title carried by the whole-entity winner is independently permissible.
-    expect(kept.failures.map((f) => f.signature))
-      .withContext(JSON.stringify(kept.failures))
-      .toEqual(['divergence:.tag.entities.*.taskIds.*']);
+    // The rename and the timer's auto-plan now commute (#12050): no
+    // whole-entity winner and no Today-order divergence any more.
+    expect(kept.failures).withContext(JSON.stringify(kept.failures)).toEqual([]);
     corruptOutcome((state) => {
       (state.task as Entities).entities['t3']['title'] = 'never supplied';
     });

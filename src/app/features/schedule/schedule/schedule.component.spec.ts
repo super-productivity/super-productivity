@@ -6,19 +6,26 @@ import { ScheduleService } from '../schedule.service';
 import { MatDialog } from '@angular/material/dialog';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateAdapter } from '@angular/material/core';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { of } from 'rxjs';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { selectCalendarProviders } from '../../issue/store/issue-provider.selectors';
+import {
+  selectCalendarProviders,
+  selectEnabledIssueProviders,
+} from '../../issue/store/issue-provider.selectors';
 import { HiddenCalendarProvidersService } from '../../calendar-integration/hidden-calendar-providers.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { SCHEDULE_CONSTANTS } from '../schedule.constants';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { ScheduleDay } from '../schedule.model';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { registerLocaleData } from '@angular/common';
 import localeSv from '@angular/common/locales/sv';
+import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
+import { DEFAULT_TASK } from '../../tasks/task.model';
 import { DateService } from '../../../core/date/date.service';
+import { LS } from '../../../core/persistence/storage-keys.const';
 
 describe('ScheduleComponent', () => {
   const mockLocalization = signal({ firstDayOfWeek: 1, dateTimeLocale: 'en-US' });
@@ -26,7 +33,9 @@ describe('ScheduleComponent', () => {
   let fixture: ComponentFixture<ScheduleComponent>;
   let mockTaskService: jasmine.SpyObj<TaskService>;
   let mockLayoutService: jasmine.SpyObj<LayoutService>;
+  let mockIsXs: WritableSignal<boolean>;
   let mockScheduleService: jasmine.SpyObj<ScheduleService>;
+  let calendarColorByProviderId: WritableSignal<Map<string, string>>;
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockGlobalTrackingIntervalService: jasmine.SpyObj<GlobalTrackingIntervalService>;
   let mockGlobalConfigService: jasmine.SpyObj<GlobalConfigService>;
@@ -35,31 +44,49 @@ describe('ScheduleComponent', () => {
   beforeAll(() => registerLocaleData(localeSv, 'sv'));
 
   beforeEach(async () => {
+    localStorage.removeItem(LS.SCHEDULE_IS_CALENDAR_WEEK);
     mockLocalization.set({ firstDayOfWeek: 1, dateTimeLocale: 'en-US' });
     // Create mock services
     mockTaskService = jasmine.createSpyObj('TaskService', ['currentTaskId']);
     (mockTaskService as any).currentTaskId = signal(null);
 
+    mockIsXs = signal(false);
     mockLayoutService = jasmine.createSpyObj('LayoutService', [], {
       selectedTimeView: signal('week'),
+      isXs: mockIsXs,
     });
 
-    mockScheduleService = jasmine.createSpyObj('ScheduleService', [
-      'getDaysToShow',
-      'getMonthDaysToShow',
-      'getMonthWeeksToShow',
-      'buildScheduleDays',
-      'scheduleRefreshTick',
-      'getTodayStr',
-      'createScheduleDaysWithContext',
-      'getDayClass',
-      'hasEventsForDay',
-      'getEventsForDay',
-    ]);
+    calendarColorByProviderId = signal(new Map<string, string>());
+    mockScheduleService = jasmine.createSpyObj(
+      'ScheduleService',
+      [
+        'getDaysToShow',
+        'getCalendarWeekDaysToShow',
+        'getMonthDaysToShow',
+        'getMonthWeeksToShow',
+        'buildScheduleDays',
+        'scheduleRefreshTick',
+        'getTodayStr',
+        'createScheduleDaysWithContext',
+        'getDayClass',
+        'hasEventsForDay',
+        'getEventsForDay',
+      ],
+      { calendarColorByProviderId: calendarColorByProviderId },
+    );
     mockScheduleService.getDaysToShow.and.returnValue([
       '2026-01-20',
       '2026-01-21',
       '2026-01-22',
+    ]);
+    mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+      '2026-01-19',
+      '2026-01-20',
+      '2026-01-21',
+      '2026-01-22',
+      '2026-01-23',
+      '2026-01-24',
+      '2026-01-25',
     ]);
     mockScheduleService.getMonthDaysToShow.and.returnValue([
       '2026-01-01',
@@ -111,8 +138,9 @@ describe('ScheduleComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [ScheduleComponent, TranslateModule.forRoot()],
+      imports: [ScheduleComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: { issueProvider: { ids: [], entities: {} } } }),
         { provide: TaskService, useValue: mockTaskService },
         { provide: LayoutService, useValue: mockLayoutService },
@@ -131,9 +159,17 @@ describe('ScheduleComponent', () => {
       ],
     }).compileComponents();
 
+    const store = TestBed.inject(MockStore);
+    store.overrideSelector(selectUndoneDeadlineTasksByDay, {});
+
     fixture = TestBed.createComponent(ScheduleComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    TestBed.inject(MockStore).resetSelectors();
   });
 
   describe('headerTitle computed', () => {
@@ -160,6 +196,29 @@ describe('ScheduleComponent', () => {
       fixture.detectChanges();
       // Mon Apr 20 2026 is in ISO week 17
       expect(component.headerTitle()).toMatch(/^Week 17 · .+ – .+$/);
+    });
+
+    it('uses the configured week start when naming a calendar week', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        F: { WORKLOG: { CMP: { WEEK_NR: 'Week {{nr}}' } } },
+      });
+      translate.use('en');
+      mockLocalization.set({ firstDayOfWeek: 0, dateTimeLocale: 'en-US' });
+      mockLayoutService.selectedTimeView.set('week');
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-18',
+        '2026-01-19',
+        '2026-01-20',
+        '2026-01-21',
+        '2026-01-22',
+        '2026-01-23',
+        '2026-01-24',
+      ]);
+      component.toggleCalendarWeek();
+      component['_selectedDate'].set(new Date(2026, 0, 21));
+
+      expect(component.headerTitle()).toMatch(/^Week 4 · .+ – .+$/);
     });
 
     it('returns month + year in month view', () => {
@@ -378,6 +437,39 @@ describe('ScheduleComponent', () => {
         expect(newDate?.getMonth()).toBe(0); // January
         expect(component.isViewingToday()).toBe(true);
       });
+    });
+  });
+
+  describe('switching schedule views', () => {
+    // it saves the view like selectTimeView; later specs must not inherit it
+    afterEach(() => localStorage.removeItem('SELECTED_TIME_VIEW'));
+
+    for (const view of ['day', 'week'] as const) {
+      it(`starts at logical today when switching from the current month to ${view}`, () => {
+        mockLayoutService.selectedTimeView.set('month');
+        component['_selectedDate'].set(new Date(2026, 1, 1));
+        component.goToPreviousPeriod();
+        component.selectTimeView(view);
+
+        expect(component['_selectedDate']()).toBeNull();
+      });
+    }
+
+    it('opens the day view on a later day', () => {
+      component.openDayView('2026-01-22');
+
+      const d = component['_selectedDate']();
+      expect(mockLayoutService.selectedTimeView()).toBe('day');
+      expect([d?.getFullYear(), d?.getMonth(), d?.getDate()]).toEqual([2026, 0, 22]);
+    });
+
+    it('opens (logical) today in the "today" mode', () => {
+      component['_selectedDate'].set(new Date(2026, 0, 22));
+
+      component.openDayView('2026-01-20');
+
+      expect(mockLayoutService.selectedTimeView()).toBe('day');
+      expect(component['_selectedDate']()).toBeNull();
     });
   });
 
@@ -677,7 +769,7 @@ describe('ScheduleComponent', () => {
     });
   });
 
-  describe('_contextNow computed', () => {
+  describe('_contextNow', () => {
     it('should return the live now while today is day 0 of the displayed range', () => {
       // Arrange - the default getDaysToShow mock starts on the mocked today
       // (2026-01-20), so day 0 contains the pinned clock.
@@ -726,7 +818,7 @@ describe('ScheduleComponent', () => {
     });
 
     it('should keep the reference live as time passes rather than freezing at first read', () => {
-      // The computed caches, and Date.now() is not reactive: without the refresh
+      // scheduleDays caches, and Date.now() is not reactive: without the refresh
       // tick this pins the layout to whenever the view was first rendered.
       let clock = new Date(2026, 0, 20, 9, 0, 0).getTime();
       spyOn(Date, 'now').and.callFake(() => clock);
@@ -741,12 +833,17 @@ describe('ScheduleComponent', () => {
       ]);
       component['_selectedDate'].set(new Date(2026, 0, 21));
       component['_selectedDate'].set(null);
-      expect(component['_contextNow']()).toBe(clock);
+      const passedNow = (): number => {
+        component.scheduleDays();
+        return mockScheduleService.createScheduleDaysWithContext.calls.mostRecent()
+          .args[0].contextNow;
+      };
+      expect(passedNow()).toBe(clock);
 
       clock = new Date(2026, 0, 20, 17, 0, 0).getTime();
       (mockScheduleService as any).scheduleRefreshTick.set(1);
 
-      expect(component['_contextNow']()).toBe(clock);
+      expect(passedNow()).toBe(clock);
     });
 
     it('should keep using midnight when today sits later in the displayed week', () => {
@@ -950,6 +1047,30 @@ describe('ScheduleComponent', () => {
         mockScheduleService.createScheduleDaysWithContext.calls.mostRecent().args[0];
       expect(callArgs.contextNow).toBe(new Date(2026, 0, 27).setHours(0, 0, 0, 0));
       expect(callArgs.realNow).toBe(clock);
+    });
+
+    it('should use the current time on every rebuild between two refresh ticks', () => {
+      // Tracking rebuilds the days each second. With an older now the tracked
+      // task would shrink until the next tick and flip between split and unsplit.
+      let clock = new Date(2026, 0, 20, 9, 0, 0).getTime();
+      spyOn(Date, 'now').and.callFake(() => clock);
+      const timeSpent = signal(0);
+      mockScheduleService.createScheduleDaysWithContext.and.callFake(() => {
+        timeSpent();
+        return [];
+      });
+      mockScheduleService.getDaysToShow.and.returnValue(['2026-01-20', '2026-01-21']);
+      component['_selectedDate'].set(new Date(2026, 0, 21));
+      component['_selectedDate'].set(null);
+      component.scheduleDays();
+
+      clock += 60 * 1000;
+      timeSpent.set(60 * 1000);
+      component.scheduleDays();
+
+      const callArgs =
+        mockScheduleService.createScheduleDaysWithContext.calls.mostRecent().args[0];
+      expect(callArgs.contextNow).toBe(clock);
     });
   });
 
@@ -1278,12 +1399,6 @@ describe('ScheduleComponent', () => {
       hidden.setHidden([]);
     });
 
-    // overrideSelector mutates the selector itself, so always reset to avoid
-    // leaking provider lists into unrelated tests later in the file.
-    afterEach(() => {
-      TestBed.inject(MockStore).resetSelectors();
-    });
-
     it('should be false when no providers are enabled', () => {
       const store = TestBed.inject(MockStore);
       store.overrideSelector(selectCalendarProviders, []);
@@ -1319,6 +1434,168 @@ describe('ScheduleComponent', () => {
       store.refreshState();
       fixture.detectChanges();
       expect(component.showCalFilterBtn()).toBe(true);
+    });
+  });
+
+  describe('plugin calendar providers', () => {
+    const icalProvider = (id: string): any => ({
+      id,
+      isEnabled: true,
+      issueProviderKey: 'ICAL',
+      icalUrl: `https://example.com/${id}.ics`,
+    });
+    const pluginProvider = (id: string, key = 'plugin:cal'): any => ({
+      id,
+      isEnabled: true,
+      issueProviderKey: key,
+      pluginId: 'cal',
+      pluginConfig: {},
+    });
+
+    beforeEach(() => {
+      localStorage.removeItem('SUP_HIDDEN_CALENDAR_PROVIDER_IDS');
+      TestBed.inject(HiddenCalendarProvidersService).setHidden([]);
+    });
+
+    afterEach(() => {
+      TestBed.inject(MockStore).resetSelectors();
+    });
+
+    it('includes plugin issue providers that opt into the agenda view', () => {
+      const store = TestBed.inject(MockStore);
+      spyOn(
+        TestBed.inject(PluginIssueProviderRegistryService),
+        'getUseAgendaView',
+      ).and.returnValue(true);
+      store.overrideSelector(selectCalendarProviders, []);
+      store.overrideSelector(selectEnabledIssueProviders, [pluginProvider('p1')]);
+      store.refreshState();
+      fixture.detectChanges();
+      expect(component.enabledCalendarProviders().map((p) => p.id)).toEqual(['p1']);
+    });
+
+    it('excludes plugin providers that do not use the agenda view', () => {
+      const store = TestBed.inject(MockStore);
+      spyOn(
+        TestBed.inject(PluginIssueProviderRegistryService),
+        'getUseAgendaView',
+      ).and.returnValue(false);
+      store.overrideSelector(selectCalendarProviders, []);
+      store.overrideSelector(selectEnabledIssueProviders, [pluginProvider('p1')]);
+      store.refreshState();
+      fixture.detectChanges();
+      expect(component.enabledCalendarProviders()).toEqual([]);
+    });
+
+    it('materializes color and label per provider row', () => {
+      const store = TestBed.inject(MockStore);
+      spyOn(
+        TestBed.inject(PluginIssueProviderRegistryService),
+        'getUseAgendaView',
+      ).and.returnValue(true);
+      store.overrideSelector(selectCalendarProviders, [
+        { ...icalProvider('ical'), color: '#123456' },
+      ]);
+      store.overrideSelector(selectEnabledIssueProviders, [pluginProvider('plug')]);
+      store.refreshState();
+      fixture.detectChanges();
+      expect(component.calProviderRows()).toEqual([
+        { id: 'ical', color: '#123456', label: 'example.com' },
+        { id: 'plug', color: jasmine.stringMatching(/^hsl\(/), label: 'plugin:cal' },
+      ]);
+    });
+
+    it('uses the color the calendar source reported for a provider without one', () => {
+      const store = TestBed.inject(MockStore);
+      spyOn(
+        TestBed.inject(PluginIssueProviderRegistryService),
+        'getUseAgendaView',
+      ).and.returnValue(true);
+      store.overrideSelector(selectCalendarProviders, []);
+      store.overrideSelector(selectEnabledIssueProviders, [pluginProvider('plug')]);
+      store.refreshState();
+      calendarColorByProviderId.set(new Map([['plug', '#fbe983']]));
+      fixture.detectChanges();
+      expect(component.calProviderRows()).toEqual([
+        { id: 'plug', color: '#fbe983', label: 'plugin:cal' },
+      ]);
+    });
+
+    it('shows the filter button for one iCal plus one plugin calendar provider', () => {
+      const store = TestBed.inject(MockStore);
+      spyOn(
+        TestBed.inject(PluginIssueProviderRegistryService),
+        'getUseAgendaView',
+      ).and.returnValue(true);
+      store.overrideSelector(selectCalendarProviders, [icalProvider('ical')]);
+      store.overrideSelector(selectEnabledIssueProviders, [
+        icalProvider('ical'),
+        pluginProvider('plug'),
+      ]);
+      store.refreshState();
+      fixture.detectChanges();
+      expect(component.showCalFilterBtn()).toBe(true);
+    });
+  });
+
+  describe('calProviderLabel', () => {
+    it('normalizes a URL-shaped label to host-only', () => {
+      expect(
+        component.calProviderLabel({
+          id: 'p',
+          isEnabled: true,
+          issueProviderKey: 'plugin:cal',
+          pluginId: 'cal',
+          pluginConfig: { serverUrl: 'https://calendar.example.com/dav/' },
+        } as any),
+      ).toBe('calendar.example.com');
+    });
+
+    it('collapses an opaque-scheme plugin label to the provider key', () => {
+      expect(
+        component.calProviderLabel({
+          id: 'p',
+          isEnabled: true,
+          issueProviderKey: 'plugin:cal',
+          pluginId: 'cal',
+          pluginConfig: { serverUrl: 'javascript:alert(1)' },
+        } as any),
+      ).toBe('plugin:cal');
+    });
+
+    it('leaves a plain plugin label untouched', () => {
+      expect(
+        component.calProviderLabel({
+          id: 'p',
+          isEnabled: true,
+          issueProviderKey: 'plugin:cal',
+          pluginId: 'cal',
+          pluginConfig: { name: 'Work: shared' },
+        } as any),
+      ).toBe('Work: shared');
+    });
+
+    it('leaves an already host-only iCal label untouched', () => {
+      expect(
+        component.calProviderLabel({
+          id: 'p',
+          isEnabled: true,
+          issueProviderKey: 'ICAL',
+          icalUrl: 'https://feeds.example.com/cal.ics',
+        } as any),
+      ).toBe('feeds.example.com');
+    });
+
+    it('shows a colon-containing iCal name verbatim, not as a sanitized scheme', () => {
+      expect(
+        component.calProviderLabel({
+          id: 'p',
+          isEnabled: true,
+          issueProviderKey: 'ICAL',
+          name: 'Team:Work',
+          icalUrl: 'https://feeds.example.com/cal.ics',
+        } as any),
+      ).toBe('Team:Work');
     });
   });
 
@@ -1507,6 +1784,33 @@ describe('ScheduleComponent', () => {
       expect(el.querySelector('schedule-month')).toBeFalsy();
     });
 
+    it('passes deadline tasks to the paged day view badge', fakeAsync(() => {
+      const store = TestBed.inject(MockStore);
+      store.overrideSelector(selectUndoneDeadlineTasksByDay, {
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        '2026-01-20': [
+          {
+            ...DEFAULT_TASK,
+            id: 'task-1',
+            projectId: 'project-1',
+            title: 'Day-view deadline',
+            deadlineDay: '2026-01-20',
+          },
+        ],
+      });
+      store.refreshState();
+      mockScheduleService.getDaysToShow.and.returnValue(['2026-01-20']);
+      mockLayoutService.selectedTimeView.set('day');
+
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('schedule-week .deadline-badge')).toBeTruthy();
+      expect(el.querySelector('schedule-week planner-deadline-task')).toBeFalsy();
+    }));
+
     it('has a day-view toggle button that selects day mode', () => {
       const el: HTMLElement = fixture.nativeElement;
       const dayBtn = el.querySelector<HTMLButtonElement>(
@@ -1564,8 +1868,8 @@ describe('ScheduleComponent', () => {
       const plainTop = plainWrapper.scrollTop;
 
       plainWrapper.scrollTop = 0;
-      // warpRoute starts the view at scale(1.2); the scroll runs on a
-      // setTimeout(0) while that is still in flight.
+      // warpRoute transforms the view (it once zoomed from scale(1.2)); the
+      // scroll runs on a setTimeout(0) while that is still in flight.
       const scaledHost = renderScrollable('scale(1.2)');
       const scaledWrapper = scaledHost.querySelector('.scroll-wrapper') as HTMLElement;
       component['_scrollAnchorToTop']('current-time');
@@ -1573,6 +1877,114 @@ describe('ScheduleComponent', () => {
       // Rect-based math landed 20% of the distance from midnight too far —
       // hundreds of pixels. What is left here is sub-pixel rounding.
       expect(Math.abs(scaledWrapper.scrollTop - plainTop)).toBeLessThan(2);
+    });
+  });
+
+  describe('initial time view', () => {
+    let savedView: string | null;
+
+    beforeEach(() => {
+      savedView = localStorage.getItem(LS.SELECTED_TIME_VIEW);
+    });
+
+    afterEach(() => {
+      if (savedView === null) {
+        localStorage.removeItem(LS.SELECTED_TIME_VIEW);
+      } else {
+        localStorage.setItem(LS.SELECTED_TIME_VIEW, savedView);
+      }
+    });
+
+    const createWith = (isXs: boolean, saved: string | null): void => {
+      if (saved === null) {
+        localStorage.removeItem(LS.SELECTED_TIME_VIEW);
+      } else {
+        localStorage.setItem(LS.SELECTED_TIME_VIEW, saved);
+      }
+      mockIsXs.set(isXs);
+      TestBed.createComponent(ScheduleComponent);
+    };
+
+    it('starts on the day view on a phone without a saved choice', () => {
+      createWith(true, null);
+      expect(mockLayoutService.selectedTimeView()).toBe('day');
+      // Not persisted, so a wider window later still starts on the week view.
+      expect(localStorage.getItem(LS.SELECTED_TIME_VIEW)).toBeNull();
+    });
+
+    it('starts on the week view on wider screens without a saved choice', () => {
+      createWith(false, null);
+      expect(mockLayoutService.selectedTimeView()).toBe('week');
+    });
+
+    it('keeps a saved week view on a phone', () => {
+      createWith(true, 'week');
+      expect(mockLayoutService.selectedTimeView()).toBe('week');
+    });
+
+    it('keeps a saved month view on a phone', () => {
+      createWith(true, 'month');
+      expect(mockLayoutService.selectedTimeView()).toBe('month');
+    });
+  });
+
+  describe('calendar week mode', () => {
+    afterEach(() => {
+      localStorage.removeItem(LS.SCHEDULE_IS_CALENDAR_WEEK);
+    });
+
+    it('defaults to rolling 7-day week view', () => {
+      expect(component.isCalendarWeek()).toBe(false);
+      expect(mockScheduleService.getDaysToShow).toHaveBeenCalled();
+      expect(mockScheduleService.getCalendarWeekDaysToShow).not.toHaveBeenCalled();
+    });
+
+    it('uses getCalendarWeekDaysToShow with firstDayOfWeek when toggled on and persists to localStorage', () => {
+      component.toggleCalendarWeek();
+      expect(component.isCalendarWeek()).toBe(true);
+      expect(localStorage.getItem(LS.SCHEDULE_IS_CALENDAR_WEEK)).toBe('true');
+
+      const days = component.daysToShow();
+      expect(mockScheduleService.getCalendarWeekDaysToShow).toHaveBeenCalledWith(1, null);
+      expect(days[0]).toBe('2026-01-19');
+      expect(days.length).toBe(7);
+
+      component.toggleCalendarWeek();
+      expect(component.isCalendarWeek()).toBe(false);
+      expect(localStorage.getItem(LS.SCHEDULE_IS_CALENDAR_WEEK)).toBe('false');
+    });
+
+    it('steps forward and backward by 7 days in calendar week mode', () => {
+      component.toggleCalendarWeek();
+      mockScheduleService.getCalendarWeekDaysToShow.calls.reset();
+
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-26',
+        '2026-01-27',
+        '2026-01-28',
+        '2026-01-29',
+        '2026-01-30',
+        '2026-01-31',
+        '2026-02-01',
+      ]);
+
+      component.goToNextPeriod();
+      expect(component.daysToShow()[0]).toBe('2026-01-26');
+      expect(component.isViewingToday()).toBe(false);
+
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-19',
+        '2026-01-20',
+        '2026-01-21',
+        '2026-01-22',
+        '2026-01-23',
+        '2026-01-24',
+        '2026-01-25',
+      ]);
+
+      component.goToPreviousPeriod();
+      expect(component.isViewingToday()).toBe(true);
+      expect(component.daysToShow()[0]).toBe('2026-01-19');
     });
   });
 });

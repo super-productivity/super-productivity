@@ -23,7 +23,7 @@ jobs:
     if: >
       github.event.label.name == 'ios-test-flight' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
 
     steps:
@@ -60,34 +60,34 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Restore trusted version helper
+      - name: Restore trusted helpers
         run: |
-          # The PR's frozen base commit can predate this helper, and the PR's own
-          # copy is untrusted. Take the helper and the version inputs from the
-          # default branch, which is where this workflow is defined.
+          # The PR's frozen base commit can predate these helpers, and the PR's
+          # own copies are untrusted. Take the helpers and the version inputs
+          # from the default branch, which is where this workflow is defined.
           if ! TRUSTED_SHA=$(git rev-parse --verify --quiet origin/master); then
             git fetch --force --tags origin master
             TRUSTED_SHA=$(git rev-parse FETCH_HEAD)
           fi
           git cat-file -e "$TRUSTED_SHA:tools/ios-testflight-version.js"
-          git checkout "$TRUSTED_SHA" -- tools/ios-testflight-version.js
+          git checkout "$TRUSTED_SHA" -- tools/ios-testflight-version.js \
+            tools/sign-ios-archive-adhoc.sh
           git show "$TRUSTED_SHA:package.json" > "$RUNNER_TEMP/trusted-package.json"
           echo "TRUSTED_SHA=$TRUSTED_SHA" >> "$GITHUB_ENV"
 
-      - name: Select Xcode 26.2
+      - name: Select Xcode 27.1
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.2.app
+          sudo xcode-select -s /Applications/Xcode_27.1.app
           echo "SDKROOT=$(xcode-select -p)/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk" >> "$GITHUB_ENV"
 
-      - name: Verify Xcode and SDK version
+      - name: Show Xcode and iOS SDK versions
         run: |
           xcodebuild -version
-          xcrun --show-sdk-version
-          xcodebuild -showsdks | grep -E "(iOS|iphoneos)"
+          xcrun --sdk iphoneos --show-sdk-version
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       # work around for npm installs from git+https://github.com/johannesjo/J2M.git
       - name: Reconfigure git to use HTTP authentication
@@ -146,6 +146,9 @@ jobs:
             CURRENT_PROJECT_VERSION="$IOS_BUILD_NUMBER" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Carry entitlements into the archive
+        run: tools/sign-ios-archive-adhoc.sh "$RUNNER_TEMP/App.xcarchive"
 
       - name: Pack unsigned archive
         run: |

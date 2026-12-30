@@ -4,6 +4,7 @@ import type {
   PluginHttp,
   PluginIssue,
   PluginSearchResult,
+  PluginWorkSession,
 } from '@super-productivity/plugin-api';
 import ICAL from 'ical.js';
 
@@ -24,7 +25,10 @@ interface CaldavCalendarConfig {
   writeCalendarId?: string;
   syncRangeWeeks?: string;
   isAutoTimeBlock?: boolean;
+  isAutoTimeBlockAllDay?: boolean;
   timeBlockCalendarId?: string;
+  isLogWorkSessions?: boolean;
+  workSessionCalendarId?: string;
 }
 
 const getWriteCalendarId = (cfg: CaldavCalendarConfig): string =>
@@ -32,6 +36,9 @@ const getWriteCalendarId = (cfg: CaldavCalendarConfig): string =>
 
 const getTimeBlockCalendarId = (cfg: CaldavCalendarConfig): string =>
   cfg.timeBlockCalendarId || getWriteCalendarId(cfg);
+
+const getWorkSessionCalendarId = (cfg: CaldavCalendarConfig): string =>
+  cfg.workSessionCalendarId || getWriteCalendarId(cfg);
 
 const getReadCalendarIds = (cfg: CaldavCalendarConfig): string[] =>
   cfg.readCalendarIds?.length ? cfg.readCalendarIds : [];
@@ -126,11 +133,7 @@ const escapeIcalText = (text: string): string =>
 
 /** Unescape iCal property values */
 const unescapeIcalText = (text: string): string =>
-  text
-    .replace(/\\n/gi, '\n')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\{2}/g, '\\');
+  text.replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 
 /** Fold long iCal lines at 75 octets (RFC 5545 Section 3.1) */
 const _encoder = new TextEncoder();
@@ -352,6 +355,7 @@ const buildICalEvent = (event: {
   dtend?: string;
   dtendParam?: string;
   status?: string;
+  transp?: 'OPAQUE' | 'TRANSPARENT';
 }): string => {
   const now = toIcalUtcDateTime(new Date());
   const lines: string[] = [
@@ -380,6 +384,9 @@ const buildICalEvent = (event: {
   }
   if (event.status) {
     lines.push(`STATUS:${event.status}`);
+  }
+  if (event.transp) {
+    lines.push(`TRANSP:${event.transp}`);
   }
   lines.push(`LAST-MODIFIED:${now}`);
   lines.push('END:VEVENT');
@@ -990,6 +997,7 @@ const expandIcalToSearchResults = (
       // Skip exception events here; they're handled together with their master.
       if (icalTimeToMs(ve.getFirstPropertyValue('recurrence-id')) !== null) continue;
       if (isCancelledStatus(ve.getFirstPropertyValue('status'))) continue;
+      if (isSpManagedUid(ve.getFirstPropertyValue('uid'))) continue;
 
       const dtstart = ve.getFirstPropertyValue('dtstart');
       const startMs = icalTimeToMs(dtstart);
@@ -1199,6 +1207,22 @@ const buildNewEventUrl = (
  * CalDAV UIDs are opaque strings with no charset restriction (unlike Google Calendar). */
 const taskIdToCaldavUid = (taskId: string): string => `sp-${taskId}@super-productivity`;
 
+/** One UID per session, so a task tracked several times gets several events.
+ * The `sp-` prefix keeps these out of read paths like time blocks (`isSpManagedUid`). */
+const workSessionToCaldavUid = (taskId: string, start: number): string =>
+  `sp-session-${taskId}-${start}@super-productivity`;
+
+/**
+ * True for events SuperProductivity itself wrote as auto-time-block mirrors of a
+ * local task (see `taskIdToCaldavUid`). When a read calendar overlaps the
+ * time-block calendar, the mirror is fetched back and would render next to the
+ * very task that created it — a duplicate (#9830, the CalDAV twin of the Google
+ * plugin's #8171). The local task is the source of truth, so the mirror is
+ * excluded from all read paths (schedule/agenda and search-to-add).
+ */
+const isSpManagedUid = (uid: unknown): boolean =>
+  typeof uid === 'string' && uid.startsWith('sp-') && uid.endsWith('@super-productivity');
+
 const isHttpStatus = (err: unknown, status: number): boolean =>
   typeof err === 'object' &&
   err !== null &&
@@ -1291,18 +1315,44 @@ PluginAPI.registerIssueProvider({
     {
       key: 'isAutoTimeBlock',
       type: 'checkbox' as const,
-      label: 'Auto time blocking',
+      label: 'Add scheduled tasks to calendar',
       description:
-        'When you schedule a task to a specific time, automatically create a matching event in the CalDAV calendar. Rescheduling, completing, or deleting the task updates the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event in the CalDAV calendar. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
     },
     {
       key: 'timeBlockCalendarId',
       type: 'select' as const,
-      label: 'Time block calendar',
+      label: 'Calendar for scheduled tasks',
       description:
-        'Which calendar to create time block events in. Use "Load Calendars" above to populate this list.',
+        'Which calendar to create the events in. Use "Load Calendars" above to populate this list.',
       required: false,
       showIf: 'isAutoTimeBlock',
+      options: [],
+      loadOptions: loadCalendars,
+    },
+    {
+      key: 'isAutoTimeBlockAllDay',
+      type: 'checkbox' as const,
+      label: 'Also add tasks planned for a day',
+      description:
+        'Tasks planned for a day without a time get an all-day event in the time block calendar.',
+      showIf: 'isAutoTimeBlock',
+    },
+    {
+      key: 'isLogWorkSessions',
+      type: 'checkbox' as const,
+      label: 'Add tracked time to calendar',
+      description:
+        'When you stop tracking time on a task or switch tasks, add an event with the actual start and end time. Sessions under a minute are skipped. Only the device that tracked the time adds the event.',
+    },
+    {
+      key: 'workSessionCalendarId',
+      type: 'select' as const,
+      label: 'Tracked time calendar',
+      description:
+        'Which calendar to add tracked time to. Defaults to the default calendar for new events.',
+      required: false,
+      showIf: 'isLogWorkSessions',
       options: [],
       loadOptions: loadCalendars,
     },
@@ -1750,6 +1800,53 @@ PluginAPI.registerIssueProvider({
       );
     },
 
+    async upsertAllDayEvent(
+      taskId: string,
+      eventData: {
+        title: string;
+        dueDay: string;
+        isDone: boolean;
+      },
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const cfg = config as unknown as CaldavCalendarConfig;
+      const calendarHref = getTimeBlockCalendarId(cfg);
+      if (!calendarHref) {
+        throw new Error(
+          'No write calendar configured. Please select a calendar in the CalDAV settings.',
+        );
+      }
+      // Same UID as the timed block, so the PUT replaces it when a task moves
+      // from a time to a day (and back).
+      const uid = taskIdToCaldavUid(taskId);
+      const summary = eventData.isDone ? `[DONE] ${eventData.title}` : eventData.title;
+      const startDate = new Date(eventData.dueDay + 'T00:00:00');
+      const endDate = new Date(
+        startDate.getFullYear(),
+        startDate.getMonth(),
+        startDate.getDate() + 1,
+      );
+
+      const icalData = buildICalEvent({
+        uid,
+        summary,
+        dtstart: toIcalDate(startDate),
+        dtstartParam: 'VALUE=DATE',
+        dtend: toIcalDate(endDate),
+        dtendParam: 'VALUE=DATE',
+        // Without this the event marks the whole day as busy (RFC 5545 default).
+        transp: 'TRANSPARENT',
+      });
+
+      await withTransientRetry(() =>
+        http.put(buildNewEventUrl(cfg, calendarHref, uid), icalData, {
+          headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+          responseType: 'text',
+        }),
+      );
+    },
+
     async deleteEvent(
       taskId: string,
       config: Record<string, unknown>,
@@ -1767,6 +1864,33 @@ PluginAPI.registerIssueProvider({
           if (!isHttpStatus(err, 404)) throw err;
         }
       });
+    },
+
+    async logWorkSession(
+      session: PluginWorkSession,
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const cfg = config as unknown as CaldavCalendarConfig;
+      const calendarHref = getWorkSessionCalendarId(cfg);
+      if (!calendarHref) {
+        throw new Error(
+          'No calendar configured for tracked time. Please select a calendar in the CalDAV settings.',
+        );
+      }
+      const uid = workSessionToCaldavUid(session.taskId, session.start);
+      const icalData = buildICalEvent({
+        uid,
+        summary: session.title,
+        dtstart: toIcalUtcDateTime(new Date(session.start)),
+        dtend: toIcalUtcDateTime(new Date(session.end)),
+      });
+      await withTransientRetry(() =>
+        http.put(buildNewEventUrl(cfg, calendarHref, uid), icalData, {
+          headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+          responseType: 'text',
+        }),
+      );
     },
   },
 

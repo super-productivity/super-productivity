@@ -110,6 +110,9 @@ export class DialogEnterEncryptionPasswordComponent {
         this._syncLocalStateService.warnNothingWorthUploading();
         return;
       }
+      if (!this._syncLocalStateService.confirmOverwriteOfUndecryptableRemoteOps()) {
+        return;
+      }
 
       const confirmed = await firstValueFrom(
         this._matDialog
@@ -129,6 +132,7 @@ export class DialogEnterEncryptionPasswordComponent {
 
       await this._encryptionPasswordChangeService.changePassword(this.passwordVal, {
         allowUnsyncedOps: true,
+        skipSync: true,
       });
       this._matDialogRef.close({ forceOverwrite: true });
     } catch (error) {

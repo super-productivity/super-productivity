@@ -2,7 +2,7 @@
 
 // Folder expand/collapse icon animation
 .folder-icon {
-  transition: transform 0.3s ease-in-out;
+  transition: transform var(--transition-duration-m) ease-in-out;
 
   &.expanded {
     transform: rotate(90deg);
@@ -92,19 +92,69 @@
     visibility 0s linear var(--transition-duration-xs, 0.09s);
 }
 
-// On touch devices the .additional-btn is always visible, so let the counter
-// flow inline beside it instead of overlapping.
+// On touch the row's menu opens on long-press (`isTouchLongPress` on its
+// context-menu), so the "more" button is taken out of the layout: a kebab on
+// every row doubled the drawer's weight. It stays in the accessibility tree and
+// the tab order, and shows again while focused. `:focus`, not `:focus-visible`:
+// a finger cannot focus it, so only a keyboard or screen reader does, and a
+// VoiceOver double-tap must then land on the button, not the row beneath.
 :host-context(.isTouchPrimary) {
-  .task-count {
-    position: static;
-    transform: none;
-    padding: 0 var(--s);
-    flex-shrink: 0;
-    pointer-events: auto;
+  .additional-btn:not(:focus) {
+    position: absolute;
+    inset-inline-end: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 
-  button:first-of-type.has-tasks {
-    padding-right: var(--s);
+  &:has(.additional-btn:focus) .task-count {
+    display: none;
+  }
+}
+
+// Pinned footer of the phone drawer (Search, Help, Settings): equal tabs with
+// the icon over the label, like the bottom bar.
+:host-context(.nav-footer) {
+  // Tab height as in the bottom bar. Set through the variable because
+  // `.g-multi-btn-wrapper` pins the row's height and line-height with !important.
+  --nav-row-height: var(--bottom-nav-height);
+
+  .nav-link {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    border-radius: var(--radius-xl);
+    container-type: inline-size;
+  }
+
+  .nav-link .nav-icon {
+    margin: 0;
+    width: 24px;
+    height: 24px;
+    font-size: 24px;
+  }
+
+  // The bottom bar's label. Own line-height: the inherited one is the row height.
+  // A long translation ellipsizes; `100cqi` rather than `100%` because Material's
+  // text wrapper sizes to its content, so a percentage would never bind.
+  .nav-link .nav-label {
+    @include truncateText();
+    display: block;
+    max-width: 100cqi;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-tight);
+  }
+
+  // A tab has no room for the kebab: as on touch, its menu opens on long-press
+  // or right-click, and the button shows, over the tab, only while keyboard-focused.
+  .additional-btn {
+    position: absolute;
+    inset-inline-end: 0;
+
+    &:not(:focus) {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 }
 
@@ -247,6 +297,11 @@ button[mat-menu-item].nav-link.active {
     }
   }
 
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
   // Route items (a.nav-link) should change icon color on hover
   &:not(.active):is(a) {
     @include interactiveHighlight {
@@ -326,7 +381,7 @@ button[mat-menu-item].nav-link.active {
 }
 
 .expand-icon {
-  transition: transform 0.2s ease;
+  transition: transform var(--transition-duration-m) ease;
 }
 
 .expanded .expand-icon {
@@ -361,7 +416,7 @@ button[mat-menu-item].nav-link.active {
     // the label and moves the icon instead — while `display: none` takes the
     // label's transition with it, since a subtree that is not rendered cannot
     // animate. See the label choreography above.
-    mat-icon.nav-icon ~ ::ng-deep .mat-mdc-menu-item-text {
+    .nav-icon ~ ::ng-deep .mat-mdc-menu-item-text {
       overflow: hidden;
     }
 
@@ -409,16 +464,5 @@ button[mat-menu-item].nav-link.active {
     transition:
       opacity var(--transition-duration-xs, 0.09s) linear,
       visibility 0s linear var(--transition-duration-xs, 0.09s);
-
-    // Touch layouts flow the counter inline (see the touch block above): there
-    // `padding: 0 var(--s)` and `flex-shrink: 0` keep a *static* flex item's
-    // full width reserved in the button even while it is faded out. Inside the
-    // 56px rail that leaves the icon less room than the button's own padding
-    // plus the 24px icon needs, and the button's `overflow: hidden` then clips
-    // it — so touch keeps master's hard hide. Touch has no hover for the
-    // counter to get out of the way of either.
-    :host-context(.isTouchPrimary) & {
-      display: none;
-    }
   }
 }

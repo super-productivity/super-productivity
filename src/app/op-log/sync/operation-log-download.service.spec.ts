@@ -3,12 +3,15 @@ import {
   OperationLogDownloadService,
   RemoteOpsDownloadOptions,
 } from './operation-log-download.service';
+import { SyncCatchUpProgressService } from './sync-catch-up-progress.service';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { LockService } from './lock.service';
 import { SnackService } from '../../core/snack/snack.service';
 import {
   SyncProviderBase,
   OperationSyncCapable,
+  OpDownloadResponseForMode,
+  ServerSyncOperation,
   SyncOperation,
 } from '../sync-providers/provider.interface';
 import { SyncProviderId } from '../sync-providers/provider.const';
@@ -27,7 +30,10 @@ import {
 } from './operation-encryption.service';
 import { SuperSyncStatusService } from './super-sync-status.service';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
-import { OperationIntegrityError } from '../core/errors/sync-errors';
+import {
+  NetworkUnavailableSPError,
+  OperationIntegrityError,
+} from '../core/errors/sync-errors';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 
 describe('OperationLogDownloadService', () => {
@@ -38,13 +44,19 @@ describe('OperationLogDownloadService', () => {
   let mockEncryptionService: jasmine.SpyObj<OperationEncryptionService>;
   let mockSuperSyncStatusService: jasmine.SpyObj<SuperSyncStatusService>;
   let mockClientIdProvider: { loadClientId: jasmine.Spy };
-  let mockProviderManager: { configEpoch: number };
+  let mockProviderManager: {
+    configEpoch: number;
+    syncEpoch?: number;
+    getActiveProvider: () => { id: string } | null;
+  };
+  let activeProvider: { id: string } | null;
 
   beforeEach(() => {
     mockOpLogStore = jasmine.createSpyObj('OperationLogStoreService', [
       'getAppliedOpIds',
       'hasSyncedOps',
       'getVectorClock',
+      'loadStateCache',
     ]);
     mockLockService = jasmine.createSpyObj('LockService', ['request']);
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
@@ -60,7 +72,8 @@ describe('OperationLogDownloadService', () => {
         .and.returnValue(Promise.resolve('test-client-id')),
     };
 
-    mockProviderManager = { configEpoch: 0 };
+    activeProvider = { id: 'SuperSync' };
+    mockProviderManager = { configEpoch: 0, getActiveProvider: () => activeProvider };
 
     // Mock OpLog
     spyOn(OpLog, 'warn');
@@ -74,6 +87,8 @@ describe('OperationLogDownloadService', () => {
     mockOpLogStore.getAppliedOpIds.and.returnValue(Promise.resolve(new Set<string>()));
     mockOpLogStore.hasSyncedOps.and.returnValue(Promise.resolve(false));
     mockOpLogStore.getVectorClock.and.returnValue(Promise.resolve(null));
+    // A synced baseline by default, so the stored cursor is trusted (#11099).
+    mockOpLogStore.loadStateCache.and.resolveTo({} as never);
 
     TestBed.configureTestingModule({
       providers: [
@@ -132,6 +147,38 @@ describe('OperationLogDownloadService', () => {
         expect(mockApiProvider.downloadOps).toHaveBeenCalled();
       });
 
+      describe('cursor that outlived the op log (#11099)', () => {
+        beforeEach(() => {
+          mockApiProvider.getLastServerSeq.and.resolveTo(7);
+        });
+
+        it('downloads from seq 0 when the op log has never synced', async () => {
+          mockOpLogStore.hasSyncedOps.and.resolveTo(false);
+          mockOpLogStore.loadStateCache.and.resolveTo(null);
+
+          await service.downloadRemoteOps(mockApiProvider);
+
+          expect(mockApiProvider.downloadOps.calls.first().args[0]).toBe(0);
+        });
+
+        it('keeps the cursor when the op log holds synced ops', async () => {
+          mockOpLogStore.hasSyncedOps.and.resolveTo(true);
+          mockOpLogStore.loadStateCache.and.resolveTo(null);
+
+          await service.downloadRemoteOps(mockApiProvider);
+
+          expect(mockApiProvider.downloadOps.calls.first().args[0]).toBe(7);
+        });
+
+        it('keeps the cursor when compaction or a snapshot left a state cache', async () => {
+          mockOpLogStore.hasSyncedOps.and.resolveTo(false);
+
+          await service.downloadRemoteOps(mockApiProvider);
+
+          expect(mockApiProvider.downloadOps.calls.first().args[0]).toBe(7);
+        });
+      });
+
       it('should hand an op with an unknown opType to the receiver instead of failing the page (#8764)', async () => {
         const op = (id: string, opType: string): SyncOperation => ({
           id,
@@ -164,6 +211,86 @@ describe('OperationLogDownloadService', () => {
         // The download layer never advances the cursor; that decision belongs
         // to the caller after RemoteOpsProcessingService reports the block.
         expect(mockApiProvider.setLastServerSeq).not.toHaveBeenCalled();
+      });
+
+      it('reports how many changes the download covers, from the first page', async () => {
+        const progress = TestBed.inject(SyncCatchUpProgressService);
+        spyOn(progress, 'begin');
+        mockApiProvider.getLastServerSeq.and.resolveTo(100);
+        mockApiProvider.downloadOps.and.resolveTo({
+          ops: [
+            {
+              serverSeq: 101,
+              receivedAt: Date.now(),
+              op: {
+                id: 'op-101',
+                clientId: 'c1',
+                actionType: '[Task] Add' as ActionType,
+                opType: OpType.Create,
+                entityType: 'TASK',
+                payload: {},
+                vectorClock: { c1: 1 },
+                timestamp: Date.now(),
+                schemaVersion: 1,
+              },
+            },
+          ],
+          hasMore: false,
+          latestSeq: 6100,
+        });
+
+        await service.downloadRemoteOps(mockApiProvider);
+
+        expect(progress.begin).toHaveBeenCalledOnceWith(6000);
+      });
+
+      [
+        {
+          name: 'does not count unused numbers before the first change (#12710)',
+          sinceSeq: 5,
+          firstSeq: 98_000_001,
+          latestSeq: 98_000_001,
+          expected: 1,
+        },
+        {
+          // File providers return their whole buffer on every sync.
+          name: 'does not count changes the device has already seen',
+          sinceSeq: 9_998,
+          firstSeq: 1,
+          latestSeq: 10_000,
+          expected: 2,
+        },
+      ].forEach(({ name, sinceSeq, firstSeq, latestSeq, expected }) => {
+        it(name, async () => {
+          const progress = TestBed.inject(SyncCatchUpProgressService);
+          spyOn(progress, 'begin');
+          mockApiProvider.getLastServerSeq.and.resolveTo(sinceSeq);
+          mockApiProvider.downloadOps.and.resolveTo({
+            ops: [
+              {
+                serverSeq: firstSeq,
+                receivedAt: Date.now(),
+                op: {
+                  id: 'op-first',
+                  clientId: 'c1',
+                  actionType: '[Task] Add' as ActionType,
+                  opType: OpType.Create,
+                  entityType: 'TASK',
+                  payload: {},
+                  vectorClock: { c1: 1 },
+                  timestamp: Date.now(),
+                  schemaVersion: 1,
+                },
+              },
+            ],
+            hasMore: false,
+            latestSeq,
+          });
+
+          await service.downloadRemoteOps(mockApiProvider);
+
+          expect(progress.begin).toHaveBeenCalledOnceWith(expected);
+        });
       });
 
       describe('backlog larger than one download pass (#8763)', () => {
@@ -362,6 +489,18 @@ describe('OperationLogDownloadService', () => {
           expect(errSpy).not.toHaveBeenCalledWith(jasmine.stringMatching(NO_KEY_MSG));
         });
 
+        it('reports no download size before the password is known', async () => {
+          const progress = TestBed.inject(SyncCatchUpProgressService);
+          spyOn(progress, 'begin');
+          mockOpLogStore.hasSyncedOps.and.returnValue(Promise.resolve(false));
+          setupEncryptedNoKeyDownload();
+
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          // Only the password prompt shows, not the progress dialog behind it.
+          expect(progress.begin).not.toHaveBeenCalled();
+        });
+
         it('logs loudly (error) for an already-synced client (dropped-credential signature)', async () => {
           const errSpy = spyOn(OpLog, 'error');
           mockOpLogStore.hasSyncedOps.and.returnValue(Promise.resolve(true));
@@ -471,18 +610,131 @@ describe('OperationLogDownloadService', () => {
             decryptedOpsInEarlierBatches: 0,
             passwordEvidence: 'confirmed-for-some-operations',
             failureCount: 1,
+            // The fixture payloads are not base64, so no salt is readable.
+            decryptedSaltCount: 0,
           },
           {
             opId: 'op-corrupt',
             encryptedBatchIndex: 1,
             stage: 'decrypt',
             serverSeq: 42,
+            clientId: 'c1',
+            payloadLength: 'private-encrypted-payload'.length,
           },
         );
         const serializedLogCalls = JSON.stringify(errorSpy.calls.allArgs());
         expect(serializedLogCalls).not.toContain('private-earlier-encrypted-payload');
         expect(serializedLogCalls).not.toContain('private-encrypted-payload');
         expect(serializedLogCalls).not.toContain('private-encryption-key');
+      });
+
+      // #9256: destructive overwrites must be able to name the remote ops this
+      // device could not decrypt, which the clean slate would delete.
+      describe('undecryptable remote ops marker', () => {
+        const encryptedOp = (
+          serverSeq: number,
+          id: string,
+        ): { serverSeq: number; receivedAt: number; op: SyncOperation } => ({
+          serverSeq,
+          receivedAt: Date.now(),
+          op: {
+            id,
+            clientId: 'c1',
+            actionType: '[Task] Add' as ActionType,
+            opType: OpType.Create,
+            entityType: 'TASK',
+            payload: `ciphertext-${id}`,
+            isPayloadEncrypted: true,
+            vectorClock: {},
+            timestamp: Date.now(),
+            schemaVersion: 1,
+          },
+        });
+        const failingPage = {
+          ops: [encryptedOp(5, 'op-x'), encryptedOp(6, 'op-y')],
+          hasMore: false,
+          latestSeq: 6,
+        };
+        const decryptFailure = new OperationDecryptionError({
+          encryptedOperationCount: 2,
+          decryptedCount: 0,
+          parsedCount: 0,
+          passwordEvidence: 'no-operation-decrypted',
+          failures: [{ operationId: 'op-x', encryptedBatchIndex: 0, stage: 'decrypt' }],
+        });
+
+        beforeEach(() => {
+          spyOn(OpLog, 'error');
+          mockApiProvider.getEncryptKey = jasmine
+            .createSpy('getEncryptKey')
+            .and.resolveTo('key');
+          mockApiProvider.getLastServerSeq.and.resolveTo(4);
+        });
+
+        it('is set by a failed decrypt with the failing page op count', async () => {
+          expect(service.getUndecryptableRemoteOps()).toBeNull();
+          mockApiProvider.downloadOps.and.resolveTo(failingPage);
+          mockEncryptionService.decryptOperations.and.rejectWith(decryptFailure);
+
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          expect(service.getUndecryptableRemoteOps()).toEqual({ opCount: 2 });
+        });
+
+        it('is retired by a later download that reaches the server head', async () => {
+          mockApiProvider.downloadOps.and.resolveTo(failingPage);
+          mockEncryptionService.decryptOperations.and.rejectWith(decryptFailure);
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          mockEncryptionService.decryptOperations.and.callFake(async (ops) =>
+            ops.map((op) => ({ ...op, payload: {}, isPayloadEncrypted: false })),
+          );
+          await service.downloadRemoteOps(mockApiProvider);
+
+          expect(service.getUndecryptableRemoteOps()).toBeNull();
+        });
+
+        it('survives a sync-epoch bump that left the server untouched (#10864)', async () => {
+          // "Sign out all other devices" and an overwrite that failed after its
+          // bump both move the epoch; the undecryptable ops are still there.
+          mockApiProvider.downloadOps.and.resolveTo(failingPage);
+          mockEncryptionService.decryptOperations.and.rejectWith(decryptFailure);
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          mockProviderManager.syncEpoch = 4;
+
+          expect(service.getUndecryptableRemoteOps()).toEqual({ opCount: 2 });
+        });
+
+        it('is retired when the active provider changes', async () => {
+          mockApiProvider.downloadOps.and.resolveTo(failingPage);
+          mockEncryptionService.decryptOperations.and.rejectWith(decryptFailure);
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          activeProvider = { id: 'WebDAV' };
+
+          expect(service.getUndecryptableRemoteOps()).toBeNull();
+        });
+
+        it('is retired once a clean slate replaced the server', async () => {
+          mockApiProvider.downloadOps.and.resolveTo(failingPage);
+          mockEncryptionService.decryptOperations.and.rejectWith(decryptFailure);
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          service.clearUndecryptableRemoteOps();
+
+          expect(service.getUndecryptableRemoteOps()).toBeNull();
+        });
+
+        it('is not set for file-based providers', async () => {
+          mockApiProvider.providerMode = 'fileSnapshotOps';
+          mockApiProvider.downloadOps.and.resolveTo(failingPage);
+          mockEncryptionService.decryptOperations.and.rejectWith(decryptFailure);
+
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          expect(service.getUndecryptableRemoteOps()).toBeNull();
+        });
       });
 
       it('carries decrypted ops from earlier pages as run-level password evidence', async () => {
@@ -563,6 +815,8 @@ describe('OperationLogDownloadService', () => {
             encryptedBatchIndex: 0,
             stage: 'decrypt',
             serverSeq: 3,
+            clientId: 'c1',
+            payloadLength: 'ciphertext-op-final'.length,
           },
         );
       });
@@ -731,6 +985,19 @@ describe('OperationLogDownloadService', () => {
             jasmine.objectContaining({ decryptedOpsInEarlierBatches: 2 }),
             jasmine.objectContaining({ opId: 'op-bad' }),
           );
+        });
+
+        it('arms the undecryptable remote ops marker for a kept prefix', async () => {
+          spyOn(OpLog, 'error');
+          serveGoodPageThenBadPage();
+
+          const result = await service.downloadRemoteOps(mockApiProvider, {
+            keepDecryptedPrefix: true,
+          });
+
+          expect(result.success && result.decryptErrorAfterKeptPrefix).toBeTruthy();
+          // The prefix stopped short of the head, so it must not retire the marker.
+          expect(service.getUndecryptableRemoteOps()).toEqual({ opCount: 1 });
         });
 
         it('still throws when the failing page is the first page of the run', async () => {
@@ -1517,6 +1784,71 @@ describe('OperationLogDownloadService', () => {
 
         expect(result.newOps.length).toBe(1);
         expect(result.newOps[0].id).toBe('op-2');
+      });
+
+      describe('ops the remote holds twice (#12947)', () => {
+        const serverOp = (
+          serverSeq: number,
+          id: string,
+          title: string,
+        ): ServerSyncOperation => ({
+          serverSeq,
+          receivedAt: Date.now(),
+          op: {
+            id,
+            clientId: 'c1',
+            actionType: '[Task] Add' as ActionType,
+            opType: OpType.Create,
+            entityType: 'TASK',
+            entityId: id,
+            payload: { title },
+            vectorClock: { c1: serverSeq },
+            timestamp: serverSeq,
+            schemaVersion: 1,
+          },
+        });
+        const page = (
+          ops: ServerSyncOperation[],
+          rest: Partial<OpDownloadResponseForMode<'superSyncOps'>> = {},
+        ): Promise<OpDownloadResponseForMode<'superSyncOps'>> =>
+          Promise.resolve({ ops, hasMore: false, latestSeq: 9, ...rest });
+
+        it('returns only the first copy, within a page and across pages', async () => {
+          mockApiProvider.downloadOps.and.returnValues(
+            page(
+              [
+                serverOp(1, 'op-1', 'first'),
+                serverOp(2, 'op-2', 'first'),
+                serverOp(3, 'op-1', 'second'),
+              ],
+              { hasMore: true },
+            ),
+            page([serverOp(4, 'op-2', 'second'), serverOp(5, 'op-3', 'first')]),
+          );
+
+          const { newOps } = await service.downloadRemoteOps(mockApiProvider);
+
+          expect(newOps.map(({ id, payload }) => [id, payload])).toEqual([
+            ['op-1', { title: 'first' }],
+            ['op-2', { title: 'first' }],
+            ['op-3', { title: 'first' }],
+          ]);
+        });
+
+        it('returns an op again that it saw before a gap reset', async () => {
+          mockApiProvider.getLastServerSeq.and.resolveTo(1);
+          mockApiProvider.downloadOps.and.returnValues(
+            page([serverOp(2, 'op-1', 'first')], { hasMore: true }),
+            page([], { gapDetected: true }),
+            page([serverOp(1, 'op-1', 'after reset')]),
+          );
+
+          const { newOps } = await service.downloadRemoteOps(mockApiProvider);
+
+          expect(newOps.map(({ payload }) => payload)).toEqual([
+            { title: 'after reset' },
+          ]);
+        });
       });
 
       it('should return success true for API sync', async () => {
@@ -2860,6 +3192,64 @@ describe('OperationLogDownloadService', () => {
           const result = await service.downloadRemoteOps(mockApiProvider);
 
           expect(result.needsFullStateUpload).toBeFalsy();
+        });
+
+        // A server that is down can look empty too (#12876).
+        describe('when only the cursor shows that this device has synced', () => {
+          let assertStorageAnswers: jasmine.Spy;
+
+          beforeEach(() => {
+            mockApiProvider.getLastServerSeq.and.resolveTo(5);
+            mockApiProvider.downloadOps.and.resolveTo({
+              ops: [],
+              hasMore: false,
+              latestSeq: 0,
+            });
+            mockOpLogStore.hasSyncedOps.and.resolveTo(false);
+            assertStorageAnswers = jasmine
+              .createSpy('assertStorageAnswers')
+              .and.resolveTo();
+            mockApiProvider.assertStorageAnswers = assertStorageAnswers;
+          });
+
+          it('starts over after the storage confirmed that it is empty', async () => {
+            const result = await service.downloadRemoteOps(mockApiProvider);
+
+            expect(assertStorageAnswers).toHaveBeenCalledTimes(1);
+            expect(result.success).toBeTrue();
+            expect(result.latestServerSeq).toBe(0);
+            expect(result.needsFullStateUpload).toBeFalsy();
+          });
+
+          it('fails while the storage does not answer', async () => {
+            assertStorageAnswers.and.rejectWith(new Error('The server is down.'));
+
+            await expectAsync(
+              service.downloadRemoteOps(mockApiProvider),
+            ).toBeRejectedWithError('The server is down.');
+          });
+
+          it('fails if the remote is back by then, so the next sync reads it', async () => {
+            assertStorageAnswers.and.callFake(async () => {
+              mockApiProvider.downloadOps.and.resolveTo({
+                ops: [],
+                hasMore: false,
+                latestSeq: 5,
+              });
+            });
+
+            await expectAsync(
+              service.downloadRemoteOps(mockApiProvider),
+            ).toBeRejectedWithError(NetworkUnavailableSPError);
+          });
+
+          it('does not ask if it has no place to lose', async () => {
+            mockApiProvider.getLastServerSeq.and.resolveTo(0);
+
+            await service.downloadRemoteOps(mockApiProvider);
+
+            expect(assertStorageAnswers).not.toHaveBeenCalled();
+          });
         });
 
         it('should NOT set needsFullStateUpload when server has data', async () => {

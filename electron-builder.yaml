@@ -74,11 +74,10 @@ nsis:
   # allow to install to custom location
   oneClick: false
   allowToChangeInstallationDirectory: true
-  # We ship no in-app auto-updater: electron-updater is not a dependency and the
-  # autoUpdater block in electron/start-app.ts is commented out. elevate.exe is
-  # only ever invoked by electron-updater to apply privileged (per-machine)
-  # updates, so electron-builder bundles it here as dead weight that AV engines
-  # frequently false-positive on. Drop it. Safe because perMachine is not true
+  # elevate.exe is only ever invoked by electron-updater to apply privileged
+  # (per-machine) updates. Our own updater (electron/self-update.ts) leaves
+  # those installations alone, so electron-builder bundles it here as dead weight
+  # that AV engines frequently false-positive on. Drop it. Safe because perMachine is not true
   # (with perMachine: true, packElevateHelper: false is ignored). See #8135.
   packElevateHelper: false
 portable:
@@ -86,12 +85,7 @@ portable:
   # portable covers both archs and halves what we submit for signing. The
   # release workflow creates the old architecture-specific names after signing.
   artifactName: ${name}.${ext}
-appx:
-  applicationId: SuperProductivity
-  displayName: Super Productivity
-  publisherDisplayName: johannesjo
-  publisher: CN=___-___
-  identityName: ___johannesjo.SuperProductivity
+# The Microsoft Store build is configured in build/electron-builder.appx.yaml.
 
 linux:
   # Fix for issue #5259: Set executable name without spaces for snap compatibility
@@ -119,7 +113,12 @@ linux:
 
 rpm:
   # Fix for issue #5368: Prevent /usr/lib/.build-id/ collisions with other Electron apps
-  fpm: ['--rpm-rpmbuild-define=_build_id_links none']
+  # Fix for issue #11136: the desktop entry Exec is /usr/bin/superproductivity
+  # (patches/app-builder-lib+*.patch); this re-creates that link after the old
+  # package's %postun removes it on upgrade.
+  fpm:
+    - '--rpm-rpmbuild-define=_build_id_links none'
+    - '--rpm-posttrans=build/linux/rpm-posttrans.sh'
 # leads to Error: Please specify executable name as linux.executableName instead of linux.desktop.Exec
 #  desktop:
 #    Name: Super Productivity

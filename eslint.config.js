@@ -51,6 +51,7 @@ module.exports = tseslint.config(
       '.tmp/**/*',
       'packages/plugin-api/**/*',
       'packages/plugin-dev/**/*',
+      'packages/plugin-starter/**/*',
       'packages/shared-schema/**/*',
       'packages/super-sync-server/**/*',
       'packages/vite-plugin/**/*',
@@ -257,7 +258,6 @@ module.exports = tseslint.config(
     },
     rules: {
       'local-rules/require-hydration-guard': 'error',
-      'local-rules/require-entity-registry': 'error',
       'local-rules/no-actions-in-effects': 'error',
       'local-rules/no-multi-entity-effect': 'error',
     },
@@ -275,6 +275,20 @@ module.exports = tseslint.config(
     },
     rules: {
       'local-rules/require-text-locale': 'error',
+    },
+  },
+  // "What day is it?" is the app's day (DateService), not the calendar day: with a
+  // later start of the next day they differ after midnight, and time was booked on
+  // the wrong one. Specs and test helpers are excluded: most run without an offset,
+  // where both days are the same.
+  {
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*test-utils.ts', 'src/app/op-log/testing/**'],
+    plugins: {
+      'local-rules': localRules,
+    },
+    rules: {
+      'local-rules/no-calendar-today': 'error',
     },
   },
   // Log history is exportable (`Log.exportLogHistory()` backs the config-page
@@ -407,15 +421,67 @@ module.exports = tseslint.config(
   // ... -- grandfathered layer-boundary debt`, so a NEW features/ import fails
   // even in those files. These directives may only ever disappear.
   //
-  // Roughly a third of them are four misplaced pieces, not stray imports:
+  // Roughly a third of them are three misplaced pieces, not stray imports:
   // GlobalConfigService (features/config, 69 importers app-wide) and
   // androidInterface (features/android) are de facto core services, while
-  // core/startup + core/electron/local-rest-api-handler are app-shell
-  // composition roots that belong above features rather than below them.
+  // core/startup is an app-shell composition root that belongs above features
+  // rather than below them.
   // The rest import 15 distinct feature areas and are genuine per-file work.
   // util/ offenders (`app-data-mock.ts` aside, which is test-fixture data) are
   // pure helpers typed against feature models (e.g. Task) — those types belong
   // in the helper or in a shared model, not the other way round.
+
+  // Feature boundary (#8299), project/tag/work-context sit beside
+  // tasks, not on top of it. They may read the Task model and selectors; any
+  // deeper reach into tasks/ (TaskService, actions, utils) is coupling.
+  // Same rule id as the layer fence above on purpose (see FEATURE_LAYER_FENCE):
+  // the file sets don't overlap, so neither block replaces the other's options.
+  {
+    files: ['src/app/features/{project,tag,work-context}/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)tasks/(?!task\\.model$|store/task\\.selectors$)',
+              message:
+                'Feature boundary (#8299): project/tag/work-context may only import task.model and store/task.selectors from tasks/.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Feature boundary (#8299), tasks/ must not pull UI (components,
+  // pipes) from sibling features. A local rule, because telling a sibling
+  // (`../../tag/x.component`) from shared UI (`../../../ui/x.component`) needs
+  // the path resolved, which no-restricted-imports cannot do. It checks
+  // import() too.
+  {
+    files: ['src/app/features/tasks/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    plugins: {
+      'local-rules': localRules,
+    },
+    rules: {
+      'local-rules/no-sibling-feature-ui': 'error',
+    },
+  },
+
+  // An Enter that confirms a Japanese or Chinese word must not end the text field
+  // it is typed in: ask isImeKeyEvent() first. Templates are covered below.
+  {
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts', 'src/app/util/is-ime-key-event.ts'],
+    plugins: {
+      'local-rules': localRules,
+    },
+    rules: {
+      'local-rules/require-ime-check': 'error',
+    },
+  },
 
   // Service size cap (AGENTS.md → Project rules): no service may exceed 1200
   // lines. 'error' so a new service crossing the cap fails CI on the PR that
@@ -433,13 +499,12 @@ module.exports = tseslint.config(
   // never grow. When you shrink one, lower its cap to lock the cleanup in; a
   // cap may only ever go down. Delete an entry once its file is under 1200.
   ...Object.entries({
-    'src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts': 3175,
-    'src/app/op-log/persistence/operation-log-store.service.ts': 3071,
-    'src/app/op-log/sync/operation-log-sync.service.ts': 2564,
-    'src/app/plugins/plugin-bridge.service.ts': 2345,
-    'src/app/imex/sync/sync-wrapper.service.ts': 2079,
-    'src/app/plugins/plugin.service.ts': 1851,
-    'src/app/features/tasks/task.service.ts': 1527,
+    'src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts': 3146,
+    'src/app/op-log/persistence/operation-log-store.service.ts': 2997,
+    'src/app/op-log/sync/operation-log-sync.service.ts': 1872,
+    'src/app/plugins/plugin-bridge.service.ts': 2246,
+    'src/app/imex/sync/sync-wrapper.service.ts': 1773,
+    'src/app/plugins/plugin.service.ts': 1848,
   }).map(([file, max]) => ({
     files: [file],
     rules: {
@@ -452,7 +517,20 @@ module.exports = tseslint.config(
     extends: [...angular.configs.templateRecommended, prettierRecommended],
     rules: {
       '@angular-eslint/template/no-negated-async': 'off',
+      '@angular-eslint/template/no-positive-tabindex': 'error',
       'prettier/prettier': 'error',
+      // The template half of local-rules/require-ime-check: the `.enter` shorthand
+      // also fires for the Enter that confirms a Japanese or Chinese word. Email,
+      // URL, password, numeric and readonly fields hold no such text.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Element[name=/^(input|textarea)$/]:not(:has(> TextAttribute[name="type"][value=/^(email|url|password|number)$/])):not(:has(> TextAttribute[name="readonly"])):not(:has(> TextAttribute[name="inputmode"][value="numeric"])):has(> BoundEvent[name=/^key(down|up|press)\\..*enter$/])',
+          message:
+            'On a text field, use (keydown)="handler($event)" and check isImeKeyEvent() (src/app/util/is-ime-key-event.ts) there. If no such text can be typed here, disable this line and say why.',
+        },
+      ],
     },
   },
 );

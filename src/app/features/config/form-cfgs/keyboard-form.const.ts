@@ -1,6 +1,6 @@
 import { ConfigFormSection, LimitedFormlyFieldConfig } from '../global-config.model';
 import { T } from '../../../t.const';
-import { IS_ELECTRON } from '../../../app.constants';
+import { IS_ELECTRON, DOCS_URL } from '../../../app.constants';
 import { KeyboardConfig } from '@sp/keyboard-config';
 
 /** Builds a single keyboard-shortcut form field (the dominant, repeated shape). */
@@ -30,6 +30,7 @@ export const KEYBOARD_SETTINGS_FORM_CFG: ConfigFormSection<KeyboardConfig> = {
   title: T.GCF.KEYBOARD.TITLE,
   key: 'keyboard',
   help: T.GCF.KEYBOARD.HELP,
+  docsUrl: `${DOCS_URL}reference/keyboard-shortcuts/`,
   isHideForAndroidApp: true,
   items: [
     // SYSTEM WIDE
@@ -63,6 +64,7 @@ export const KEYBOARD_SETTINGS_FORM_CFG: ConfigFormSection<KeyboardConfig> = {
     kbField('goToFocusMode', T.GCF.KEYBOARD.GO_TO_FOCUS_MODE),
     kbField('goToTimeline', T.GCF.KEYBOARD.GO_TO_SCHEDULE),
     kbField('goToScheduledView', T.GCF.KEYBOARD.GO_TO_SCHEDULED_VIEW),
+    kbField('goToPlanner', T.GCF.KEYBOARD.GO_TO_PLANNER),
     kbField('goToSettings', T.GCF.KEYBOARD.GO_TO_SETTINGS),
     kbField('zoomIn', T.GCF.KEYBOARD.ZOOM_IN),
     kbField('zoomOut', T.GCF.KEYBOARD.ZOOM_OUT),
@@ -92,6 +94,9 @@ export const KEYBOARD_SETTINGS_FORM_CFG: ConfigFormSection<KeyboardConfig> = {
     kbField('taskUnschedule', T.GCF.KEYBOARD.TASK_UNSCHEDULE),
     kbField('taskToggleDone', T.GCF.KEYBOARD.TASK_TOGGLE_DONE),
     kbField('taskAddSubTask', T.GCF.KEYBOARD.TASK_ADD_SUB_TASK),
+    kbField('taskAddSubTaskUnder', T.GCF.KEYBOARD.TASK_ADD_SUB_TASK_UNDER),
+    kbField('taskIndent', T.GCF.KEYBOARD.TASK_INDENT),
+    kbField('taskOutdent', T.GCF.KEYBOARD.TASK_OUTDENT),
     kbField('taskDuplicate', T.GCF.KEYBOARD.TASK_DUPLICATE),
     kbField('taskAddAttachment', T.GCF.KEYBOARD.TASK_ADD_ATTACHMENT),
     kbField('taskDelete', T.GCF.KEYBOARD.TASK_DELETE),

@@ -30,11 +30,18 @@ import {
 } from '../../core/util/vector-clock';
 import { isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import {
+  clearedFieldsOf,
   isAdditiveTimeOp,
   isDisjointMergeEligible,
+  projectMoveTarget,
+  promotionWrites,
+  shortSyntaxWrites,
   isOpaqueChangeOp,
+  isScheduleForTimeOp,
+  isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
   NOISE_FIELDS,
+  rowFields,
   sideNonNoiseKeys,
   SYNC_TIME_SPENT_FIELDS,
   writesNoTaskTime,
@@ -75,12 +82,21 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * `subTasks`) back. Today's disjoint merge never overlaps with such a
  * snapshot, but a patch of overlapping fields or of a rejected edit must not
  * take its values.
+ *
+ * A single-task `moveToOtherProject` counts as changes-shaped: it is read as
+ * the one field it writes, `{ projectId: target }` (`projectMoveTarget`), never
+ * as its pre-move task (#11685). `applyShortSyntax` and `convertToMainTask` count
+ * too: they are read as the fields they write (`shortSyntaxWrites`,
+ * `promotionWrites`).
  */
 const isChangesShapedOp = (
   op: Operation,
   payloadKey: string,
   entityId: string,
 ): boolean => {
+  if (projectMoveTarget(op, entityId) !== undefined) return true;
+  if (shortSyntaxWrites(op, entityId) !== undefined) return true;
+  if (promotionWrites(op, entityId) !== undefined) return true;
   const entity = extractActionPayload(op.payload)?.[payloadKey];
   return isRecord(entity) && entity['id'] === entityId && isRecord(entity['changes']);
 };
@@ -104,19 +120,30 @@ const isEntityRow = (op: Operation, entityId: string): boolean =>
   isLwwUpdatePayload(op.payload);
 
 /**
- * The top-level fields a row writes or clears: a `'patch'` row's keys, or
- * undefined for a `'replace'` row, which `setOne` applies to every field.
+ * True when `side` promotes the subtask and `otherSide` writes its tags. The
+ * reducer takes a promotion's tags from the stored task, so applying it as
+ * itself beside such an edit could leave each device with other tags.
  */
-const rowFields = (op: Operation): string[] | undefined => {
-  const payload = op.payload;
-  if (!isLwwUpdatePayload(payload) || payload.lwwUpdateMode !== 'patch') {
-    return undefined;
-  }
-  return [
-    ...Object.keys(payload.actionPayload).filter((key) => key !== 'id'),
-    ...(Array.isArray(payload.clearedFields) ? payload.clearedFields : []),
-  ];
+const isPromotionBesideTagWrite = (
+  side: Operation[],
+  otherSide: Operation[],
+  { payloadKey, entityId }: FieldPatchSides,
+): boolean =>
+  side.some((op) => op.actionType === ActionType.TASK_SHARED_CONVERT_TO_MAIN) &&
+  otherSide.some((op) =>
+    isEntityRow(op, entityId)
+      ? (rowFields(op)?.includes('tagIds') ?? true)
+      : 'tagIds' in mergeChangedFields([op], payloadKey, entityId),
+  );
+
+const isDayOnlyPromotion = (op: Operation, entityId: string): boolean => {
+  const writes = promotionWrites(op, entityId);
+  return !!writes && 'dueDay' in writes && !('dueWithTime' in writes);
 };
+
+const isAppointment = (op: Operation, entityId: string): boolean =>
+  isScheduleForTimeOp(op) ||
+  typeof shortSyntaxWrites(op, entityId)?.['dueWithTime'] === 'number';
 
 /**
  * True iff the conflict resolves per field. Unlike `isDisjointMergeEligible`,
@@ -133,6 +160,7 @@ const rowFields = (op: Operation): string[] | undefined => {
  *   with its original identity (`keptLocalTimeDeltas`). A remote delta,
  *   `removeTimeSpent` (clamps, so it does not commute), or a delta beside an
  *   absolute write of the time fields refuses.
+ * - A promotion beside a tag write refuses (`isPromotionBesideTagWrite`).
  * - Re-sent fields that clear a reminder field refuse (`REMINDER_FIELDS`),
  *   unless the conflict is disjoint, which patched clears before.
  */
@@ -172,11 +200,35 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
   ) {
     return false;
   }
+  if (
+    isPromotionBesideTagWrite(localOps, remoteOps, sides) ||
+    isPromotionBesideTagWrite(remoteOps, localOps, sides)
+  ) {
+    return false;
+  }
+  // Kept from when a schedule read as the whole old task (#12921): a typed time
+  // beside it still resolves as a whole, so the older side is lost. Not needed
+  // for correctness since only the schedule's own fields count (#11184).
+  if (
+    localOps.some(isScheduleForTimeOp) &&
+    SYNC_TIME_SPENT_FIELDS.some((field) => remote.absolute.has(field))
+  ) {
+    return false;
+  }
   // Today's disjoint merges already re-sent such ops and clears; unchanged.
   if (rows.length === 0 && isDisjointMergeEligible(sides)) {
     return true;
   }
-  if (!fieldOps(localOps).every((op) => isChangesShapedOp(op, payloadKey, entityId))) {
+  // When a later appointment replaces the day chosen on promotion,
+  // scheduleWrites lets us keep the change of parent in the remote op.
+  if (
+    !fieldOps(localOps).every(
+      (op) =>
+        isChangesShapedOp(op, payloadKey, entityId) ||
+        (isScheduleForTimeOp(op) &&
+          remoteOps.some((other) => isDayOnlyPromotion(other, entityId))),
+    )
+  ) {
     return false;
   }
   return !localWinningFieldGroups(sides).some(({ changes }) =>
@@ -193,12 +245,22 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
  */
 const sideChanges = (
   ops: Operation[],
-  payloadKey: string,
-  entityId: string,
+  { payloadKey, entityId }: FieldPatchSides,
+  otherSide: Operation[],
 ): Record<string, unknown> => {
   const changes: Record<string, unknown> = {};
   for (const op of fieldOps(ops)) {
     const opChanges = mergeChangedFields([op], payloadKey, entityId);
+    // The promotion chose a day on an untimed task. Only a concurrent
+    // appointment needs clearing. Declaring clears otherwise would force a
+    // whole-task replacement even for two renames, losing unrelated edits.
+    if (
+      isDayOnlyPromotion(op, entityId) &&
+      otherSide.some((other) => isAppointment(other, entityId))
+    ) {
+      opChanges['dueWithTime'] = undefined;
+      opChanges['remindAt'] = undefined;
+    }
     if (
       op.actionType === ActionType.TASK_SHARED_UPDATE &&
       'isDone' in opChanges &&
@@ -231,14 +293,15 @@ const isNewer = (a: WriteStamp, b: WriteStamp | undefined): boolean =>
  * `'replace'` row every field.
  */
 const latestRemoteWrite = (
-  { remoteOps, payloadKey, entityId }: FieldPatchSides,
+  sides: FieldPatchSides,
   field: string,
 ): WriteStamp | undefined => {
+  const { localOps, remoteOps, entityId } = sides;
   let latest: WriteStamp | undefined;
   for (const op of remoteOps) {
     const writes = isEntityRow(op, entityId)
       ? (rowFields(op)?.includes(field) ?? true)
-      : field in sideChanges([op], payloadKey, entityId);
+      : field in sideChanges([op], sides, localOps);
     if (writes && isNewer(op, latest)) {
       latest = { timestamp: op.timestamp, clientId: op.clientId };
     }
@@ -261,10 +324,10 @@ const latestRemoteWrite = (
 export const localWinningFieldGroups = (
   sides: FieldPatchSides,
 ): { timestamp: number; changes: Record<string, unknown> }[] => {
-  const { localOps, payloadKey, entityId } = sides;
+  const { localOps, remoteOps } = sides;
   const latestLocal = new Map<string, Operation>();
   for (const op of fieldOps(localOps)) {
-    for (const field of Object.keys(sideChanges([op], payloadKey, entityId))) {
+    for (const field of Object.keys(sideChanges([op], sides, remoteOps))) {
       latestLocal.set(field, op);
     }
   }
@@ -272,7 +335,7 @@ export const localWinningFieldGroups = (
   for (const [field, op] of latestLocal) {
     if (!isNewer(op, latestRemoteWrite(sides, field))) continue;
     const changes = groups.get(op) ?? {};
-    changes[field] = sideChanges([op], payloadKey, entityId)[field];
+    changes[field] = sideChanges([op], sides, remoteOps)[field];
     groups.set(op, changes);
   }
   return [...groups]
@@ -285,8 +348,9 @@ export const localWinningFieldGroups = (
 /**
  * The re-sends of a per-field resolution (`localWinningFieldGroups`), or
  * undefined for the whole-entity path: the conflict is not eligible, or no
- * local field won and no local time delta needs keeping (#10408). The plain
- * remote-win path then applies the same ops without a new one.
+ * local field won and no local time delta needs keeping (#10408). In the
+ * second case the entity resolves by the ONE plan of all its conflicts
+ * (#12367), whose remote win applies the same ops without a new one.
  */
 export const fieldPatchGroups = (
   sides: FieldPatchSides,
@@ -294,6 +358,95 @@ export const fieldPatchGroups = (
   if (!isFieldPatchEligible(sides)) return undefined;
   const groups = localWinningFieldGroups(sides);
   return groups.length > 0 || sides.localOps.some(isSyncTimeSpentOp) ? groups : undefined;
+};
+
+/**
+ * The re-sends for ONE full `'replace'` snapshot, for a promotion planned for
+ * today that beats an older appointment of a side that also edited the task.
+ * Released clients clear the reminder of the appointment only from a snapshot
+ * (`REMINDER_FIELDS`). Without such edits the whole-entity path already sends
+ * one. Ordinary edits may overlap each other (the latest rename wins), but must
+ * be independent of the promotion and its timing.
+ */
+export const promotionSnapshotGroups = (
+  sides: FieldPatchSides,
+): ReturnType<typeof localWinningFieldGroups> | undefined => {
+  const { localOps, remoteOps, entityId, payloadKey } = sides;
+  const promotion = localOps.find((op) => isDayOnlyPromotion(op, entityId));
+  // Also covers a tag typed together with the time, which `edits` leaves out.
+  if (!promotion || isPromotionBesideTagWrite(localOps, remoteOps, sides))
+    return undefined;
+  const remoteEdits = remoteOps.filter((op) => !isAppointment(op, entityId));
+  if (!remoteEdits.length) return undefined;
+  const edits = [...localOps.filter((op) => op !== promotion), ...remoteEdits];
+  const edited = mergeChangedFields(edits, payloadKey, entityId);
+  if (
+    'dueWithTime' in edited ||
+    'remindAt' in edited ||
+    ![...localOps, ...remoteOps].every((op) =>
+      writesNoTaskTime(op, payloadKey, entityId),
+    ) ||
+    edits.some(
+      (op) =>
+        op.actionType !== ActionType.TASK_SHARED_UPDATE ||
+        !isChangesShapedOp(op, payloadKey, entityId),
+    ) ||
+    !isDisjointMergeEligible({ ...sides, localOps: [promotion], remoteOps: edits })
+  )
+    return undefined;
+
+  // The promotion must beat the appointment, even if a later rename wins
+  // the entity as a whole. Only the promotion can clear this field here.
+  const groups = localWinningFieldGroups(sides);
+  return groups.some(
+    ({ changes }) => 'dueWithTime' in changes && changes['dueWithTime'] === undefined,
+  )
+    ? groups
+    : undefined;
+};
+
+/**
+ * Types without a RECREATE_FALLBACK whose per-field resolution re-sends ONE
+ * full `'replace'` snapshot of the merged entity instead of `'patch'` rows
+ * (#10958). Every released client (v18.15.0 on) already receives whole-entity
+ * replace snapshots for these types and applies them with `setOne`, or
+ * `addOne` when it applied a concurrent delete, so the entity it recreates is
+ * whole: a partial patch would be added raw, invalid, with no repair rule.
+ *
+ * Admission needs a user-reported loss (fix intake), an adapter entity, and
+ * no derived upkeep on LWW apply: NOTE stays out (#10393 decision 4).
+ */
+export const MERGED_SNAPSHOT_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
+  'TASK_REPEAT_CFG',
+]);
+
+/**
+ * The entity a merged replacement re-sends, or undefined for
+ * whole-entity LWW: the state on the resolving device after the remote ops
+ * apply and the local fields that won are patched on top, without cleared
+ * fields (a replace drops them).
+ *
+ * The remote side must be readable ops only: an LWW row's values are never
+ * read (#10393 decision 5), so the snapshot could not carry them and would
+ * overwrite them on every device.
+ */
+export const mergedSnapshotState = (
+  current: Record<string, unknown>,
+  sides: FieldPatchSides,
+  groups: ReturnType<typeof localWinningFieldGroups>,
+): Record<string, unknown> | undefined => {
+  const { remoteOps, localOps } = sides;
+  if (groups.length === 0 || remoteOps.some((op) => isLwwUpdatePayload(op.payload))) {
+    return undefined;
+  }
+  const merged: Record<string, unknown> = {
+    ...current,
+    ...sideChanges(remoteOps, sides, localOps),
+    ...Object.assign({}, ...groups.map(({ changes }) => changes)),
+  };
+  return Object.fromEntries(
+    Object.entries(merged).filter(([, value]) => value !== undefined),
+  );
 };
 
 /**
@@ -501,18 +654,34 @@ export const supersededPatchFields = (
 };
 
 /**
- * #10260 on a later round: pending readable edits that lost to a remote LWW
- * resolution row (a patch or snapshot another device built). The row is
- * opaque here (no re-merge, #10393 decision 5), so the plain remote-win path
- * rejects the local ops and their fields stay on this device only; a replace
- * row used to hide that by overwriting them.
+ * #10260: pending readable edits that lost whole-entity LWW to remote ops on
+ * this entity the field patch cannot read: an LWW resolution row another
+ * device built (no re-merge, #10393 decision 5) or an opaque op such as
+ * `planTasksForToday`, also one planning several tasks (decision 6). The
+ * plain remote-win path rejects the local ops, and their fields stay on this
+ * device only (#11184: a done lost to another device's add to today never
+ * reached it).
  *
- * Returns the fields to re-emit, read from state AFTER the row applied: those
- * still holding the local ops' values survived the row and must upload; the
- * row overwrote the others, and re-sending those would only echo it. Undefined
- * when nothing survived or the local side is not readable
- * (`supersededPatchFields`). A time delta keeps the plain path (#10408), and
- * opaque winners such as habit counts stay whole-entity (decision 6).
+ * The winners still apply as themselves; nothing reads their payload. Returns
+ * the fields to re-emit, read from state AFTER they applied: those still
+ * holding the local ops' values survived and must upload; the winners
+ * overwrote the others, and re-sending those would only echo them. Undefined
+ * when nothing survived, a winner deletes (whole-entity path), or the local
+ * side is not readable (`supersededPatchFields`).
+ * A local time delta is never a field of the patch (#10408): kept, it stays
+ * pending as it is; losing, it is rejected with the edits.
+ *
+ * The local side may hold this device's own pending `'patch'` rows: re-sends
+ * of an earlier resolution that never uploaded (sync killed or failed before
+ * the upload, #11184). Their fields are this device's edits, so they count as
+ * readable here; a `'replace'` snapshot keeps the whole-entity path.
+ *
+ * A local plan for today is opaque, so it is read apart from the other edits.
+ * When it plans this task alone and no remote op writes its fields
+ * (`isPlanForTodayBesideDisjointUpdates`), its `dueDay` is re-sent from state
+ * (#12280); its reminder clears are not. Otherwise, e.g. when another device
+ * tracking the same task also auto-planned it, only the plan is dropped: the
+ * edits beside it still re-send (#12609).
  */
 export const survivingLocalFields = (
   conflict: EntityConflict,
@@ -520,17 +689,38 @@ export const survivingLocalFields = (
   payloadKey: string,
 ): Record<string, unknown> | undefined => {
   const { localOps, remoteOps, entityType, entityId } = conflict;
-  const readable = localOps.filter((op) => !isAdditiveTimeOp(op));
+  const plans = localOps.filter(
+    (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+  );
+  const isPlanSurviving =
+    plans.length > 0 &&
+    isPlanForTodayBesideDisjointUpdates({
+      localOps: plans,
+      remoteOps,
+      payloadKey,
+      entityId,
+    });
+  const readable = localOps.filter((op) => !isAdditiveTimeOp(op) && !plans.includes(op));
+  const edits = readable.filter((op) => !isEntityRow(op, entityId));
+  const written = writtenByLocalSide(readable, payloadKey, entityId);
   if (
-    !remoteOps.every((op) => isLwwUpdatePayload(op.payload)) ||
-    !supersededPatchFields(readable, entityType, payloadKey, entityId)
+    !written ||
+    !RECREATE_FALLBACK[entityType] ||
+    remoteOps.some((op) => op.opType === OpType.Delete) ||
+    (edits.length > 0 && !supersededPatchFields(edits, entityType, payloadKey, entityId))
   ) {
     return undefined;
   }
-  const written = mergeChangedFields(readable, payloadKey, entityId);
   const surviving = Object.keys(written).filter(
     (field) => !NOISE_FIELDS.has(field) && deepEqual(entityState[field], written[field]),
   );
+  if (
+    isPlanSurviving &&
+    entityState['dueDay'] !== undefined &&
+    !surviving.includes('dueDay')
+  ) {
+    surviving.push('dueDay');
+  }
   if (surviving.length === 0) return undefined;
   // A surviving done toggle carries its derived `doneOn` (`sideChanges`).
   const fields = surviving.includes('isDone') ? [...surviving, 'doneOn'] : surviving;
@@ -538,8 +728,46 @@ export const survivingLocalFields = (
 };
 
 /**
+ * The fields the local ops wrote, in op order, reading an own `'patch'` row
+ * by its defined keys and declared clears. Undefined for a `'replace'` row or
+ * a row that clears a reminder field (as `supersededPatchFields` refuses such
+ * clears).
+ */
+const writtenByLocalSide = (
+  ops: Operation[],
+  payloadKey: string,
+  entityId: string,
+): Record<string, unknown> | undefined => {
+  const written: Record<string, unknown> = {};
+  for (const op of ops) {
+    if (!isEntityRow(op, entityId)) {
+      Object.assign(written, mergeChangedFields([op], payloadKey, entityId));
+      continue;
+    }
+    const values = extractActionPayload(op.payload);
+    // The re-send lists its undefined keys as clears; an undeclared one is an
+    // accident of the producer (e.g. `parentId` on a root task), not a clear.
+    const fields = rowFields(op)?.filter(
+      (field) => values[field] !== undefined || clearedFieldsOf(op).includes(field),
+    );
+    if (!fields) return undefined;
+    for (const field of fields) written[field] = values[field];
+    if (
+      REMINDER_FIELDS.some(
+        (field) => fields.includes(field) && values[field] === undefined,
+      )
+    ) {
+      return undefined;
+    }
+  }
+  return written;
+};
+
+/**
  * One `survivingLocalFields` patch per entity whose losing local ops are all
- * pending (a no-pending crossing's retained ops already uploaded).
+ * pending (a no-pending crossing's retained ops already uploaded). Pending
+ * includes the time deltas kept beside a remote win: they stay as they are and
+ * the patch never carries them (`survivingLocalFields` skips additive time).
  */
 export const buildSurvivingFieldPatches = async (
   resolutions: { conflict: EntityConflict; winner: 'local' | 'remote' }[],

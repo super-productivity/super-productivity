@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Nama sumber daya CalDav (kalender)",
+    "CALDAV_URL": "URL CalDav (URL dasar)",
+    "CALDAV_USER": "Nama pengguna caldav Anda",
+    "CALDAV_PASSWORD": "Password Caldav Anda",
+    "CATEGORY_FILTER": "Kategori untuk memfilter masalah (biarkan kosong jika tidak ada)",
+    "IS_ADD_SUB_TASKS": "Impor juga subtugas saat tugas ditambahkan",
+    "POLL_INTERVAL_MINUTES": "Interval polling (menit)",
+    "DELETE_ON_SERVER": "Hapus tugas CalDAV saat tugas yang ditautkan dihapus",
+    "DELETE_ON_SERVER_DESC": "Hanya tugas yang dihapus di Super Productivity. Satu tugas dihapus di server setelah masa pembatalannya lewat; beberapa tugas yang dipilih langsung setelah Anda mengonfirmasi."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Ringkasan",
+    "START": "Mulai",
+    "DUE": "Tanggal Jatuh Tempo",
+    "DESCRIPTION": "Deskripsi",
+    "STATUS": "Status",
+    "LOCATION": "Lokasi",
+    "LABELS": "Label"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" tidak ditemukan",
+    "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" hanya bisa dibaca (readonly)"
+  }
+}

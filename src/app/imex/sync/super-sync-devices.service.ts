@@ -8,10 +8,14 @@ import { SyncLog } from '../../core/log';
 import {
   PlatformCode,
   getClientIdPlatformCode,
+  getCurrentPlatformCode,
 } from '../../core/util/generate-client-id';
 
 export interface SyncDeviceListEntry extends SuperSyncDeviceInfo {
-  /** Platform the device minted its clientId on, or null for an unknown prefix. */
+  /**
+   * Platform the device runs on: live-detected for this device, otherwise
+   * decoded from its clientId prefix (null for an unknown prefix).
+   */
   platform: PlatformCode | null;
   isCurrentDevice: boolean;
 }
@@ -20,7 +24,7 @@ export interface SyncDeviceListEntry extends SuperSyncDeviceInfo {
  * The devices syncing this SuperSync account, and the account-wide sign-out.
  *
  * There is deliberately no "remove device" action: a SuperSync JWT is
- * account-wide (single `tokenVersion`, 365-day expiry) and nothing authorises
+ * account-wide (single `tokenVersion`) and nothing authorises
  * against the device table, so deleting a row would revoke no access while
  * telling the user it had. The server's only revocation primitive is
  * `POST /api/replace-token` (`signOutAllOtherDevices()` here), which
@@ -33,18 +37,29 @@ export class SuperSyncDevicesService {
   private _clientIdService = inject(ClientIdService);
   private _syncWrapperService = inject(SyncWrapperService);
 
-  async getDevices(): Promise<SyncDeviceListEntry[]> {
+  /** `currentPlatform` is a test seam only. */
+  async getDevices(
+    currentPlatform: PlatformCode = getCurrentPlatformCode(),
+  ): Promise<SyncDeviceListEntry[]> {
     const provider = this._superSyncProviderOrError();
     const [{ devices }, ownClientId] = await Promise.all([
       provider.getDevices(),
       this._clientIdService.loadClientId(),
     ]);
 
-    return devices.map((device) => ({
-      ...device,
-      platform: getClientIdPlatformCode(device.clientId),
-      isCurrentDevice: device.clientId === ownClientId,
-    }));
+    return devices.map((device) => {
+      const isCurrentDevice = device.clientId === ownClientId;
+      return {
+        ...device,
+        // A clientId is minted once and kept for good, so its prefix records the
+        // platform detection of the build that minted it (wrong for desktop and
+        // iPad before v18.17.0, #11590). This device needs no guess.
+        platform: isCurrentDevice
+          ? currentPlatform
+          : getClientIdPlatformCode(device.clientId),
+        isCurrentDevice,
+      };
+    });
   }
 
   /**

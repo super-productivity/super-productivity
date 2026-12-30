@@ -2,6 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { TaskFocusService } from './task-focus.service';
 import { TaskService } from './task.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { LayoutService } from '../../core-ui/layout/layout.service';
 import { checkKeyCombo } from '../../util/check-key-combo';
 import { Log } from '../../core/log';
 import { TaskComponent } from './task/task.component';
@@ -10,11 +11,20 @@ import { TaskContextMenuInnerComponent } from './task-context-menu/task-context-
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { isInputElement } from '../../util/dom-element';
 import { getDomFocusedTaskId } from './get-dom-focused-task-id';
-import { TaskMultiSelectService } from './task-multi-select.service';
+import { BulkSubmenu, TaskMultiSelectService } from './task-multi-select.service';
 import { TaskBulkActionService } from './task-bulk-action.service';
 import { taskToMarkdownChecklist } from './task-to-markdown-checklist';
+import { GROUP_NAV_SELECTOR } from '../../ui/collapsible/collapsible.component';
+import { findAdjacentFocusable } from '../../util/find-adjacent-focusable';
 
 type TaskId = string;
+
+/**
+ * What has the focus when J and K may enter the list: nothing, after a start or
+ * a click on an empty spot (in a team project the list's wrapper), or the side
+ * nav after a change of page.
+ */
+const LIST_ENTRY_SELECTOR = 'body, .task-list-wrapper, magic-side-nav :is(button, a)';
 
 const isNativeContextMenuKey = (ev: KeyboardEvent): boolean =>
   !ev.ctrlKey &&
@@ -51,6 +61,7 @@ export class TaskShortcutService {
   private readonly _taskFocusService = inject(TaskFocusService);
   private readonly _taskService = inject(TaskService);
   private readonly _configService = inject(GlobalConfigService);
+  private readonly _layoutService = inject(LayoutService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _bulkActions = inject(TaskBulkActionService);
   readonly isTimeTrackingEnabled = computed(
@@ -58,7 +69,7 @@ export class TaskShortcutService {
   );
 
   /**
-   * Handles task-specific keyboard shortcuts if a task is currently focused.
+   * Handles task actions and navigation from focused task rows or group headers.
    *
    * @param ev - The keyboard event
    * @returns True if the shortcut was handled, false otherwise
@@ -136,9 +147,27 @@ export class TaskShortcutService {
       return false;
     }
 
-    // All other shortcuts require a focused task
+    // Group headers are part of task navigation but have no focused task id.
+    const focusedElement = document.activeElement;
+    if (
+      focusedElement instanceof HTMLElement &&
+      focusedElement.matches('collapsible.is-group > .collapsible-header')
+    ) {
+      const direction = checkKeyCombo(ev, keys.selectPreviousTask)
+        ? 'prev'
+        : checkKeyCombo(ev, keys.selectNextTask)
+          ? 'next'
+          : null;
+      if (direction) {
+        findAdjacentFocusable(focusedElement, direction, GROUP_NAV_SELECTOR)?.focus();
+        ev.preventDefault();
+        return true;
+      }
+    }
+
+    // All other shortcuts require a focused task; J and K can find one
     if (!focusedTaskId) {
-      return false;
+      return this._focusTaskOnNavigationKey(ev, keys);
     }
 
     // Ctrl+C / Cmd+C: copy the focused task and its sub tasks as a markdown
@@ -170,6 +199,7 @@ export class TaskShortcutService {
     // "edit title" handler below. A user-bound `togglePlay` is checked
     // earlier (line ~74), so remapping `togglePlay` to Mod+Enter takes
     // precedence over this hardcoded combo.
+    // eslint-disable-next-line local-rules/require-ime-check -- skipped in inputs
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
       this._handleTaskShortcut(focusedTaskId, 'addSubTask');
       ev.preventDefault();
@@ -179,6 +209,7 @@ export class TaskShortcutService {
     // Basic task actions that work through component delegation
     if (
       !isContextMenuOpen &&
+      // eslint-disable-next-line local-rules/require-ime-check -- skipped in inputs
       (checkKeyCombo(ev, keys.taskEditTitle) || ev.key === 'Enter')
     ) {
       this._handleTaskShortcut(focusedTaskId, 'focusTitleForEdit');
@@ -242,6 +273,11 @@ export class TaskShortcutService {
     }
     if (checkKeyCombo(ev, keys.taskAddSubTask)) {
       this._handleTaskShortcut(focusedTaskId, 'addSubTask');
+      ev.preventDefault();
+      return true;
+    }
+    if (checkKeyCombo(ev, keys.taskAddSubTaskUnder)) {
+      this._handleTaskShortcut(focusedTaskId, 'addSubTaskUnder');
       ev.preventDefault();
       return true;
     }
@@ -311,6 +347,21 @@ export class TaskShortcutService {
       return true;
     }
 
+    // Before the expand/collapse branches, which take ArrowLeft/Right with any
+    // modifier. Top-level tasks don't nest, so there the arrows keep doing that.
+    const isSubTask = !!this._taskFocusService.lastFocusedTaskComponent()?.task()
+      .parentId;
+    if (isSubTask && checkKeyCombo(ev, keys.taskIndent)) {
+      this._handleTaskShortcut(focusedTaskId, 'indentTask');
+      ev.preventDefault();
+      return true;
+    }
+    if (isSubTask && checkKeyCombo(ev, keys.taskOutdent)) {
+      this._handleTaskShortcut(focusedTaskId, 'outdentTask');
+      ev.preventDefault();
+      return true;
+    }
+
     // Arrow navigation for expand/collapse - only work if context menu is not open
     if (
       !isContextMenuOpen &&
@@ -371,6 +422,44 @@ export class TaskShortcutService {
     }
 
     return false;
+  }
+
+  /**
+   * J and K without a focused task return to the one that had the focus last,
+   * else go to the first. The arrow keys keep scrolling the page. While the
+   * detail panel is open they go to its task only, as the panel follows the
+   * focused row.
+   */
+  private _focusTaskOnNavigationKey(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
+    if (
+      !document.activeElement?.matches(LIST_ENTRY_SELECTOR) ||
+      // These two cover the list.
+      this._layoutService.isShowAddTaskBar() ||
+      this._layoutService.isMobileSideNavOpen() ||
+      (!checkKeyCombo(ev, keys.selectNextTask) &&
+        !checkKeyCombo(ev, keys.selectPreviousTask))
+    ) {
+      return false;
+    }
+    // A user or plugin binding on the same combo keeps precedence.
+    const otherKeys = { ...keys, selectNextTask: null, selectPreviousTask: null };
+    if (this._isAnyConfiguredCombo(ev, otherKeys)) {
+      return false;
+    }
+    const selectedTaskId = this._taskService.selectedTaskId();
+    if (selectedTaskId) {
+      this._taskService.focusTaskIfPossible(selectedTaskId);
+    } else {
+      this._taskService.focusLastFocusedTask();
+      if (!getDomFocusedTaskId()) {
+        this._taskService.focusFirstTaskIfVisible();
+      }
+    }
+    if (!getDomFocusedTaskId()) {
+      return false;
+    }
+    ev.preventDefault();
+    return true;
   }
 
   private _handleMultiSelectShortcuts(
@@ -439,33 +528,18 @@ export class TaskShortcutService {
     // A shortcut on a focused row that is *not* part of the selection acts on
     // that row alone (file-manager rule): drop the selection and fall through.
     if (focusedTaskId && !this._multiSelect.has(focusedTaskId)) {
-      if (this._isBulkShortcut(ev, keys)) {
+      if (this._findBulkHandler(ev, keys, focusedTaskId) || isNativeContextMenuKey(ev)) {
         this._multiSelect.clear();
       }
       return false;
     }
 
-    // Bulk allowlist. Everything else keeps acting on the focused task only.
-    const bulkHandlers: [string | null | undefined, () => unknown][] = [
-      [keys.taskToggleDone, () => this._bulkActions.toggleDone()],
-      [keys.taskDelete, () => this._bulkActions.deleteSelected()],
-      [keys.taskSchedule, () => this._bulkActions.openScheduleDialog()],
-      [keys.taskScheduleDeadline, () => this._bulkActions.openDeadlineDialog()],
-      [keys.taskScheduleToday, () => this._bulkActions.addToToday()],
-      [keys.taskUnschedule, () => this._bulkActions.unschedule()],
-      [keys.moveToBacklog, () => this._bulkActions.moveToBacklog()],
-      [keys.taskMoveToProject, () => this._requestBulkMenu(focusedTaskId)],
-      [keys.taskEditTags, () => this._requestBulkMenu(focusedTaskId)],
-      [keys.taskOpenEstimationDialog, () => this._requestBulkMenu(focusedTaskId)],
-      [keys.taskOpenContextMenu, () => this._requestBulkMenu(focusedTaskId)],
-    ];
-    for (const [combo, handler] of bulkHandlers) {
-      if (combo && checkKeyCombo(ev, combo)) {
-        handler();
-        ev.preventDefault();
-        ev.stopPropagation();
-        return true;
-      }
+    const bulkHandler = this._findBulkHandler(ev, keys, focusedTaskId);
+    if (bulkHandler) {
+      bulkHandler();
+      ev.preventDefault();
+      ev.stopPropagation();
+      return true;
     }
     if (isNativeContextMenuKey(ev)) {
       this._requestBulkMenu(focusedTaskId);
@@ -475,28 +549,36 @@ export class TaskShortcutService {
     return false;
   }
 
+  /** Bulk allowlist: only these shortcuts act on the whole selection. */
+  private _findBulkHandler(
+    ev: KeyboardEvent,
+    keys: KeyboardConfig,
+    focusedTaskId: TaskId | null,
+  ): (() => unknown) | undefined {
+    const bulkHandlers: [string | null | undefined, () => unknown][] = [
+      [keys.taskToggleDone, () => this._bulkActions.toggleDone()],
+      [keys.taskDelete, () => this._bulkActions.deleteSelected()],
+      [keys.taskDuplicate, () => this._bulkActions.duplicateSelected()],
+      [keys.taskSchedule, () => this._bulkActions.openScheduleDialog()],
+      [keys.taskScheduleDeadline, () => this._bulkActions.openDeadlineDialog()],
+      [keys.taskScheduleToday, () => this._bulkActions.addToToday()],
+      [keys.taskUnschedule, () => this._bulkActions.unschedule()],
+      [keys.moveToBacklog, () => this._bulkActions.moveToBacklog()],
+      [keys.taskMoveToProject, () => this._requestBulkMenu(focusedTaskId, 'project')],
+      [keys.taskEditTags, () => this._requestBulkMenu(focusedTaskId, 'tags')],
+      [
+        keys.taskOpenEstimationDialog,
+        () => this._requestBulkMenu(focusedTaskId, 'estimate'),
+      ],
+      [keys.taskOpenContextMenu, () => this._requestBulkMenu(focusedTaskId)],
+    ];
+    return bulkHandlers.find(([combo]) => combo && checkKeyCombo(ev, combo))?.[1];
+  }
+
   /** True when any configured combo (task, global or plugin) matches `ev`. */
   private _isAnyConfiguredCombo(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
     return Object.values(keys).some(
       (combo) => typeof combo === 'string' && !!combo && checkKeyCombo(ev, combo),
-    );
-  }
-
-  private _isBulkShortcut(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
-    return (
-      [
-        keys.taskToggleDone,
-        keys.taskDelete,
-        keys.taskSchedule,
-        keys.taskScheduleDeadline,
-        keys.taskScheduleToday,
-        keys.taskUnschedule,
-        keys.moveToBacklog,
-        keys.taskMoveToProject,
-        keys.taskEditTags,
-        keys.taskOpenEstimationDialog,
-        keys.taskOpenContextMenu,
-      ].some((combo) => !!combo && checkKeyCombo(ev, combo)) || isNativeContextMenuKey(ev)
     );
   }
 
@@ -513,7 +595,7 @@ export class TaskShortcutService {
   }
 
   /** Opens the bulk actions menu next to the focused row (or the bar). */
-  private _requestBulkMenu(focusedTaskId: TaskId | null): void {
+  private _requestBulkMenu(focusedTaskId: TaskId | null, submenu?: BulkSubmenu): void {
     const rowEl = focusedTaskId
       ? (document.activeElement?.closest(
           'task, planner-task[data-task-selectable="true"]',
@@ -524,6 +606,7 @@ export class TaskShortcutService {
       rect
         ? { x: rect.left + Math.min(rect.width / 2, 200), y: rect.bottom }
         : { x: window.innerWidth / 2, y: window.innerHeight - 80 },
+      submenu,
     );
   }
 

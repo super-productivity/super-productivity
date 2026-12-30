@@ -1,0 +1,174 @@
+<header class="head">
+  <h2 class="title">{{ T.MH.APPEARANCE | translate }}</h2>
+  @if (hasEdited()) {
+    <button
+      mat-button
+      type="button"
+      (click)="reset()"
+    >
+      {{ T.F.PROJECT.FORM_THEME.BTN_RESET | translate }}
+    </button>
+  }
+  <button
+    mat-icon-button
+    type="button"
+    [attr.aria-label]="T.G.CLOSE | translate"
+    (click)="close()"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<h3 class="label">{{ T.F.PROJECT.FORM_THEME.L_COLOR | translate }}</h3>
+<color-swatches
+  [value]="color()"
+  [columns]="7"
+  (colorSelect)="selectColor($event)"
+  (customClick)="customColorInput.click()"
+/>
+<input
+  #customColorInput
+  type="color"
+  class="hidden-input"
+  tabindex="-1"
+  aria-hidden="true"
+  [value]="color() || '#000000'"
+  (change)="onCustomColor($event)"
+/>
+
+<h3 class="label">{{ T.F.PROJECT.FORM_THEME.L_BACKGROUND | translate }}</h3>
+@if (imageTarget() !== 'both') {
+  <mat-button-toggle-group
+    class="mode-toggle"
+    hideSingleSelectionIndicator
+    [value]="imageTarget()"
+    (change)="editImageFor($event.value)"
+  >
+    <mat-button-toggle value="light">{{
+      T.F.PROJECT.FORM_THEME.L_LIGHT_MODE | translate
+    }}</mat-button-toggle>
+    <mat-button-toggle value="dark">{{
+      T.F.PROJECT.FORM_THEME.L_DARK_MODE | translate
+    }}</mat-button-toggle>
+  </mat-button-toggle-group>
+}
+
+@if (image()) {
+  <div class="preview">
+    @if (isImageMissing()) {
+      <p class="missing">{{ T.F.PROJECT.FORM_THEME.IMAGE_NOT_ON_DEVICE | translate }}</p>
+    } @else if (previewUrl()) {
+      <img
+        alt=""
+        [src]="previewUrl()"
+      />
+    }
+    <button
+      mat-icon-button
+      type="button"
+      class="remove"
+      [matTooltip]="T.F.PROJECT.FORM_THEME.BTN_REMOVE_IMAGE | translate"
+      [attr.aria-label]="T.F.PROJECT.FORM_THEME.BTN_REMOVE_IMAGE | translate"
+      (click)="removeImage()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+}
+
+<div class="sources">
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="isPickerBusy()"
+    (click)="upload(fileInput)"
+  >
+    <mat-icon>upload</mat-icon>
+    {{ T.F.PROJECT.FORM_THEME.BTN_UPLOAD_IMAGE | translate }}
+  </button>
+  @if (isUnsplashAvailable) {
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="isPickerBusy()"
+      (click)="pickFromUnsplash()"
+    >
+      <mat-icon>image_search</mat-icon>
+      Unsplash
+    </button>
+  }
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="isPickerBusy()"
+    (click)="pickFromLink()"
+  >
+    <mat-icon>link</mat-icon>
+    {{ T.F.PROJECT.FORM_THEME.BTN_LINK_IMAGE | translate }}
+  </button>
+</div>
+<input
+  #fileInput
+  type="file"
+  accept="image/*"
+  class="hidden-input"
+  tabindex="-1"
+  aria-hidden="true"
+  (change)="onFileSelected($event)"
+/>
+
+@if (hasAnyImage()) {
+  <label class="slider">
+    <span>{{ T.F.PROJECT.FORM_THEME.L_DIM | translate }}</span>
+    <mat-slider
+      [min]="0"
+      [max]="99"
+      [step]="1"
+    >
+      <input
+        #dimInput
+        matSliderThumb
+        [value]="dim()"
+        (change)="setDim(dimInput.valueAsNumber)"
+      />
+    </mat-slider>
+    <span class="value">{{ dim() }}%</span>
+  </label>
+  <label class="slider">
+    <span>{{ T.F.PROJECT.FORM_THEME.L_BLUR | translate }}</span>
+    <mat-slider
+      [min]="0"
+      [max]="MAX_BLUR"
+      [step]="1"
+    >
+      <input
+        #blurInput
+        matSliderThumb
+        [value]="blur()"
+        (change)="setBlur(blurInput.valueAsNumber)"
+      />
+    </mat-slider>
+    <span class="value">{{ blur() }}px</span>
+  </label>
+}
+
+<!-- Split mode keeps its way back even after both photos are removed. -->
+@if (imageTarget() !== 'both') {
+  <button
+    mat-button
+    type="button"
+    class="mode-link"
+    (click)="useSameImage()"
+  >
+    {{ T.F.PROJECT.FORM_THEME.BTN_SAME_IMAGE | translate }}
+  </button>
+} @else if (hasAnyImage()) {
+  <button
+    mat-button
+    type="button"
+    class="mode-link"
+    (click)="editImageFor('dark')"
+  >
+    {{ T.F.PROJECT.FORM_THEME.BTN_SEPARATE_DARK_IMAGE | translate }}
+  </button>
+}

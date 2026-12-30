@@ -19,7 +19,7 @@
   [multiple]="to.multiple"
   (selectionChange)="onSelectionChange($event)"
 >
-  @if (to.multiple && triggerLabel()) {
+  @if (triggerLabel()) {
     <mat-select-trigger>
       {{ triggerLabel() }}
     </mat-select-trigger>
@@ -32,7 +32,7 @@
   @for (opt of projectService.listInTreeOrder$ | async; track trackById($index, opt)) {
     <mat-option [value]="opt.id">
       <select-option-row
-        [title]="opt.title"
+        [title]="opt | projectTitle"
         [icon]="opt.icon"
         [defaultIcon]="DEFAULT_PROJECT_ICON"
         [color]="$safeNavigationMigration(opt.theme?.primary)"

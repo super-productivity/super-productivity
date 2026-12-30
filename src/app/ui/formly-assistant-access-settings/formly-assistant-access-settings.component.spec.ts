@@ -1,7 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
-import { FormlyAssistantAccessSettingsComponent } from './formly-assistant-access-settings.component';
+import { provideTranslateService } from '@ngx-translate/core';
+import {
+  canUseClaudeDesktopExtension,
+  CLAUDE_DESKTOP_EXTENSION_URL,
+  FormlyAssistantAccessSettingsComponent,
+} from './formly-assistant-access-settings.component';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { AssistantAccessState } from '../../../../electron/shared-with-frontend/assistant-access.model';
@@ -39,12 +43,11 @@ describe('FormlyAssistantAccessSettingsComponent', () => {
   beforeEach(async () => {
     snackServiceSpy = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyAssistantAccessSettingsComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
+      imports: [FormlyAssistantAccessSettingsComponent, FormlyModule.forRoot()],
+      providers: [
+        provideTranslateService(),
+        { provide: SnackService, useValue: snackServiceSpy },
       ],
-      providers: [{ provide: SnackService, useValue: snackServiceSpy }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FormlyAssistantAccessSettingsComponent);
@@ -107,6 +110,32 @@ describe('FormlyAssistantAccessSettingsComponent', () => {
     await component.setScope('tasks:read', false);
 
     expect(setAssistantAccessScopes).toHaveBeenCalledOnceWith(['tasks:capture']);
+  });
+
+  it('grants time tracking from its own checkbox, without read access', async () => {
+    const setAssistantAccessScopes = jasmine
+      .createSpy()
+      .and.callFake(async (scopes) => state({ scopes }));
+    setEa({
+      getAssistantAccessState: jasmine
+        .createSpy()
+        .and.resolveTo(state({ scopes: ['tasks:capture'] })),
+      setAssistantAccessScopes,
+    });
+    fixture.detectChanges();
+    await settle();
+
+    const checkbox = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('mat-checkbox'),
+    ).find((el) => el.textContent?.includes(T.GCF.MISC.ASSISTANT_ACCESS_SCOPE_TRACK));
+    expect(checkbox).toBeDefined();
+    checkbox?.querySelector('input')?.click();
+    await settle();
+
+    expect(setAssistantAccessScopes).toHaveBeenCalledOnceWith([
+      'tasks:capture',
+      'tasks:track',
+    ]);
   });
 
   it('shows a generated key once and puts it into the setup snippets', async () => {
@@ -178,6 +207,44 @@ describe('FormlyAssistantAccessSettingsComponent', () => {
 
     expect(readInput.checked).toBe(false);
     expect(enabledInput.checked).toBe(true);
+  });
+
+  it('offers the Claude Desktop extension only where Claude Desktop can use it', () => {
+    for (const channel of ['win-nsis', 'win-portable', 'win-store', 'mac-dmg'] as const) {
+      expect(canUseClaudeDesktopExtension(channel)).withContext(channel).toBe(true);
+    }
+    for (const channel of [
+      'mac-store',
+      'linux-appimage',
+      'linux-snap',
+      'linux-flatpak',
+      'linux-native',
+      null,
+      undefined,
+    ] as const) {
+      expect(canUseClaudeDesktopExtension(channel))
+        .withContext(String(channel))
+        .toBe(false);
+    }
+  });
+
+  it('links the Claude Desktop extension from the setup section', async () => {
+    const extensionLink = async (channel: string): Promise<HTMLAnchorElement | null> => {
+      setEa({ getDistChannel: () => channel });
+      // The channel is read once, when the component is created.
+      fixture = TestBed.createComponent(FormlyAssistantAccessSettingsComponent);
+      fixture.componentInstance.field = { props: {}, templateOptions: {} } as never;
+      fixture.detectChanges();
+      await settle();
+      return fixture.nativeElement.querySelector(
+        `a[href="${CLAUDE_DESKTOP_EXTENSION_URL}"]`,
+      );
+    };
+
+    const link = await extensionLink('mac-dmg');
+    expect(link?.target).toBe('_blank');
+    expect(link?.textContent).toContain(T.GCF.MISC.ASSISTANT_ACCESS_SETUP_CLAUDE_DESKTOP);
+    expect(await extensionLink('linux-native')).toBeNull();
   });
 
   it('does not throw when the Electron bridge is unavailable', async () => {

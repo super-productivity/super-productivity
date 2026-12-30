@@ -23,7 +23,8 @@ import { distinctUntilChangedObject } from '../../../util/distinct-until-changed
 import { WorkContextAdvancedCfg } from '../../work-context/work-context.model';
 import { WORKLOG_EXPORT_DEFAULTS } from '../../work-context/work-context.const';
 import { WorkContextService } from '../../work-context/work-context.service';
-import { ProjectService } from '../../project/project.service';
+import { Store } from '@ngrx/store';
+import { selectAllProjects } from '../../project/store/project.selectors';
 import { TagService } from '../../tag/tag.service';
 import {
   createRows,
@@ -31,6 +32,7 @@ import {
   formatText,
   getHeadlineCol,
 } from './worklog-export.util';
+import { getProjectTotals, WorklogProjectTotal } from './worklog-project-totals.util';
 import { MatDialogActions, MatDialogContent } from '@angular/material/dialog';
 import { FormsModule } from '@angular/forms';
 import { MatAnchor, MatButton, MatMiniFabButton } from '@angular/material/button';
@@ -39,7 +41,8 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { NgClass } from '@angular/common';
+import { NgClass, PercentPipe } from '@angular/common';
+import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatFormField } from '@angular/material/form-field';
@@ -65,6 +68,8 @@ import { TimeTrackingService } from '../../time-tracking/time-tracking.service';
     MatSelect,
     MatOption,
     NgClass,
+    PercentPipe,
+    MsToStringPipe,
     CollapsibleComponent,
     MatSlideToggle,
     MatFormField,
@@ -81,7 +86,7 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
   private _worklogService = inject(WorklogService);
   private _workContextService = inject(WorkContextService);
   private _changeDetectorRef = inject(ChangeDetectorRef);
-  private _projectService = inject(ProjectService);
+  private _store = inject(Store);
   private _tagService = inject(TagService);
   private _timeTrackingService = inject(TimeTrackingService);
 
@@ -97,6 +102,7 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
   isShowAsText: boolean = false;
   headlineCols: string[] = [];
   formattedRows?: (string | number | undefined)[][];
+  projectTotals: WorklogProjectTotal[] = [];
   options: WorklogExportSettingsCopy = {
     ...WORKLOG_EXPORT_DEFAULTS,
     cols: [...WORKLOG_EXPORT_DEFAULTS.cols],
@@ -180,7 +186,8 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
           true,
           this.projectId(),
         ),
-        this._projectService.list$,
+        // archived projects too: their tasks still appear in the worklog range (#11351)
+        this._store.select(selectAllProjects),
         this._tagService.tags$,
         this._workContextService.activeWorkContext$.pipe(
           switchMap((ac) =>
@@ -203,6 +210,7 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
             this.headlineCols = this.options.cols.map(getHeadlineCol);
 
             this.txt = formatText(this.headlineCols, this.formattedRows);
+            this.projectTotals = getProjectTotals(tasks, projects);
             this._changeDetectorRef.detectChanges();
           }
         }),
@@ -218,12 +226,16 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
   }
 
   onOptionsChange(): void {
-    this.options.cols = this.options.cols.filter((col) => !!col);
-    this._workContextService.updateWorklogExportSettingsForCurrentContext(this.options);
+    // Keep the editable column controls separate from the store even on a no-op save.
+    this._workContextService.updateWorklogExportSettingsForCurrentContext({
+      ...this.options,
+      cols: this.options.cols.filter(Boolean),
+    });
   }
 
   addCol(colOpt: WorklogColTypes): void {
-    this.options.cols.push(colOpt);
+    this.options.cols = [...this.options.cols, colOpt];
+    this.onOptionsChange();
   }
 
   async copyToClipboard(): Promise<void> {
@@ -235,9 +247,8 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
       });
     } catch (err) {
       this._snackService.open({
-        msg: 'Failed to copy to clipboard',
+        msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD,
         type: 'ERROR',
-        isSkipTranslate: true,
       });
     }
   }

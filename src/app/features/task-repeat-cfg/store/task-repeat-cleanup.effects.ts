@@ -21,7 +21,13 @@ import { TODAY_TAG } from '../../tag/tag.const';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { getRepeatDeadlineDay } from './get-repeat-deadline-day.util';
 import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
+import { getTaskPriority } from '../../tasks/task-priority.const';
+import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
+import { TimeTrackingConfig } from '../../config/global-config.model';
+import { getRepeatableTaskIdDay } from '../get-repeatable-task-id.util';
+import { isRepeatInstanceFinishedEarly } from '../get-newest-repeat-instance.util';
 
 const _sameStringSet = (a: readonly string[], b: readonly string[]): boolean => {
   if (a.length !== b.length) {
@@ -38,6 +44,16 @@ const _hasNoDeadlineFields = (
   task: Pick<TaskWithSubTasks, 'deadlineDay' | 'deadlineWithTime' | 'deadlineRemindAt'>,
 ): boolean =>
   _isNil(task.deadlineDay) &&
+  _isNil(task.deadlineWithTime) &&
+  _isNil(task.deadlineRemindAt);
+
+// A cfg-derived deadline is template data; any other deadline is a user edit.
+const _hasTemplateDeadline = (
+  task: TaskWithSubTasks,
+  cfg: TaskRepeatCfg,
+  dueStr: string,
+): boolean =>
+  (task.deadlineDay ?? undefined) === getRepeatDeadlineDay(cfg, dueStr) &&
   _isNil(task.deadlineWithTime) &&
   _isNil(task.deadlineRemindAt);
 
@@ -80,7 +96,22 @@ const _hasTemplateSchedule = (
   return _isNil(task.dueWithTime) && task.dueDay === dueStr && _isNil(task.remindAt);
 };
 
-const _hasTemplateSubTasks = (task: TaskWithSubTasks, cfg: TaskRepeatCfg): boolean => {
+// Without a template estimate, setDefaultEstimateIfNonGiven$ fills in the
+// global default on creation, so that value is still the template (#10202).
+// 0 stays valid too: instances created before the default was set keep it.
+const _isTemplateEstimate = (
+  estimate: number | undefined,
+  templateEstimate: number | undefined,
+  globalDefault: number | null | undefined,
+): boolean =>
+  (estimate ?? 0) === (templateEstimate ?? 0) ||
+  (!templateEstimate && !!globalDefault && estimate === globalDefault);
+
+const _hasTemplateSubTasks = (
+  task: TaskWithSubTasks,
+  cfg: TaskRepeatCfg,
+  timeTrackingCfg: TimeTrackingConfig,
+): boolean => {
   const templates = cfg.shouldInheritSubtasks ? (cfg.subTaskTemplates ?? []) : [];
   if (task.subTasks.length !== templates.length) {
     return false;
@@ -90,7 +121,11 @@ const _hasTemplateSubTasks = (task: TaskWithSubTasks, cfg: TaskRepeatCfg): boole
     return (
       !!subTask &&
       subTask.title === template.title &&
-      (subTask.timeEstimate ?? 0) === (template.timeEstimate ?? 0) &&
+      _isTemplateEstimate(
+        subTask.timeEstimate,
+        template.timeEstimate,
+        timeTrackingCfg.defaultEstimateSubTasks,
+      ) &&
       (subTask.notes ?? '').trim() === (template.notes ?? '').trim() &&
       (subTask.attachments?.length ?? 0) === 0 &&
       _sameStringSet(subTask.tagIds ?? [], []) &&
@@ -108,9 +143,15 @@ const _isUnmodifiedSkipOverdueInstance = (
   newestInstanceProjectId: string,
   dueStr: string,
   startOfNextDayDiffMs: number,
+  timeTrackingCfg: TimeTrackingConfig,
 ): boolean =>
   task.title === (cfg.title ?? '') &&
-  (task.timeEstimate ?? 0) === (cfg.defaultEstimate ?? 0) &&
+  _isTemplateEstimate(
+    task.timeEstimate,
+    cfg.defaultEstimate,
+    timeTrackingCfg.defaultEstimate,
+  ) &&
+  getTaskPriority(task.priority) === getTaskPriority(cfg.priority) &&
   _sameStringSet(
     task.tagIds ?? [],
     (cfg.tagIds ?? []).filter((tagId) => tagId !== TODAY_TAG.id),
@@ -121,8 +162,8 @@ const _isUnmodifiedSkipOverdueInstance = (
     ? task.projectId === cfg.projectId
     : task.projectId === newestInstanceProjectId) &&
   _hasTemplateSchedule(task, cfg, dueStr, startOfNextDayDiffMs) &&
-  _hasNoDeadlineFields(task) &&
-  _hasTemplateSubTasks(task, cfg);
+  _hasTemplateDeadline(task, cfg, dueStr) &&
+  _hasTemplateSubTasks(task, cfg, timeTrackingCfg);
 
 @Injectable()
 export class TaskRepeatCleanupEffects {
@@ -176,9 +217,10 @@ export class TaskRepeatCleanupEffects {
               forkJoin([
                 this._store.select(selectAllRepeatableTaskWithSubTasks).pipe(first()),
                 this._store.select(selectAllTaskRepeatCfgs).pipe(first()),
+                this._store.select(selectConfigFeatureState).pipe(first()),
               ]),
             ),
-            switchMap(([repeatableTasks, repeatCfgs]) => {
+            switchMap(([repeatableTasks, repeatCfgs, globalCfg]) => {
               const cfgById = new Map<string, TaskRepeatCfg>(
                 repeatCfgs.map((c) => [c.id as string, c]),
               );
@@ -191,7 +233,9 @@ export class TaskRepeatCleanupEffects {
               //   represent separate scheduled occurrences (e.g. yesterday's
               //   overdue instance + today's freshly-created instance). Only
               //   same-day collisions are the sync-bug we want to clean up
-              //   (#7718).
+              //   (#7718). An instance with a deterministic id is its own
+              //   occurrence and never a duplicate: its creation time, read in
+              //   another timezone, can fall on a neighbouring day.
               // - skipOverdue configs: key by repeatCfgId alone so instances
               //   from earlier days collapse together and the empty overdue
               //   ones can be reaped once a newer one exists (#7977).
@@ -200,9 +244,16 @@ export class TaskRepeatCleanupEffects {
                 if (task.parentId || !task.repeatCfgId) {
                   continue;
                 }
-                const key = cfgById.get(task.repeatCfgId)?.skipOverdue
-                  ? task.repeatCfgId
-                  : `${task.repeatCfgId}|${getDbDateStr(task.created)}`;
+                // Not a newer copy that replaces the overdue one yet
+                if (isRepeatInstanceFinishedEarly(task, todayStr)) {
+                  continue;
+                }
+                let key = `${task.repeatCfgId}|${getDbDateStr(task.created)}`;
+                if (cfgById.get(task.repeatCfgId)?.skipOverdue) {
+                  key = task.repeatCfgId;
+                } else if (getRepeatableTaskIdDay(task.id, task.repeatCfgId)) {
+                  key = task.id;
+                }
                 const group = tasksByKey.get(key);
                 if (group) {
                   group.push(task);
@@ -271,6 +322,7 @@ export class TaskRepeatCleanupEffects {
                         tasks[0].projectId,
                         dueStr,
                         startOfNextDayDiffMs,
+                        globalCfg.timeTracking,
                       )
                     ) {
                       continue;

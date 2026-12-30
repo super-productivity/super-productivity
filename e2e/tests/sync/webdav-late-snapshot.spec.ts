@@ -11,9 +11,17 @@ import {
   WEBDAV_CONFIG_TEMPLATE,
 } from '../../utils/sync-helpers';
 import { waitForStatePersistence } from '../../utils/waits';
+import {
+  countWebdavWrites,
+  hasEverAppeared,
+  recordIfEverAppears,
+} from '../../utils/audit-webdav-helpers';
 
 const authorization = `Basic ${Buffer.from('admin:admin').toString('base64')}`;
 const root = WEBDAV_CONFIG_TEMPLATE.baseUrl;
+// This spec pins #10459, a v2-only race: pin the format so the v3 leg of the
+// scheduled WebDAV job (E2E_WEBDAV_FORMAT=v3) still exercises the v2 path.
+const V2_CONFIG = { ...WEBDAV_CONFIG_TEMPLATE, isUseSplitSyncFiles: false };
 
 const remoteText = async (request: APIRequestContext, url: string): Promise<string> => {
   const response = await request.get(url, { headers: { Authorization: authorization } });
@@ -36,6 +44,13 @@ const keepSyncManual = (page: Page): Promise<void> =>
       type: '[Global Config] Update Global Config Section',
       sectionKey: 'sync',
       sectionCfg: { isManualSyncOnly: true },
+      // Persistent, so the setting survives the reloads below.
+      meta: {
+        isPersistent: true,
+        entityType: 'GLOBAL_CONFIG',
+        entityId: 'sync',
+        opType: 'UPDATE',
+      },
     });
   });
 
@@ -55,7 +70,9 @@ const cancelSyncConflict = async (page: Page, sync: SyncPage): Promise<void> => 
 const expectNextSyncToAskFirst = async (page: Page, sync: SyncPage): Promise<void> => {
   await expect(sync.syncErrorIcon).toBeHidden();
   await sync.triggerSync();
-  expect(await waitForSyncComplete(page, sync)).toBe('conflict');
+  expect(await waitForSyncComplete(page, sync, 30000, { expectConflict: true })).toBe(
+    'conflict',
+  );
   await cancelSyncConflict(page, sync);
 };
 
@@ -82,15 +99,15 @@ const seedSnapshotOnlyFolder = async (
     await work.addTask(seedTitle);
     await waitForStatePersistence(seed.page);
     await sync.setupWebdavSync({
-      ...WEBDAV_CONFIG_TEMPLATE,
+      ...V2_CONFIG,
       syncFolderPath: `/${seedFolder}`,
     });
-    await waitForSyncComplete(seed.page, sync);
+    expect(await waitForSyncComplete(seed.page, sync)).toBe('success');
     await sync.setupWebdavSync(
-      { ...WEBDAV_CONFIG_TEMPLATE, syncFolderPath: `/${movedFolder}` },
+      { ...V2_CONFIG, syncFolderPath: `/${movedFolder}` },
       { isReconfigure: true },
     );
-    await waitForSyncComplete(seed.page, sync);
+    expect(await waitForSyncComplete(seed.page, sync)).toBe('success');
   } finally {
     await closeContextsSafely(seed.context);
   }
@@ -141,10 +158,13 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
       await work.waitForTaskList();
       const localTitle = `Pending joiner task ${folder}`;
       await work.addTask(localTitle);
-      await waitForStatePersistence(joining.page);
       await keepSyncManual(joining.page);
+      await waitForStatePersistence(joining.page);
       let legacyReads = 0;
       let appWrites = 0;
+      // Every write into the folder, not only to the routed file: a v3 file or
+      // an immutable snapshot would also merge over the seed.
+      const syncFilePuts = countWebdavWrites(joining.page, `${folder}/DEV`);
       let published = false;
       await joining.page.route(`**/${folder}/DEV/sync-data.json`, async (route) => {
         if (route.request().method() === 'PUT') appWrites++;
@@ -160,12 +180,18 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
         }
         await route.continue();
       });
+      await recordIfEverAppears(joining.page, 'setup-conflict', 'dialog-sync-conflict');
       await sync.setupWebdavSync(
         { ...WEBDAV_CONFIG_TEMPLATE, syncFolderPath: `/${folder}` },
         { useProductFormatDefault: true },
       );
       await expect.poll(() => published).toBe(true);
       await expect(sync.syncSpinner).toBeHidden();
+      // The upload was deferred silently; the question comes on the next sync.
+      expect(await hasEverAppeared(joining.page, 'setup-conflict')).toBe(false);
+      // Read counts pinned (measured 2026-11) to catch unexpected extra
+      // round-trips; the real guards are the zero writes and the seed file.
+      expect(legacyReads).toBe(6);
 
       // The seed's state is still the folder's state, and the app never wrote
       // the file (a write before the seed landed would be hidden by it).
@@ -175,12 +201,13 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
         joining.page.locator('task').filter({ hasText: localTitle }),
       ).toBeVisible();
 
-      // A restart drops the staged download and the cycle cache. The startup
-      // sync must still load the seed and ask before anything is uploaded,
+      // A restart drops the staged download and the cycle cache. The saved
+      // manual-only setting skips the startup sync, so the first sync after the
+      // restart must still load the seed and ask before anything is uploaded,
       // because this client never applied the seed's revision.
       await joining.page.reload();
       await work.waitForTaskList();
-      await cancelSyncConflict(joining.page, sync);
+      await expectNextSyncToAskFirst(joining.page, sync);
       await expect(
         joining.page.locator('task').filter({ hasText: localTitle }),
       ).toBeVisible();
@@ -189,7 +216,9 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
 
       await expectNextSyncToAskFirst(joining.page, sync);
       expect(appWrites).toBe(0);
+      expect(syncFilePuts()).toBe(0);
       expect(await remoteText(request, `${remote}sync-data.json`)).toBe(snapshotOnly);
+      expect(legacyReads).toBe(9);
     } finally {
       await closeContextsSafely(joining.context);
     }
@@ -197,16 +226,14 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
 
   // A synced device moves to an empty folder. Its download finds nothing, so
   // the server-migration check reads the folder again before seeding it. If
-  // another device's seed lands in between, that check skips seeding, and the
-  // upload's own check asks before replacing the server data; Cancel promises
-  // to download the server's data instead. That must hold even when the answer
-  // comes after the 30 s cycle cache expired.
-  test('does not merge over a seed after a late answer to the server-migration prompt', async ({
+  // another device's seed lands in between, the cycle ends there (#12876),
+  // without offering to replace the server data. The next sync loads the seed.
+  test('does not merge over a seed that lands before the server-migration check', async ({
     browser,
     baseURL,
     request,
   }) => {
-    const seedFolder = generateSyncFolderName('migration-prompt-v2');
+    const seedFolder = generateSyncFolderName('migration-check-v2');
     const ownFolder = `${seedFolder}-own`;
     const folder = `${seedFolder}-target`;
     const remote = `${root}${folder}/DEV/`;
@@ -215,7 +242,7 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
       baseURL,
       request,
       seedFolder,
-      `Seeded prompt task ${folder}`,
+      `Seeded migration task ${folder}`,
     );
     const seededFile = await remoteText(request, `${movedRemote}sync-data.json`);
 
@@ -231,7 +258,7 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
       await work.addTask(`Mover synced task ${folder}`);
       await waitForStatePersistence(mover.page);
       await sync.setupWebdavSync({
-        ...WEBDAV_CONFIG_TEMPLATE,
+        ...V2_CONFIG,
         syncFolderPath: `/${ownFolder}`,
       });
       expect(await waitForSyncComplete(mover.page, sync)).toBe('success');
@@ -241,6 +268,7 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
 
       let primaryReads = 0;
       let published = false;
+      const syncFilePuts = countWebdavWrites(mover.page, `${folder}/DEV`);
       await mover.page.route(`**/${folder}/DEV/sync-data.json`, async (route) => {
         if (route.request().method() === 'GET' && ++primaryReads === 2) {
           // The download found no data; the seed lands before the
@@ -254,19 +282,17 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
         }
         await route.continue();
       });
+      const replacePrompt = 'dialog-server-migration-confirm';
+      await recordIfEverAppears(mover.page, replacePrompt, replacePrompt);
       await sync.setupWebdavSync(
-        { ...WEBDAV_CONFIG_TEMPLATE, syncFolderPath: `/${folder}` },
+        { ...V2_CONFIG, syncFolderPath: `/${folder}` },
         { isReconfigure: true },
       );
-      const prompt = mover.page.locator('dialog-server-migration-confirm');
-      await expect(prompt).toBeVisible();
-      expect(published).toBe(true);
-
-      // Answer after the cycle cache expired.
-      await mover.page.clock.setFixedTime(new Date(Date.now() + 31_000));
-      await prompt.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await expect(prompt).toBeHidden();
+      await expect.poll(() => published).toBe(true);
       await expect(sync.syncSpinner).toBeHidden();
+      expect(await hasEverAppeared(mover.page, replacePrompt)).toBe(false);
+      // Pinned read counts (measured 2026-12).
+      expect(primaryReads).toBe(2);
 
       expect(await remoteText(request, `${remote}sync-data.json`)).toBe(seededFile);
       await expect(
@@ -275,6 +301,9 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
 
       await expectNextSyncToAskFirst(mover.page, sync);
       expect(await remoteText(request, `${remote}sync-data.json`)).toBe(seededFile);
+      // Nothing was ever written to the folder.
+      expect(syncFilePuts()).toBe(0);
+      expect(primaryReads).toBe(3);
     } finally {
       await closeContextsSafely(mover.context);
     }

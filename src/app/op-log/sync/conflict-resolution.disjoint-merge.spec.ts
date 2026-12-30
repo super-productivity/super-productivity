@@ -125,7 +125,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
     entityId,
     localOps,
     remoteOps,
-    suggestedResolution: 'manual',
   });
 
   const mergedOpArgs = (entityId = 'task-1'): Operation | undefined =>
@@ -1400,7 +1399,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
         entityId: 'note-1',
         localOps: [localOp],
         remoteOps: [remoteOp],
-        suggestedResolution: 'manual',
       },
     ]);
     const replacement = mergedOpArgs('note-1');
@@ -1410,6 +1408,178 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
       'replace',
     );
     expect(mockOpLogStore.markRejected).toHaveBeenCalledWith(['remote-note']);
+  });
+
+  // #10958: device B's repeat generation advances `lastTaskCreation*` after
+  // device A enabled `skipOverdue`. B's later write won whole-entity LWW and
+  // its replace snapshot carried B's stale `skipOverdue: false` everywhere.
+  it('(a5b) keeps a remote skipOverdue edit beside a later local repeat generation (#10958)', async () => {
+    mockStore.select.and.returnValue(
+      of({
+        id: 'cfg-1',
+        title: 'Daily',
+        skipOverdue: false,
+        lastTaskCreation: 3000,
+        lastTaskCreationDay: '2026-06-16',
+      }),
+    );
+    const localOp = op({
+      id: 'local-generation',
+      clientId: 'A',
+      actionType: '[TaskRepeatCfg] Update TaskRepeatCfg' as ActionType,
+      entityType: 'TASK_REPEAT_CFG',
+      entityId: 'cfg-1',
+      vectorClock: { A: 1 },
+      timestamp: 2000,
+      payload: {
+        taskRepeatCfg: {
+          id: 'cfg-1',
+          changes: { lastTaskCreation: 3000, lastTaskCreationDay: '2026-06-16' },
+        },
+      },
+    });
+    const remoteOp = op({
+      id: 'remote-skip-overdue',
+      clientId: 'B',
+      actionType: '[TaskRepeatCfg] Update TaskRepeatCfg' as ActionType,
+      entityType: 'TASK_REPEAT_CFG',
+      entityId: 'cfg-1',
+      vectorClock: { B: 1 },
+      timestamp: 1000,
+      payload: {
+        taskRepeatCfg: { id: 'cfg-1', changes: { skipOverdue: true } },
+      },
+    });
+
+    await service.autoResolveConflictsLWW([
+      {
+        entityType: 'TASK_REPEAT_CFG',
+        entityId: 'cfg-1',
+        localOps: [localOp],
+        remoteOps: [remoteOp],
+      },
+    ]);
+
+    expect(appliedOpIds()[0]).toBe('remote-skip-overdue');
+    const patch = mergedOpArgs('cfg-1');
+    expect(patch).toBeDefined();
+    // No RECREATE_FALLBACK: one full replace snapshot of the merged config, so
+    // a released receiver holding a concurrent delete recreates it whole.
+    expect((patch!.payload as { lwwUpdateMode?: string }).lwwUpdateMode).toBe('replace');
+    expect(extractActionPayload(patch!.payload)).toEqual({
+      id: 'cfg-1',
+      title: 'Daily',
+      skipOverdue: true,
+      lastTaskCreation: 3000,
+      lastTaskCreationDay: '2026-06-16',
+    });
+    expect(mockOpLogStore.markRejected).not.toHaveBeenCalledWith(['remote-skip-overdue']);
+  });
+
+  describe('(a5c) repeat-config merged snapshot (#10958)', () => {
+    const cfgOp = (
+      id: string,
+      clientId: string,
+      timestamp: number,
+      changes: Record<string, unknown>,
+      entityType: EntityType = 'TASK_REPEAT_CFG',
+    ): Operation =>
+      op({
+        id,
+        clientId,
+        timestamp,
+        actionType: `[${entityType}] Update` as ActionType,
+        entityType,
+        entityId: 'cfg-1',
+        vectorClock: { [clientId]: 1 },
+        payload: {
+          [getPayloadKey(entityType) ?? entityType.toLowerCase()]: {
+            id: 'cfg-1',
+            changes,
+          },
+        },
+      });
+    const rejected = (): string[] =>
+      mockOpLogStore.markRejected.calls.allArgs().flat(2) as string[];
+    const resolve = (
+      entityType: EntityType,
+      localOps: Operation[],
+      remote: Operation[],
+    ): ReturnType<typeof service.autoResolveConflictsLWW> =>
+      service.autoResolveConflictsLWW([
+        { ...conflictOf(localOps, remote, 'cfg-1'), entityType },
+      ]);
+
+    it('keeps an older local skipOverdue edit beside a newer remote generation', async () => {
+      mockStore.select.and.returnValue(
+        of({ id: 'cfg-1', title: 'Daily', skipOverdue: true, lastTaskCreation: 1 }),
+      );
+      await resolve(
+        'TASK_REPEAT_CFG',
+        [cfgOp('local-skip', 'A', 1000, { skipOverdue: true })],
+        [cfgOp('remote-generation', 'B', 2000, { lastTaskCreation: 2000 })],
+      );
+
+      expect(appliedOpIds()[0]).toBe('remote-generation');
+      const snapshot = mergedOpArgs('cfg-1')!;
+      expect((snapshot.payload as { lwwUpdateMode?: string }).lwwUpdateMode).toBe(
+        'replace',
+      );
+      // Stamped at the local write it carries, not at the newer remote one.
+      expect(snapshot.timestamp).toBe(1000);
+      expect(extractActionPayload(snapshot.payload)).toEqual({
+        id: 'cfg-1',
+        title: 'Daily',
+        skipOverdue: true,
+        lastTaskCreation: 2000,
+      });
+      expect(rejected()).toContain('local-skip');
+    });
+
+    it('keeps whole-entity LWW beside a remote LWW row', async () => {
+      mockStore.select.and.returnValue(
+        of({ id: 'cfg-1', title: 'Daily', skipOverdue: true }),
+      );
+      const row = op({
+        id: 'remote-row',
+        clientId: 'B',
+        timestamp: 500,
+        actionType: '[TASK_REPEAT_CFG] LWW Update' as ActionType,
+        entityType: 'TASK_REPEAT_CFG',
+        entityId: 'cfg-1',
+        vectorClock: { B: 1 },
+        payload: {
+          actionPayload: { id: 'cfg-1', title: 'Renamed', skipOverdue: false },
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+        },
+      });
+      await resolve(
+        'TASK_REPEAT_CFG',
+        [cfgOp('local-skip', 'A', 1000, { skipOverdue: true })],
+        [row],
+      );
+
+      // The local side won as a whole: the row is rejected, not applied.
+      expect(appliedOpIds()).not.toContain('remote-row');
+      expect(rejected()).toContain('remote-row');
+    });
+
+    // Scope: only MERGED_SNAPSHOT_TYPES. Other fallback-less adapter types
+    // keep whole-entity LWW until a reported loss admits them.
+    for (const entityType of ['METRIC', 'ISSUE_PROVIDER', 'SECTION', 'NOTE'] as const) {
+      it(`keeps whole-entity LWW for ${entityType}`, async () => {
+        mockStore.select.and.returnValue(of({ id: 'cfg-1', title: 'Local' }));
+        await resolve(
+          entityType,
+          [cfgOp('local-edit', 'A', 2000, { title: 'Local' })],
+          [cfgOp('remote-edit', 'B', 1000, { notes: 'Remote' })],
+        );
+
+        expect(appliedOpIds()).not.toContain('remote-edit');
+        expect(rejected()).toContain('remote-edit');
+      });
+    }
   });
 
   it('(a6) aborts resolution when appending the merged op fails', async () => {
@@ -1525,6 +1695,45 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
       });
       expect(patch.timestamp).toBe(2000);
       expect(appliedOpIds()).toEqual(['r', patch.id]);
+    });
+
+    it("keeps the other side's older field when its later rename beats the local one (#12367)", async () => {
+      // A marked the task done (1000), B renamed it (2000), A renamed it again
+      // (3000); B resolves. Detection emits one conflict per remote op, and
+      // alone the done toggle's conflict would keep B's side: its snapshot of
+      // B's undone task would replace A's done toggle on every device.
+      let task: Record<string, unknown> = { id: 'task-1', title: 'B title' };
+      mockStore.select.and.callFake(() => of(task));
+      mockOperationApplier.applyOperations.and.callFake(async () => {
+        task = { id: 'task-1', title: 'A title', isDone: true };
+        return { appliedOps: [] };
+      });
+      const doneOnA = op({
+        id: 'r-done',
+        clientId: 'A',
+        vectorClock: { A: 1 },
+        timestamp: 1000,
+        payload: { task: { id: 'task-1', changes: { isDone: true } } },
+      });
+      const renameOnB = title(
+        { id: 'l', clientId: 'B', vectorClock: { B: 1 }, timestamp: 2000 },
+        'B title',
+      );
+      const renameOnA = title(
+        { id: 'r-title', clientId: 'A', vectorClock: { A: 2 }, timestamp: 3000 },
+        'A title',
+      );
+
+      await service.autoResolveConflictsLWW([
+        conflictOf([renameOnB], [doneOnA]),
+        conflictOf([renameOnB], [renameOnA]),
+      ]);
+
+      // Both of A's ops apply as themselves; B re-sends nothing.
+      expect(appliedOpIds()).toEqual(['r-done', 'r-title']);
+      expect(mergedOpArgs()).toBeUndefined();
+      const rejected = mockOpLogStore.markRejected.calls.allArgs().flat(2);
+      expect(rejected).toEqual(['l']);
     });
 
     it('re-sends each winning local op as its own row at its own time, oldest first, each dominating the one before (#10422)', async () => {

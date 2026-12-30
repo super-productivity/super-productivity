@@ -266,6 +266,12 @@ operations quarantined with `reducerRejectedAt`.
 
 Local actions buffered during a remote-apply window stay ordered until each operation is durable. Transient persistence failures keep the failed suffix queued and block the current sync so a later sync can retry. A deterministically invalid buffered action also remains queued, but requires reload: its reducer already changed live state, so discarding it would let live state diverge from the durable operation log.
 
+### Large Catch-up Without Rows
+
+The three row writes per remote op dominate a long catch-up (measured 2026-11: 69k ops took 224 s; without rows 32 s). An ordinary download of 5000+ ops (`RowlessCatchUpService`) therefore replays the batch without per-op rows and saves one state cache instead. That save merges the batch's clocks and adds its op ids to the `catch_up_ledger` META entry in the **same transaction**: without rows, startup recovery has nothing to replay, so the clock must never get ahead of the saved state. The ledger stands in for the rows: its ids count as applied, so a re-download before the cursor is saved skips them, and as synced (`hasSyncedOps`). Earlier ids stay, because a failed cursor save re-downloads an earlier batch along with a later one. Only an op-store wipe deletes the ledger, with the rows; it holds an estimated 3 MB per 69k ops. Adopting a file snapshot writes an empty ledger if there is none: it deletes earlier full-state ops (#12862) and can come without ops, so no synced row may be left.
+
+Only full-state ops keep a row. A reducer-rejected op stays out of the saved state and in the ledger, as its quarantined row would. If the cache cannot be saved, the rows are written after the fact in the order of an ordinary remote apply: as `pending`, then the clock merge, then `applied` after a clean apply (otherwise they stay `pending` for startup recovery). The USE_REMOTE rebuild never takes this path; its crash recovery relies on rows. Accepted trade-off: without retained rows, a late remote op concurrent with a caught-up op is applied by arrival order on this device, the #9073 residual of compacted rows; a device that still holds the row resolves the conflict and its dominating update heals this one.
+
 ## A.2 Write Path
 
 ```
@@ -775,6 +781,12 @@ records only the durable format boundary and its owners.
 | **v2 monolith (default)**                   | `sync-data.json` plus recovery backup                                                                 | Downloads the changed monolith, merges its retained ops, rebuilds current state plus both archive partitions, and conditionally rewrites the complete monolith.             |
 | **v3 split files (opt-in “Surgical sync”)** | `sync-ops.json`, referenced snapshot generation, compatibility state/backup files, and a v2 tombstone | Conditionally rewrites the bounded ops commit point. A full state/archive snapshot is written only for initial bootstrap, compaction, migration, force-upload, or recovery. |
 
+Only `sync-ops.json` knows the random name of the v3 snapshot generation, and
+providers cannot list files. Code that replaces `sync-ops.json` must therefore read
+that name first and remove the old generation after the new file is committed.
+Otherwise a copy stays on the remote for good, readable without the password if
+encryption was turned on in between (#12729).
+
 Both formats carry a vector clock, schema version, synthetic `syncVersion`, and
 a bounded `recentOps` buffer. That common adapter and envelope do not themselves
 provide physical compare-and-swap. The provider interface calls its
@@ -841,6 +853,9 @@ IDs deduplicate ops still in the local log, while vector clocks carry causality.
    committed revision (#10239). The next cycle downloads/applies that baseline
    before retrying; rejection does not acknowledge local ops, write the file, or
    advance the cursor. Warm-cache uploads retain the conditional PUT check.
+   An empty revision (OneDrive reports `''` without an ETag) never counts as a
+   match. Whether OneDrive's content-response ETag equals its metadata `eTag`
+   for one file version is unverified; a mismatch would repeatedly defer upload.
    V2 and v3 ops uploads only extend a file this client applied, with or without
    retained ops: an unapplied migration probe or a cold read without a matching
    committed revision defers before dedup acknowledgements or compaction
@@ -881,6 +896,19 @@ IDs deduplicate ops still in the local log, while vector clocks carry causality.
 3. **Gap:** a version reset, snapshot replacement, or trimmed operation needed by
    this client signals a gap. The caller retries from seq 0 and installs the
    causal baseline instead of pretending the remaining buffer is complete.
+   One upload is one batch under one `syncVersion`, so trimming cuts only at a
+   batch boundary: a partial oldest batch at `sinceSeq + 1` would look
+   contiguous to a client whose cursor sits just before it, and that client
+   would never receive the batch's head (#10973). Writers since #10973 drop the
+   rest of a batch the cap would cut into (a newest batch larger than the cap
+   stays whole until the next upload drops it) and set the optional
+   envelope field `oldestBatchComplete`. Released writers trimmed per op and
+   omit the field, so a reader treats an uncertified oldest batch at
+   `sinceSeq + 1` as a gap when the buffer may have been trimmed: a v2 buffer
+   at `MAX_RECENT_OPS`, or a v3 batch at or below the compaction snapshot's
+   `syncVersion`. Released readers need no change for fixed writers' files: a
+   dropped batch shows as `oldestOpSyncVersion > sinceSeq + 1`. Buffers trimmed
+   by pre-v18.14 writers (cap 500) are not detected.
    A replacement's tail ops can advance the watermark back past this client's
    and refill the buffer, hiding all three. So the file's vector clock must
    also equal or dominate the last-seen one, which is persisted and also
@@ -908,6 +936,28 @@ IDs deduplicate ops still in the local log, while vector clocks carry causality.
    but older writers can omit it. Masked dominating replacements written by,
    or subsequently rewritten by, those clients remain a mixed-version gap;
    the older version/lineage/trim checks still apply to files without the marker.
+   A gap that is only a trim (the file's `syncVersion` did not go backwards,
+   its base is seen, and its clock equals or dominates the last-seen one) is a
+   catch-up, not a replacement (`snapshotExtendsLastSeen`, #10972). A client
+   that completed a sync with this target (seq cursor above 0) and has no
+   pending full-state op then hydrates the snapshot and keeps its pending ops
+   (after a target switch the adapter can hold a last-seen baseline staged by
+   a download it never applied, so having synced elsewhere is not enough): they move past the baseline with
+   ids and clocks unchanged, replay on top of it, and upload normally.
+   Receivers resolve any crossing on the no-pending LWW path. A pending op the
+   snapshot clock already covers (uploaded before a crash skipped
+   `markSynced`) is settled, not replayed twice. A kept op the snapshot state
+   cannot take (its project was deleted remotely) is reducer-rejected with the
+   discard snack, as receivers drop it. A full-state op that lands during the
+   download (a backup import) still asks. Known residual: once the
+   other client compacted its crossing op (`COMPACTION_RETENTION_MS`, 7
+   days), the receiver finds no local op to compare and applies the kept edit
+   even when it is older, as on the #9073 path. Second residual: a
+   replacement written before v19.2.0 leaves no snapshot base and resets only
+   `syncVersion`, so one whose later uploads climbed back past the expected
+   version reads as a catch-up; if its `SYNC_IMPORT` then filters the kept op
+   on receivers, they diverge where a dialog used to ask. Any other concurrent
+   snapshot still asks Keep local / Keep remote.
 4. **Commit:** the downloaded `rev`, vector clock, and expected synthetic
    watermark remain staged until the caller confirms that baseline and ops were
    durably applied. Cancelling a data-conflict decision does not advance the
@@ -1127,7 +1177,8 @@ twice (the rejected original still replays, or a snapshot already holds it), and
 an LWW snapshot would turn the delta into an absolute write over a third
 device's concurrent time. The applied row is the causal proof, so no seq-0
 re-download is needed. The snapshot path runs instead unless every condition
-below holds:
+below holds. That snapshot leaves out the time if no op it replaces wrote any
+(`preserveTaskSnapshotTime`), as it would replace what other devices tracked:
 
 - **Every moved op was rejected by this upload**, which stored none of them on
   the server. Any other pending op may be one that another tab uploaded and has
@@ -1149,7 +1200,10 @@ below holds:
   `dueWithTime`** (`touchesCrossEntityTaskFields`). Ops of other entity types
   write those fields in their reducers without declaring the task (deleting a
   tag rewrites every task's `tagIds`), so no check here sees them. A moved tag
-  assignment would land after a tag deletion and revive the deleted tag.
+  assignment would land after a tag deletion and revive the deleted tag. An op
+  that plans the task or clears its plan (`isTimelessPlanOp`, #12050) is the
+  exception: it moves if no planner or full-state op follows it in this log and
+  every later op of the task commutes with it.
 
 A raised counter of an op the state cache covers is written into the cache clock
 too, because boot rebuilds the durable clock from that clock plus the op tail.
@@ -1235,7 +1289,7 @@ The `lwwUpdateMetaReducer` handles LWW Update actions (created when the local si
 | **Singleton**   | GLOBAL_CONFIG, TIME_TRACKING, MENU_TREE, WORK_CONTEXT | Entire feature state replaced with the winning data                             |
 | **Unsupported** | Map, array, virtual patterns                          | Logged as warning; not supported for LWW                                        |
 
-For **adapter entities**, the meta-reducer also syncs relationships (e.g., `project.taskIds` when `projectId` changes, `tag.taskIds` when `tagIds` changes, `TODAY_TAG.taskIds` when `dueDay` changes, `parent.subTaskIds` when `parentId` changes).
+For **adapter entities**, the meta-reducer also syncs relationships (e.g., `project.taskIds` when `projectId` changes, `tag.taskIds` when `tagIds` changes, `TODAY_TAG.taskIds` when `dueDay` changes, `parent.subTaskIds` when `parentId` changes) and updates a parent's time and estimate totals when a subtask row writes their inputs (#12609).
 
 **Key file:** `src/app/root-store/meta/task-shared-meta-reducers/lww-update.meta-reducer.ts`
 
@@ -1328,8 +1382,8 @@ which the repair was based. The authoritative payload and summary types live in
 ### REPAIR Operation Behavior
 
 - **During startup**: A terminal REPAIR can use the safe full-state direct-load shortcut when no row in the replay range has pending reducer work. Otherwise the range is migrated and replayed normally.
-- **During sync**: REPAIR is narrower than an explicit import. Operations concurrent with it are replayed on top of the repaired snapshot (including a concurrent prefix that must move after the full-state boundary). On SuperSync, REPAIR never requests a clean slate; the server locks the user's sequence row and accepts the snapshot only when `repairBaseServerSeq` still equals the current server sequence. A stale repair is retired locally before the concurrent server suffix is downloaded.
-- **Upload ordering**: If a full-state upload fails, later regular operations stay pending. Permanent snapshot failures are classified by the central rejection handler after any remote work has been applied. A rejected local explicit import/restore remains a durable upload barrier across later sync cycles; incremental operations resume only after a newer full-state snapshot succeeds. Rejected remote imports are conflict-resolution history, and stale automatic REPAIR is excluded so its concurrent suffix can download and trigger a fresh repair if still necessary.
+- **During sync**: REPAIR is narrower than an explicit import. Operations concurrent with it are replayed on top of the repaired snapshot (including a concurrent prefix that must move after the full-state boundary). On SuperSync, REPAIR never requests a clean slate; the server locks the user's sequence row and accepts the snapshot only when `repairBaseServerSeq` still equals the current server sequence. A stale repair is retired locally before the concurrent server suffix is downloaded. On file-based providers, a REPAIR is written only conditionally on the remote rev this client last downloaded and applied (#9023), and only when its `repairBaseServerSeq` is still the server seq committed after that download (#11483): a REPAIR that stayed pending across a later download predates that download's ops. Either mismatch answers `REPAIR_STALE`, and the same rebase path rebuilds it from the current state.
+- **Upload ordering**: If a full-state upload fails, later regular operations stay pending. Permanent snapshot failures are classified by the central rejection handler after any remote work has been applied. A rejected local explicit import/restore remains a durable upload barrier across later sync cycles; incremental operations resume only after a newer full-state snapshot succeeds. Because older versions marked snapshots rejected after unrelated upload errors, the client replaces the rejected op with a REPAIR of its current state: on file-based providers whenever it blocks (#11352), on SuperSync once per device and only when the server confirms causal REPAIR support (#11671). A rejection of that replacement blocks as before. Rejected remote imports are conflict-resolution history, and stale automatic REPAIR is excluded so its concurrent suffix can download and trigger a fresh repair if still necessary.
 - **User notification**: automatic/in-lock repair is non-blocking; explicitly
   interactive repair may use the acknowledgement dialog.
 - **Retained evidence**: the repair row remains inspectable only while normal
@@ -1424,6 +1478,34 @@ migration source: the first read on a not-yet-migrated device copies the id
 forward (`ClientIdService`). The clientId is non-regenerable (it keys the vector
 clock), so a transient IndexedDB read failure propagates rather than minting a
 fresh id.
+
+### Full-State Replacement Transactions
+
+Five store methods replace durable state, each with its own policy:
+`commitFileSnapshotBaseline` (exact `lastAppliedOpSeq` tail check),
+`runRemoteStateReplacement` (raw-rebuild marker that resumes after a crash),
+`runDestructiveStateReplacement` (backup restore and clean slate; rotates
+`client_id`), `replaceRejectedRepair` (stale-repair rebase) and the
+genesis/recovery anchors for legacy data. They share only the adapter
+transaction wrapper and are deliberately not merged: a common helper would need
+a policy switch per invariant. Re-audit before proposing one.
+
+- **Acknowledgement must not lead durable work.** A provider cursor may lag
+  durable state (redelivery is deduplicated by retained op ids, and after
+  pruning by cursor plus author-clock coverage) but never run ahead of it.
+- **Multi-commit flows are not one transaction.** Raw rebuild keeps
+  `rawRebuildIncomplete` until the replay finishes, so a crash forces another
+  raw download; the original safety backup is reused, not overwritten.
+- **Locks do not extend the IDB transaction.** The operation-log lock
+  serializes writers; NgRx state, localStorage cursors and other databases are
+  outside it.
+- **Archive retry is at least once**; assert final state and additive totals,
+  not call or row counts.
+- **Originating repair persists both archive partitions with the `REPAIR` row**
+  (inside the mixed-source append). Empty incoming partitions never clear a
+  nonempty archive, matching released receivers. The `state_cache` write is
+  optional: if it fails, the live repair still completes and restart recovers
+  from the retained `REPAIR` tail.
 
 ### Compaction During Active Sync
 
@@ -1539,7 +1621,7 @@ being reduced to whole-entry LWW.
 
 ## E.7 Archive Payload Boundary
 
-[`TaskService.moveToArchive()`](../../src/app/features/tasks/task.service.ts)
+[`TaskArchiveOrchestratorService.moveToArchive()`](../../src/app/features/tasks/task-archive-orchestrator.service.ts)
 persists the selected parent-task batch, then dispatches one
 `moveToArchive({ tasks })` action. Capture records that persistent action as one
 operation carrying the selected batch's full task payload. The receiver needs

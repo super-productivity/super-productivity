@@ -77,6 +77,13 @@ const isAllDayEvent = (vevent: ICalVEvent): boolean => {
   }
 };
 
+// RFC 5545 enumerated values such as STATUS are case-insensitive; ical.js keeps their case.
+const isCancelledStatus = (status: unknown): boolean => {
+  if (typeof status === 'string') return status.toUpperCase() === 'CANCELLED';
+  const fn = (status as { toUpperCase?: () => string })?.toUpperCase;
+  return typeof fn === 'function' && fn.call(status) === 'CANCELLED';
+};
+
 /**
  * Exception event data for RECURRENCE-ID handling
  */
@@ -105,11 +112,6 @@ const buildExceptionMap = (vevents: ICalVEvent[]): ExceptionMap => {
         const uid = ve.getFirstPropertyValue('uid');
         if (!uid) continue;
 
-        const status = ve.getFirstPropertyValue('status');
-        const isCancelled =
-          (status as { toUpperCase?: () => string })?.toUpperCase?.() === 'CANCELLED' ||
-          (typeof status === 'string' && status.toUpperCase() === 'CANCELLED');
-
         const uidStr = String(uid);
         if (!exceptionMap.has(uidStr)) {
           exceptionMap.set(uidStr, []);
@@ -118,7 +120,7 @@ const buildExceptionMap = (vevents: ICalVEvent[]): ExceptionMap => {
         exceptionMap.get(uidStr)!.push({
           vevent: ve,
           recurrenceId,
-          isCancelled,
+          isCancelled: isCancelledStatus(ve.getFirstPropertyValue('status')),
         });
       }
     } catch (error) {
@@ -216,6 +218,13 @@ export const getRelevantEventsForCalendarIntegrationFromIcal = async (
 
       // Skip exception events here - they'll be processed separately
       if (recurrenceId !== null) {
+        return;
+      }
+
+      if (isCancelledStatus(ve.getFirstPropertyValue('status'))) {
+        // A cancelled master must not resurrect its detached overrides either.
+        const uid = ve.getFirstPropertyValue('uid');
+        if (uid) processedRecurringUids.add(String(uid));
         return;
       }
 
@@ -414,6 +423,10 @@ const getForRecurring = (
     const exDateTimestamps = getExDateTimestamps(vevent);
     exDateTimestamps.forEach((ts) => exceptionTimestamps.add(ts));
 
+    // Ids the skipped occurrences would have had, so an override still matches
+    // a task created from the occurrence before it was edited (#12384)
+    const replacedOccurrenceIds = new Map<number, string>();
+
     const evs: CalendarIntegrationEvent[] = [];
     for (
       let next = iter.next() as { toJSDate: () => Date } | null;
@@ -421,9 +434,11 @@ const getForRecurring = (
       next = iter.next() as { toJSDate: () => Date } | null
     ) {
       const nextTimestamp = next.toJSDate().getTime();
+      const occurrenceId = baseId + '_' + next;
 
       // Skip this occurrence if there's an exception for it
       if (exceptionTimestamps.has(nextTimestamp)) {
+        replacedOccurrenceIds.set(nextTimestamp, occurrenceId);
         continue;
       }
 
@@ -432,7 +447,7 @@ const getForRecurring = (
           title,
           start: nextTimestamp,
           duration,
-          id: baseId + '_' + next,
+          id: occurrenceId,
           calProviderId,
           issueProviderKey: 'ICAL',
           description: (description as string) || undefined,
@@ -457,7 +472,10 @@ const getForRecurring = (
         exceptionStart >= startTimestamp &&
         exceptionStart < endTimeStamp
       ) {
-        const legacyIds = baseId ? [String(baseId)] : undefined;
+        const replacedId = replacedOccurrenceIds.get(exception.recurrenceId);
+        const legacyIds = baseId
+          ? [String(baseId), ...(replacedId ? [replacedId] : [])]
+          : undefined;
         const overrideId =
           baseId !== undefined
             ? `${baseId}_${exception.recurrenceId}`
@@ -570,6 +588,11 @@ const getAllPossibleEventsAfterStartFromIcal = (
 
   const allPossibleFutureEvents = vevents.filter((ve: ICalVEvent) => {
     try {
+      // An override can move an in-window occurrence before the query window.
+      // Keep it for exclusion even when its replacement DTSTART is out of range.
+      if (safeGetDateTimestamp(ve, 'recurrence-id') !== null) {
+        return true;
+      }
       const dtstart = ve.getFirstPropertyValue('dtstart');
       // Skip events without valid dtstart
       if (
@@ -587,6 +610,11 @@ const getAllPossibleEventsAfterStartFromIcal = (
       // Check if it's a recurring event that might have future occurrences
       const rrule = ve.getFirstPropertyValue('rrule');
       if (rrule) {
+        // Keep cancelled masters so their detached overrides remain suppressed
+        // even when the series ended before the query window.
+        if (isCancelledStatus(ve.getFirstPropertyValue('status'))) {
+          return true;
+        }
         const until = (rrule as { until?: unknown }).until;
         if (!until) {
           // No end date means infinite recurrence

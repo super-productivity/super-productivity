@@ -25,9 +25,11 @@ import {
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { DateService } from '../../core/date/date.service';
+import { getDbDateStr } from '../../util/get-db-date-str';
+import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -38,11 +40,15 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { TASK_REMINDER_OPTIONS } from '../../features/planner/dialog-schedule-task/task-reminder-options.const';
 import { TimeStepDirective } from '../time-step/time-step.directive';
+import { TimeHourTypeaheadDirective } from '../time-hour-typeahead/time-hour-typeahead.directive';
+import { MatTimepicker, MatTimepickerInput } from '@angular/material/timepicker';
+import { TimepickerClockStrDirective } from '../timepicker-clock-str/timepicker-clock-str.directive';
+import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { expandFadeAnimation } from '../animations/expand.ani';
 import { fadeAnimation } from '../animations/fade.ani';
-import { getClockStringFromHours } from '../../util/get-clock-string-from-hours';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 const DEFAULT_TIME = '09:00';
 
@@ -75,9 +81,12 @@ const QUICK_ACCESS_ITEMS = [
     MatInput,
     MatSelect,
     MatOption,
-    TranslateModule,
     TranslatePipe,
     TimeStepDirective,
+    TimeHourTypeaheadDirective,
+    MatTimepicker,
+    MatTimepickerInput,
+    TimepickerClockStrDirective,
   ],
   templateUrl: './datetime-picker.component.html',
   styleUrl: './datetime-picker.component.scss',
@@ -91,6 +100,7 @@ export class DateTimePickerComponent implements AfterViewInit {
   private _el = inject(ElementRef);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
   private readonly _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  readonly useNativeTimeInput = inject(DateTimeFormatService).useNativeTimeInput;
 
   // Inputs
   selectedDate = input<Date | null>(null);
@@ -101,6 +111,16 @@ export class DateTimePickerComponent implements AfterViewInit {
   timeLabel = input<string>('Time');
   reminderLabel = input<string>(T.F.TASK.D_SCHEDULE_TASK.REMIND_AT);
   showQuickAccess = input<boolean>(true);
+  /**
+   * The host combines the picked date and time as a logical day (#12012), so a
+   * defaulted date must be the logical day the defaulted time belongs to.
+   */
+  isLogicalDay = input<boolean>(false);
+  /**
+   * Start the calendar on today when the initial date is overdue, so that Enter
+   * reschedules the task instead of saving the old day again (#12434).
+   */
+  isOpenOnTodayIfPast = input<boolean>(false);
 
   // Outputs
   dateSelected = output<Date>();
@@ -118,6 +138,7 @@ export class DateTimePickerComponent implements AfterViewInit {
   @HostBinding('class.sp-initial-focus') isInitialFocus = true;
 
   readonly calendar = viewChild(MatCalendar);
+  private readonly _timepicker = viewChild(MatTimepicker);
 
   readonly isConfigReady = computed(
     () => this._globalConfigService.localization() !== undefined,
@@ -139,6 +160,7 @@ export class DateTimePickerComponent implements AfterViewInit {
     }
   });
 
+  private _isDayPicked = false;
   private _lastSyncedDate: number | null = null;
   private _syncActiveDateEffect = effect(() => {
     const date = this.selectedDate();
@@ -155,15 +177,29 @@ export class DateTimePickerComponent implements AfterViewInit {
         if (dateMs === this._lastSyncedDate) {
           return;
         }
+        const isInitialDate = this._lastSyncedDate === null && !this._isDayPicked;
         this._lastSyncedDate = dateMs;
 
-        const newActiveDate = new Date(date || new Date());
+        const todayStr = this._dateService.todayStr();
+        const isStartOnToday =
+          isInitialDate &&
+          this.isOpenOnTodayIfPast() &&
+          !!date &&
+          getDbDateStr(date) < todayStr;
+        const newActiveDate = isStartOnToday
+          ? dateStrToUtcDate(todayStr)
+          : new Date(date || new Date());
         if (cal.activeDate.getTime() !== newActiveDate.getTime()) {
           cal.activeDate = newActiveDate;
         }
       }
     }
   });
+
+  onDaySelected(date: Date): void {
+    this._isDayPicked = true;
+    this.dateSelected.emit(date);
+  }
 
   private _timeCheckVal: string | null = null;
 
@@ -206,23 +242,29 @@ export class DateTimePickerComponent implements AfterViewInit {
     if (!this.selectedTime() && this.isInitValOnTimeFocus) {
       this.isInitValOnTimeFocus = false;
 
-      let targetTime: string;
-      let targetDate: Date | null = null;
-
+      const now = new Date();
+      const inAnHour = new Date(now);
+      inAnHour.setHours(inAnHour.getHours() + 1, 0, 0, 0);
       const selDate = this.selectedDate();
-      if (selDate) {
-        if (this._dateService.isToday(selDate)) {
-          targetTime = getClockStringFromHours((new Date().getHours() + 1) % 24);
-        } else {
-          targetTime = DEFAULT_TIME;
-        }
-      } else {
-        // get current time +1h
-        targetTime = getClockStringFromHours((new Date().getHours() + 1) % 24);
-        targetDate = new Date();
-      }
+      // A picked cell already names a logical day. Shifting its local midnight
+      // by the day-start offset would count it as the previous day.
+      const targetTime =
+        selDate && getDbDateStr(selDate) !== this._dateService.todayStr()
+          ? DEFAULT_TIME
+          : inAnHour.toTimeString().slice(0, 5);
 
-      if (targetDate) {
+      if (!selDate) {
+        let targetDate = now;
+        if (this.isLogicalDay()) {
+          targetDate = inAnHour;
+          // Invert the host's calendar-day shift using the local clock, including
+          // half-hour DST transitions where the next full hour becomes 02:30.
+          const hourMinutes = inAnHour.getHours() * 60;
+          const clockMinutes = hourMinutes + inAnHour.getMinutes();
+          if (clockMinutes * 60_000 < this._dateService.getStartOfNextDayDiffMs()) {
+            targetDate.setDate(targetDate.getDate() - 1);
+          }
+        }
         // mark as synced so the defaulted date doesn't pull the calendar back
         // from the month the user is browsing (#10528)
         this._lastSyncedDate = targetDate.getTime();
@@ -268,7 +310,11 @@ export class DateTimePickerComponent implements AfterViewInit {
   }
 
   onTimeKeyDown(ev: KeyboardEvent): void {
+    if (isImeKeyEvent(ev)) return;
     if (ev.key === 'Enter') {
+      // Enter in the open list picks an option; the overlay applies it after
+      // this handler, so submitting here would save the previous time.
+      if (this._timepicker()?.isOpen()) return;
       this.isShowEnterMsg = true;
       if (this._timeCheckVal === this.selectedTime()) {
         this.enterSubmit.emit();

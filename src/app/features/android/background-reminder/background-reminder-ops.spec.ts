@@ -22,7 +22,7 @@ import fixtureJson from '../../../../../android/app/src/test/resources/backgroun
  * parser when it does.
  */
 
-// Year 2100: always in the future for the Kotlin parser's `remindAt > now`
+// Year 2100: always in the future, so the Android worker arms these (it skips past times)
 type Fixture = { name: string; op: unknown };
 const fixtures = fixtureJson as unknown as Fixture[];
 
@@ -94,7 +94,6 @@ const buildOps = (): Record<string, WireOp> => {
     entityId: timedTask.id,
     localOps: [syncTime('local', 'A')],
     remoteOps: [syncTime('remote', 'B')],
-    suggestedResolution: 'manual',
   };
   const [timePreserving] = preserveTaskSnapshotTimes(
     [
@@ -178,6 +177,13 @@ const buildOps = (): Record<string, WireOp> => {
     // Time-preserving conflict winner: a patch whose clearedFields lists the
     // absent deadlineRemindAt while it still sets remindAt
     lwwTimePreservingPatch: fromOp(timePreserving.localWinOp!),
+    // Clear one reminder kind only: the task's other alarms must stay (#10618)
+    dismissReminderOnly: fromAction(
+      TaskSharedActions.dismissReminderOnly({ id: 'task-dismiss' }),
+    ),
+    clearDeadlineReminder: fromAction(
+      TaskSharedActions.clearDeadlineReminder({ taskId: 'task-clear-deadline' }),
+    ),
   };
 };
 

@@ -13,6 +13,7 @@ export enum LanguageCode {
   fa = 'fa',
   fi = 'fi',
   fr = 'fr',
+  he = 'he',
   hr = 'hr',
   id = 'id',
   it = 'it',
@@ -44,22 +45,11 @@ export const SUPPORTED_LANGUAGE_CODES: ReadonlySet<string> = new Set<string>(
   Object.values(LanguageCode),
 );
 
-/**
- * We're assuming that the other language speakers are likely to speak English
- * and as English offers most likely the best experience, we use it as default
- */
-export const AUTO_SWITCH_LNGS: LanguageCode[] = [
-  LanguageCode.zh,
-  LanguageCode.zh_tw,
+export const RTL_LANGUAGES: LanguageCode[] = [
   LanguageCode.ar,
   LanguageCode.fa,
-  LanguageCode.ja,
-  LanguageCode.ko,
-  LanguageCode.ru,
-  LanguageCode.tr,
+  LanguageCode.he,
 ];
-
-export const RTL_LANGUAGES: LanguageCode[] = [LanguageCode.ar, LanguageCode.fa];
 
 /**
  * This is a specification used to date-time localization
@@ -122,6 +112,7 @@ export const LocaleImportFns: Record<
   fa: () => import('@angular/common/locales/fa'),
   fi: () => import('@angular/common/locales/fi'),
   fr: () => import('@angular/common/locales/fr'),
+  he: () => import('@angular/common/locales/he'),
   id: () => import('@angular/common/locales/id'),
   it: () => import('@angular/common/locales/it'),
   pl_pl: () => import('@angular/common/locales/pl'),

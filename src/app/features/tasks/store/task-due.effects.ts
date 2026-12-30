@@ -11,18 +11,18 @@ import {
 } from 'rxjs/operators';
 import { combineLatest, EMPTY, of } from 'rxjs';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { markAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Action, Store } from '@ngrx/store';
 import {
   selectAllTasks,
   selectOverdueTasksOnToday,
   selectTasksDueForDay,
-  selectTasksWithDueTimeForRange,
+  selectTasksWithDueTimeForDay,
 } from './task.selectors';
 import { SyncWrapperService } from '../../../imex/sync/sync-wrapper.service';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { AddTasksForTomorrowService } from '../../add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
-import { getDateRangeForDay } from '../../../util/get-date-range-for-day';
 import {
   selectStartOfNextDayDiffMs,
   selectTodayStr,
@@ -180,15 +180,9 @@ export class TaskDueEffects {
             this._store$.select(selectStartOfNextDayDiffMs),
           ),
           switchMap(([, todayStr, startOfNextDayDiffMs]) => {
-            // TODO(startOfNextDay): migrate to dateService.getLogicalTodayDate() once
-            // the spec (task-due.effects.spec.ts) is un-xdescribe'd. Deferred from the
-            // logical-clock centralization refactor because this effect is driven by
-            // selectors (replay-sensitive — see CLAUDE.md note #8) and the test suite
-            // can't verify the change.
-            const todayRange = getDateRangeForDay(Date.now() - startOfNextDayDiffMs);
             return combineLatest([
               this._store$.select(selectTasksDueForDay, { day: todayStr }),
-              this._store$.select(selectTasksWithDueTimeForRange, todayRange),
+              this._store$.select(selectTasksWithDueTimeForDay, { day: todayStr }),
               this._store$.select(selectAllTasks),
             ]).pipe(
               first(),
@@ -282,12 +276,13 @@ export class TaskDueEffects {
                   const actions: Action[] = [];
                   if (missingDueTaskIds.length > 0) {
                     actions.push(
-                      TaskSharedActions.planTasksForToday({
-                        taskIds: missingDueTaskIds,
-                        today: todayStr,
-                        startOfNextDayDiffMs,
-                        isSkipRemoveReminder: true,
-                      }),
+                      markAutomaticAction(
+                        TaskSharedActions.planTasksForToday({
+                          taskIds: missingDueTaskIds,
+                          today: todayStr,
+                          startOfNextDayDiffMs,
+                        }),
+                      ),
                     );
                   }
 

@@ -1,4 +1,8 @@
-import { parseMarkdown, parseMarkdownWithErrors } from '../../sync/markdown-parser';
+import {
+  ParsedTask,
+  parseMarkdown,
+  parseMarkdownWithErrors,
+} from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 
 describe('Error Scenarios and Boundary Conditions', () => {
@@ -83,8 +87,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
     });
 
     it('should handle Windows line endings (CRLF)', () => {
-      // Note: Current parser splits on \n only, so CRLF becomes single line with \r characters
-      const markdown = '- [ ] Task 1\n- [x] Task 2\n  - [ ] Subtask';
+      const markdown = '- [ ] Task 1\r\n- [x] Task 2\r\n  - [ ] Subtask';
 
       const tasks = parseMarkdown(markdown);
 
@@ -136,7 +139,9 @@ describe('Error Scenarios and Boundary Conditions', () => {
         { id: 'valid', title: null } as any,
       ];
 
-      const mdTasks = [{ id: 'new', title: 'New Task', completed: false }];
+      const mdTasks = [
+        { id: 'new', title: 'New Task', completed: false },
+      ] as ParsedTask[];
 
       // Should not throw
       expect(() => {
@@ -148,7 +153,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
       const mdTasks = [
         { id: 'task1', title: 'Task 1', parentId: 'task2', completed: false },
         { id: 'task2', title: 'Task 2', parentId: 'task1', completed: false },
-      ];
+      ] as ParsedTask[];
 
       const operations = generateTaskOperations(mdTasks, [], projectId);
 
@@ -162,7 +167,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
         title: `Task ${i}`,
         completed: i % 2 === 0,
         parentId: i > 0 ? `task${i - 1}` : null,
-      }));
+      })) as ParsedTask[];
 
       const start = Date.now();
       const operations = generateTaskOperations(largeMdTasks, [], projectId);
@@ -182,7 +187,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
           completed: false,
         },
         { id: 'normal', title: 'Normal Task', parentId: null, completed: false },
-      ];
+      ] as ParsedTask[];
 
       const operations = generateTaskOperations(mdTasks, [], projectId);
 
@@ -241,7 +246,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
       const mdTasks = [
         { id: 'dup', title: 'Task 1', completed: false },
         { id: 'dup', title: 'Task 2', completed: false }, // Same ID
-      ];
+      ] as ParsedTask[];
 
       const operations = generateTaskOperations(mdTasks, [], projectId);
 
@@ -307,8 +312,8 @@ describe('Error Scenarios and Boundary Conditions', () => {
       // This would require actual async testing with the real modules
       // For now, we ensure the operations handle concurrent calls
 
-      const tasks1 = [{ id: '1', title: 'Task 1', completed: false }];
-      const tasks2 = [{ id: '2', title: 'Task 2', completed: false }];
+      const tasks1 = [{ id: '1', title: 'Task 1', completed: false }] as ParsedTask[];
+      const tasks2 = [{ id: '2', title: 'Task 2', completed: false }] as ParsedTask[];
 
       // Simulate concurrent operations
       const ops1 = generateTaskOperations(tasks1, [], 'project');
@@ -338,7 +343,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
     });
 
     it('should handle tasks with extremely long notes', () => {
-      const longNote = 'Note line\n'.repeat(1000);
+      const longNote = '  Note line\n'.repeat(1000);
       const markdown = `- [ ] Task with huge note\n${longNote}`;
 
       const tasks = parseMarkdown(markdown);
@@ -432,9 +437,9 @@ describe('Error Scenarios and Boundary Conditions', () => {
       // Should create as root task, not crash
       const operations = generateTaskOperations(mdTasks, [], 'test-project');
 
-      const createOp = operations.find(
-        (op) => op.type === 'create' && op.data.title === 'Orphaned Subtask',
-      );
+      const createOp = operations
+        .filter((op) => op.type === 'create')
+        .find((op) => op.data.title === 'Orphaned Subtask');
 
       expect(createOp).toBeDefined();
       expect(createOp?.data.parentId).toBeUndefined();
