@@ -989,8 +989,10 @@ export const MORE_ACTS: Record<string, PairAct> = {
   oRestore: {
     on: ['o'],
     run: async (c) => {
-      const all = (await TestBed.inject(ArchiveDbAdapter).loadArchiveOld())?.task
-        .entities;
+      // In the old part or in the young one: that differs per device.
+      const db = TestBed.inject(ArchiveDbAdapter);
+      const parts = [await db.loadArchiveYoung(), await db.loadArchiveOld()];
+      const all = parts.map((x) => x?.task.entities).find((x) => x?.['o']);
       const task = all?.['o'] as Task | undefined;
       if (!task) return [];
       const subTasks = task.subTaskIds.map((id) => all![id] as Task).filter((t) => !!t);

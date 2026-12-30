@@ -63,6 +63,8 @@ export interface Side {
   typed: string[];
   /** What it deleted and brought back. */
   undone: string[];
+  /** Nobody asked for any of it. */
+  isAutomatic: boolean;
 }
 
 export const world = async (engine: EngineName): Promise<Side> => {
@@ -90,6 +92,7 @@ export const world = async (engine: EngineName): Promise<Side> => {
     touched: [],
     typed: [],
     undone: [],
+    isAutomatic: false,
   };
 };
 
@@ -104,6 +107,7 @@ export const act = async (
   side.touched = [];
   side.typed = [];
   side.undone = [];
+  side.isAutomatic = true;
   let isIdle = true;
   await player.as(device, async () => {
     const root = async (): Promise<PairRoot> =>
@@ -134,6 +138,8 @@ export const act = async (
         for (const action of actions) {
           isIdle = false;
           const meaning = meaningOf(action);
+          side.isAutomatic &&=
+            !!meaning.isAutomatic || action.type === compressArchive.type;
           const named = [...(meaning.writes ?? [])];
           names.push(...named);
           for (const { entity, number } of named) {
@@ -163,6 +169,7 @@ export const act = async (
       track: async (id, ms) => {
         if (id && c.s.tasks.entities[id]) {
           isIdle = false;
+          side.isAutomatic = false;
           await player.act({ k: 'tick', id, ms });
           await player.act({ k: 'flush' });
           if (!isWorld) await capture({ isSilent: true });
@@ -208,6 +215,7 @@ const play = async (
     touched: [string[], string[]];
     typed: [string[], string[]];
     undone: [string[], string[]];
+    automatic: [boolean, boolean];
     ends: Facts[];
     side: Side;
     /** Which of the two could not be done. */
@@ -244,12 +252,14 @@ const play = async (
   const touched: [string[], string[]] = [[], []];
   const typed: [string[], string[]] = [[], []];
   const undone: [string[], string[]] = [[], []];
+  const automatic: [boolean, boolean] = [false, false];
   const first = async (): Promise<[boolean, Facts]> => {
     harness.setTime(dayStart + NOON, 0);
     const isIdle = await act(side, A, 'a', ACTS[pair[0]].run);
     touched[0] = side.touched;
     typed[0] = side.typed;
     undone[0] = side.undone;
+    automatic[0] = side.isAutomatic;
     return [isIdle, (await view(A))[1]];
   };
   const second = async (): Promise<[boolean, Facts]> => {
@@ -258,6 +268,7 @@ const play = async (
     touched[1] = side.touched;
     typed[1] = side.typed;
     undone[1] = side.undone;
+    automatic[1] = side.isAutomatic;
     return [isIdle, (await view(B))[1]];
   };
   const later = isOtherWay ? await second() : undefined;
@@ -308,6 +319,7 @@ const play = async (
     touched,
     typed,
     undone,
+    automatic,
     ends,
     side,
     isIdle: isIdleA || isIdleB,
@@ -414,6 +426,7 @@ export const runPair = (
                   touched: r.touched[0],
                   typed: r.typed[0],
                   undone: r.undone[0],
+                  isAutomatic: r.automatic[0],
                 },
                 {
                   who: 'second',
@@ -423,6 +436,7 @@ export const runPair = (
                   touched: r.touched[1],
                   typed: r.typed[1],
                   undone: r.undone[1],
+                  isAutomatic: r.automatic[1],
                 },
               ],
               one.ends[0],

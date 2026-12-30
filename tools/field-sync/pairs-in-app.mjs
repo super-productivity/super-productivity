@@ -88,7 +88,7 @@ const isNoise = (what, pair) => {
     /Tag TODAY\.created/.test(what) ||
     (/rpt_r2_|Repeat r2\.lastTask/.test(what) && !isAbout(/^r2/)) ||
     (/rpt_r1_|Repeat r1\.lastTask/.test(what) && !isAbout(/^r[^2]|^pDelete/)) ||
-    (/Task rO\b/.test(what) && !isAbout(/^rO|^rC|^pDelete/)) ||
+    (/Task r[OA]\b/.test(what) && !isAbout(/^rO|^rC|^rA|^pDelete/)) ||
     (/Task d\.dueDay/.test(what) && !isAbout(/^d[A-Z]/))
   );
 };
@@ -118,7 +118,8 @@ const together = async (engine, pair, sent, one, other) => {
     const F = await open(engine, 'F');
     devices.push(F);
     await F.connect(account);
-    await F.sync();
+    // The app tidies up when it starts. That has to reach the others as well.
+    for (const d of [F, A, B, F, A, B, F]) await d.sync();
     const ends = [];
     for (const d of devices) ends.push(await see(d));
     const steps = [

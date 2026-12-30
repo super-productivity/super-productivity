@@ -220,7 +220,9 @@ export const factsOf = (snapshot: AppStateSnapshot, today: string): Facts => {
   for (const b of s.boards.boardCfgs) {
     values.set(`Board ${b['id']}`, true);
     fields(`Board ${b['id']}`, b, ['panels']);
-    const panels = b['panels'] as Obj[];
+    // Today's sync can bring a deleted board back without any.
+    if (!b['panels']) odd.push(`no columns: Board ${b['id']}`);
+    const panels = (b['panels'] ?? []) as Obj[];
     lists.set(
       `panels of ${b['id']}`,
       panels.map((p) => p['id'] as string),
@@ -347,6 +349,8 @@ export interface Step {
   typed?: string[];
   /** What it deleted and brought back, by undoing. */
   undone?: string[];
+  /** The app did it, nobody asked: a person's change counts more. */
+  isAutomatic?: boolean;
 }
 
 /** Not a loss, but worth a look. */
@@ -356,6 +360,10 @@ export const SOFT =
 /** Sums, links and places: what an action on something else changes here as well. */
 const CONSEQUENCE =
   /^(itself|@.*|\.(issue\w*|repeatCfgId|projectId|parentId|defaultProjectId|timeEstimate|isExpanded|_hideSubTasksMode|lastTaskCreation\w*))$/;
+
+const ARCHIVE_SAYS_NOT = /\.(dueDay|dueWithTime|remindAt|isDone|doneOn)$/;
+const PLAN = ['.dueDay', '.dueWithTime', '.remindAt'];
+const DEADLINE = ['.deadlineDay', '.deadlineWithTime', '.deadlineRemindAt'];
 
 /** Lists whose members do not follow from a fact about the member. */
 export const OWN_LIST = /^(backlogTaskIds of|tasks of section|cards of) /;
@@ -438,13 +446,18 @@ export const judge = (
   /** What was deleted only because it was in something that was deleted. */
   const wentWith = new Map<string, Set<string>>();
   const deletedItself = new Set<string>();
+  const changedByPerson = new Set<string>();
+  const removedByApp = new Set<string>();
   const movedOut = new Set<string>();
   const addedLater = new Set<string>();
   /** Links that went only because what they lead to was deleted. */
   const cutLinks = new Map<string, { to: string; was: unknown; step: number }>();
   const numbers = new Map<string, { who: string; n: number; typed?: number }[]>();
   for (const [step, { who, name: action, before, after, ...more }] of steps.entries()) {
-    const touched = new Set((more.touched ?? []).filter((x) => isThing(after, x)));
+    // Undoing a deletion says that it is wanted, as a change does.
+    const touched = new Set(
+      [...(more.touched ?? []), ...(more.undone ?? [])].filter((x) => isThing(after, x)),
+    );
     const removed: string[] = [];
     const isGoneNow = (thing: string): boolean =>
       isThing(before, thing) && !isThing(after, thing) && !isOut(thing);
@@ -494,12 +507,14 @@ export const judge = (
       history.set(name, [...(history.get(name) ?? []), { step, to }]);
       if (isThing(after, thing) || !/^\w+ [^.#@ ]+[.#@]/.test(name)) {
         touched.add(thing);
-        wanted.set(
-          name,
-          /@/.test(name)
-            ? Number(wanted.get(name) ?? 0) + Number(to ?? 0) - Number(from ?? 0)
-            : to,
-        );
+        const isPersons = history.get(name)!.some((x) => !steps[x.step].isAutomatic);
+        if (!more.isAutomatic || !isPersons)
+          wanted.set(
+            name,
+            /@/.test(name)
+              ? Number(wanted.get(name) ?? 0) + Number(to ?? 0) - Number(from ?? 0)
+              : to,
+          );
       }
       if (name === thing && to === undefined) removed.push(thing);
     }
@@ -529,10 +544,12 @@ export const judge = (
       if (gone.length) wentWith.set(thing, new Set(gone));
       else deletedItself.add(thing);
       state.set(thing, 'removed');
+      if (more.isAutomatic) removedByApp.add(thing);
       later.delete(thing);
       touched.delete(thing);
     }
-    for (const thing of touched) {
+    for (const thing of more.isAutomatic ? [] : touched) {
+      changedByPerson.add(thing);
       if (state.has(thing)) {
         const names = [...new Set([...before.values.keys(), ...after.values.keys()])]
           .filter((name) => thingOf(name) === thing)
@@ -589,6 +606,8 @@ export const judge = (
     const how = state.get(thing);
     if (isThing(final, thing)) {
       if (how !== 'removed') continue;
+      // The app tidied it away, and somebody had changed it: it stays, and is judged.
+      if (removedByApp.has(thing) && changedByPerson.has(thing)) continue;
       unjudged.add(thing);
       if (!isThing(one, thing) && !isBackWithHome(thing))
         out.push(['deleted, but back', `${thing} (${by.get(thing)})`]);
@@ -633,8 +652,33 @@ export const judge = (
   for (const name of new Set([...wanted.keys(), ...final.values.keys()])) {
     const thing = thingOf(name);
     if (unjudged.has(thing)) continue;
-    const [v, w, v1] = [final.values, wanted, one.values].map((x) => x.get(name));
+    const [v, w0, v1] = [final.values, wanted, one.values].map((x) => x.get(name));
+    // Two devices took away the same time: there can't be less than none.
+    const w = /^Task .*@/.test(name) && Number(w0) < 0 ? undefined : w0;
     const isNumber = /@/.test(name);
+    // The archive shows no plan, and only what is done. Of a parent, the time is a sum.
+    if (final.values.get(thing) === 'archive' && ARCHIVE_SAYS_NOT.test(name)) continue;
+    if (isNumber && thing.startsWith('Task '))
+      if (final.lists.get(`subtasks of ${thing.slice(5)}`)?.length) continue;
+    // The work time of a project or tag that is gone.
+    const [, , context] = /^Work (project|tag) (\S+)/.exec(name) ?? [];
+    if (context && !isThere(context)) continue;
+    // A plan or a deadline is one thing: the latest day or time counts, with its reminder.
+    const unit = /\.due|\.remindAt$/.test(name)
+      ? PLAN
+      : /\.deadline/.test(name)
+        ? DEADLINE
+        : [];
+    const planned = Math.max(
+      -1,
+      ...unit.slice(0, 2).map((f) => history.get(`${thing}${f}`)?.at(-1)?.step ?? -1),
+    );
+    if (planned >= 0) {
+      const facts = name.endsWith('emindAt') ? unit : unit.slice(0, 2);
+      const said = steps[planned].after.values;
+      if (facts.every((f) => same(final.values.get(thing + f), said.get(thing + f))))
+        continue;
+    }
     const log = numbers.get(name) ?? [];
     const lastTyped = log.map((x) => x.typed !== undefined).lastIndexOf(true);
     if (isNumber && lastTyped >= 0 && !same(v, v1)) {
