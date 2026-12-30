@@ -98,6 +98,9 @@ export class ScheduleWeekDragService {
   // panel beside it, and a panel can lie over it.
   private _isScheduleUnderPointer = false;
   private _isPanelUnderPointer = false;
+  // Where the preview was last drawn, to show the "unschedule" label on again
+  // after the pointer crossed a place without a preview.
+  private _lastPreviewStyle: string | null = null;
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
@@ -586,6 +589,7 @@ export class ScheduleWeekDragService {
     this._dragStartBlockTop = null;
     this._isScheduleUnderPointer = false;
     this._isPanelUnderPointer = false;
+    this._lastPreviewStyle = null;
   }
 
   /**
@@ -791,6 +795,9 @@ export class ScheduleWeekDragService {
       const task = this._pluckTaskFromEvent(this._currentDragEvent());
       const label = task?.dueWithTime ? '✖ Unschedule Time' : '✖ Unschedule from Today';
       this._dragPreviewContext.set({ kind: 'unschedule', label });
+      if (!this._dragPreviewStyle()) {
+        this._dragPreviewStyle.set(this._lastPreviewStyle);
+      }
       this._lastCalculatedTimestamp = null;
     }
   }
@@ -834,9 +841,8 @@ export class ScheduleWeekDragService {
     );
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
-    this._dragPreviewStyle.set(
-      `grid-row: ${row} / span ${rowSpan}; grid-column: ${col} / span 1`,
-    );
+    this._lastPreviewStyle = `grid-row: ${row} / span ${rowSpan}; grid-column: ${col} / span 1`;
+    this._dragPreviewStyle.set(this._lastPreviewStyle);
     return timestamp;
   }
 

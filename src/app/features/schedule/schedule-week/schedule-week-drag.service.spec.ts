@@ -693,6 +693,39 @@ describe('ScheduleWeekDragService', () => {
           jasmine.objectContaining({ type: TaskSharedActions.unscheduleTask.type }),
         );
       });
+
+      it('says that it loses its time on the panel, also after the scrollbar', () => {
+        cover = document.body.appendChild(document.createElement('right-panel'));
+        const content = cover.appendChild(document.createElement('div'));
+        content.classList.add('side-inner');
+        const scrollbar = cover.appendChild(document.createElement('div'));
+        let topEl: HTMLElement = col;
+        (document.elementsFromPoint as jasmine.Spy).and.callFake(() => [topEl]);
+        const source = {
+          data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+          element: { nativeElement: block },
+        };
+        const moveOnto = (el: HTMLElement): void => {
+          topEl = el;
+          service.handleDragMoved({
+            source,
+            pointerPosition: { x: 50, y: 130 },
+            distance: { x: 0, y: 9 },
+          } as unknown as CdkDragMove<ScheduleEvent>);
+        };
+        service.handleDragStarted({
+          source,
+          event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+        } as unknown as CdkDragStart<ScheduleEvent>);
+
+        moveOnto(col);
+        moveOnto(scrollbar);
+        expect(service.dragPreviewStyle()).toBeNull();
+
+        moveOnto(content);
+        expect(service.dragPreviewStyle()).not.toBeNull();
+        expect(service.dragPreviewContext()?.kind).toBe('unschedule');
+      });
     });
 
     it('keeps its last time when released past the edge of the window', () => {
