@@ -194,9 +194,11 @@
     @if (isDataLoaded() && hasCounterDropdown()) {
       <div class="header-action-group secondary-action-group mobile-dropdown-wrapper">
         <button
-          (click)="
-            isShowSimpleCounterBtnsDropdown.set(!isShowSimpleCounterBtnsDropdown())
-          "
+          (pointerdown)="resetCounterPress()"
+          (keydown)="resetCounterPress()"
+          (contextmenu)="openHabits($event)"
+          (longPress)="openHabits()"
+          (click)="onCounterTriggerClick()"
           [color]="isAnyCounterRunning() ? 'accent' : ''"
           aria-controls="mobile-simple-counter-menu"
           [attr.aria-expanded]="isShowSimpleCounterBtnsDropdown()"
