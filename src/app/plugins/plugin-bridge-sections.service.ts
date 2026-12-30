@@ -236,10 +236,14 @@ export class PluginBridgeSectionsService {
         (!targetIds.includes(afterTaskId) || !snapshot.taskIds.includes(afterTaskId)))
     )
       throw new Error('Invalid task anchor');
-    const source = snapshot.sections.find((section) => section.taskIds.includes(taskId));
+    // More than one only after two devices sectioned the task at the same time.
+    const sourceIds = snapshot.sections
+      .filter((section) => section.taskIds.includes(taskId))
+      .map((section) => section.id);
+    const otherIds = sourceIds.filter((id) => id !== sectionId);
     const desired = moveItemAfterAnchor(taskId, afterTaskId, targetIds);
     if (
-      (source?.id ?? null) === sectionId &&
+      !otherIds.length &&
       desired.length === targetIds.length &&
       desired.every((value, index) => value === targetIds[index])
     )
@@ -248,24 +252,26 @@ export class PluginBridgeSectionsService {
     const workContextType =
       move.context.type === 'TODAY' ? WorkContextType.TAG : WorkContextType.PROJECT;
     if (target) {
-      this._store.dispatch(
-        actions.addTaskToSection({
-          sectionId: target.id,
-          taskId,
-          afterTaskId,
-          sourceSectionId: source?.id ?? null,
-        }),
-      );
-    } else if (source) {
-      this._store.dispatch(
-        actions.removeTaskFromSection({
-          sectionId: source.id,
-          taskId,
-          workContextId,
-          workContextType,
-          workContextAfterTaskId: afterTaskId,
-        }),
-      );
+      for (const sourceSectionId of otherIds.length ? otherIds : [sourceIds[0] ?? null])
+        this._store.dispatch(
+          actions.addTaskToSection({
+            sectionId: target.id,
+            taskId,
+            afterTaskId,
+            sourceSectionId,
+          }),
+        );
+    } else if (otherIds.length) {
+      for (const id of otherIds)
+        this._store.dispatch(
+          actions.removeTaskFromSection({
+            sectionId: id,
+            taskId,
+            workContextId,
+            workContextType,
+            workContextAfterTaskId: afterTaskId,
+          }),
+        );
     } else {
       // UNDONE selects main-list ordering, without changing completion.
       // DONE would append for a null anchor rather than placing at the start.

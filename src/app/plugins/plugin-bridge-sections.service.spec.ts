@@ -7,6 +7,7 @@ import { DataInitStateService } from '../core/data-init/data-init-state.service'
 import { DateService } from '../core/date/date.service';
 import { RootState } from '../root-store/root-state';
 import { SectionState } from '../features/section/section.model';
+import { addTaskToSection } from '../features/section/store/section.actions';
 import { sectionReducer } from '../features/section/store/section.reducer';
 import { projectReducer } from '../features/project/store/project.reducer';
 import { tagReducer } from '../features/tag/store/tag.reducer';
@@ -166,6 +167,41 @@ describe('PluginBridgeSectionsService with real section and context reducers', (
     const snapshot = await service.getSectionContext(context);
     expect(snapshot.sections[0].taskIds).toEqual([]);
     expect(snapshot.noSectionTaskIds).toEqual(['b', 'c', 'a', 'd']);
+  });
+
+  describe('with a task that two devices put into different sections', () => {
+    const sectionTaskIds = async (): Promise<string[][]> =>
+      (await service.getSectionContext(context)).sections.map((s) => s.taskIds);
+
+    beforeEach(async () => {
+      for (const id of ['first', 'second', 'third']) await add(id);
+      for (const sectionId of ['first', 'second'])
+        store.dispatch(
+          addTaskToSection({
+            sectionId,
+            taskId: 'a',
+            afterTaskId: null,
+            sourceSectionId: null,
+          }),
+        );
+      expect(await sectionTaskIds()).toEqual([['a'], ['a'], []]);
+    });
+
+    for (const [sectionId, expected] of [
+      ['first', [['a'], [], []]],
+      ['second', [[], ['a'], []]],
+      ['third', [[], [], ['a']]],
+      [null, [[], [], []]],
+    ] as [string | null, string[][]][])
+      it(`leaves it only in the requested section: ${sectionId}`, async () => {
+        await service.moveTaskToSection({
+          context,
+          taskId: 'a',
+          sectionId,
+          afterTaskId: null,
+        });
+        expect(await sectionTaskIds()).toEqual(expected);
+      });
   });
 
   it('honors a null anchor for an already unsectioned completed task', async () => {
