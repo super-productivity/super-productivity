@@ -7668,6 +7668,57 @@ describe('OperationLogSyncService', () => {
       );
     });
 
+    // A switch from WebDAV to SuperSync: synced ops exist, but none of them went to
+    // this account, so all data on the device is at stake, not only pending ops.
+    [
+      { mode: 'superSyncOps', seq: 0, isNewToAccount: true },
+      { mode: 'superSyncOps', seq: 7, isNewToAccount: undefined },
+      { mode: 'fileSnapshotOps', seq: 0, isNewToAccount: undefined },
+    ].forEach(({ mode, seq, isNewToAccount }) => {
+      it(`passes isNewToAccount=${isNewToAccount} for a synced client at position ${seq} (${mode}) (#12900)`, async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [createIncomingSyncImport()],
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 42,
+        });
+        opLogStoreSpy.hasSyncedOps.and.resolveTo(true);
+        opLogStoreSpy.getUnsynced.and.resolveTo([
+          {
+            seq: 1,
+            op: {
+              id: 'provider-switch',
+              clientId: 'client-A',
+              actionType: ActionType.GLOBAL_CONFIG_UPDATE_SECTION,
+              opType: OpType.Update,
+              entityType: 'GLOBAL_CONFIG',
+              entityId: 'sync',
+              payload: {},
+              vectorClock: { clientA: 1 },
+              timestamp: Date.now(),
+              schemaVersion: 1,
+            },
+            appliedAt: Date.now(),
+            source: 'local',
+          },
+        ]);
+        syncImportConflictDialogServiceSpy.showConflictDialog.and.resolveTo('CANCEL');
+
+        await service.downloadRemoteOps({
+          supportsOperationSync: true,
+          providerMode: mode,
+          getLastServerSeq: async () => seq,
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        } as unknown as OperationSyncCapable);
+
+        const [data] =
+          syncImportConflictDialogServiceSpy.showConflictDialog.calls.mostRecent().args;
+        expect(data.isNeverSynced).toBe(false);
+        expect(data.isNewToAccount).toBe(isNewToAccount);
+      });
+    });
+
     it('should flush pending writes before checking incoming SYNC_IMPORT conflicts', async () => {
       const incomingSyncImport = createIncomingSyncImport();
       const events: string[] = [];

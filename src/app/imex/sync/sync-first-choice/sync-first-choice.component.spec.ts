@@ -29,6 +29,11 @@ describe('isBigLoss', () => {
   it('still warns before replacing an account that looks small, since its count can miss tasks', () => {
     expect(isBigLoss('USE_LOCAL', 500, 1)).toBe(true);
   });
+
+  it('warns about any task of a device that synced elsewhere', () => {
+    expect(isBigLoss('USE_REMOTE', 1, 3000, true)).toBe(true);
+    expect(isBigLoss('USE_REMOTE', 0, 3000, true)).toBe(false);
+  });
 });
 
 describe('SyncFirstChoiceComponent', () => {
@@ -37,10 +42,12 @@ describe('SyncFirstChoiceComponent', () => {
   const render = async (
     taskCount: number,
     accountTaskCount?: number,
+    hasSyncedElsewhere = false,
   ): Promise<ComponentFixture<SyncFirstChoiceComponent>> => {
     snapshot.getStateSnapshotAsync.and.resolveTo(withTasks(taskCount) as never);
     const fixture = TestBed.createComponent(SyncFirstChoiceComponent);
     fixture.componentRef.setInput('accountTaskCount', accountTaskCount);
+    fixture.componentRef.setInput('hasSyncedElsewhere', hasSyncedElsewhere);
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture;
@@ -84,6 +91,26 @@ describe('SyncFirstChoiceComponent', () => {
 
     submitBtn(fixture).click();
     expect(emitted).toEqual(['USE_REMOTE']);
+  });
+
+  it('recommends nothing to a device that synced elsewhere, and names a small loss (#12900)', async () => {
+    const fixture = await render(4, 3000, true);
+
+    expect(fixture.componentInstance.choice()).toBeNull();
+    expect(submitBtn(fixture).disabled).toBe(true);
+    expect(text(fixture, '.e2e-first-sync-use-account')).not.toContain(
+      T.F.SYNC.D_FIRST_SYNC.RECOMMENDED,
+    );
+
+    pick(fixture, '.e2e-first-sync-use-account');
+
+    expect(fixture.componentInstance.warningKey()).toBe(
+      T.F.SYNC.D_FIRST_SYNC.WARN_REMOVE_SYNCED_TASKS,
+    );
+    expect(text(fixture, '.e2e-first-sync-warning')).not.toBe('');
+    expect(text(fixture, '.e2e-first-sync-submit')).toContain(
+      T.F.SYNC.D_FIRST_SYNC.REMOVE_DEVICE_TASKS,
+    );
   });
 
   it('warns in place before replacing the account', async () => {
