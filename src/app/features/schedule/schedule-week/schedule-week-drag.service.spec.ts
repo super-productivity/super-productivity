@@ -662,6 +662,48 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    it('keeps its last time when released past the edge of the window', () => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+        reset: jasmine.createSpy('reset'),
+      };
+      const move = (y: number): void =>
+        service.handleDragMoved({
+          source,
+          pointerPosition: { x: 50, y },
+          distance: { x: 0, y: y - 121 },
+        } as unknown as CdkDragMove<ScheduleEvent>);
+      const belowWindow = window.innerHeight + 20;
+      (document.elementsFromPoint as jasmine.Spy).and.callFake((_x: number, y: number) =>
+        y < window.innerHeight ? [col] : [],
+      );
+      // rows of 9px, scrolled to show 10:00 at y = 120; the grid goes on below
+      // the window
+      grid.style.height = `${24 * FH * 9}px`;
+      grid.style.top = '-960px';
+
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 121 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      move(175);
+      const shownTime = service.dragPreviewContext();
+      move(belowWindow);
+      service.handleDragReleased({
+        source,
+        event: new MouseEvent('mouseup', { clientX: 50, clientY: belowWindow }),
+      } as unknown as CdkDragRelease<ScheduleEvent>);
+
+      expect(shownTime).toEqual({ kind: 'time', timestamp: DUE + THIRTY_MINUTES_MS });
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE + THIRTY_MINUTES_MS,
+        }),
+      );
+    });
+
     it('snaps its top to a row, not the point it was grabbed at', () => {
       // rows of 9px, so y = 1080 is 10:00
       grid.style.height = `${24 * FH * 9}px`;

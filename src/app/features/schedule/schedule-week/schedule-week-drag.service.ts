@@ -636,8 +636,13 @@ export class ScheduleWeekDragService {
     const topEl = interactiveElements.find(
       (el) => !!weekEl?.contains(el) || !el.closest('.cdk-overlay-container'),
     );
-    this._isScheduleUnderPointer = !!topEl && !!weekEl?.contains(topEl);
-    if (!this._isScheduleUnderPointer) {
+    // Past the window's edge nothing is hit. A release there keeps the last
+    // target and time, so what showed there last still counts.
+    const isInWindow = interactiveElements.length > 0;
+    if (isInWindow) {
+      this._isScheduleUnderPointer = !!topEl && !!weekEl?.contains(topEl);
+    }
+    if (isInWindow && !this._isScheduleUnderPointer) {
       // Whatever lies under the pointer, hidden behind it, is no target.
       this._dragOverTrayDay.set(null);
       this._isGridCovered = false;

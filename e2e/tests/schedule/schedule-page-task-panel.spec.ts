@@ -212,6 +212,48 @@ test.describe('Schedule page: task panel', () => {
     await expect.poll(() => coversDrop(block)).toBe(true);
   });
 
+  test('a block released below the window keeps a time', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await page.goto('/#/schedule');
+    await page.getByRole('button', { name: 'View Day' }).click();
+    const day = page.locator('schedule schedule-week');
+    const grid = day.locator('.grid-container');
+    // The day view replaces the week's grid as it renders.
+    await expect(grid).toBeVisible();
+    const gridBox = (await grid.boundingBox())!;
+    const intoGrid = gridBox.width * 0.3;
+    const x = gridBox.x + intoGrid;
+    const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.click(x, y);
+    const input = day.locator('create-task-placeholder').getByRole('combobox');
+    await input.fill('Dragged out of the window');
+    await input.press('Enter');
+    const block = day
+      .locator('schedule-event:not(.custom-drag-preview)')
+      .filter({ hasText: 'Dragged out of the window' });
+    await expect(block).toBeVisible();
+    const topBefore = (await block.boundingBox())!.y;
+
+    const { height } = page.viewportSize()!;
+    await block.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, height - 60, { steps: 10 });
+    await expect(day.locator('schedule-event.custom-drag-preview')).toBeVisible();
+    await page.mouse.move(x, height + 30, { steps: 5 });
+    await page.mouse.up();
+
+    // Later in the day than before, not among the tasks without a time.
+    await expect(block).toHaveCount(1);
+    await expect
+      .poll(async () => (await block.boundingBox())!.y)
+      .toBeGreaterThan(topBefore + 60);
+    await expect(block).toHaveClass(/ScheduledTask/);
+  });
+
   test('a task opened from the panel leads back to the panel as it was', async ({
     page,
     workViewPage,
