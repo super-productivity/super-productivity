@@ -1,4 +1,5 @@
 <div
+  #row
   (click)="editTaskRepeatCfg()"
   [title]="
     (T.F.PLANNER.EDIT_REPEATED_TASK | translate: { taskName: repeatCfg().title }) +
@@ -29,3 +30,8 @@
     }
   </div>
 </div>
+<repeat-cfg-context-menu
+  [repeatCfg]="repeatCfg()"
+  [triggerEl]="row"
+  [targetDate]="dayDate()"
+></repeat-cfg-context-menu>

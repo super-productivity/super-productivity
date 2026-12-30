@@ -14,7 +14,7 @@ import { DialogGetAndEnterAuthCodeComponent } from './dialog-get-and-enter-auth-
  * OAuth-style provider setup (Dropbox, OneDrive): opens the auth-code dialog,
  * exchanges the code and saves the tokens next to the existing config.
  * SyncWrapperService keeps `configuredAuthForSyncProviderIfNecessary` as the
- * entry point and passes in the re-sync to run afterwards.
+ * entry point and passes in the re-sync to run after a forced re-auth.
  */
 @Injectable({
   providedIn: 'root',
@@ -66,10 +66,15 @@ export class SyncProviderAuthService {
             ...existingConfig,
             ...r,
           });
-          // NOTE: exec sync afterward; promise not awaited
-          setTimeout(() => {
-            onConfigured();
-          }, 1000);
+          // Only a forced re-auth needs its own sync. Otherwise the settings dialog
+          // syncs after saving; syncing earlier would run without a saved provider
+          // while the user is still answering the encryption question.
+          if (force) {
+            // NOTE: exec sync afterward; promise not awaited
+            setTimeout(() => {
+              onConfigured();
+            }, 1000);
+          }
           return { wasConfigured: true };
         } else {
           return { wasConfigured: false };

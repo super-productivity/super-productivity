@@ -67,6 +67,13 @@ export const RAW_REBUILD_INCOMPLETE_META_KEY = 'raw_rebuild_incomplete' as const
  */
 export const RAW_REBUILD_RECOVERY_META_KEY = 'raw_rebuild_recovery' as const;
 
+/**
+ * Meta key listing the ops a large catch-up applied without op rows. Written in
+ * one transaction with the state cache that contains them, so a re-download
+ * before the provider cursor is durable still recognizes them as applied.
+ */
+export const CATCH_UP_LEDGER_META_KEY = 'catch_up_ledger' as const;
+
 /** Versioned marker for the one-time legacy terminal remote failure repair. */
 export const LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_META_KEY =
   'legacy_terminal_remote_failures_migration' as const;

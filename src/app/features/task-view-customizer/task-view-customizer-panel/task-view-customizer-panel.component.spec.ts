@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskViewCustomizerPanelComponent } from './task-view-customizer-panel.component';
 import { TaskViewCustomizerService } from '../task-view-customizer.service';
 import { TagService } from '../../tag/tag.service';
@@ -40,6 +40,7 @@ describe('TaskViewCustomizerPanelComponent', () => {
     selectedGroup: WritableSignal<GroupOption>;
     selectedFilter: WritableSignal<FilterOption>;
     isCustomized: WritableSignal<boolean>;
+    projectFolders: TaskViewCustomizerService['projectFolders'];
     availableGroupOptions: () => GroupOption[];
     setSort: jasmine.Spy;
     setFilter: jasmine.Spy;
@@ -52,13 +53,15 @@ describe('TaskViewCustomizerPanelComponent', () => {
       selectedGroup: signal<GroupOption>(DEFAULT_OPTIONS.group),
       selectedFilter: signal<FilterOption>(DEFAULT_OPTIONS.filter),
       isCustomized: signal(false),
+      projectFolders: signal([{ id: 'client', path: 'Work › Acme', projectIds: ['a'] }]),
       availableGroupOptions: () => OPTIONS.group.list,
       setSort: jasmine.createSpy('setSort'),
       setFilter: jasmine.createSpy('setFilter'),
     };
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot(), NoopAnimationsModule],
+      imports: [HostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskViewCustomizerService, useValue: customizer },
         {
           provide: TagService,
@@ -100,6 +103,25 @@ describe('TaskViewCustomizerPanelComponent', () => {
     customizer.isCustomized.set(true);
     const texts = openMenuTexts();
     expect(texts.some((t) => t.includes(T.F.BOARDS.V.SAVE_AS_VIEW))).toBeTrue();
+  });
+
+  it('selects a project folder by path and stores its id', () => {
+    openMenuTexts();
+    const clickItem = (text: string): void => {
+      const item = Array.from(
+        overlay.querySelectorAll<HTMLElement>('[mat-menu-item]'),
+      ).find((el) => el.textContent?.includes(text));
+      item!.click();
+      fixture.detectChanges();
+    };
+    clickItem(T.F.TASK_VIEW.CUSTOMIZER.FILTER_BY);
+    clickItem(T.F.PROJECT_FOLDER.SELECT.LABEL);
+    clickItem('Work › Acme');
+    expect(customizer.setFilter).toHaveBeenCalledOnceWith({
+      type: FILTER_OPTION_TYPE.folder,
+      label: T.F.PROJECT_FOLDER.SELECT.LABEL,
+      preset: 'client',
+    });
   });
 
   it("writes the list's customizer state", () => {

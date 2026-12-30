@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateService } from '@ngx-translate/core';
 import {
   RejectedOpsHandlerService,
   DownloadCallback,
@@ -79,10 +78,6 @@ describe('RejectedOpsHandlerService', () => {
         {
           provide: OperationLogDownloadService,
           useValue: { hasUnseenRemoteOps: () => false },
-        },
-        {
-          provide: TranslateService,
-          useValue: { instant: (key: string) => `translated:${key}` },
         },
       ],
     });
@@ -431,13 +426,7 @@ describe('RejectedOpsHandlerService', () => {
       expect(opLogStoreSpy.markSynced).not.toHaveBeenCalled();
     });
 
-    it('should show alert for STORAGE_QUOTA_EXCEEDED and not mark as rejected', async () => {
-      // Use existing spy or create new one (alert may be spied in other tests)
-      const alertSpy = jasmine.isSpy(window.alert)
-        ? (window.alert as jasmine.Spy)
-        : spyOn(window, 'alert');
-      alertSpy.calls.reset();
-
+    it('should show the storage-full notice for STORAGE_QUOTA_EXCEEDED and not mark as rejected', async () => {
       const op = createOp({ id: 'op-1' });
       opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
 
@@ -445,8 +434,8 @@ describe('RejectedOpsHandlerService', () => {
         { opId: 'op-1', error: 'quota exceeded', errorCode: 'STORAGE_QUOTA_EXCEEDED' },
       ]);
 
-      expect(alertSpy).toHaveBeenCalledOnceWith(
-        'translated:F.SYNC.A.SERVER_STORAGE_FULL',
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.F.SYNC.S.SERVER_STORAGE_FULL }),
       );
       expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
     });

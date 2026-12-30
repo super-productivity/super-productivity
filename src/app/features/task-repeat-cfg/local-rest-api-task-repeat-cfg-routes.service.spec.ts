@@ -227,6 +227,20 @@ describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
 
       expect(data<TaskRepeatCfg[]>(response).map((c) => c.id)).toEqual(['lastDay']);
     });
+
+    it('reports a series paused until a day as of today (#4865)', async () => {
+      cfgs$.next([
+        createCfg('away', { isPaused: true, resumeOnDay: '2026-10-05' }),
+        createCfg('back', { isPaused: true, resumeOnDay: TODAY }),
+      ]);
+
+      const response = await handle(request('GET', '/task-repeat-cfgs'));
+
+      expect(data<TaskRepeatCfg[]>(response).map((c) => [c.id, c.isPaused])).toEqual([
+        ['away', true],
+        ['back', false],
+      ]);
+    });
   });
 
   describe('GET /task-repeat-cfgs/:id', () => {
@@ -645,7 +659,8 @@ describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
       expect(response.status).toBe(200);
       expect(repeatCfgServiceMock.updateTaskRepeatCfg).toHaveBeenCalledOnceWith(
         'daily',
-        { isPaused: true },
+        // the pause travels with its resume day (one conflict field group)
+        { isPaused: true, resumeOnDay: undefined },
         false,
       );
       expect(data<TaskRepeatCfg>(response).isPaused).toBe(true);
@@ -664,6 +679,7 @@ describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
         'paused',
         {
           isPaused: false,
+          resumeOnDay: undefined,
           lastTaskCreationDay: '2026-10-03',
           lastTaskCreation: new Date(2026, 9, 3, 12).getTime(),
         },

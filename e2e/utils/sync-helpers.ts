@@ -102,8 +102,9 @@ export const createSyncFolder = async (
 ): Promise<void> => {
   const mkcolUrl = `${baseUrl}${folderName}`;
   console.log(`Creating WebDAV folder: ${mkcolUrl}`);
-  const sendMkcol = (): Promise<APIResponse> =>
-    request.fetch(mkcolUrl, {
+  let response: APIResponse;
+  try {
+    response = await request.fetch(mkcolUrl, {
       method: 'MKCOL',
       headers: {
         Authorization:
@@ -113,22 +114,11 @@ export const createSyncFolder = async (
           ).toString('base64'),
       },
     });
-  let response: APIResponse;
-  try {
-    response = await sendMkcol();
-  } catch (firstError) {
-    console.warn(`MKCOL transport error, retrying once: ${String(firstError)}`);
-    // Retry once on a transport error: a pooled keep-alive socket the server
-    // already closed fails with "socket hang up" (scheduled run 46035451588).
-    // Safe to repeat because an existing folder (405) counts as success.
-    try {
-      response = await sendMkcol();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      throw new Error(
-        `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
-      );
-    }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
+    );
   }
   if (!response.ok() && response.status() !== 405) {
     throw new Error(
@@ -400,6 +390,31 @@ export const passSyncSignInDialog = async (page: Page): Promise<void> => {
     await signIn.locator('.e2e-other-sync-options').click();
   }
   await settings.waitFor({ state: 'visible', timeout: 10000 });
+};
+
+/**
+ * Fills both fields of the open change-password dialog and returns its enabled
+ * confirm button.
+ *
+ * The dialog moves focus to its first field when it finishes opening, so a
+ * concurrent fill() of the second field can type into the first one. fill() can
+ * also resolve before ngModel commits the value. Both leave the confirm button
+ * disabled, so refill both fields until it is enabled.
+ */
+export const fillChangePasswordDialog = async (
+  dialog: Locator,
+  password: string,
+): Promise<Locator> => {
+  const confirmBtn = dialog.locator('button[mat-flat-button][color="warn"]');
+  await expect(async () => {
+    for (const name of ['newPassword', 'confirmPassword']) {
+      const input = dialog.locator(`input[name="${name}"]`);
+      await input.fill(password);
+      await input.blur(); // Trigger ngModel update
+    }
+    await expect(confirmBtn).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  return confirmBtn;
 };
 
 /**

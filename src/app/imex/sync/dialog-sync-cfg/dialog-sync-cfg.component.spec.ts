@@ -8,7 +8,7 @@ import {
 import { FormControl, FormGroup } from '@angular/forms';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyModule } from '@ngx-formly/core';
 import { of } from 'rxjs';
 import { DialogSyncCfgComponent } from './dialog-sync-cfg.component';
@@ -89,12 +89,9 @@ describe('DialogSyncCfgComponent', () => {
     } as any);
 
     TestBed.configureTestingModule({
-      imports: [
-        DialogSyncCfgComponent,
-        TranslateModule.forRoot(),
-        FormlyModule.forRoot(),
-      ],
+      imports: [DialogSyncCfgComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncConfigService, useValue: mockSyncConfigService },
@@ -995,16 +992,22 @@ describe('DialogSyncCfgComponent', () => {
       accessToken: 'at',
       refreshToken: 'rt',
       tokenExpiresAt: 1,
+      accountId: 'acc',
     };
     let setComplete: jasmine.Spy;
 
-    const arrangeOneDrive = (formOneDriveCfg: Record<string, unknown>): void => {
+    const arrangeOneDrive = (
+      formOneDriveCfg: Record<string, unknown>,
+      existingCfg: typeof storedCfg | null = storedCfg,
+    ): void => {
       setComplete = jasmine.createSpy('setComplete').and.resolveTo(undefined);
       mockProviderManager.getProviderById.and.resolveTo({
         id: SyncProviderId.OneDrive,
         isReady: jasmine.createSpy('isReady').and.resolveTo(true),
         privateCfg: {
-          load: jasmine.createSpy('load').and.resolveTo({ ...storedCfg }),
+          load: jasmine
+            .createSpy('load')
+            .and.resolveTo(existingCfg && { ...existingCfg }),
           setComplete,
         },
       } as any);
@@ -1040,8 +1043,40 @@ describe('DialogSyncCfgComponent', () => {
 
       await component.save();
 
-      expect(setComplete).toHaveBeenCalled();
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ accountId: 'acc' }),
+      );
       expect(mockProviderManager.notifyProviderTargetChanged).not.toHaveBeenCalled();
+    });
+
+    it('uses the common tenant when a new setup leaves Tenant ID empty', async () => {
+      arrangeOneDrive({ clientId: 'cid', tenantId: '' }, null);
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ clientId: 'cid', tenantId: 'common' }),
+      );
+    });
+
+    it('keeps the tokens when an emptied Tenant ID still means common', async () => {
+      arrangeOneDrive({ ...storedCfg, tenantId: '' });
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ tenantId: 'common', refreshToken: 'rt' }),
+      );
+    });
+
+    it('drops the account with the tokens when the app registration changes', async () => {
+      arrangeOneDrive({ ...storedCfg, clientId: 'other' });
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ refreshToken: '', accountId: undefined }),
+      );
     });
   });
 

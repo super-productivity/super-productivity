@@ -337,6 +337,21 @@ const cases = [
     expectCount: 0,
   },
   {
+    name: 'paused until a day resumes on that day',
+    timeZone: 'UTC',
+    now: NOW,
+    startOfNextDayDiffMs: 0,
+    soonestFirst: false,
+    archivedProjectIds: [],
+    cfgs: [
+      base({ id: 'until', isPaused: true, resumeOnDay: '2026-06-20' }),
+      base({ id: 'far', isPaused: true, resumeOnDay: '2026-07-20' }),
+    ],
+    expectCount: 10,
+    firstId: 'rpt_until_2026-06-20',
+    firstTrigger: '2026-06-20T09:00:00.000Z',
+  },
+  {
     name: 'deleted instance day is skipped',
     timeZone: 'UTC',
     now: NOW,
@@ -489,12 +504,13 @@ async function bundle() {
   };
   await esbuild.build({
     absWorkingDir: root,
-    // Both functions in one bundle: cases reach Kotlin through the app's own
+    // All in one bundle: cases reach Kotlin through the app's own
     // snapshot, so the bridge format is checked along with the schedule.
     stdin: {
       contents: [
         "export { getUpcomingRepeatReminders } from './src/app/features/task-repeat-cfg/get-upcoming-repeat-reminders';",
         "export { getRepeatCfgSnapshotForNative } from './src/app/features/android/store/get-repeat-cfg-snapshot-for-native';",
+        "export { getDbDateStr } from './src/app/util/get-db-date-str';",
       ].join('\n'),
       resolveDir: root,
       loader: 'ts',
@@ -511,10 +527,14 @@ async function bundle() {
 
 function runWorker(bundlePath, timeZone, group) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', bundlePath], {
-      env: { ...process.env, TZ: timeZone },
-      stdio: ['pipe', 'pipe', 'inherit'],
-    });
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(import.meta.url), '--worker', bundlePath],
+      {
+        env: { ...process.env, TZ: timeZone },
+        stdio: ['pipe', 'pipe', 'inherit'],
+      },
+    );
     let out = '';
     child.stdout.on('data', (chunk) => {
       out += chunk;
@@ -564,7 +584,9 @@ async function workerMain(bundlePath) {
       new Set(entry.archivedProjectIds),
     );
     if (got.length !== entry.expectCount) {
-      throw new Error(`${entry.name}: expected ${entry.expectCount} reminders, got ${got.length}`);
+      throw new Error(
+        `${entry.name}: expected ${entry.expectCount} reminders, got ${got.length}`,
+      );
     }
     if (entry.firstId && got[0]?.taskId !== entry.firstId) {
       throw new Error(`${entry.name}: first id ${got[0]?.taskId} !== ${entry.firstId}`);
@@ -589,7 +611,11 @@ async function workerMain(bundlePath) {
     }
     return {
       snapshot: JSON.parse(
-        mod.getRepeatCfgSnapshotForNative(entry.cfgs, new Set(entry.archivedProjectIds)),
+        mod.getRepeatCfgSnapshotForNative(
+          entry.cfgs,
+          new Set(entry.archivedProjectIds),
+          mod.getDbDateStr(Date.parse(entry.now) - entry.startOfNextDayDiffMs),
+        ),
       ),
       expect: got.map(({ taskId, triggerAtMs, title }) => ({
         taskId,
@@ -649,7 +675,9 @@ if (workerFlag !== -1) {
   if (process.argv.includes('--check')) {
     const current = fs.readFileSync(fixturePath, 'utf8');
     if (current !== text) {
-      console.error('repeat-reminder-fixtures.json does not match the app functions; regenerate it');
+      console.error(
+        'repeat-reminder-fixtures.json does not match the app functions; regenerate it',
+      );
       process.exit(1);
     }
     console.log(`repeat reminder fixtures match (${fixture.cases.length} cases)`);

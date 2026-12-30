@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
@@ -69,8 +69,9 @@ describe('DialogSyncImportConflictComponent', () => {
     data: Partial<SyncImportConflictData>,
   ): ComponentFixture<DialogSyncImportConflictComponent> => {
     TestBed.configureTestingModule({
-      imports: [DialogSyncImportConflictComponent, TranslateModule.forRoot()],
+      imports: [DialogSyncImportConflictComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: MatDialogRef, useValue: { close: () => {}, disableClose: false } },
         {
@@ -230,8 +231,9 @@ describe('DialogSyncImportConflictComponent', () => {
   describe('local change list (rendered template)', () => {
     const renderList = (data: Partial<SyncImportConflictData>): HTMLElement => {
       TestBed.configureTestingModule({
-        imports: [DialogSyncImportConflictComponent, TranslateModule.forRoot()],
+        imports: [DialogSyncImportConflictComponent],
         providers: [
+          provideTranslateService(),
           provideNoopAnimations(),
           { provide: MatDialogRef, useValue: { close: () => {}, disableClose: false } },
           {
@@ -366,6 +368,16 @@ describe('DialogSyncImportConflictComponent', () => {
       expect(
         setup({ isNeverSynced: true }).componentInstance.isFirstSuperSync,
       ).toBeFalse();
+    });
+
+    it('also asks a device that synced before, but not with this account (#12900)', () => {
+      activeProviderId = SyncProviderId.SuperSync;
+      const choice = renderFixture({
+        isNeverSynced: false,
+        isNewToAccount: true,
+      }).debugElement.query(By.directive(SyncFirstChoiceComponent));
+
+      expect(choice.componentInstance.hasSyncedElsewhere()).toBe(true);
     });
 
     it('closes with the choice and skips the confirms, which it already warned for', () => {

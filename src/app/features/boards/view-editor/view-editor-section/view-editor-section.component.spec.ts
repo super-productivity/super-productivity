@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { ViewEditorSectionComponent } from './view-editor-section.component';
 import { DEFAULT_PANEL_CFG } from '../../boards.const';
 import { BoardPanelCfg, BoardPanelCfgTaskDoneState } from '../../boards.model';
@@ -35,8 +35,9 @@ describe('ViewEditorSectionComponent', () => {
       return 'new-tag';
     });
     await TestBed.configureTestingModule({
-      imports: [ViewEditorSectionComponent, TranslateModule.forRoot()],
+      imports: [ViewEditorSectionComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: ProjectService, useValue: { listInTreeOrder: projects } },
         { provide: MenuTreeService, useValue: { projectFolderMap: signal(new Map()) } },

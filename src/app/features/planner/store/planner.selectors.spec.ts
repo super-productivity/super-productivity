@@ -920,12 +920,16 @@ describe('Planner Selectors - selectAllTasksDueToday', () => {
       expect(ids).toContain('taskWithTimeToday');
     });
 
-    it('should include tasks from planner state for today', () => {
-      const mockState = createMockState();
+    it("should ignore entries in today's planner list that the task's own date does not back", () => {
+      // A sync conflict can leave a task listed under a day it has left (#12072).
+      const mockState = createMockState(
+        {},
+        { days: { [today]: ['taskOnPlannerOnly', 'taskWithTimeTomorrow'] } },
+      );
       const result = fromSelectors.selectAllTasksDueToday(mockState);
 
       const ids = result.map((t) => t.id);
-      expect(ids).toContain('taskOnPlannerOnly');
+      expect(ids).toEqual(['taskDueToday', 'taskWithTimeToday']);
     });
 
     it('should NOT include tasks due tomorrow', () => {
@@ -1020,14 +1024,6 @@ describe('Planner Selectors - selectAllTasksDueToday', () => {
 
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('taskDueToday');
-    });
-
-    it('should return correct count when combining planner and due tasks', () => {
-      const mockState = createMockState();
-      const result = fromSelectors.selectAllTasksDueToday(mockState);
-
-      // Expected: taskOnPlannerOnly (from planner), taskDueToday (dueDay), taskWithTimeToday (dueWithTime)
-      expect(result.length).toBe(3);
     });
 
     it('should include task with both dueDay and dueWithTime set to today', () => {

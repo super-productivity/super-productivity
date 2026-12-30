@@ -7,7 +7,7 @@ import { TabSeqFrontierService } from '../../persistence/tab-seq-frontier.servic
 import { VectorClockService } from '../../sync/vector-clock.service';
 import { StateSnapshotService } from '../../backup/state-snapshot.service';
 import { ValidateStateService } from '../../validation/validate-state.service';
-import { OpType } from '../../core/operation.types';
+import { ActionType, OpType } from '../../core/operation.types';
 import { TestClient, resetTestUuidCounter } from './helpers/test-client.helper';
 import { clearDeferredActions } from '../../capture/operation-capture.meta-reducer';
 import {
@@ -312,6 +312,33 @@ describe('Multi-tab frontier guard (#9438)', () => {
         { state: meaningfulState, vectorClock: {}, compactedAt: Date.now() },
       );
       expect(frontier.isSaveSafeAt(seq)).toBe(true);
+      await expectInStep();
+    });
+
+    // The first adoption deletes this device's own import, here the newest row.
+    // The last row's seq is then below the seqs already used.
+    it('commitFileSnapshotBaseline stays in step when adopting twice in a row', async () => {
+      const importSeq = await storeService.append(
+        client.createOperation({
+          actionType: ActionType.LOAD_ALL_DATA,
+          opType: OpType.SyncImport,
+          entityType: 'ALL',
+          entityId: 'own-import',
+          payload: {},
+        }),
+        'local',
+      );
+      await storeService.markSynced([importSeq]);
+      for (let i = 0; i < 2; i++) {
+        await storeService.commitFileSnapshotBaseline({
+          state: meaningfulState,
+          lastAppliedOpSeq: await storeService.getLastSeq(),
+          vectorClock: {},
+          compactedAt: Date.now(),
+          snapshotIncludedOps: [],
+        });
+      }
+      await appendOwnOps(1, 'after');
       await expectInStep();
     });
   });

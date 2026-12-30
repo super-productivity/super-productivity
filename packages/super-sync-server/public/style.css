@@ -134,6 +134,12 @@ header p {
   margin-bottom: 1.25rem;
 }
 
+.form-hint {
+  margin: 1rem 0;
+  color: var(--text-light);
+  font-size: 0.9rem;
+}
+
 label {
   display: block;
   margin-bottom: 0.5rem;
@@ -241,7 +247,8 @@ a:hover {
   margin: 1.5rem 0;
 }
 
-#token-area {
+#token-area,
+#invite-link {
   width: 100%;
   height: 100px;
   padding: 0.75rem;
@@ -385,6 +392,13 @@ footer {
   color: var(--text-light);
   font-size: 0.9rem;
   margin-bottom: 1rem;
+}
+
+#invite-list {
+  list-style: none;
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--text-light);
 }
 
 .settings-section .btn {

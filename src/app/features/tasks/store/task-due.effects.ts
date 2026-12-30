@@ -11,6 +11,7 @@ import {
 } from 'rxjs/operators';
 import { combineLatest, EMPTY, of } from 'rxjs';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { markAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Action, Store } from '@ngrx/store';
 import {
@@ -275,11 +276,13 @@ export class TaskDueEffects {
                   const actions: Action[] = [];
                   if (missingDueTaskIds.length > 0) {
                     actions.push(
-                      TaskSharedActions.planTasksForToday({
-                        taskIds: missingDueTaskIds,
-                        today: todayStr,
-                        startOfNextDayDiffMs,
-                      }),
+                      markAutomaticAction(
+                        TaskSharedActions.planTasksForToday({
+                          taskIds: missingDueTaskIds,
+                          today: todayStr,
+                          startOfNextDayDiffMs,
+                        }),
+                      ),
                     );
                   }
 

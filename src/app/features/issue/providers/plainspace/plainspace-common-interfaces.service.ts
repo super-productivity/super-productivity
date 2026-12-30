@@ -213,7 +213,6 @@ export class PlainspaceCommonInterfacesService extends BaseIssueProviderService<
       fieldMappings,
       syncConfig,
       ctx: { issueId: issue.id },
-      isPullOnlyAuthoritative: false,
     });
     if (!taskChanges) {
       return null;

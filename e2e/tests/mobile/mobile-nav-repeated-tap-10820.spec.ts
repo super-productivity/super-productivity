@@ -67,18 +67,18 @@ test.describe('Mobile nav repeated tap #10820', () => {
     await page.waitForTimeout(500);
 
     await expect(page.locator('.nav-backdrop-mobile')).toHaveCount(1);
-    await expect(drawer.locator('.mobile-menu-close')).toBeVisible();
+    await expect(drawer).toBeVisible();
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
     await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     expect(page.url()).toBe(urlBefore);
 
     // The kept drawer must still close, hide its rows, and reopen.
-    await drawer.locator('.mobile-menu-close').click();
+    await page.locator('.nav-backdrop-mobile').click({ position: { x: 8, y: 200 } });
     await expect(page.locator('.nav-backdrop-mobile')).toHaveCount(0);
-    await expect(drawer.locator('.mobile-menu-close')).toBeHidden();
+    await expect(drawer).toHaveAttribute('aria-hidden', 'true');
 
     await menuBtn.click();
-    await expect(drawer.locator('.mobile-menu-close')).toBeVisible();
-    await expect(drawer.locator('.mobile-menu-close')).toBeFocused();
+    await expect(drawer).not.toHaveAttribute('aria-hidden', 'true');
+    await expect(drawer.locator(':focus')).toHaveCount(1);
   });
 });

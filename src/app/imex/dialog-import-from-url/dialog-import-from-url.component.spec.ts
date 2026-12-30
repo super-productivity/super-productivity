@@ -5,7 +5,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 
@@ -29,10 +29,12 @@ describe('DialogImportFromUrlComponent', () => {
         MatInputModule,
         MatButtonModule,
         MatDialogModule,
-        TranslateModule.forRoot(),
         NoopAnimationsModule,
       ],
-      providers: [{ provide: MatDialogRef, useValue: dialogRefSpy }],
+      providers: [
+        provideTranslateService(),
+        { provide: MatDialogRef, useValue: dialogRefSpy },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(DialogImportFromUrlComponent);

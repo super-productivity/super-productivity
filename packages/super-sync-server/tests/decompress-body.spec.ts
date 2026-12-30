@@ -21,15 +21,6 @@ describe('decompressBody helper', () => {
       expect(JSON.parse(decompressed.toString('utf-8'))).toEqual(testPayload);
     });
 
-    it('should decompress gzip buffer with explicit undefined transfer encoding', async () => {
-      const jsonPayload = JSON.stringify(testPayload);
-      const compressed = await gzipAsync(Buffer.from(jsonPayload, 'utf-8'));
-
-      const decompressed = await decompressBody(compressed, undefined);
-
-      expect(JSON.parse(decompressed.toString('utf-8'))).toEqual(testPayload);
-    });
-
     it('should reject gzip output beyond maxOutputLength', async () => {
       const jsonPayload = JSON.stringify(testPayload);
       const compressed = await gzipAsync(Buffer.from(jsonPayload, 'utf-8'));

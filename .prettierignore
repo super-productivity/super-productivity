@@ -10,3 +10,5 @@ docs/public/.meta
 .prettierignore
 packages/super-sync-server/public/simplewebauthn-browser.min.js
 packages/super-sync-server/helm
+# Generated; CI compares it with the exact output of its generator
+android/app/src/test/resources/repeat-reminder-fixtures.json

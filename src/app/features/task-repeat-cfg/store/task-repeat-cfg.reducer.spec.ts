@@ -245,6 +245,38 @@ describe('TaskRepeatCfgReducer', () => {
       // A defined value in the same update must still apply.
       expect(replayed.entities['cfg1']!.title).toBe('Repeat Config cfg1');
     });
+
+    describe('pause and resume day (#4865)', () => {
+      const pausedUntilPast = createTaskRepeatCfg('cfg1', {
+        isPaused: true,
+        resumeOnDay: '2026-01-06',
+      });
+      const update = (changes: Partial<TaskRepeatCfg>): TaskRepeatCfg =>
+        taskRepeatCfgReducer(
+          createStateWithCfgs([pausedUntilPast]),
+          TaskRepeatCfgActions.updateTaskRepeatCfg({
+            taskRepeatCfg: { id: 'cfg1', changes },
+          }),
+        ).entities['cfg1']!;
+
+      it('clears an old resume day when isPaused is written alone', () => {
+        // A released client unticks and ticks Paused again: its plain pause
+        // must not end at once because of the old, past resume day.
+        expect(update({ isPaused: false }).resumeOnDay).toBeUndefined();
+        expect(update({ isPaused: true }).resumeOnDay).toBeUndefined();
+        expect(update({ isPaused: true }).isPaused).toBe(true);
+      });
+
+      it('keeps a resume day written with the pause', () => {
+        expect(update({ isPaused: true, resumeOnDay: '2026-02-01' }).resumeOnDay).toBe(
+          '2026-02-01',
+        );
+      });
+
+      it('leaves the resume day alone when isPaused is not written', () => {
+        expect(update({ title: 'Renamed' }).resumeOnDay).toBe('2026-01-06');
+      });
+    });
   });
 
   describe('upsertTaskRepeatCfg', () => {

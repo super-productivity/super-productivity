@@ -47,6 +47,8 @@ const MAX_CHIPS_XS = 2;
   host: {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '[class.is-horizontal-scroll]': 'isHorizontalScroll()',
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    '[class.is-compact]': 'isCompact()',
   },
 })
 export class ScheduleTrayComponent {
@@ -64,8 +66,8 @@ export class ScheduleTrayComponent {
   // CDK's preview lives outside the scrollable tray so chips can reach the grid.
   isExpanded = signal(false);
 
-  // a phone's scrolling week has columns too narrow for chips: count and
-  // free/over only, the tasks are one tap away
+  // a phone's scrolling week has columns too narrow for chips: free/over
+  // only (the count when there is no capacity), the tasks are one tap away
   isCompact = computed(() => this.isHorizontalScroll() && this._layoutService.isXs());
 
   cells = computed(() => {

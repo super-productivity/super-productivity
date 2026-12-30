@@ -945,4 +945,116 @@ test.describe('@supersync REPAIR with an offline client', () => {
       if (clientC) await closeClient(clientC);
     }
   });
+
+  /**
+   * The server stops resending the prefix when another full-state op lies
+   * between the cursor and the latest REPAIR, as it does once the prefix is
+   * pruned (the case reported in #12203). The REPAIR is then the only copy of
+   * the ops before it, so deferring it dropped A's task silently and moved B's
+   * cursor past it. B must be asked instead, with its offline work listed.
+   */
+  test('asks an offline client with pending work instead of skipping ops only the REPAIR carries', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(300000);
+
+    const appUrl = baseURL || 'http://localhost:4242';
+    const sharedTaskTitle = `A-${testRunId}-SkippedPrefixShared`;
+    const prefixTaskTitle = `A-${testRunId}-SkippedPrefixBetweenRepairs`;
+    const offlineTaskTitle = `B-${testRunId}-SkippedPrefixOfflineWork`;
+    let clientA: SimulatedE2EClient | null = null;
+    let clientB: SimulatedE2EClient | null = null;
+    let clientC: SimulatedE2EClient | null = null;
+
+    try {
+      const user = await createTestUser(testRunId);
+      const syncConfig = getSuperSyncConfig(user);
+      const repairSeqs = async (): Promise<number[]> =>
+        (await getServerOperations(user.userId))
+          .filter(({ opType }) => opType === 'REPAIR')
+          .map(({ serverSeq }) => serverSeq);
+
+      clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
+      await clientA.workView.waitForTaskList();
+      await clientA.sync.setupSuperSync(syncConfig);
+
+      clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);
+      await clientB.workView.waitForTaskList();
+      await clientB.sync.setupSuperSync(syncConfig);
+
+      clientC = await createSimulatedClient(browser, appUrl, 'C', testRunId);
+      await clientC.workView.waitForTaskList();
+      await clientC.sync.setupSuperSync(syncConfig);
+
+      await clientA.workView.addTask(sharedTaskTitle);
+      await clientA.sync.syncAndWait();
+      await clientB.sync.syncAndWait();
+      await clientC.sync.syncAndWait();
+      await waitForTask(clientB.page, sharedTaskTitle);
+      await waitForTask(clientC.page, sharedTaskTitle);
+
+      // B stops syncing here and makes offline work.
+      await clientB.workView.addTask(offlineTaskTitle);
+
+      // First REPAIR: C seeds the corruption, A repairs it.
+      await addGhostTagReference(
+        clientC.page,
+        sharedTaskTitle,
+        `ghost-tag-skip-1-${testRunId}`,
+      );
+      await clientC.sync.syncAndWait();
+      await clientA.sync.syncAndWait({ timeout: 60000 });
+      await clientA.sync.syncAndWait({ timeout: 60000 });
+      await expect
+        .poll(async () => (await repairSeqs()).length, {
+          message: 'no first REPAIR was uploaded',
+          timeout: 60000,
+        })
+        .toBeGreaterThanOrEqual(1);
+
+      // An ordinary op after it, which only the second REPAIR will carry to B.
+      await clientA.workView.addTask(prefixTaskTitle);
+      await clientA.sync.syncAndWait();
+      const prefixServerSeq = await getLatestServerSeq(user.userId);
+
+      // Second REPAIR on top of A's task.
+      await clientC.sync.syncAndWait();
+      await waitForTask(clientC.page, prefixTaskTitle);
+      await addGhostTagReference(
+        clientC.page,
+        sharedTaskTitle,
+        `ghost-tag-skip-2-${testRunId}`,
+      );
+      await clientC.sync.syncAndWait();
+      await clientA.sync.syncAndWait({ timeout: 60000 });
+      await clientA.sync.syncAndWait({ timeout: 60000 });
+      await expect
+        .poll(async () => Math.max(0, ...(await repairSeqs())), {
+          message: 'no REPAIR was uploaded after A’s task',
+          timeout: 60000,
+        })
+        .toBeGreaterThan(prefixServerSeq);
+
+      // B returns below both REPAIRs; the server skips it to the latest one,
+      // past A's task. Before #12203 this sync finished without a dialog.
+      await clientB.sync.startSync();
+      const importDialog = clientB.sync.syncImportConflictDialog;
+      await expect(importDialog).toBeVisible({ timeout: 30000 });
+      await expect(importDialog).toContainText(offlineTaskTitle);
+
+      // Taking the server's data brings the task only the REPAIR carried.
+      await clientB.sync.chooseSyncImportUseRemote();
+      await clientB.sync.waitForSyncToComplete({
+        timeout: 60000,
+        skipSpinnerCheck: true,
+      });
+      await waitForTask(clientB.page, prefixTaskTitle);
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (clientB) await closeClient(clientB);
+      if (clientC) await closeClient(clientC);
+    }
+  });
 });

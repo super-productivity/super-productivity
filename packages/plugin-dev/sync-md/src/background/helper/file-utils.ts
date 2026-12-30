@@ -1,9 +1,16 @@
+import { PluginNodeScriptResult } from '@super-productivity/plugin-api';
+
 interface NodeScriptResult {
   success: boolean;
   content?: string | null;
   mtime?: string | null;
   error?: string;
 }
+
+/** The API types the error of a failed run as text or as an object with a message. */
+export const getErrorMessage = (
+  error: PluginNodeScriptResult['error'],
+): string | undefined => (typeof error === 'string' ? error : error?.message);
 
 export const readTasksFile = async (filePath: string): Promise<string | null> => {
   console.log('[sync-md] readTasksFile called with filePath:', filePath);
@@ -33,10 +40,12 @@ export const readTasksFile = async (filePath: string): Promise<string | null> =>
 
   const nodeResult = result.result as NodeScriptResult;
   if (!result.success || !nodeResult?.success) {
-    throw new Error(nodeResult?.error || result.error || 'Failed to read file');
+    throw new Error(
+      nodeResult?.error || getErrorMessage(result.error) || 'Failed to read file',
+    );
   }
 
-  return nodeResult.content;
+  return nodeResult.content as string | null;
 };
 
 export const writeTasksFile = async (
@@ -71,7 +80,9 @@ export const writeTasksFile = async (
 
   const nodeResult = result.result as NodeScriptResult;
   if (!result.success || !nodeResult?.success) {
-    throw new Error(nodeResult?.error || result.error || 'Failed to write file');
+    throw new Error(
+      nodeResult?.error || getErrorMessage(result.error) || 'Failed to write file',
+    );
   }
 };
 
@@ -102,7 +113,9 @@ export const getFileStats = async (filePath: string): Promise<{ mtime: Date } | 
 
   const nodeResult = result.result as NodeScriptResult;
   if (!result.success || !nodeResult?.success) {
-    throw new Error(nodeResult?.error || result.error || 'Failed to get file stats');
+    throw new Error(
+      nodeResult?.error || getErrorMessage(result.error) || 'Failed to get file stats',
+    );
   }
 
   return nodeResult.mtime ? { mtime: new Date(nodeResult.mtime) } : null;
@@ -133,6 +146,8 @@ export const ensureDirectoryExists = async (filePath: string): Promise<void> => 
 
   const nodeResult = result.result as NodeScriptResult;
   if (!result.success || !nodeResult?.success) {
-    throw new Error(nodeResult?.error || result.error || 'Failed to create directory');
+    throw new Error(
+      nodeResult?.error || getErrorMessage(result.error) || 'Failed to create directory',
+    );
   }
 };

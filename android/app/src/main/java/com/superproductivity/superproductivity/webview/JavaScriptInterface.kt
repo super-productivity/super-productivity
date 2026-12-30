@@ -23,7 +23,9 @@ import com.superproductivity.superproductivity.service.BackgroundReminderSetting
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
 import com.superproductivity.superproductivity.service.FocusModeForegroundService
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
+import com.superproductivity.superproductivity.service.LocalRepeatReminderRefill
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
+import com.superproductivity.superproductivity.service.ReminderNotificationTextsStore
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
 import com.superproductivity.superproductivity.service.RepeatReminderCache
 import com.superproductivity.superproductivity.service.SyncReminderScheduler
@@ -472,6 +474,18 @@ class JavaScriptInterface(
         }
     }
 
+    /**
+     * Texts of reminder notifications in the app's language, as JSON (keys:
+     * ReminderNotificationTexts). Optional on the JS side: older APKs lack it.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setReminderNotificationTexts(json: String) {
+        safeCall("Failed to store reminder notification texts") {
+            ReminderNotificationTextsStore.save(activity, json)
+        }
+    }
+
     @Suppress("unused")
     @JavascriptInterface
     fun scheduleNativeReminder(
@@ -748,13 +762,27 @@ class JavaScriptInterface(
     /**
      * Mirrors the open app's repeat configs to the background repeat-reminder
      * cache (RepeatReminderCache.replaceFromApp). Optional on the JS side so
-     * an old bundle paired with this APK keeps working.
+     * an old bundle paired with this APK keeps working. With sync off, also
+     * keeps the alarms coming from it while the app is closed.
      */
     @Suppress("unused")
     @JavascriptInterface
     fun setRepeatCfgSnapshot(json: String) {
         safeCall("Failed to store repeat configs") {
-            RepeatReminderCache.replaceFromApp(activity, json)
+            if (RepeatReminderCache.replaceFromApp(activity, json)) {
+                val appContext = activity.applicationContext
+                // Off the bridge thread: JS waits for this call, and the first
+                // run registers up to REPEAT_MAX_SCHEDULED alarms.
+                Thread({
+                    try {
+                        if (LocalRepeatReminderRefill.run(appContext)) {
+                            LocalRepeatReminderRefill.ensureScheduled(appContext)
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Repeat reminder refill failed", e)
+                    }
+                }, "local-repeat-refill").start()
+            }
         }
     }
 

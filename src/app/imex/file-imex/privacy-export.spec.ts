@@ -100,6 +100,23 @@ describe('privacyExport', () => {
     });
   });
 
+  describe('image and wallpaper fields', () => {
+    const cases: [string, string][] = [
+      ['unsplashApiKey', 'unsplash-key-abc'],
+      ['imgUrl', 'https://img.example.com/private.png'],
+      ['backgroundImageDark', 'file:///home/john/dark.jpg'],
+      ['backgroundImageLight', 'file:///home/john/light.jpg'],
+    ];
+
+    cases.forEach(([key, value]) => {
+      it(`should mask ${key} field`, () => {
+        const masked = JSON.parse(privacyExport({ [key]: value }))[key] as string;
+        expect(masked.startsWith(`${key}__`)).toBe(true);
+        expect(masked).not.toContain(value);
+      });
+    });
+  });
+
   describe('issue provider credential fields', () => {
     const cases: [string, string][] = [
       ['apiKey', 'trello-api-key-abc'],
@@ -109,6 +126,10 @@ describe('privacyExport', () => {
       ['nextcloudBaseUrl', 'https://cloud.example.com'],
       ['organization', 'my-azure-org'],
       ['filterUsername', 'john_doe'],
+      ['altPublicLinkHost', 'https://jira.example.com'],
+      ['searchJqlQuery', 'assignee = john.doe'],
+      ['autoAddBacklogJqlQuery', 'project = SECRET'],
+      ['userToAssignOnDone', 'john.doe'],
     ];
 
     cases.forEach(([key, value]) => {

@@ -193,12 +193,14 @@
       padding: 1px var(--s-quarter);
     }
 
-    // Hover effect
-    &:hover {
-      opacity: 0.8;
-      transform: scale(1.02);
-      transition: var(--transition-standard);
-    }
+    // Hover comes from schedule-event (deeper fill). A scale blurred the
+    // 11px text and a fade lowered its contrast.
+  }
+
+  // The start time and fill already mark a calendar event; the icon only
+  // took title width from a narrow chip.
+  ::ng-deep schedule-event.CalendarEvent .ico-wrapper {
+    display: none;
   }
 }
 
@@ -229,7 +231,9 @@
     white-space: nowrap;
   }
 
-  :host ::ng-deep schedule-event .ico-wrapper {
+  // A phone column is ~50px wide: the title gets all of it.
+  :host ::ng-deep schedule-event .ico-wrapper,
+  :host ::ng-deep schedule-event .event-time {
     display: none;
   }
 }

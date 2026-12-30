@@ -1,7 +1,25 @@
-@if (task().issueWasUpdated) {
-  <mat-icon>update</mat-icon>
-} @else {
-  <mat-icon [svgIcon]="icon()"></mat-icon>
-}
-
-<span>{{ providerName() }}</span>
+@let info = summary();
+<mat-icon [svgIcon]="icon()"></mat-icon>
+<span class="issue-summary">
+  <span class="identity">
+    {{ info.provider }} {{ issueKey() }}
+    @if (task().issueWasUpdated) {
+      <mat-icon class="is-signal">update</mat-icon>
+    }
+  </span>
+  @if (!expanded()) {
+    @if (info.metadata || info.count) {
+      <span class="metadata">
+        {{ info.metadata }}
+        @if (info.count) {
+          <!-- Jira's key is the generic word, already translated in every language. -->
+          {{ info.metadata ? ' · ' : ''
+          }}{{ T.F.JIRA.ISSUE_CONTENT.COMMENTS | translate }} ({{ info.count }})
+        }
+      </span>
+    }
+    @if (info.preview) {
+      <span class="preview">{{ info.preview }}</span>
+    }
+  }
+</span>

@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Värd (t.ex.: https://www.openproject.org/)",
+    "TOKEN": "Åtkomsttoken",
+    "HOW_TO_GET_TOKEN": "Hur får man en token?",
+    "PROJECT_ID": "Projekt ID",
+    "PROJECT_ID_DESC": "Finns som en del av webbadressen när du visar projektet i webbläsaren.",
+    "SCOPE": "Omfattning",
+    "SCOPE_ALL": "Alla",
+    "SCOPE_CREATED": "Skapad av mig",
+    "SCOPE_ASSIGNED": "Tilldelad mig",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Visa dialogrutan för tidrapportering för att rapportera till OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Kräver att tidsregistreringsmodulen är aktiverad för OpenProject-projektet.",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Visa dialogrutan för tidsspårning när deluppgifter är slutförda",
+    "DEFAULT_TIME": "Standardtidsvärde för dialogrutan",
+    "DEFAULT_TIME_ALL_TIME": "Fyll i all tid som har lagts på uppgiften",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Fyll i all tid som har använts minus den tid som har loggats.",
+    "DEFAULT_TIME_TODAY": "Fyll bara i tid använd idag",
+    "DEFAULT_TIME_YESTERDAY": "Fyll bara i tiden du använde igår",
+    "TRANSITION_ON_START": "Status för start av uppgift",
+    "TRANSITION_ON_DONE": "Status för slutförande av uppgift",
+    "TRANSITION_DO_NOT": "Gör ingen övergång",
+    "TRANSITION_ALWAYS_ASK": "Öppna alltid dialogruta"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sammanfattning",
+    "TYPE": "Typ",
+    "STATUS": "Status",
+    "PRIORITY": "Prioritet",
+    "AUTHOR": "Författare",
+    "ASSIGNEE": "Mottagare",
+    "TIME_SPENT": "Tid som spenderats",
+    "DESCRIPTION": "Beskrivning",
+    "ATTACHMENTS": "Bilagor"
+  }
+}

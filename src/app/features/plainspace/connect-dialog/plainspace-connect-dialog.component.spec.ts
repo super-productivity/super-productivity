@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import {
   PlainspaceConnectDialogComponent,
@@ -38,12 +38,9 @@ describe('PlainspaceConnectDialogComponent', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [
-        PlainspaceConnectDialogComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [PlainspaceConnectDialogComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: PlainspaceAccountService, useValue: accountService },
@@ -329,6 +326,21 @@ describe('PlainspaceConnectDialogComponent', () => {
       expect(authApi.createApiToken$).toHaveBeenCalledWith(HOST, created);
       expect(accountService.connect).toHaveBeenCalledWith('pat_new', HOST, undefined, []);
       expect(dialogRef.close).toHaveBeenCalledWith({ createdSpaceId: 'space-1' });
+    });
+
+    it('creates it on Enter, but not on the Enter that confirms an IME candidate', async () => {
+      await setup();
+      await toNameStep();
+      fixture.detectChanges();
+      const createAccount = spyOn(component, 'createAccount').and.resolveTo();
+      const input: HTMLInputElement =
+        fixture.nativeElement.querySelector('.e2e-plainspace-name');
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+      expect(createAccount).not.toHaveBeenCalled();
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(createAccount).toHaveBeenCalledTimes(1);
     });
 
     it('names it after the user when nothing is being shared', async () => {

@@ -1,6 +1,7 @@
 import { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { ProjectPage } from '../../pages/project.page';
+import { TaskPage } from '../../pages/task.page';
 import {
   addPlainspaceProvider,
   FakePlainspace,
@@ -52,13 +53,7 @@ const taskRow = (page: Page, title: string): ReturnType<Page['locator']> =>
 
 /** Edits the title inline; short syntax in it is applied as when typing. */
 const editTitle = async (page: Page, title: string, newTitle: string): Promise<void> => {
-  const row = taskRow(page, title);
-  const taskId = await row.getAttribute('data-task-id');
-  await row.locator('task-title').click();
-  const textarea = page.locator(`task[data-task-id="${taskId}"] textarea`).first();
-  await expect(textarea).toBeVisible();
-  await textarea.fill(newTitle);
-  await page.keyboard.press('Tab');
+  await new TaskPage(page).editTaskTitle(taskRow(page, title), newTitle);
 };
 
 /** The task's schedule as the store has it. */

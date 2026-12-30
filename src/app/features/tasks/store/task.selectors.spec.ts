@@ -1748,6 +1748,24 @@ describe('Task Selectors', () => {
         const r1 = fromSelectors.selectOpenTaskIds(mockState);
         expect(fromSelectors.selectOpenTaskIds(bumpTimeSpent('task3'))).toBe(r1);
       });
+
+      it('selectOverdueTasksWithSubTasks is referentially stable', () => {
+        const r1 = fromSelectors.selectOverdueTasksWithSubTasks(mockState);
+        // task3 is due today → not overdue
+        expect(fromSelectors.selectOverdueTasksWithSubTasks(bumpTimeSpent('task3'))).toBe(
+          r1,
+        );
+      });
+
+      it('selectOverdueTasksWithSubTasks hands a ticked overdue member live data', () => {
+        const r1 = fromSelectors.selectOverdueTasksWithSubTasks(mockState);
+        // task6 is overdue (dueDay: yesterday)
+        const r2 = fromSelectors.selectOverdueTasksWithSubTasks(bumpTimeSpent('task6'));
+        expect(r2.map((t) => t.id)).toEqual(r1.map((t) => t.id));
+        expect(r2.find((t) => t.id === 'task6')!.timeSpent).toBe(
+          (mockTasks.task6.timeSpent || 0) + 1000,
+        );
+      });
     });
 
     describe('selectAllTasksWithSubTasks (per-id live re-map)', () => {
@@ -1900,5 +1918,35 @@ describe('selectTasksWithDueTimeForDay', () => {
         .projector(tasks, 0, { day: '2026-06-16' })
         .map((task: Task) => task.id),
     ).toEqual(['early', 'late']);
+  });
+
+  describe('selectRepeatCfgIdsWithUndoneInstance', () => {
+    it('returns sorted, distinct repeat config ids of undone tasks only', () => {
+      const mk = (
+        id: string,
+        repeatCfgId: string | undefined,
+        isDone: boolean,
+      ): Task => ({
+        ...DEFAULT_TASK,
+        id,
+        projectId: 'p',
+        repeatCfgId,
+        isDone,
+      });
+      const state = taskAdapter.setAll(
+        [
+          mk('a', 'cfgB', false),
+          mk('b', 'cfgB', false),
+          mk('c', 'cfgA', false),
+          mk('d', 'cfgDone', true),
+          mk('e', undefined, false),
+        ],
+        taskAdapter.getInitialState(),
+      ) as TaskState;
+
+      expect(fromSelectors.selectRepeatCfgIdsWithUndoneInstance.projector(state)).toEqual(
+        ['cfgA', 'cfgB'],
+      );
+    });
   });
 });

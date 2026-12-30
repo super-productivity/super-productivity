@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Page } from '@playwright/test';
 import { cssSelectors } from '../../constants/selectors';
+import { openNotesEditor } from '../../utils/markdown-editor';
 
 const { DETAIL_PANEL } = cssSelectors;
 
@@ -64,7 +65,7 @@ test.describe('Notes without markdown formatting', () => {
     await workViewPage.addTask('plain notes task');
     await taskPage.openTaskDetail(taskPage.getTaskByText('plain notes task'));
 
-    const notes = page.locator(DETAIL_PANEL).locator('inline-markdown').first();
+    const notes = await openNotesEditor(page.locator(DETAIL_PANEL));
     const textarea = notes.locator('textarea');
     await textarea.waitFor({ state: 'visible' });
     await textarea.click();

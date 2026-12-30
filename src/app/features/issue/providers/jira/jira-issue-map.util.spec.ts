@@ -51,5 +51,19 @@ describe('jira-issue-map.util', () => {
 
       expect(mapped.priority).toEqual(priority);
     });
+
+    it('reads story points from number, text and select fields', () => {
+      const cfg = { ...DEFAULT_JIRA_CFG, storyPointFieldId: 'customfield_10005' };
+      const pointsFor = (value: unknown): number | undefined =>
+        mapIssue(
+          makeIssue({ customfield_10005: value } as Partial<JiraIssueOriginal['fields']>),
+          cfg,
+        ).storyPoints;
+
+      expect(pointsFor(8)).toBe(8);
+      expect(pointsFor(0)).toBe(0);
+      expect(pointsFor('3')).toBe(3);
+      expect(pointsFor({ self: '', value: '5', id: '10' })).toBe(5);
+    });
   });
 });

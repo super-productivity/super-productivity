@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (ex: https://www.openproject.org/)",
+    "TOKEN": "Token de acces",
+    "HOW_TO_GET_TOKEN": "Cum se obține un jeton?",
+    "PROJECT_ID": "ID proiect",
+    "PROJECT_ID_DESC": "Poate fi găsit ca parte a URL-ului atunci cînd vizualizezi proiectul în browser.",
+    "SCOPE": "Interval",
+    "SCOPE_ALL": "Toate",
+    "SCOPE_CREATED": "Create de mine",
+    "SCOPE_ASSIGNED": "Atribuite mie",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Afișează dialogul de urmărire a timpului pentru raportare către OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Necesită modul de urmărire a timpului activat pentru proiectul OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Afișează dialogul de urmărire a timpului cînd subtasks sînt finalizate",
+    "DEFAULT_TIME": "Valoare de timp implicită pentru dialog",
+    "DEFAULT_TIME_ALL_TIME": "Completează tot timpul petrecut pe sarcină",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Completează tot timpul petrecut minus timpul deja înregistrat",
+    "DEFAULT_TIME_TODAY": "Completează doar timpul petrecut astăzi",
+    "DEFAULT_TIME_YESTERDAY": "Completează doar timpul petrecut ieri",
+    "TRANSITION_ON_START": "Stare la începerea sarcinii",
+    "TRANSITION_ON_DONE": "Stare la finalizarea sarcinii",
+    "TRANSITION_DO_NOT": "Nu tranziționa",
+    "TRANSITION_ALWAYS_ASK": "Deschide întotdeauna dialogul"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sumar",
+    "TYPE": "Tip",
+    "STATUS": "Stare",
+    "PRIORITY": "Prioritate",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Asignat lui",
+    "TIME_SPENT": "Timp petrecut",
+    "DESCRIPTION": "Descriere",
+    "ATTACHMENTS": "Atașamente"
+  }
+}

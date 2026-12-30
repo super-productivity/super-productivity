@@ -232,6 +232,8 @@ export class SyncService {
               where: { userId },
               create: { userId, lastSeq: 0 },
               update: {},
+              // Not the snapshot cache blob the full row carries.
+              select: { userId: true },
             });
             const rows = await tx.$queryRaw<
               Array<{
@@ -265,6 +267,7 @@ export class SyncService {
               await tx.userSyncState.update({
                 where: { userId },
                 data: { latestStateReplacementSeq },
+                select: { userId: true },
               });
               uploadDbRoundtrips++;
             }
@@ -367,6 +370,7 @@ export class SyncService {
               where: { userId },
               create: { userId, lastSeq: 0 },
               update: {}, // No-op update to ensure it exists
+              select: { userId: true },
             });
             uploadDbRoundtrips++;
           }
@@ -440,6 +444,7 @@ export class SyncService {
               data: {
                 latestStateReplacementSeq: latestAcceptedStateReplacementSeq,
               },
+              select: { userId: true },
             });
             uploadDbRoundtrips++;
           }

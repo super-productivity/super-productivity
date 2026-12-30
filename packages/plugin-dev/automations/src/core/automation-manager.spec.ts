@@ -117,6 +117,40 @@ describe('AutomationManager', () => {
     vi.clearAllMocks();
   });
 
+  describe('timed rules', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should name a run after the rule, the local day and the minute', async () => {
+      vi.setSystemTime(new Date(2026, 0, 5, 9, 4, 30));
+      const actions = [{ type: 'createTask', value: 'Water plants' }];
+      mockRuleRegistry.getEnabledRules.mockResolvedValue([
+        {
+          id: 'rule1',
+          name: 'Morning',
+          isEnabled: true,
+          trigger: { type: 'timeBased', value: '09:04' },
+          conditions: [],
+          actions,
+        },
+      ]);
+      manager.destroy();
+      manager = new AutomationManager(mockPlugin);
+
+      await vi.advanceTimersByTimeAsync(10000);
+
+      expect(mockActionExecutor.executeAll).toHaveBeenCalledExactlyOnceWith(actions, {
+        type: 'timeBased',
+        runId: 'auto_rule1_2026-01-05_0904',
+      });
+    });
+  });
+
   describe('onTaskEvent', () => {
     it('should match a taskCreated event with a titleStartsWith condition', async () => {
       // 1. Setup Rule

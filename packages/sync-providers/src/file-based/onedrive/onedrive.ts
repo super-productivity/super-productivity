@@ -439,7 +439,49 @@ export class OneDrive implements FileSyncProvider<
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token || cfg.refreshToken,
       tokenExpiresAt: Date.now() + expiresInMs,
+      // Set even if unknown, so it can't stay behind from the previous sign-in.
+      accountId: await this._getAppFolderId(tokenData.access_token),
     };
+  }
+
+  /**
+   * The app folder's ID tells accounts apart (#12731): the scope covers neither
+   * the profile nor the drive. Best effort: `undefined` makes the next sign-in
+   * count as another account.
+   */
+  private async _getAppFolderId(accessToken: string): Promise<string | undefined> {
+    try {
+      const response = await this._deps.webFetch()(
+        `${ONEDRIVE_PROTOCOL.graphApiBaseUrl}/me/drive/special/approot`,
+        { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      if (response.ok) {
+        const item = (await response.json()) as {
+          id?: string;
+          parentReference?: { driveId?: string };
+        };
+        // An item ID is only documented as unique within its drive, but the
+        // documented answer has no drive ID, so don't depend on it.
+        return item.id && `${item.parentReference?.driveId ?? ''}/${item.id}`;
+      }
+      this._deps.logger.warn('[OneDrive] Could not get the app folder ID', {
+        status: response.status,
+      });
+    } catch (e) {
+      this._deps.logger.warn('[OneDrive] Could not get the app folder ID', {
+        name: e instanceof Error ? e.name : typeof e,
+      });
+    }
+    return undefined;
+  }
+
+  /** Adds the account to a sign-in that has none stored yet (#12731). */
+  private async _storeAccountId(accessToken: string): Promise<void> {
+    const accountId = await this._getAppFolderId(accessToken);
+    const currentCfg = await this.privateCfg.load();
+    if (accountId && currentCfg?.accessToken === accessToken) {
+      await this.privateCfg.setComplete({ ...currentCfg, accountId });
+    }
   }
 
   private async _refreshAccessTokenIfNeeded(cfg: OneDrivePrivateCfg): Promise<string> {
@@ -489,6 +531,9 @@ export class OneDrive implements FileSyncProvider<
         };
 
         await this.privateCfg.setComplete(updatedCfg);
+        if (updatedCfg.accessToken && !updatedCfg.accountId) {
+          await this._storeAccountId(updatedCfg.accessToken);
+        }
         return updatedCfg.accessToken || '';
       } finally {
         this._tokenRefreshInFlightPromise = null;
