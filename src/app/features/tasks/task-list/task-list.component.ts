@@ -364,7 +364,16 @@ export class TaskListComponent implements OnDestroy {
     }
 
     if (isSubtask) {
-      const isToTopLevelList = targetModelId === 'DONE' || targetModelId === 'UNDONE';
+      // Dragged out of its parent, a subtask becomes a main task, so a section
+      // (a 'PARENT' list with a non-reserved id) takes it like the main list
+      // does. One shown as its own row in Today stays a subtask: no section
+      // takes it, because section.taskIds is parent-only.
+      const isToSection =
+        targetListId === 'PARENT' &&
+        !RESERVED_LIST_IDS.has(targetModelId) &&
+        drag.dropContainer?.data?.listId === 'SUB';
+      const isToTopLevelList =
+        targetModelId === 'DONE' || targetModelId === 'UNDONE' || isToSection;
 
       if (isToTopLevelList) {
         // Accept while CDK marks the drop targets, so that this list is one
@@ -392,8 +401,7 @@ export class TaskListComponent implements OnDestroy {
       }
 
       // Subtasks may drop into another subtask list (listId === 'SUB' with a
-      // task id as listModelId). Reject section drop-lists (listId === 'PARENT'
-      // with a non-reserved id) — section.taskIds is parent-only.
+      // task id as listModelId).
       if (targetListId === 'SUB' && !PARENT_ALLOWED_LISTS.includes(targetModelId)) {
         // A fourth level isn't supported.
         if (drop.data.isNestedList && this._hasNestedChildren(task.id)) {
@@ -904,12 +912,23 @@ export class TaskListComponent implements OnDestroy {
       return;
     }
 
+    // Section drop-lists are PARENT-level lists whose listModelId is a
+    // section id (anything that isn't one of the reserved keywords).
+    // Subtask drop-lists (listId === 'SUB') also use non-reserved
+    // listModelIds (parent task ids) — those must NOT be treated as
+    // sections, otherwise a subtask drag would dispatch addTaskToSection
+    // instead of moveSubTask.
+    const targetIsSection = targetListId === 'PARENT' && !RESERVED_LIST_IDS.has(target);
+
     if (
       srcListId === 'SUB' &&
       targetListId === 'PARENT' &&
-      (target === 'DONE' || target === 'UNDONE')
+      (isTargetRegularList || targetIsSection)
     ) {
-      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
+      const afterTaskId = getAnchorFromDragDrop(
+        taskId,
+        this._idsWithAppendAnchor(taskId, newOrderedIds),
+      );
       const now = Date.now();
       const isDone = target === 'DONE';
       const parentTagIds =
@@ -928,6 +947,16 @@ export class TaskListComponent implements OnDestroy {
           ...(isDone ? { doneOn } : {}),
         }),
       );
+      // Its own op after the convert, so released clients replay both. A section
+      // holds main tasks only, so the convert has to come first.
+      if (targetIsSection) {
+        this._sectionService.addTaskToSection(
+          target as string,
+          taskId,
+          afterTaskId,
+          null,
+        );
+      }
       return;
     }
 
@@ -957,13 +986,6 @@ export class TaskListComponent implements OnDestroy {
     }
 
     if (workContextId) {
-      // Section drop-lists are PARENT-level lists whose listModelId is a
-      // section id (anything that isn't one of the reserved keywords).
-      // Subtask drop-lists (listId === 'SUB') also use non-reserved
-      // listModelIds (parent task ids) — those must NOT be treated as
-      // sections, otherwise a subtask drag would dispatch addTaskToSection
-      // instead of moveSubTask.
-      const targetIsSection = targetListId === 'PARENT' && !RESERVED_LIST_IDS.has(target);
       const srcIsSection = srcListId === 'PARENT' && !RESERVED_LIST_IDS.has(src);
 
       if (targetIsSection) {
