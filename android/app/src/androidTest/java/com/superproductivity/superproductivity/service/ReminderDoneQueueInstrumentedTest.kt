@@ -1,16 +1,20 @@
 package com.superproductivity.superproductivity.service
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.webkit.WebView
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.test.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
 import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
+import com.superproductivity.superproductivity.webview.JavaScriptInterface
 import com.superproductivity.superproductivity.widget.ReminderDoneQueue
+import com.superproductivity.superproductivity.widget.WidgetDoneQueue
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,6 +52,34 @@ class ReminderDoneQueueInstrumentedTest {
     @After
     fun cleanUp() {
         appContext.deleteSharedPreferences(TEST_PREFS_NAME)
+    }
+
+    @Test
+    fun retiringPageCannotAcknowledgeAWidgetTapWhoseWriteWasRejected() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val isolated = object : ContextWrapper(appContext) {
+                override fun getSharedPreferences(name: String, mode: Int) = prefs
+            }
+            val activity = object : Activity() {
+                override fun getApplicationContext(): Context = isolated
+            }
+            val view = WebView(appContext)
+            try {
+                val bridge = JavaScriptInterface(activity, view)
+                assertTrue(bridge.setReminderWritesFlushed(true))
+                WidgetDoneQueue.setTarget(activity, "task", true)
+                val pending = checkNotNull(bridge.peekWidgetDoneQueue())
+                assertTrue(bridge.prepareReminderWebViewRetirement())
+                assertFalse(bridge.setReminderWritesFlushed(false))
+                bridge.ackWidgetDoneQueue(pending)
+                assertEquals(pending, WidgetDoneQueue.peekJson(activity))
+                val nextPage = JavaScriptInterface(activity, view)
+                nextPage.ackWidgetDoneQueue(pending)
+                assertNull(WidgetDoneQueue.peekJson(activity))
+            } finally {
+                view.destroy()
+            }
+        }
     }
 
     @Test

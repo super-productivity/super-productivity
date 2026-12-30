@@ -621,7 +621,11 @@ class JavaScriptInterface(
     @Suppress("unused")
     @JavascriptInterface
     fun ackWidgetDoneQueue(ackedJson: String) {
-        WidgetDoneQueue.acknowledge(activity, ackedJson)
+        synchronized(reminderWriteState) {
+            // Retirement can win between peek and dispatch. A rejected write
+            // leaves nothing to flush, so the old page cannot safely ack it.
+            if (!reminderWebViewRetiring) WidgetDoneQueue.acknowledge(activity, ackedJson)
+        }
     }
 
     /** Get the project selected by the most recent widget row tap and clear it. */
