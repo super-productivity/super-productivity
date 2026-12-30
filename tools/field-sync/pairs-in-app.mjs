@@ -43,6 +43,8 @@ const say = (...x) =>
 say('bundled', page.length);
 const H = 3_600_000;
 const midnight = new Date();
+// Yesterday: the server cuts down times that lie in its future.
+midnight.setDate(midnight.getDate() - 1);
 midnight.setHours(0, 0, 0, 0);
 const dayStart = midnight.getTime();
 const browser = await launch();
