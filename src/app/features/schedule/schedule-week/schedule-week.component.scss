@@ -623,6 +623,18 @@ schedule-tray {
   }
 }
 
+.grid-container > .drag-preview-time-badge {
+  position: sticky;
+  top: auto;
+  left: var(--s-half);
+  right: var(--s-half);
+  place-self: start end;
+  width: max-content;
+  line-height: 1;
+  background: var(--surface-2);
+  z-index: var(--z-schedule-drag-time-preview);
+}
+
 // Custom drag preview
 .custom-drag-preview {
   --scale: 1.02;
