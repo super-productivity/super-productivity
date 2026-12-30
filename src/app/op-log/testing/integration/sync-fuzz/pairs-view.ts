@@ -355,7 +355,7 @@ export const SOFT =
 
 /** Sums, links and places: what an action on something else changes here as well. */
 const CONSEQUENCE =
-  /^(itself|@.*|\.(issue\w*|repeatCfgId|projectId|parentId|defaultProjectId|timeEstimate|isExpanded|_hideSubTasksMode))$/;
+  /^(itself|@.*|\.(issue\w*|repeatCfgId|projectId|parentId|defaultProjectId|timeEstimate|isExpanded|_hideSubTasksMode|lastTaskCreation\w*))$/;
 
 /** Lists whose members do not follow from a fact about the member. */
 export const OWN_LIST = /^(backlogTaskIds of|tasks of section|cards of) /;
@@ -413,6 +413,8 @@ export const judge = (
   steps: Step[],
   one: Facts,
   other?: Facts,
+  /** Which step the single device could not do. What it wrote is no excuse then. */
+  skipped = -1,
 ): Finding[] => {
   const out: Finding[] = [];
   const short = (v: unknown): string =>
@@ -650,8 +652,8 @@ export const judge = (
         out.push(['typed in', `${name}: ${short(v)}, not ${since} or ${short(v1)}`]);
       continue;
     }
-    if (same(v, w) || same(v, v1) || (isNumber && Number(v ?? 0) === Number(w ?? 0)))
-      continue;
+    const isOne = same(v, v1) && !history.get(name)?.some((x) => x.step === skipped);
+    if (same(v, w) || isOne || (isNumber && Number(v ?? 0) === Number(w ?? 0))) continue;
     if (other && (writers.get(name)?.size ?? 0) < 2 && same(v, other.values.get(name)))
       continue;
     if (v === SUM || w === SUM) continue;
@@ -686,7 +688,11 @@ export const judge = (
     const parentFact = `${thing}.parentId`;
     // A subtask is where its task is.
     if (thing.startsWith('Task ') && name.endsWith('.projectId')) {
-      if (final.values.has(parentFact)) continue;
+      // Unless it was moved there on its own, after another device had put it under a task.
+      const [under, moved] = [stepOf(parentFact), stepOf(name)];
+      const isMovedLater =
+        under >= 0 && under < moved && !steps[moved].after.values.has(parentFact);
+      if (final.values.has(parentFact) && !isMovedLater) continue;
     }
     // Later on it was moved to another project, where it can't be anybody's subtask.
     if (name === parentFact && !v && stepOf(`${thing}.projectId`) > stepOf(name))
@@ -768,7 +774,10 @@ export const judge = (
     const off = [...new Set([...mine, ...(members.get(name) ?? [])])].filter((id) => {
       const isIn = mine.includes(id);
       if (!isShown(final, name, id)) return false;
-      if (isIn === !!members.get(name)?.has(id) || isIn === l1.includes(id)) return false;
+      if (isIn === !!members.get(name)?.has(id)) return false;
+      const isSkipped =
+        skipped >= 0 && by.get(`${name} ${id}`)?.startsWith(`${steps[skipped].who} `);
+      if (isIn === l1.includes(id) && !isSkipped) return false;
       // Undone: it may be back in all its places, also those that the app forgets.
       if (
         isIn &&

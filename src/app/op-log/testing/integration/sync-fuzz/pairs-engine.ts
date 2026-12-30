@@ -210,6 +210,8 @@ const play = async (
     undone: [string[], string[]];
     ends: Facts[];
     side: Side;
+    /** Which of the two could not be done. */
+    skipped: number;
   }
 > => {
   const engine = engineName as EngineName;
@@ -309,6 +311,7 @@ const play = async (
     ends,
     side,
     isIdle: isIdleA || isIdleB,
+    skipped: isIdleA ? 0 : isIdleB ? 1 : -1,
     isValid,
     problems,
     events: harness.events.map((e) => `${e.device} ${e.kind}: ${e.detail.slice(0, 160)}`),
@@ -424,6 +427,7 @@ export const runPair = (
               ],
               one.ends[0],
               swapped,
+              one.skipped,
             );
           let findings = judged();
           if (pair[1] && findings.some(([kind]) => !SOFT.test(kind))) {

@@ -71,10 +71,12 @@ const alone = async (pair, isOtherWay = false) => {
   try {
     await act(d, 'world', 'a');
     await at(d, 12 * H);
-    if (isOtherWay && pair[1]) await act(d, pair[1], 'b');
-    await act(d, pair[0], 'a');
-    if (!isOtherWay && pair[1]) await act(d, pair[1], 'b');
-    return await see(d);
+    const did = [true, true];
+    const go = async (i) => {
+      if (pair[i]) did[i] = !!(await act(d, pair[i], 'ab'[i])).sent.length;
+    };
+    for (const i of isOtherWay ? [1, 0] : [0, 1]) await go(i);
+    return { seen: await see(d), skipped: did.indexOf(false) };
   } finally {
     await d.close();
   }
@@ -126,7 +128,16 @@ const together = async (engine, pair, sent, one, other) => {
     const typed = steps.flatMap((s) => s.typed);
     const findings = await F.page.evaluate(
       ([x]) => pairs.judge(...x),
-      [[ends[2], before, steps, one, other]],
+      [
+        [
+          ends[2],
+          before,
+          steps,
+          one.seen,
+          other && other.skipped < 0 ? other.seen : undefined,
+          one.skipped,
+        ],
+      ],
     );
     const split = [];
     for (const x of ends.slice(1))

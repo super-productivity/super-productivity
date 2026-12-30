@@ -106,6 +106,7 @@ const facts = async (): Promise<Facts> => {
       },
       track: async (id, ms) => {
         if (id && c.s.tasks.entities[id]) {
+          side.sent.push('time');
           await player.act({ k: 'tick', id, ms });
           await player.act({ k: 'flush' });
           await bench.flush();
@@ -123,13 +124,14 @@ const facts = async (): Promise<Facts> => {
   async see() {
     return pack(await facts());
   },
-  judge(final: any, base: any, steps: any[], one: any, other?: any) {
+  judge(final: any, base: any, steps: any[], one: any, other?: any, skipped = -1) {
     return judge(
       unpack(final),
       unpack(base),
       steps.map((s) => ({ ...s, before: unpack(base), after: unpack(s.after) })),
       unpack(one),
       other && unpack(other),
+      skipped,
     );
   },
   differ(x: any, y: any, typed: string[]) {
