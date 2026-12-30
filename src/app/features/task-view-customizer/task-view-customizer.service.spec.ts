@@ -282,6 +282,33 @@ describe('TaskViewCustomizerService', () => {
     expect(andFiltered.map((task) => task.id)).toEqual(['Third Task(Tag A, Tag B)']);
   });
 
+  it('excludes selected tags and projects together', () => {
+    const tasks = [
+      { ...mockTasks[0], id: 'keep', tagIds: ['Tag B'], projectId: 'Project A' },
+      { ...mockTasks[0], id: 'excluded-tag', tagIds: ['Tag A'], projectId: 'Project A' },
+      {
+        ...mockTasks[0],
+        id: 'excluded-project',
+        tagIds: ['Tag B'],
+        projectId: 'Project B',
+      },
+    ];
+
+    const filtered = filterTasks(service, tasks, {
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: ['Tag A'],
+      excludedProjectIds: ['Project B'],
+    });
+
+    expect(filtered.map((task) => task.id)).toEqual(['keep']);
+  });
+
+  it('counts exclusions as a customization', () => {
+    service.setFilter({ ...DEFAULT_OPTIONS.filter, excludedTagIds: ['Tag A'] });
+
+    expect(service.isCustomized()).toBeTrue();
+  });
+
   it('keeps tagIds and tagFilterMode when sanitizing a stored tag filter', () => {
     const sanitized = service['_sanitizeFilter']({
       type: FILTER_OPTION_TYPE.tag,
@@ -296,6 +323,17 @@ describe('TaskViewCustomizerService', () => {
     expect(sanitized.preset).toBeNull();
     expect(sanitized.type).toBe(FILTER_OPTION_TYPE.tag);
     expect(sanitized.label).toBe(T.F.TASK_VIEW.CUSTOMIZER.FILTER_TAG);
+  });
+
+  it('keeps tag and project exclusions when sanitizing a stored filter', () => {
+    const sanitized = service['_sanitizeFilter']({
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: ['Tag A'],
+      excludedProjectIds: ['Project B'],
+    });
+
+    expect(sanitized.excludedTagIds).toEqual(['Tag A']);
+    expect(sanitized.excludedProjectIds).toEqual(['Project B']);
   });
 
   // The tag title text input is gone, so a stored title would filter the list
@@ -1845,6 +1883,8 @@ describe('TaskViewCustomizerService', () => {
       type: FILTER_OPTION_TYPE.tag,
       preset: null,
       tagIds: ['Tag A'],
+      excludedTagIds: ['Tag B'],
+      excludedProjectIds: ['Project B'],
       label: 'Tag',
     };
     const restoredSavedFilter: FilterOption = {

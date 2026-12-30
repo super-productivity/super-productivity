@@ -100,7 +100,10 @@ export const buildViewFromList = (opts: {
     panel.includedTagIds = [list.id];
   }
 
-  let isFilterPartDropped = !!criteria?.isNoMatch;
+  // Board panels have no project-exclusion rule; keep it local and tell the
+  // user when this view cannot preserve that part of the task-list filter.
+  let isFilterPartDropped =
+    !!criteria?.isNoMatch || !!criteria?.excludedProjectIds?.length;
   if (criteria && !criteria.isNoMatch) {
     const fields = criteriaToPanelFields(criteria);
     if (isTagList) {
