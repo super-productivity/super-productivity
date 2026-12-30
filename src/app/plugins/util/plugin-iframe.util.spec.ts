@@ -48,6 +48,40 @@ describe('handlePluginMessage()', () => {
       '*',
     );
   });
+
+  it('routes iframe parseEml calls with their bytes to the plugin API', async () => {
+    const parseEml = jasmine.createSpy('parseEml').and.resolveTo({ subject: 'Hi' });
+    const source = jasmine.createSpyObj<{ postMessage: jasmine.Spy }>('iframe', [
+      'postMessage',
+    ]);
+    const raw = new Uint8Array([1, 2, 3]);
+    await handlePluginMessage(
+      {
+        source,
+        data: {
+          type: PluginIframeMessageType.API_CALL,
+          bridgeToken: 'test-bridge-token',
+          bridgeGeneration: 4,
+          method: 'parseEml',
+          callId: 46,
+          args: [raw],
+        },
+      } as unknown as MessageEvent,
+      createConfig({
+        createBoundMethods: () => ({ parseEml }),
+      } as unknown as PluginBridgeService),
+    );
+    expect(parseEml).toHaveBeenCalledOnceWith(raw);
+    expect(source.postMessage).toHaveBeenCalledWith(
+      {
+        type: PluginIframeMessageType.API_RESPONSE,
+        callId: 46,
+        result: { subject: 'Hi' },
+      },
+      '*',
+    );
+  });
+
   const createConfig = (
     pluginBridge: PluginBridgeService,
     boundMethods?: PluginIframeConfig['boundMethods'],

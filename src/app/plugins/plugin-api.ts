@@ -29,6 +29,7 @@ import {
   PluginWorkContextHeaderBtnCfg,
   ActiveWorkContext,
   PluginDayContext,
+  PluginParsedEml,
   Project,
   ProjectFolderMove,
   ProjectTreeNode,
@@ -223,6 +224,11 @@ export class PluginAPI implements PluginAPIInterface {
   async openProject(projectId: string): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} opened a project`, { projectId });
     return this.#boundMethods.openProject(projectId);
+  }
+
+  async parseEml(raw: string | Uint8Array): Promise<PluginParsedEml> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to parse an email`);
+    return this.#boundMethods.parseEml(raw);
   }
 
   async getTasks(): Promise<Task[]> {

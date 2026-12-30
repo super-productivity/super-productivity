@@ -83,6 +83,7 @@ const ALLOWED_IFRAME_API_METHODS = new Set([
   'startTracking',
   'stopTracking',
   'openProject',
+  'parseEml',
   'getAppState',
   'persistDataSynced',
   'loadPersistedData',
@@ -466,6 +467,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           startTracking: (taskId) => callApi('startTracking', [taskId]),
           stopTracking: () => callApi('stopTracking'),
           openProject: (projectId) => callApi('openProject', [projectId]),
+          parseEml: (raw) => callApi('parseEml', [raw]),
           getAppState: () => callApi('getAppState'),
 
           // Persistence methods (optional second arg = key, forwarded by callApi)

@@ -3,6 +3,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { EMPTY } from 'rxjs';
 import { PluginBridgeContextService } from './plugin-bridge-context.service';
+import { MAX_EML_FILE_SIZE } from '../core/drop-paste-input/eml-drop.service';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { TaskService } from '../features/tasks/task.service';
 import { DateService } from '../core/date/date.service';
@@ -132,5 +133,28 @@ describe('PluginBridgeContextService', () => {
     } as unknown as ProjectState);
     await expectAsync(service.openProject('missing')).toBeRejected();
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('parses an email from a string or from bytes', async () => {
+    const eml = 'From: Alice <alice@example.com>\r\nSubject: Grüße\r\n\r\nHällo';
+    const expected = {
+      from: { address: 'alice@example.com', name: 'Alice' },
+      subject: 'Grüße',
+      text: 'Hällo',
+    };
+    expect(await service.parseEml(eml)).toEqual(expected);
+    expect(await service.parseEml(new TextEncoder().encode(eml))).toEqual(expected);
+  });
+
+  it('refuses to parse other types, too large input and non-emails', async () => {
+    await expectAsync(service.parseEml({} as unknown as string)).toBeRejectedWithError(
+      /string or a Uint8Array/,
+    );
+    await expectAsync(
+      service.parseEml(new Uint8Array(MAX_EML_FILE_SIZE + 1)),
+    ).toBeRejectedWithError(/too large/);
+    await expectAsync(service.parseEml('not an email')).toBeRejectedWithError(
+      /Invalid EML/,
+    );
   });
 });

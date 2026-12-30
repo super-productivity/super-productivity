@@ -4,6 +4,7 @@ import { Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { timeout } from 'rxjs/operators';
+import type { PluginParsedEml } from '@super-productivity/plugin-api';
 import { ActiveWorkContext, PluginDayContext } from './plugin-api.model';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { TaskService } from '../features/tasks/task.service';
@@ -16,6 +17,7 @@ import { T } from '../t.const';
 import { selectProjectFeatureState } from '../features/project/store/project.selectors';
 import { toActiveWorkContext } from './util/active-work-context.util';
 import { pluginAssert } from './plugin-bridge-asserts';
+import { MAX_EML_FILE_SIZE } from '../core/drop-paste-input/eml-drop.service';
 
 // A type literal, not an interface: the iframe bridge indexes bound methods
 // as Record<string, unknown>, which interfaces are not assignable to.
@@ -25,12 +27,13 @@ export type PluginContextBoundMethods = {
   startTracking: (taskId: string) => Promise<void>;
   stopTracking: () => Promise<void>;
   openProject: (projectId: string) => Promise<void>;
+  parseEml: (raw: string | Uint8Array) => Promise<PluginParsedEml>;
 };
 
 /**
  * Plugin API methods about "where and when the user is": the open work
  * context, the logical day, time tracking and opening a project. Split from PluginBridgeService,
- * which is at its size cap.
+ * which is at its size cap; `parseEml` is bound here for the same reason.
  */
 @Injectable({ providedIn: 'root' })
 export class PluginBridgeContextService {
@@ -48,6 +51,7 @@ export class PluginBridgeContextService {
       startTracking: (taskId: string) => this.startTracking(taskId),
       stopTracking: () => this.stopTracking(),
       openProject: (projectId: string) => this.openProject(projectId),
+      parseEml: (raw) => this.parseEml(raw),
     };
   }
 
@@ -125,5 +129,19 @@ export class PluginBridgeContextService {
         this._translateService.instant(T.PLUGINS.PROJECT_NAVIGATION_BLOCKED),
       );
     }
+  }
+
+  /** Same parser and size limit as dropping an `.eml` file on the add-task button. */
+  async parseEml(raw: string | Uint8Array): Promise<PluginParsedEml> {
+    // `new File([value])` would stringify anything else instead of failing.
+    if (typeof raw !== 'string' && !(raw instanceof Uint8Array)) {
+      throw new Error('parseEml expects a string or a Uint8Array');
+    }
+    const file = new File([raw as BlobPart], 'mail.eml');
+    if (file.size > MAX_EML_FILE_SIZE) {
+      throw new Error('Email is too large to parse');
+    }
+    const { parseEml } = await import('../util/eml-parser');
+    return parseEml(file);
   }
 }

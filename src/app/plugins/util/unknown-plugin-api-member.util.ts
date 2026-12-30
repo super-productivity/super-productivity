@@ -21,6 +21,7 @@ const PLUGIN_API_MEMBERS: Record<keyof PluginAPIInterface, true> = {
   startTracking: true,
   stopTracking: true,
   openProject: true,
+  parseEml: true,
   showInWorkContext: true,
   closeWorkContextView: true,
   onReady: true,
