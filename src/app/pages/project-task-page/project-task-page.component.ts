@@ -108,7 +108,7 @@ export class ProjectTaskPageComponent {
     return this.onlyMine() || this._remoteIds().has(task.issueId);
   }
 
-  isShowBacklog = toSignal(
+  private readonly _isBacklogEnabled = toSignal(
     this.workContextService.activeWorkContext$.pipe(
       map((workContext) => !!workContext.isEnableBacklog),
     ),
@@ -179,6 +179,13 @@ export class ProjectTaskPageComponent {
   readonly currentProject = toSignal(this._projectService.currentProject$, {
     initialValue: null,
   });
+
+  // An empty backlog asks to add tasks, which an archived project can't take.
+  readonly isShowBacklog = computed(
+    () =>
+      this._isBacklogEnabled() &&
+      (!this.currentProject()?.isArchived || this.taskLists().backlog.length > 0),
+  );
 
   restoreProject(): void {
     const project = this.currentProject();
