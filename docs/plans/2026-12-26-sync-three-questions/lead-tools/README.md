@@ -31,7 +31,8 @@ The tool for the pairs (`pairs-tools/run.ts`) writes what it plays into `pairs-j
 - **`attack3.mjs`**: five of the six scenes that the last round has to repair. All five are wrong with
   field sync, and right with `ENGINE=today`.
 - **`replaced.mjs` and `replacer.mjs`**: one device replaces the data of an account, and either side is
-  closed in between. A starting point for the check "a lost connection". `table.py` sums them up.
+  closed in between. A starting point for the check "a lost connection". Without `LIVE` and `OLD` the account
+  has 2,200 rows, and only with more than 1,000 does a sync have several parts. `table.py` sums them up.
 - **`count-days.py`** counts the known days of `bench-days.mjs` again, without the order of lists.
 - **`trial-repairs.patch`**: a quick trial from 30 December, no finished repair. It was played on 180 pairs,
   among them all 59 that were red. 31 of these turned right, and no other pair turned red. Of the 22 that
