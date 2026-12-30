@@ -3,6 +3,7 @@ import {
   getWidgetValidUntil,
   resolveRemoteCurrentTask,
   selectWidgetData,
+  selectWidgetTaskEntities,
 } from './widget.selectors';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { Task } from '../../tasks/task.model';
@@ -18,6 +19,19 @@ import { TODAY_TAG } from '../../tag/tag.const';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { Tag } from '../../tag/tag.model';
+import { createStateWithExistingTasks } from '../../../root-store/meta/task-shared-meta-reducers/test-utils';
+import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
+import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
+import {
+  initialSectionState,
+  SECTION_FEATURE_NAME,
+} from '../../section/store/section.reducer';
+import { initialTaskRepeatCfgState } from '../../task-repeat-cfg/store/task-repeat-cfg.reducer';
+import { TASK_REPEAT_CFG_FEATURE_NAME } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import {
+  menuTreeFeatureKey,
+  menuTreeInitialState,
+} from '../../menu-tree/store/menu-tree.reducer';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
@@ -112,6 +126,75 @@ describe('selectWidgetData', () => {
   const projectState = (projects: Project[]): ProjectState => ({
     ids: projects.map((p) => p.id),
     entities: Object.fromEntries(projects.map((p) => [p.id, p])),
+  });
+
+  it('skips counter-only ticks but refreshes an off-list remote task title', () => {
+    const tracked = task('tracked', { dueDay: '2026-07-14' });
+    const remote = task('remote');
+    const initial = selectWidgetTaskEntities.projector([tracked, remote], {
+      tracked,
+      remote,
+    });
+    const tick = { ...tracked, timeSpent: 1000, timeSpentOnDay: { [DAY]: 1000 } };
+    expect(
+      selectWidgetTaskEntities.projector([tick, remote], { tracked: tick, remote }),
+    ).toBe(initial);
+
+    const renamed = { ...remote, title: 'Updated' };
+    const next = selectWidgetTaskEntities.projector([tick, renamed], {
+      tracked: tick,
+      remote: renamed,
+    });
+    expect(next['remote']?.title).toBe('Updated');
+  });
+
+  it('keeps the same blob on a tracking tick, through every input selector', () => {
+    const base = createStateWithExistingTasks(['tracked', 'other']);
+    const state = {
+      ...base,
+      [SECTION_FEATURE_NAME]: initialSectionState,
+      [TASK_REPEAT_CFG_FEATURE_NAME]: initialTaskRepeatCfgState,
+      [menuTreeFeatureKey]: menuTreeInitialState,
+    };
+    const today = state[appStateFeatureKey].todayStr;
+    const withTracked = (changes: Partial<Task>): typeof state => {
+      const tasks = state[TASK_FEATURE_NAME];
+      const tracked = { ...(tasks.entities['tracked'] as Task), dueDay: today };
+      return {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...tasks,
+          entities: { ...tasks.entities, tracked: { ...tracked, ...changes } },
+        },
+      };
+    };
+
+    const initial = selectWidgetData(withTracked({}));
+    expect(initial.tasks.map((t) => t.id)).toEqual(['tracked']);
+    expect(
+      selectWidgetData(
+        withTracked({ timeSpent: 1000, timeSpentOnDay: { [today]: 1000 } }),
+      ),
+    ).toBe(initial);
+    expect(selectWidgetData(withTracked({ title: 'Renamed' }))).not.toBe(initial);
+  });
+
+  it('refreshes Later Today when a start time passes during tracking', () => {
+    const clock = spyOn(Date, 'now').and.returnValue(1000);
+    const appointment = task('appointment', { dueWithTime: 1500 });
+    const tracked = task('tracked');
+    const initial = selectWidgetTaskEntities.projector([tracked, appointment], {
+      tracked,
+      appointment,
+    });
+    clock.and.returnValue(2000);
+    const tick = { ...tracked, timeSpent: 1000 };
+    expect(
+      selectWidgetTaskEntities.projector([tick, appointment], {
+        tracked: tick,
+        appointment,
+      }),
+    ).not.toBe(initial);
   });
 
   it('should project today tasks in order with project colors', () => {
