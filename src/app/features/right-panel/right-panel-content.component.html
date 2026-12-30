@@ -15,9 +15,9 @@
   }
   <!-- Task content comes last so we can avoid an extra effect to unset selected task -->
 } @else if (panelContent() === 'SCHEDULE_DAY_PANEL') {
-  <!-- Beside the Schedule page a second schedule would add nothing: the panel
-       offers the tasks to drag onto it instead. -->
-  @if (isSchedulePage()) {
+  <!-- Beside the Schedule's week or day a second schedule would add nothing: the
+       panel offers the tasks to drag onto it instead. -->
+  @if (isShowScheduleTaskList()) {
     <!-- Not `on idle`: going back from a task's details would show an empty
          panel until the browser is idle. -->
     @defer (on immediate; prefetch on idle) {

@@ -87,6 +87,26 @@ test.describe('Schedule page: task panel', () => {
     await expect(panel.locator('planner-task')).toHaveCount(0);
   });
 
+  test('keeps the one-day timeline beside the month, which takes no tasks', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await page.goto('/#/schedule');
+    await openTaskPanel(page);
+
+    await page.getByRole('button', { name: 'View Month' }).click();
+    await expect(page.locator('schedule-day-panel')).toBeVisible();
+    await expect(page.locator('schedule-task-panel')).toHaveCount(0);
+    await expect(
+      page.locator('.e2e-toggle-schedule-day-panel').first(),
+    ).not.toContainText('checklist');
+
+    await page.getByRole('button', { name: 'View Week' }).click();
+    await expect(page.locator('schedule-task-panel')).toBeVisible();
+    await expect(page.locator('schedule-day-panel')).toHaveCount(0);
+  });
+
   test('a task dragged from the panel is scheduled where it is dropped', async ({
     page,
     workViewPage,

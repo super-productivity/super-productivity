@@ -159,7 +159,12 @@ export class RightPanelContentComponent implements OnDestroy {
     { initialValue: this._router.url },
   );
 
-  readonly isSchedulePage = computed(() => isSchedulePageUrl(this._currentRoute()));
+  // Not beside the month, which has nowhere to drop a task.
+  readonly isShowScheduleTaskList = computed(
+    () =>
+      isSchedulePageUrl(this._currentRoute()) &&
+      this.layoutService.selectedTimeView() !== 'month',
+  );
 
   readonly T = T;
 
@@ -174,13 +179,13 @@ export class RightPanelContentComponent implements OnDestroy {
   private _lastPanelContent: RightPanelContentPanelType | undefined;
   private _taskOpenedFromScheduleTaskListEffect = effect(() => {
     const type = this.panelContent();
-    const isSchedulePage = this.isSchedulePage();
+    const isShowScheduleTaskList = this.isShowScheduleTaskList();
     untracked(() => {
       const previousType = this._lastPanelContent;
       this._lastPanelContent = type;
       this.isTaskOpenedFromScheduleTaskList.set(
         type === 'TASK' &&
-          isSchedulePage &&
+          isShowScheduleTaskList &&
           (previousType === 'SCHEDULE_DAY_PANEL' ||
             (previousType === 'TASK' && this.isTaskOpenedFromScheduleTaskList())),
       );

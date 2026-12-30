@@ -30,14 +30,16 @@ import { isSchedulePageUrl } from '../../../features/schedule/is-schedule-page-u
         (click)="layoutService.toggleScheduleDayPanel()"
         mat-icon-button
         [attr.aria-label]="
-          (isSchedulePage() ? T.F.SCHEDULE.TASK_PANEL_TOGGLE : T.MH.SCHEDULE) | translate
+          (isTaskListToggle() ? T.F.SCHEDULE.TASK_PANEL_TOGGLE : T.MH.SCHEDULE)
+            | translate
         "
         matTooltip="{{
-          (isSchedulePage() ? T.F.SCHEDULE.TASK_PANEL_TOGGLE : T.MH.SCHEDULE) | translate
+          (isTaskListToggle() ? T.F.SCHEDULE.TASK_PANEL_TOGGLE : T.MH.SCHEDULE)
+            | translate
         }}"
       >
-        <!-- on the Schedule page the panel lists tasks to drag onto it -->
-        <mat-icon>{{ isSchedulePage() ? 'checklist' : 'schedule' }}</mat-icon>
+        <!-- beside the Schedule's week or day the panel lists tasks to drag onto it -->
+        <mat-icon>{{ isTaskListToggle() ? 'checklist' : 'schedule' }}</mat-icon>
       </button>
     }
 
@@ -126,13 +128,17 @@ export class DesktopPanelButtonsComponent {
   readonly isScheduleDayPanelEnabled = computed(
     () => this._configService.appFeatures().isSchedulerEnabled,
   );
-  readonly isSchedulePage = toSignal(
+  private readonly _isSchedulePage = toSignal(
     this._router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       startWith(null),
       map(() => isSchedulePageUrl(this._router.url)),
     ),
     { initialValue: isSchedulePageUrl(this._router.url) },
+  );
+  // See RightPanelContentComponent.isShowScheduleTaskList
+  readonly isTaskListToggle = computed(
+    () => this._isSchedulePage() && this.layoutService.selectedTimeView() !== 'month',
   );
   readonly isProjectNotesEnabled = computed(
     () => this._configService.appFeatures().isProjectNotesEnabled,
