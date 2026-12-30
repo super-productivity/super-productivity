@@ -465,5 +465,18 @@
       "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
       "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
     }
+  },
+  {
+    "name": "Taskade",
+    "shortDescription": "Issue provider that imports the open tasks of one Taskade project, with a personal access token. Works in the desktop app: the Taskade API does not answer requests from the web app.",
+    "url": "https://github.com/taskade/integrations/tree/master/packages/super-productivity-plugin-taskade",
+    "author": "Taskade",
+    "authorUrl": "https://github.com/taskade",
+    "id": "taskade-issue-provider",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/taskade/integrations/releases/download/super-productivity-plugin-taskade-v1.0.0/taskade-issue-provider-1.0.0.zip",
+      "sha256": "d8908559c379754b407af770be1629948ef445b9f1b8d1fa64bc3098783fae51"
+    }
   }
 ]
