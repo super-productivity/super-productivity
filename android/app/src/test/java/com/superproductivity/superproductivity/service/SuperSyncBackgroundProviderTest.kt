@@ -234,6 +234,23 @@ class SuperSyncBackgroundProviderTest {
     }
 
     @Test
+    fun `a typed date cancels the alarm of the day the task was due`() {
+        // Short syntax clears dueDay in taskChanges; schedulingInfo brings the new day
+        val result = parse(
+            op(
+                1, "[Task Shared] applyShortSyntax", "UPD", "task-ss-4",
+                """{"actionPayload": {
+                    "task": {"id": "task-ss-4", "title": "Pay rent @friday", "dueDay": "2099-12-29"},
+                    "taskChanges": {"title": "Pay rent", "dueDay": null},
+                    "schedulingInfo": {"day": "2100-01-01", "isAddToTop": false}
+                  }, "entityChanges": []}"""
+            )
+        )
+
+        assertEquals(setOf("task-ss-4", "task-ss-4_dueday"), result.reminderIdsToCancel)
+    }
+
+    @Test
     fun `a typed time without a reminder cancels the task's old one`() {
         val result = parse(
             op(

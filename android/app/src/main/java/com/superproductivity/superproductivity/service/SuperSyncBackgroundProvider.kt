@@ -408,6 +408,10 @@ class SuperSyncBackgroundProvider(
                 if (id.isEmpty()) return emptyList()
                 // Copy so merging schedulingInfo never mutates the parsed payload
                 val changes = JSONObject(actionPayload.optJSONObject("taskChanges")?.toString() ?: "{}")
+                // A typed date clears the old day, and with it that day's alarm, even
+                // when a new day replaces it below
+                val clearedFields =
+                    if (changes.has("dueDay") && changes.isNull("dueDay")) setOf("dueDay") else emptySet()
                 // Mirrors short-syntax-shared.reducer.ts: a typed time brings its own
                 // reminder or none, a day alone none; either way the old one goes.
                 val schedulingInfo = actionPayload.optJSONObject("schedulingInfo")
@@ -430,7 +434,7 @@ class SuperSyncBackgroundProvider(
                 val targetProjectId = actionPayload.optString("targetProjectId", "")
                 if (targetProjectId.isNotEmpty()) changes.put("projectId", targetProjectId)
                 val title = changes.optString("title", "").ifEmpty { task.optString("title", "") }
-                listOf(TaskPatch(id, changes, title))
+                listOf(TaskPatch(id, changes, title, clearedFields = clearedFields))
             }
             ACTION_TASK_LWW_UPDATE -> {
                 val id = actionPayload.optString("id", "")

@@ -174,7 +174,7 @@ pins the payloads it reads to the ones the app produces.
 
 `planTasksForToday` carries ids only, so a planned task is left out when neither
 an op nor any list of the snapshot has its title. Project and tag lists do not
-get new tasks. The app's own order returns with its next snapshot.
+get new tasks, and keep one that moved to another project or lost the tag. The app's own order returns with its next snapshot.
 
 ## Deliberate limitations
 
