@@ -41,12 +41,17 @@ test.describe('Reopen archived project from its page', () => {
 
     const notice = page.locator('.archived-notice');
     await expect(notice).toContainText('This project is completed.');
+    // The add-task bar would file the task elsewhere, so the page must not offer it.
+    const emptyState = page.locator('work-view .add-more-or-finish');
+    await expect(emptyState).toContainText('No tasks planned');
+    await expect(emptyState.getByRole('button')).toHaveCount(0);
     // Off-centre on purpose: the centre stayed clickable while the rest was covered.
     await notice
       .getByRole('button', { name: 'Reopen' })
       .click({ position: { x: 4, y: 4 }, timeout: 5000 });
 
     await expect(notice).toBeHidden();
+    await expect(emptyState.getByRole('button', { name: 'Add task' })).toBeVisible();
     await expect(projectPage.archivedProjectsLink).toBeHidden();
     await expectNoGlobalError(page);
   });
