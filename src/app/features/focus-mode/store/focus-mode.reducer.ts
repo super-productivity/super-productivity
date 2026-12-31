@@ -11,6 +11,13 @@ import {
 } from '../focus-mode.model';
 import { LS } from '../../../core/persistence/storage-keys.const';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import {
+  __updateMultipleTaskSimple,
+  roundTimeSpentForDay,
+  updateTaskUi,
+} from '../../tasks/store/task.actions';
+import { roundDurationVanilla } from '../../../util/round-duration';
 
 export const FOCUS_MODE_FEATURE_KEY = 'focusMode';
 
@@ -80,14 +87,64 @@ const creditSessionTime = (
   taskId: string,
   date: string,
   durationMs: number,
+  // The day's total after this credit, when the credit action's task
+  // snapshot carried the total from before it. Absolute replacements
+  // later (remote updateTask, rounding) are debited against this.
+  dayTotalAfterMs?: number,
 ): SessionTimeEntry[] => {
   const existing = entries.find((e) => e.taskId === taskId && e.date === date);
   if (!existing) {
-    return [...entries, { taskId, date, durationMs }];
+    return [
+      ...entries,
+      {
+        taskId,
+        date,
+        durationMs,
+        ...(dayTotalAfterMs !== undefined && { dayTotalMs: dayTotalAfterMs }),
+      },
+    ];
   }
+  const dayTotalMs =
+    dayTotalAfterMs ??
+    (existing.dayTotalMs !== undefined
+      ? existing.dayTotalMs + durationMs
+      : undefined);
   return entries.map((e) =>
-    e === existing ? { ...e, durationMs: e.durationMs + durationMs } : e,
+    e === existing
+      ? {
+          ...e,
+          durationMs: e.durationMs + durationMs,
+          ...(dayTotalMs !== undefined && { dayTotalMs }),
+        }
+      : e,
   );
+};
+
+// A manual entry on a day the session also credited is not the session's
+// to discard, but it does raise that day's total, and a later absolute
+// replacement must be measured against the raised total or discard would
+// eat into the hand-logged time. Only the known total moves; the credited
+// amount does not.
+const noteManualCreditDayTotal = (
+  entries: SessionTimeEntry[],
+  taskId: string,
+  date: string,
+  durationMs: number,
+  dayTotalAfterMs?: number,
+): SessionTimeEntry[] => {
+  const existing = entries.find((e) => e.taskId === taskId && e.date === date);
+  if (!existing) {
+    return entries;
+  }
+  const dayTotalMs =
+    dayTotalAfterMs ??
+    (existing.dayTotalMs !== undefined
+      ? existing.dayTotalMs + durationMs
+      : undefined);
+  if (dayTotalMs === undefined || dayTotalMs === existing.dayTotalMs) {
+    return entries;
+  }
+  return entries.map((e) => (e === existing ? { ...e, dayTotalMs } : e));
 };
 
 // Time already taken back off the task (idle correction, or a manual
@@ -101,23 +158,127 @@ const creditSessionTime = (
 // time, the removal eats into that (existing idle behaviour, not this
 // ledger's to fix) and still must not drain yesterday's entry. A removal
 // larger than the same-day session credit ate into pre-session time, which
-// discard must not touch either.
+// discard must not touch either. The known day total moves with the
+// removal, so a later absolute replacement is not measured against a
+// total that no longer exists.
 const debitSessionTime = (
   entries: SessionTimeEntry[],
   taskId: string,
   date: string,
   appliedDurationMs: number,
+  newDayTotalMs?: number,
 ): SessionTimeEntry[] =>
   entries
-    .map((entry) =>
-      entry.taskId === taskId && entry.date === date
-        ? {
-            ...entry,
-            durationMs: Math.max(entry.durationMs - appliedDurationMs, 0),
-          }
-        : entry,
-    )
+    .map((entry) => {
+      if (entry.taskId !== taskId || entry.date !== date) {
+        return entry;
+      }
+      const dayTotalMs =
+        newDayTotalMs ??
+        (entry.dayTotalMs !== undefined
+          ? Math.max(entry.dayTotalMs - appliedDurationMs, 0)
+          : undefined);
+      return {
+        ...entry,
+        durationMs: Math.max(entry.durationMs - appliedDurationMs, 0),
+        ...(dayTotalMs !== undefined && { dayTotalMs }),
+      };
+    })
     .filter((e) => e.durationMs > 0);
+
+// An absolute timeSpentOnDay replacement that did not go through
+// TaskService.update's manual-edit report -- a synced remote updateTask
+// overwriting the whole map, a worklog edit, a bulk update -- still
+// replaces the day's total outright: 8m pre-existing + 5m session edited
+// back to 8m has already removed the session time, and a ledger still
+// holding 5m would make discard leave 3m. The replacement carries only
+// the new total, so the reduction is measured against the total the
+// ledger last saw for that task/day and debited from that entry alone,
+// floored at zero; a raised or unchanged total debits nothing and just
+// becomes the known total. A day missing from the new map was deleted,
+// a reduction to zero. When no total was ever seen for the entry the
+// reduction cannot be known -- capping the entry at the new total would
+// still eat pre-existing time -- so the entry is invalidated instead:
+// discard under-removes rather than touching time that was there before
+// the session.
+const applyAbsoluteTimeSpentReplacement = (
+  entries: SessionTimeEntry[],
+  taskId: string,
+  timeSpentOnDay: { [date: string]: number } | undefined,
+): SessionTimeEntry[] => {
+  if (!entries.some((e) => e.taskId === taskId)) {
+    return entries;
+  }
+  return entries
+    .flatMap((entry) => {
+      if (entry.taskId !== taskId) {
+        return [entry];
+      }
+      if (entry.dayTotalMs === undefined) {
+        return [];
+      }
+      const rawNextTotalMs = +(timeSpentOnDay?.[entry.date] ?? 0);
+      const nextTotalMs = Number.isFinite(rawNextTotalMs)
+        ? Math.max(rawNextTotalMs, 0)
+        : 0;
+      const reductionMs = Math.max(entry.dayTotalMs - nextTotalMs, 0);
+      return [
+        {
+          ...entry,
+          durationMs: Math.max(entry.durationMs - reductionMs, 0),
+          dayTotalMs: nextTotalMs,
+        },
+      ];
+    })
+    .filter((e) => e.durationMs > 0);
+};
+
+// Rounding a day (roundTimeSpentForDay, local "finish day" or a synced
+// remote op) replaces its total with the rounded one: 8m pre-existing +
+// 4m session rounded from 12m down to 10m has already taken 2m off, and
+// a ledger still holding the full 4m would make discard leave 6m instead
+// of the pre-existing 8m. The action carries no totals, so the rounded
+// total is recomputed from the known total with the task reducer's own
+// rounding and the reduction debited from that task/day entry alone;
+// rounding up debits nothing. With no known total the entry is
+// invalidated, as with any absolute replacement. The task reducer skips
+// parents with subtasks and tasks outside the given project; the ledger
+// cannot see either, so debiting or invalidating such an entry is the
+// conservative side -- discard under-removes, never over-removes.
+const applyTimeSpentRounding = (
+  entries: SessionTimeEntry[],
+  taskIds: string[],
+  day: string,
+  roundTo: Parameters<typeof roundDurationVanilla>[1],
+  isRoundUp: boolean,
+): SessionTimeEntry[] => {
+  if (!entries.some((e) => e.date === day && taskIds.includes(e.taskId))) {
+    return entries;
+  }
+  return entries
+    .flatMap((entry) => {
+      if (entry.date !== day || !taskIds.includes(entry.taskId)) {
+        return [entry];
+      }
+      if (entry.dayTotalMs === undefined) {
+        return [];
+      }
+      const roundedTotalMs = roundDurationVanilla(
+        entry.dayTotalMs,
+        roundTo,
+        isRoundUp,
+      );
+      const reductionMs = Math.max(entry.dayTotalMs - roundedTotalMs, 0);
+      return [
+        {
+          ...entry,
+          durationMs: Math.max(entry.durationMs - reductionMs, 0),
+          dayTotalMs: roundedTotalMs,
+        },
+      ];
+    })
+    .filter((e) => e.durationMs > 0);
+};
 
 export const focusModeReducer = createReducer(
   initialState,
@@ -267,7 +428,9 @@ export const focusModeReducer = createReducer(
     // session already completed and cleared its ledger.
     discardedSessionTimeEntries:
       state.timer.purpose === 'work'
-        ? (state.sessionTimeEntries ?? [])
+        ? (state.sessionTimeEntries ?? []).map(
+            ({ taskId, date, durationMs }) => ({ taskId, date, durationMs }),
+          )
         : (state.discardedSessionTimeEntries ?? []),
   })),
 
@@ -283,46 +446,70 @@ export const focusModeReducer = createReducer(
   // reminders, idle-dialog assignment, Android reconcile) use the same
   // action, including same-day entries while paused, and are never the
   // session's to discard. Credits during a break or with no session are
-  // not recorded either.
+  // not recorded either. The credit action carries the task as it was
+  // before the credit, so its timeSpentOnDay gives the day's total the
+  // credit lands on; remembering that total (plus the credit) is what
+  // lets a later absolute replacement or rounding be debited precisely.
+  // A manual entry on a credited day only moves that known total.
   on(
     TimeTrackingActions.addTimeSpent,
     (state, { task, date, duration, isBackfill, isFromTrackingTick }) => {
       if (
         state.timer.purpose !== 'work' ||
-        !isFromTrackingTick ||
-        isBackfill ||
         !Number.isFinite(duration) ||
         duration <= 0
       ) {
         return state;
       }
-      return {
-        ...state,
-        sessionTimeEntries: creditSessionTime(
-          state.sessionTimeEntries ?? [],
-          task.id,
-          date,
-          duration,
-        ),
-      };
+      const entries = state.sessionTimeEntries ?? [];
+      const totalBeforeMs = task.timeSpentOnDay
+        ? +(task.timeSpentOnDay[date] ?? 0)
+        : undefined;
+      const dayTotalAfterMs =
+        totalBeforeMs !== undefined && Number.isFinite(totalBeforeMs)
+          ? Math.max(totalBeforeMs, 0) + duration
+          : undefined;
+      if (isFromTrackingTick && !isBackfill) {
+        return {
+          ...state,
+          sessionTimeEntries: creditSessionTime(
+            entries,
+            task.id,
+            date,
+            duration,
+            dayTotalAfterMs,
+          ),
+        };
+      }
+      const sessionTimeEntries = noteManualCreditDayTotal(
+        entries,
+        task.id,
+        date,
+        duration,
+        dayTotalAfterMs,
+      );
+      return sessionTimeEntries === entries
+        ? state
+        : { ...state, sessionTimeEntries };
     },
   ),
 
-  // Only removals that report the amount actually applied on that day
-  // debit the ledger, through their own local actions: the idle
-  // correction, and a manual absolute edit lowering a day's total
-  // (TaskService.update computes the reduction against the previous
-  // total; the new total alone cannot say how much came off, and
-  // capping the entry at the new total would still let discard eat
-  // pre-existing time when the edit merely removed the session's own
-  // credit). Listening to the generic removeTimeSpent or updateTask
-  // actions instead would debit requested or carried-over amounts that
-  // never came off that day. The discard removals themselves dispatch
-  // neither action, so they never debit a later session's ledger.
+  // Removals that report the amount actually applied on that day debit
+  // the ledger through their own local actions: the idle correction, and
+  // a manual absolute edit lowering a day's total (TaskService.update
+  // computes the reduction against the previous total and reports it
+  // before dispatching the updateTask, with the new total, so the
+  // absolute-replacement handling below does not debit it again).
+  // Listening to the generic removeTimeSpent action instead would debit
+  // the requested amount even when the task reducer clamped the removal
+  // to a smaller same-day balance. The discard removals themselves
+  // dispatch neither action, so they never debit a later session's
+  // ledger.
   on(
     a.idleCorrectionRemovedTime,
     a.manualTimeSpentEditRemovedTime,
-    (state, { taskId, date, appliedDurationMs }) => {
+    (state, action) => {
+      const { taskId, date, appliedDurationMs } = action;
       if (
         state.timer.purpose !== 'work' ||
         !Number.isFinite(appliedDurationMs) ||
@@ -337,10 +524,104 @@ export const focusModeReducer = createReducer(
           taskId,
           date,
           appliedDurationMs,
+          'newDayTotalMs' in action ? action.newDayTotalMs : undefined,
         ),
       };
     },
   ),
+
+  // Absolute timeSpentOnDay replacements with no manual-edit report -- a
+  // synced remote updateTask overwriting the whole map, a worklog edit,
+  // a bulk or UI update carrying the map -- debit the ledger in the
+  // reducer, against the total it last saw for that task/day, or
+  // invalidate the entry when it never saw one. Updates that do not
+  // carry timeSpentOnDay, and updates for tasks the session never
+  // credited, leave the ledger untouched.
+  on(TaskSharedActions.updateTask, updateTaskUi, (state, { task }) => {
+    const entries = state.sessionTimeEntries ?? [];
+    if (
+      state.timer.purpose !== 'work' ||
+      !entries.length ||
+      !task.changes ||
+      !Object.prototype.hasOwnProperty.call(task.changes, 'timeSpentOnDay')
+    ) {
+      return state;
+    }
+    const sessionTimeEntries = applyAbsoluteTimeSpentReplacement(
+      entries,
+      task.id as string,
+      task.changes.timeSpentOnDay,
+    );
+    return sessionTimeEntries === entries
+      ? state
+      : { ...state, sessionTimeEntries };
+  }),
+
+  on(TaskSharedActions.updateTasks, (state, { tasks }) => {
+    const entries = state.sessionTimeEntries ?? [];
+    if (state.timer.purpose !== 'work' || !entries.length) {
+      return state;
+    }
+    const sessionTimeEntries = tasks.reduce(
+      (acc, task) =>
+        task.changes &&
+        Object.prototype.hasOwnProperty.call(task.changes, 'timeSpentOnDay')
+          ? applyAbsoluteTimeSpentReplacement(
+              acc,
+              task.id as string,
+              task.changes.timeSpentOnDay,
+            )
+          : acc,
+      entries,
+    );
+    return sessionTimeEntries === entries
+      ? state
+      : { ...state, sessionTimeEntries };
+  }),
+
+  on(__updateMultipleTaskSimple, (state, { taskUpdates }) => {
+    const entries = state.sessionTimeEntries ?? [];
+    if (state.timer.purpose !== 'work' || !entries.length) {
+      return state;
+    }
+    const sessionTimeEntries = taskUpdates.reduce(
+      (acc, task) =>
+        task.changes &&
+        Object.prototype.hasOwnProperty.call(task.changes, 'timeSpentOnDay')
+          ? applyAbsoluteTimeSpentReplacement(
+              acc,
+              task.id as string,
+              task.changes.timeSpentOnDay,
+            )
+          : acc,
+      entries,
+    );
+    return sessionTimeEntries === entries
+      ? state
+      : { ...state, sessionTimeEntries };
+  }),
+
+  // Rounding a credited day down has already taken the rounded-off part
+  // off the task, so the ledger debits that reduction (recomputed from
+  // the known total) or is invalidated when no total is known. Rounding
+  // up, or rounding another task or day, leaves the entry alone apart
+  // from its known total.
+  on(roundTimeSpentForDay, (state, { day, taskIds, roundTo, isRoundUp }) => {
+    const entries = state.sessionTimeEntries ?? [];
+    if (state.timer.purpose !== 'work' || !entries.length) {
+      return state;
+    }
+    const sessionTimeEntries = applyTimeSpentRounding(
+      entries,
+      taskIds,
+      day,
+      roundTo,
+      isRoundUp,
+    );
+    return sessionTimeEntries === entries
+      ? state
+      : { ...state, sessionTimeEntries };
+  }),
 
   // Flowtime end-of-session: store elapsed duration and pause the timer. The
   // autoStartFlowtimeBreakOnSessionEnd$ effect then dispatches

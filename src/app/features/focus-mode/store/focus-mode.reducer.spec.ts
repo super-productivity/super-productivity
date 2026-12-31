@@ -12,7 +12,10 @@ import {
   FOCUS_MODE_DEFAULTS,
 } from '../focus-mode.model';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
-import { removeTimeSpent } from '../../tasks/store/task.actions';
+import {
+  removeTimeSpent,
+  roundTimeSpentForDay,
+} from '../../tasks/store/task.actions';
 import { initialTaskState, taskReducer } from '../../tasks/store/task.reducer';
 import { Task, TaskState } from '../../tasks/task.model';
 import { calcAppliedTimeRemoval } from '../../tasks/util/calc-applied-time-removal';
@@ -1446,10 +1449,12 @@ describe('FocusModeReducer', () => {
     });
 
     // Both reducers together, with the manual absolute edit dispatched
-    // the way TaskService.update does it: updateTask carrying the day's
-    // new total, then a debit per day that went down. The edit has
-    // already removed that time, so discard must not remove it again
-    // from the time that was there before the session.
+    // the way TaskService.update does it: a debit per day that went
+    // down, carrying the new total, then updateTask with the day's new
+    // total. The edit removes that time, so discard must not remove it
+    // again from the time that was there before the session, and the
+    // reducer's own absolute-replacement handling must not debit the
+    // reported reduction a second time.
     describe('integration: manual absolute day edit, then discard', () => {
       const setup = () => {
         const taskA = {
@@ -1491,6 +1496,16 @@ describe('FocusModeReducer', () => {
             tasks.entities['task-a']!.timeSpentOnDay,
             nextTimeSpentOnDay,
           );
+          reductions.forEach(({ date, appliedDurationMs }) =>
+            both(
+              a.manualTimeSpentEditRemovedTime({
+                taskId: 'task-a',
+                date,
+                appliedDurationMs,
+                newDayTotalMs: nextTimeSpentOnDay[date] ?? 0,
+              }),
+            ),
+          );
           both(
             TaskSharedActions.updateTask({
               task: {
@@ -1498,15 +1513,6 @@ describe('FocusModeReducer', () => {
                 changes: { timeSpentOnDay: nextTimeSpentOnDay },
               },
             }),
-          );
-          reductions.forEach(({ date, appliedDurationMs }) =>
-            both(
-              a.manualTimeSpentEditRemovedTime({
-                taskId: 'task-a',
-                date,
-                appliedDurationMs,
-              }),
-            ),
           );
         };
 
@@ -1573,6 +1579,284 @@ describe('FocusModeReducer', () => {
           { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
         ]);
         expect(dayTotal()).toBe(15 * MIN);
+      });
+    });
+
+    // Absolute replacements with no manual-edit report -- a synced
+    // remote updateTask overwriting the whole timeSpentOnDay map, a
+    // worklog edit, a bulk update -- and rounding the day. Both replace
+    // the day's total outright, so the ledger must debit the reduction
+    // in the reducer or discard removes the same time again from
+    // pre-existing time.
+    describe('integration: unreported absolute replacement and rounding, then discard', () => {
+      const setup = (liveMinutes: number, withSnapshot = true) => {
+        const taskA = {
+          id: 'task-a',
+          parentId: undefined,
+          subTaskIds: [],
+          // 8 pre-existing minutes today.
+          timeSpentOnDay: { [DAY1]: 8 * MIN },
+          timeSpent: 8 * MIN,
+        } as unknown as Task;
+        let tasks: TaskState = {
+          ...initialTaskState,
+          ids: ['task-a'],
+          entities: { 'task-a': taskA },
+          currentTaskId: 'task-a',
+        };
+        let focus = startWork();
+        const both = (action: { type: string }): void => {
+          tasks = taskReducer(tasks, action);
+          focus = focusModeReducer(focus, action);
+        };
+
+        // The session tracks liveMinutes: the day now holds 8 + live.
+        // With a snapshot the tick action carries the task as it was
+        // before the credit, as TaskService's tick subscription
+        // dispatches it; without one the ledger never sees a day total.
+        both(
+          TimeTrackingActions.addTimeSpent({
+            task: withSnapshot ? taskA : ({ id: 'task-a' } as Task),
+            date: DAY1,
+            duration: liveMinutes * MIN,
+            isFromTrackingReminder: false,
+            isFromTrackingTick: true,
+          }),
+        );
+        expect(tasks.entities['task-a']!.timeSpentOnDay[DAY1]).toBe(
+          (8 + liveMinutes) * MIN,
+        );
+
+        const discardAndApply = (): void => {
+          focus = discard(focus);
+          for (const entry of focus.discardedSessionTimeEntries ?? []) {
+            tasks = taskReducer(
+              tasks,
+              removeTimeSpent({
+                id: entry.taskId,
+                date: entry.date,
+                duration: entry.durationMs,
+              }),
+            );
+          }
+        };
+
+        return {
+          both,
+          discardAndApply,
+          dayTotal: () => tasks.entities['task-a']!.timeSpentOnDay[DAY1],
+          discarded: () => focus.discardedSessionTimeEntries,
+        };
+      };
+
+      it('a remote full-map updateTask back to the pre-session total leaves nothing to discard', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+        expect(dayTotal()).toBe(13 * MIN);
+
+        // No manual-edit report: the whole map is overwritten with the
+        // pre-session total, as a synced remote op would.
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 8 * MIN } },
+            },
+          }),
+        );
+        expect(dayTotal()).toBe(8 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a remote partial replacement debits only the part already removed', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 10 * MIN } },
+            },
+          }),
+        );
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+        ]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a remote replacement raising the total keeps the session credit', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 20 * MIN } },
+            },
+          }),
+        );
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+        ]);
+        expect(dayTotal()).toBe(15 * MIN);
+      });
+
+      it('a bulk updateTasks replacement debits the ledger too', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        both(
+          TaskSharedActions.updateTasks({
+            tasks: [
+              {
+                id: 'task-a',
+                changes: { timeSpentOnDay: { [DAY1]: 8 * MIN } },
+              },
+            ],
+          }),
+        );
+        expect(dayTotal()).toBe(8 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('an updateTask without timeSpentOnDay leaves the ledger alone', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        both(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-a', changes: { title: 'Renamed' } },
+          }),
+        );
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+        ]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a manual entry raises the known total a remote replacement is measured against', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        // Hand-logged 10 minutes on top of 8 + 5: the day holds 23, of
+        // which only 5 are the session's.
+        both(
+          TimeTrackingActions.addTimeSpent({
+            task: {
+              id: 'task-a',
+              timeSpentOnDay: { [DAY1]: 13 * MIN },
+            } as unknown as Task,
+            date: DAY1,
+            duration: 10 * MIN,
+            isFromTrackingReminder: false,
+          }),
+        );
+        expect(dayTotal()).toBe(23 * MIN);
+
+        // A remote replacement down to 18 removes 5 -- the session's
+        // credit, measured against 23, not against the stale 13.
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 18 * MIN } },
+            },
+          }),
+        );
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(18 * MIN);
+      });
+
+      it('rounding the day down debits the rounded-off part', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(4);
+        expect(dayTotal()).toBe(12 * MIN);
+
+        // 8 pre-existing + 4 session, rounded to the nearest 5 minutes:
+        // 12 becomes 10, already taking 2 of the session's 4 off.
+        both(
+          roundTimeSpentForDay({
+            day: DAY1,
+            taskIds: ['task-a'],
+            roundTo: '5M',
+            isRoundUp: false,
+          }),
+        );
+        expect(dayTotal()).toBe(10 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+        ]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('rounding the day up keeps the whole session credit', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(4);
+
+        both(
+          roundTimeSpentForDay({
+            day: DAY1,
+            taskIds: ['task-a'],
+            roundTo: '5M',
+            isRoundUp: true,
+          }),
+        );
+        expect(dayTotal()).toBe(15 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 4 * MIN },
+        ]);
+        expect(dayTotal()).toBe(11 * MIN);
+      });
+
+      it('with no known day total, a replacement invalidates the entry instead of guessing', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5, false);
+        expect(dayTotal()).toBe(13 * MIN);
+
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 8 * MIN } },
+            },
+          }),
+        );
+
+        // Under-removal is the safe side: the pre-existing 8 survive.
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('with no known day total, rounding invalidates the entry instead of guessing', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(4, false);
+        expect(dayTotal()).toBe(12 * MIN);
+
+        both(
+          roundTimeSpentForDay({
+            day: DAY1,
+            taskIds: ['task-a'],
+            roundTo: '5M',
+            isRoundUp: false,
+          }),
+        );
+        expect(dayTotal()).toBe(10 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(10 * MIN);
       });
     });
   });

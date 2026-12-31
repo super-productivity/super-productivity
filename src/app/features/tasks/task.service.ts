@@ -533,14 +533,18 @@ export class TaskService {
         : undefined;
 
     // An absolute timeSpentOnDay edit (the time-estimate dialog) replaces
-    // a day's total outright. Lowering it has already removed that much
-    // time from the task, so a focus session discarded afterwards must
-    // not remove it again from pre-existing or hand-logged time
-    // (#13052). The entities above were read after flushOne, so pending
-    // tracking-tick credits are already in the previous totals. Report
-    // each day's reduction to the session ledger, which debits only its
-    // own same task/day entry; raising a total reports nothing, because
-    // the session credit is still in there for discard to remove.
+    // a day's total outright. Lowering it removes that much time from the
+    // task, so a focus session discarded afterwards must not remove it
+    // again from pre-existing or hand-logged time (#13052). The entities
+    // above were read after flushOne, so pending tracking-tick credits
+    // are already in the previous totals. Report each day's reduction to
+    // the session ledger, which debits only its own same task/day entry;
+    // raising a total reports nothing, because the session credit is
+    // still in there for discard to remove. The report goes out before
+    // the updateTask below, carrying the new total: the focus reducer
+    // also debits absolute replacements it sees with no report (a synced
+    // remote updateTask, a worklog edit), and reporting first is what
+    // stops it debiting this edit's reduction a second time.
     const absoluteTimeReductions = Object.prototype.hasOwnProperty.call(
       changedFields,
       'timeSpentOnDay',
@@ -551,18 +555,26 @@ export class TaskService {
         )
       : [];
 
+    absoluteTimeReductions.forEach(({ date, appliedDurationMs }) =>
+      this._store.dispatch(
+        manualTimeSpentEditRemovedTime({
+          taskId: id,
+          date,
+          appliedDurationMs,
+          newDayTotalMs: Math.max(
+            +(changedFields.timeSpentOnDay?.[date] ?? 0) || 0,
+            0,
+          ),
+        }),
+      ),
+    );
+
     this._store.dispatch(
       TaskSharedActions.updateTask({
         task: { id, changes: changedFields },
         ...(projectMoveSubTaskIds !== undefined && { projectMoveSubTaskIds }),
         ...(isIgnoreShortSyntax && { isIgnoreShortSyntax }),
       }),
-    );
-
-    absoluteTimeReductions.forEach(({ date, appliedDurationMs }) =>
-      this._store.dispatch(
-        manualTimeSpentEditRemovedTime({ taskId: id, date, appliedDurationMs }),
-      ),
     );
   }
 

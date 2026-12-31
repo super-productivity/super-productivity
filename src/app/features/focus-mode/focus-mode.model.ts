@@ -37,6 +37,18 @@ export interface SessionTimeEntry {
   taskId: string;
   date: string;
   durationMs: number;
+  /**
+   * Last known total tracked on this task/day, as the reducer has seen it
+   * land (tick snapshot plus credit, manual entries, absolute replacements,
+   * rounding). Absolute replacements that bypass the manual-edit report --
+   * a synced remote `updateTask`, a worklog edit, rounding the day -- carry
+   * only the new total, so the reduction can only be worked out against a
+   * total the ledger already knows. Absent when no total was ever seen for
+   * the entry; an absolute replacement then invalidates the entry instead
+   * of guessing, so discard can under-remove but never eat pre-existing
+   * time (#13052). Stripped before entries are handed to the cancel effect.
+   */
+  dayTotalMs?: number;
 }
 
 // Simplified state structure
