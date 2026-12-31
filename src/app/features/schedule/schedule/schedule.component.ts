@@ -291,6 +291,18 @@ export class ScheduleComponent {
     () => this._windowSize().width < SCHEDULE_CONSTANTS.BREAKPOINTS.TABLET,
   );
 
+  showWeekNumbers = computed(() => {
+    const localization = this._globalConfigService.localization();
+    const weekNumberSystem = localization?.weekNumberSystem;
+    // Show week numbers if explicitly set to ISO/US, OR if undefined (default)
+    // The default (undefined) shows ISO-style week numbers (Monday-based)
+    return (
+      weekNumberSystem === 'iso' ||
+      weekNumberSystem === 'us' ||
+      weekNumberSystem === undefined
+    );
+  });
+
   headerTitle = computed(() => {
     const days = this.daysToShow();
     if (!days.length) return '';
@@ -317,13 +329,28 @@ export class ScheduleComponent {
 
     const start = parseDbDateStr(days[0]);
     const end = parseDbDateStr(days[days.length - 1]);
-    const weekNr = getWeekNumber(start, this.firstDayOfWeek());
+    const weekNumberSystem = this._globalConfigService.localization()?.weekNumberSystem;
     const sameMonth =
       start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
     const startStr = safeFormatDate(start, 'MMM d', locale);
     const endStr = sameMonth
       ? safeFormatDate(end, 'd', locale)
       : safeFormatDate(end, 'MMM d', locale);
+
+    // Use user's weekNumberSystem or default to ISO
+    const effectiveSystem = weekNumberSystem || 'iso';
+
+    if (!this.showWeekNumbers()) {
+      if (this._isVeryCompact()) return startStr;
+      return `${startStr} – ${endStr}`;
+    }
+    // For undefined (default), use ISO (Monday-based)
+    // Use user's firstDayOfWeek for all week number calculations
+    const weekNr = getWeekNumber(
+      start,
+      this.firstDayOfWeek(),
+      effectiveSystem as 'iso' | 'us',
+    );
     const labelKey = this._isCompact()
       ? T.F.WORKLOG.CMP.WEEK_NR_SHORT
       : T.F.WORKLOG.CMP.WEEK_NR;
