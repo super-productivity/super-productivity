@@ -48,6 +48,11 @@ jobs:
         with:
           args: --update --never-fork com.super_productivity.SuperProductivity.yml
 
+      # The checker's container runs as root and commits, which leaves root-owned
+      # files in .git (e.g. COMMIT_EDITMSG) that the next step can't write.
+      - name: Take back ownership of the checkout
+        run: sudo chown -R "$(id -u):$(id -g)" .
+
       # The checker only bumps the .deb, so add the release notes to the
       # metainfo (versions carry the "v" prefix) on the PR branch it just opened.
       - name: Fill metainfo release description
