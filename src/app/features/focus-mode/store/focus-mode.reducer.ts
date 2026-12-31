@@ -10,10 +10,14 @@ import {
   FOCUS_MODE_DEFAULTS,
 } from '../focus-mode.model';
 import { LS } from '../../../core/persistence/storage-keys.const';
-import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
+import {
+  syncTimeSpent,
+  TimeTrackingActions,
+} from '../../time-tracking/store/time-tracking.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import {
   __updateMultipleTaskSimple,
+  removeTimeSpent,
   roundTimeSpentForDay,
   updateTaskUi,
 } from '../../tasks/store/task.actions';
@@ -82,6 +86,34 @@ const updateTimer = (timer: TimerState): TimerState => {
 // new task only from the switch, a session crossing midnight credits two
 // days, pauses credit nothing, and the idle correction may already have
 // removed part of the credited time.
+// The known day total must never move backwards on a task snapshot: a
+// snapshot taken before the session's credits (a stale task object held
+// by a dialog or bridge caller) reports a total the day has already
+// passed, and trusting it would shrink the baseline a later absolute
+// replacement is measured against, so discard would eat pre-existing or
+// hand-logged time. The applied delta is known exactly -- the task
+// reducer adds it to the current balance whatever the snapshot says --
+// so the baseline is at least the previous known total plus the delta.
+// A snapshot reporting more than that saw an increase the ledger missed
+// and is trusted; overstating the baseline only ever debits the ledger
+// more on a later replacement, which under-removes on discard.
+const trustedDayTotalAfter = (
+  existing: SessionTimeEntry,
+  durationMs: number,
+  dayTotalAfterMs?: number,
+): number | undefined => {
+  const fromKnownTotal =
+    existing.dayTotalMs !== undefined
+      ? existing.dayTotalMs + durationMs
+      : undefined;
+  if (fromKnownTotal === undefined) {
+    return dayTotalAfterMs;
+  }
+  return dayTotalAfterMs !== undefined
+    ? Math.max(fromKnownTotal, dayTotalAfterMs)
+    : fromKnownTotal;
+};
+
 const creditSessionTime = (
   entries: SessionTimeEntry[],
   taskId: string,
@@ -104,11 +136,7 @@ const creditSessionTime = (
       },
     ];
   }
-  const dayTotalMs =
-    dayTotalAfterMs ??
-    (existing.dayTotalMs !== undefined
-      ? existing.dayTotalMs + durationMs
-      : undefined);
+  const dayTotalMs = trustedDayTotalAfter(existing, durationMs, dayTotalAfterMs);
   return entries.map((e) =>
     e === existing
       ? {
@@ -136,11 +164,7 @@ const noteManualCreditDayTotal = (
   if (!existing) {
     return entries;
   }
-  const dayTotalMs =
-    dayTotalAfterMs ??
-    (existing.dayTotalMs !== undefined
-      ? existing.dayTotalMs + durationMs
-      : undefined);
+  const dayTotalMs = trustedDayTotalAfter(existing, durationMs, dayTotalAfterMs);
   if (dayTotalMs === undefined || dayTotalMs === existing.dayTotalMs) {
     return entries;
   }
@@ -185,6 +209,45 @@ const debitSessionTime = (
       };
     })
     .filter((e) => e.durationMs > 0);
+
+// A synced delta from another client -- a remote removeTimeSpent, or a
+// remote syncTimeSpent credit -- moves the day's total without any
+// local report: no idleCorrectionRemovedTime follows a replayed
+// removal, and a synced credit is not the session's to discard. A
+// removal already took time off the task, so the ledger debits the
+// amount actually applied on that day (the task reducer clamps to the
+// day's balance, which the known total mirrors), same task/day only,
+// floored at zero; a credit only raises the known total, so a later
+// absolute replacement is measured against the raised total and discard
+// cannot eat the other client's time. With no known total the applied
+// removal cannot be known, so the entry is invalidated instead:
+// discard under-removes rather than touching pre-existing time. Local
+// dispatches never reach here -- the local idle removal reports its
+// applied amount itself, and the discard removals must not debit a
+// later session's ledger.
+const applyRemoteTimeSpentDelta = (
+  entries: SessionTimeEntry[],
+  taskId: string,
+  date: string,
+  deltaMs: number,
+): SessionTimeEntry[] => {
+  const existing = entries.find((e) => e.taskId === taskId && e.date === date);
+  if (!existing) {
+    return entries;
+  }
+  if (deltaMs > 0) {
+    if (existing.dayTotalMs === undefined) {
+      return entries;
+    }
+    const dayTotalMs = existing.dayTotalMs + deltaMs;
+    return entries.map((e) => (e === existing ? { ...e, dayTotalMs } : e));
+  }
+  if (existing.dayTotalMs === undefined) {
+    return entries.filter((e) => e !== existing);
+  }
+  const appliedMs = Math.min(-deltaMs, existing.dayTotalMs);
+  return debitSessionTime(entries, taskId, date, appliedMs);
+};
 
 // An absolute timeSpentOnDay replacement that did not go through
 // TaskService.update's manual-edit report -- a synced remote updateTask
@@ -529,6 +592,41 @@ export const focusModeReducer = createReducer(
       };
     },
   ),
+
+  // Synced deltas replayed from another client (meta.isRemote, set by
+  // the op-log converter on every replayed op) move a credited day's
+  // total with no local report. A remote removal debits the ledger by
+  // the amount actually applied on that day, or invalidates the entry
+  // when no total is known; a remote sync credit raises the known
+  // total so a later replacement cannot make discard eat the other
+  // client's time. Local dispatches are ignored here: the local idle
+  // removal reports through idleCorrectionRemovedTime above, a local
+  // syncTimeSpent is a no-op in the task reducer too, and the discard
+  // removals themselves must never debit the ledger.
+  on(removeTimeSpent, syncTimeSpent, (state, action) => {
+    const entries = state.sessionTimeEntries ?? [];
+    if (
+      state.timer.purpose !== 'work' ||
+      !entries.length ||
+      !action.meta?.isRemote ||
+      !Number.isFinite(action.duration) ||
+      action.duration === 0
+    ) {
+      return state;
+    }
+    const isRemoval = action.type === removeTimeSpent.type;
+    const sessionTimeEntries = applyRemoteTimeSpentDelta(
+      entries,
+      isRemoval
+        ? (action as ReturnType<typeof removeTimeSpent>).id
+        : (action as ReturnType<typeof syncTimeSpent>).taskId,
+      action.date,
+      isRemoval ? -action.duration : action.duration,
+    );
+    return sessionTimeEntries === entries
+      ? state
+      : { ...state, sessionTimeEntries };
+  }),
 
   // Absolute timeSpentOnDay replacements with no manual-edit report -- a
   // synced remote updateTask overwriting the whole map, a worklog edit,

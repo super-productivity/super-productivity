@@ -11,7 +11,10 @@ import {
   FocusScreen,
   FOCUS_MODE_DEFAULTS,
 } from '../focus-mode.model';
-import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
+import {
+  syncTimeSpent,
+  TimeTrackingActions,
+} from '../../time-tracking/store/time-tracking.actions';
 import {
   removeTimeSpent,
   roundTimeSpentForDay,
@@ -1857,6 +1860,180 @@ describe('FocusModeReducer', () => {
         discardAndApply();
         expect(discarded()).toEqual([]);
         expect(dayTotal()).toBe(10 * MIN);
+      });
+
+      it('a remote removeTimeSpent debits the ledger, no local report follows it', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+        expect(dayTotal()).toBe(13 * MIN);
+
+        // Replayed from another client: meta.isRemote, and no
+        // idleCorrectionRemovedTime is dispatched for it locally. The
+        // 5 minutes are already off the task, so discard must not
+        // remove them again from the pre-existing 8.
+        const action = removeTimeSpent({
+          id: 'task-a',
+          date: DAY1,
+          duration: 5 * MIN,
+        });
+        both({ ...action, meta: { ...action.meta, isRemote: true } });
+        expect(dayTotal()).toBe(8 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a partial remote removal debits only the applied part', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        const action = removeTimeSpent({
+          id: 'task-a',
+          date: DAY1,
+          duration: 2 * MIN,
+        });
+        both({ ...action, meta: { ...action.meta, isRemote: true } });
+        expect(dayTotal()).toBe(11 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 3 * MIN },
+        ]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a remote removal larger than the day clamps to the day balance', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        const action = removeTimeSpent({
+          id: 'task-a',
+          date: DAY1,
+          duration: 20 * MIN,
+        });
+        both({ ...action, meta: { ...action.meta, isRemote: true } });
+        expect(dayTotal()).toBe(0);
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(0);
+      });
+
+      it('with no known day total, a remote removal invalidates the entry', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5, false);
+        expect(dayTotal()).toBe(13 * MIN);
+
+        const action = removeTimeSpent({
+          id: 'task-a',
+          date: DAY1,
+          duration: 5 * MIN,
+        });
+        both({ ...action, meta: { ...action.meta, isRemote: true } });
+        expect(dayTotal()).toBe(8 * MIN);
+
+        // The applied amount cannot be measured without a known total,
+        // so discard under-removes and the pre-existing 8 survive.
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a remote sync credit raises the total a replacement is measured against', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        // Another client tracked 3 more minutes: 8 pre-existing + 5
+        // session + 3 remote. The remote time is not the session's.
+        const action = syncTimeSpent({
+          taskId: 'task-a',
+          date: DAY1,
+          duration: 3 * MIN,
+        });
+        both({ ...action, meta: { ...action.meta, isRemote: true } });
+        expect(dayTotal()).toBe(16 * MIN);
+
+        // A replacement down to 11 removes the session's 5, measured
+        // against 16. Measured against the stale 13 it would debit
+        // only 2 and discard would eat the remote 3.
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 11 * MIN } },
+            },
+          }),
+        );
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(11 * MIN);
+      });
+
+      it('a remote sync credit survives discard on its own', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        const action = syncTimeSpent({
+          taskId: 'task-a',
+          date: DAY1,
+          duration: 3 * MIN,
+        });
+        both({ ...action, meta: { ...action.meta, isRemote: true } });
+        expect(dayTotal()).toBe(16 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+        ]);
+        expect(dayTotal()).toBe(11 * MIN);
+      });
+
+      it('a local syncTimeSpent is a no-op for the ledger too', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        // Local dispatch: the task reducer ignores it (the ticks
+        // already landed), so the known total must not move either.
+        both(syncTimeSpent({ taskId: 'task-a', date: DAY1, duration: 3 * MIN }));
+        expect(dayTotal()).toBe(13 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+        ]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a manual entry with a stale task snapshot cannot lower the known total', () => {
+        const { both, discardAndApply, dayTotal, discarded } = setup(5);
+
+        // Hand-logged 3 minutes, but the caller's task snapshot still
+        // shows the pre-session 8 while the day actually holds 13.
+        // The task reducer adds the 3 to the real balance (16); the
+        // snapshot's implied total (11) must not become the baseline.
+        both(
+          TimeTrackingActions.addTimeSpent({
+            task: {
+              id: 'task-a',
+              timeSpentOnDay: { [DAY1]: 8 * MIN },
+            } as unknown as Task,
+            date: DAY1,
+            duration: 3 * MIN,
+            isFromTrackingReminder: false,
+          }),
+        );
+        expect(dayTotal()).toBe(16 * MIN);
+
+        // A replacement down to 11 removes the session's 5, measured
+        // against 16. Against the stale 11 it would debit nothing and
+        // discard would leave 6, eating hand-logged time.
+        both(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-a',
+              changes: { timeSpentOnDay: { [DAY1]: 11 * MIN } },
+            },
+          }),
+        );
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(11 * MIN);
       });
     });
   });
