@@ -17,19 +17,47 @@ import { waitForAppReady } from '../../utils/waits';
 
 /**
  * One device types a shortcut into the title of an existing task (`@tomorrow`,
- * `#tag`, `2h`), the other finishes the same task or tracks time on it, both
- * before they sync. Typing it emits `applyShortSyntax`, whose payload holds the
- * whole pre-edit task: read as opaque, one whole task won, and the done state or
- * the tracked time was lost, or stayed on one device only.
+ * `#tag`, `2h`), the other finishes the same task, tracks time on it, edits its
+ * notes or gives it a time, both before they sync. Typing it emits
+ * `applyShortSyntax`, whose payload holds the whole pre-edit task: read as
+ * opaque, one whole task won, and the done state or the tracked time was lost,
+ * or stayed on one device only.
  */
 
 const TRACKED = 60000;
-const SHORTCUTS = { day: '@tomorrow', tag: '#urgent', est: '2h' } as const;
-type Shortcut = keyof typeof SHORTCUTS;
+const DAY = '@tomorrow';
+const TAG = '#urgent';
+const EST = '2h';
 const OTHERS = ['done', 'time'] as const;
-const CASES = (Object.keys(SHORTCUTS) as Shortcut[]).flatMap((shortcut) =>
-  OTHERS.map((other) => ({ shortcut, other, name: `${shortcut}${other}` })),
+interface Case {
+  text: string;
+  other: (typeof OTHERS)[number] | 'notes' | 'dueTime';
+  name: string;
+}
+const CASES: Case[] = Object.entries({ day: DAY, tag: TAG, est: EST }).flatMap(
+  ([shortcut, text]) => OTHERS.map((other) => ({ text, other, name: shortcut + other })),
 );
+// Starts with a time and a reminder; the typed day takes both away.
+const REMINDER_CASE: Case = { text: DAY, other: 'notes', name: 'reminder' };
+// Starts the same; a typed time that has already passed sets no new reminder.
+// Day and month are the same, so their order does not matter.
+const PASSED_YEAR = new Date().getFullYear() - 1;
+const PASSED_TIME = new Date(PASSED_YEAR, 0, 1, 10).getTime();
+const PASSED_CASE: Case = {
+  text: `@1.1.${PASSED_YEAR} 10:00`,
+  other: 'notes',
+  name: 'passed',
+};
+const REMINDER_CASES = [REMINDER_CASE, PASSED_CASE];
+// Both devices schedule it: the later one wins, the typed estimate stays.
+const RESCHEDULE_CASE: Case = {
+  text: `${EST} ${DAY}`,
+  other: 'dueTime',
+  name: 'reschedule',
+};
+CASES.push(...REMINDER_CASES, RESCHEDULE_CASE);
+const NOTES = 'Edited on the other device';
+const DUE_TIME = new Date(2099, 2, 9, 11).getTime();
 
 interface TaskView {
   title: string;
@@ -37,6 +65,9 @@ interface TaskView {
   timeSpent: number;
   timeEstimate: number;
   dueDay?: string;
+  dueWithTime?: number;
+  remindAt?: number;
+  notes?: string;
   tags: string[];
 }
 
@@ -51,6 +82,35 @@ const typeIntoTitle = async (
   await input.press('Enter');
   await expect(rowOf(client, title)).toHaveCount(1);
 };
+
+/** Changes the task of one case, as a plugin does with `updateTask`. */
+const updateTask = (
+  client: SimulatedE2EClient,
+  name: string,
+  changes: { notes: string } | { dueWithTime: number; dueDay: null },
+): Promise<void> =>
+  client.page.evaluate(
+    ({ caseName, taskChanges }) => {
+      type State = { tasks: { entities: Record<string, { id: string; title: string }> } };
+      type Store = {
+        subscribe: (next: (state: State) => void) => { unsubscribe: () => void };
+        dispatch: (action: unknown) => void;
+      };
+      const { store } = (window as unknown as { __e2eTestHelpers: { store: Store } })
+        .__e2eTestHelpers;
+      let state!: State;
+      store.subscribe((s) => (state = s)).unsubscribe();
+      const { id } = Object.values(state.tasks.entities).find((t) =>
+        t.title.includes(`${caseName}-`),
+      )!;
+      store.dispatch({
+        type: '[Task Shared] updateTask',
+        task: { id, changes: taskChanges },
+        meta: { isPersistent: true, entityType: 'TASK', entityId: id, opType: 'UPD' },
+      });
+    },
+    { caseName: name, taskChanges: changes },
+  );
 
 /** The tasks of all cases by case name; the page object prefixes the stored titles. */
 const readTasks = (client: SimulatedE2EClient): Promise<Record<string, TaskView>> =>
@@ -80,6 +140,9 @@ const readTasks = (client: SimulatedE2EClient): Promise<Record<string, TaskView>
               timeSpent: task.timeSpent,
               timeEstimate: task.timeEstimate,
               dueDay: task.dueDay ?? undefined,
+              dueWithTime: task.dueWithTime ?? undefined,
+              remindAt: task.remindAt ?? undefined,
+              notes: task.notes || undefined,
               tags: tags.filter((t) => task.tagIds.includes(t.id)).map((t) => t.title),
             };
           }
@@ -116,8 +179,11 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
             return client;
           };
           const typer = await join('A');
-          for (const { name } of CASES) {
-            await typer.workView.addTask(titleOf(name));
+          for (const testCase of CASES) {
+            const { name } = testCase;
+            await (REMINDER_CASES.includes(testCase)
+              ? typer.workView.addTask(`${titleOf(name)} @tomorrow 10:00`, false, null)
+              : typer.workView.addTask(titleOf(name)));
           }
           // creates the tag, so that typing it later only assigns it
           await typer.workView.addTask(`${titleOf('seed')} #urgent`);
@@ -128,14 +194,17 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
           await typer.sync.syncAndWait();
           const editor = await join('B');
           const start = await readTasks(editor);
+          for (const { name } of REMINDER_CASES) {
+            expect(start[name].remindAt).toBeDefined();
+          }
           for (const client of [typer, editor]) {
             await blockBackgroundSync(client);
             await openInbox(client);
           }
 
           const type = async (): Promise<void> => {
-            for (const { shortcut, name } of CASES) {
-              await typeIntoTitle(typer, titleOf(name), SHORTCUTS[shortcut]);
+            for (const { text, name } of CASES) {
+              await typeIntoTitle(typer, titleOf(name), text);
             }
           };
           const edit = async (): Promise<void> => {
@@ -145,6 +214,10 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
                 await expect
                   .poll(async () => (await readTasks(editor))[name].isDone)
                   .toBe(true);
+              } else if (other === 'notes') {
+                await updateTask(editor, name, { notes: NOTES });
+              } else if (other === 'dueTime') {
+                await updateTask(editor, name, { dueWithTime: DUE_TIME, dueDay: null });
               } else {
                 await recordTaskTimeDelta(editor, titleOf(name), '2026-07-13', TRACKED);
               }
@@ -156,17 +229,22 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
           const typed = await readTasks(typer);
 
           const expected: Record<string, TaskView> = {};
-          for (const { shortcut, other, name } of CASES) {
+          for (const { text, other, name } of CASES) {
             const { dueDay } = typed[name];
+            const isTimeLast = other === 'dueTime' && !isTypedLast;
+            const typedTime = name === PASSED_CASE.name ? PASSED_TIME : undefined;
             expected[name] = {
               title: titleOf(name),
               isDone: other === 'done',
               timeSpent: other === 'time' ? TRACKED : 0,
-              timeEstimate: shortcut === 'est' ? 2 * 60 * 60 * 1000 : 0,
-              dueDay,
-              tags: shortcut === 'tag' ? ['urgent'] : [],
+              timeEstimate: text.includes(EST) ? 2 * 60 * 60 * 1000 : 0,
+              dueDay: isTimeLast ? undefined : dueDay,
+              dueWithTime: isTimeLast ? DUE_TIME : typedTime,
+              remindAt: undefined,
+              notes: other === 'notes' ? NOTES : undefined,
+              tags: text.includes(TAG) ? ['urgent'] : [],
             };
-            expect(dueDay === start[name].dueDay).toBe(shortcut !== 'day');
+            expect(dueDay === start[name].dueDay).toBe(!text.includes(DAY));
           }
 
           const [first, second] = typerSyncsFirst ? [typer, editor] : [editor, typer];

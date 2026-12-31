@@ -6,16 +6,15 @@ import {
   runInInjectionContext,
   signal,
 } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ApplicationRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { EMPTY, firstValueFrom, of } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { EMPTY, of } from 'rxjs';
 import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 import { PluginBridgeService } from '../../plugins/plugin-bridge.service';
 
 import { MainHeaderComponent } from './main-header.component';
-import { isOnline$ } from '../../util/is-online';
+import { IS_ONLINE$ } from '../../util/is-online.token';
 import { ProjectService } from '../../features/project/project.service';
 import { LayoutService } from '../layout/layout.service';
 import { TaskService } from '../../features/tasks/task.service';
@@ -24,6 +23,8 @@ import { SimpleCounterService } from '../../features/simple-counter/simple-count
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { Router } from '@angular/router';
+import { LongPressDirective } from '../../ui/longpress/longpress.directive';
+import { UI_LONG_PRESS_DURATION } from '../../ui/ui.const';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
@@ -500,6 +501,9 @@ describe('MainHeaderComponent action placement', () => {
             superSyncIsConfirmedInSync$: of(syncWrapperState.isConfirmedInSync),
           },
         },
+        // The shared isOnline$ starts from navigator.onLine, which is false in a
+        // sandbox without a network interface, and other specs can leave it stuck.
+        { provide: IS_ONLINE$, useValue: of(true) },
         {
           provide: SnackService,
           useValue: {
@@ -507,7 +511,10 @@ describe('MainHeaderComponent action placement', () => {
             hasPendingPersistentAction: jasmine.createSpy('hasPendingPersistentAction'),
           },
         },
-        { provide: Router, useValue: { events: EMPTY } },
+        {
+          provide: Router,
+          useValue: { events: EMPTY, navigateByUrl: jasmine.createSpy('navigateByUrl') },
+        },
         {
           provide: GlobalConfigService,
           useValue: {
@@ -546,7 +553,7 @@ describe('MainHeaderComponent action placement', () => {
       set: {
         // NgTemplateOutlet is real, not stubbed: the sync button is mounted
         // through it, and a stubbed outlet would leave the sync slot empty.
-        imports: [TranslatePipe, NgTemplateOutlet],
+        imports: [TranslatePipe, NgTemplateOutlet, LongPressDirective],
         schemas: [NO_ERRORS_SCHEMA],
       },
     });
@@ -873,6 +880,92 @@ describe('MainHeaderComponent action placement', () => {
     expect(host.querySelector('.action-nav-scroll')!.contains(wrapper)).toBe(false);
   });
 
+  describe('collapsed counter trigger', () => {
+    let trigger: HTMLButtonElement;
+    let navigateByUrl: Router['navigateByUrl'];
+    let isTrayOpen: () => boolean;
+
+    beforeEach(() => {
+      isXs.set(true);
+      enabledSimpleCounters = [counter('a')];
+      appFeatures.update((features) => ({ ...features, isHabitsEnabled: true }));
+      configureTestBed();
+      fixture = TestBed.createComponent(MainHeaderComponent);
+      fixture.detectChanges();
+      trigger = fixture.nativeElement.querySelector(
+        '[aria-controls="mobile-simple-counter-menu"]',
+      );
+      navigateByUrl = TestBed.inject(Router).navigateByUrl;
+      isTrayOpen = fixture.componentInstance.isShowSimpleCounterBtnsDropdown;
+    });
+
+    const longPress = (): void => {
+      trigger.dispatchEvent(new TouchEvent('touchstart'));
+      tick(UI_LONG_PRESS_DURATION);
+      trigger.dispatchEvent(new TouchEvent('touchend'));
+    };
+
+    it('opens Habits and keeps the tray closed on release', fakeAsync(() => {
+      trigger.click();
+      expect(isTrayOpen()).toBe(true);
+
+      longPress();
+      expect(isTrayOpen()).toBe(false);
+      trigger.click();
+      expect(isTrayOpen()).toBe(false);
+      expect(navigateByUrl).toHaveBeenCalledOnceWith('/habits');
+    }));
+
+    it('keeps taps and the context menu working when Habits is disabled', fakeAsync(() => {
+      appFeatures.update((features) => ({ ...features, isHabitsEnabled: false }));
+      const menu = new MouseEvent('contextmenu', { cancelable: true });
+      trigger.dispatchEvent(menu);
+      longPress();
+      expect(menu.defaultPrevented).toBe(false);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      trigger.click();
+      expect(isTrayOpen()).toBe(true);
+    }));
+
+    it('opens Habits only once when Android sends contextmenu before longPress', fakeAsync(() => {
+      trigger.dispatchEvent(new TouchEvent('touchstart'));
+      const menu = new MouseEvent('contextmenu', { cancelable: true });
+      trigger.dispatchEvent(menu);
+      expect(menu.defaultPrevented).toBe(true);
+      expect(navigateByUrl).toHaveBeenCalledOnceWith('/habits');
+
+      tick(UI_LONG_PRESS_DURATION);
+      trigger.dispatchEvent(new TouchEvent('touchend'));
+      trigger.click();
+      expect(navigateByUrl).toHaveBeenCalledTimes(1);
+      expect(isTrayOpen()).toBe(false);
+    }));
+
+    it('accepts a keyboard click after a long press without a click', fakeAsync(() => {
+      longPress();
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      trigger.click();
+      expect(isTrayOpen()).toBe(true);
+    }));
+
+    it('accepts the next tap after a long press without a click', fakeAsync(() => {
+      longPress();
+      trigger.dispatchEvent(new PointerEvent('pointerdown'));
+      trigger.click();
+      expect(isTrayOpen()).toBe(true);
+    }));
+
+    it('toggles the tray on a short tap', fakeAsync(() => {
+      trigger.dispatchEvent(new TouchEvent('touchstart'));
+      tick(UI_LONG_PRESS_DURATION - 1);
+      trigger.dispatchEvent(new TouchEvent('touchend'));
+      trigger.click();
+      tick(1);
+      expect(isTrayOpen()).toBe(true);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+    }));
+  });
+
   it('keeps the counters inline above 600px', async () => {
     enabledSimpleCounters = [counter('a'), counter('b')];
 
@@ -927,16 +1020,6 @@ describe('MainHeaderComponent action placement', () => {
   });
 
   describe('sync button state', () => {
-    // isOnline$ starts from navigator.onLine, which is false in a sandbox
-    // without a network interface. Real time, not fakeAsync: the debounce timer
-    // runs in the zone of whichever spec subscribed to the shared stream first.
-    beforeEach(async () => {
-      // Subscribe first: the first subscriber adds the event listeners.
-      const isBackOnline = firstValueFrom(isOnline$.pipe(filter(Boolean)));
-      window.dispatchEvent(new Event('online'));
-      await isBackOnline;
-    });
-
     const readySync = (patch: Partial<typeof syncWrapperState> = {}): void => {
       syncWrapperState = {
         ...syncWrapperState,

@@ -589,6 +589,7 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
           hideExpression: (m, v, field) => isSyncProvider(field, 2, null),
           templateOptions: {
             label: T.F.SYNC.FORM.L_MANUAL_SYNC_ONLY,
+            description: T.F.SYNC.FORM.MANUAL_SYNC_ONLY_DESCRIPTION,
           },
         },
         {

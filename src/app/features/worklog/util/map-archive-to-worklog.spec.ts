@@ -119,7 +119,9 @@ describe('mapArchiveToWorklog', () => {
       'trackedAhead',
       'trackedAheadSub',
     ]);
-    expect(totalTimeSpent).toBe(600002);
+    // Include the parent's minute and the 1 ms placeholders for the two untracked rows.
+    expect(worklog[2026].ent[12].ent[14].timeSpent).toBe(60001);
+    expect(totalTimeSpent).toBe(660002);
   });
 
   it('keeps a task done today on today even if it was created ahead', () => {

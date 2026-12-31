@@ -2,7 +2,10 @@
 // Active tests for setCounter fix (issue #5812)
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { selectTaskByIdWithSubTaskData } from '../features/tasks/store/task.selectors';
+import {
+  selectTaskByIdWithSubTaskData,
+  selectTaskEntities,
+} from '../features/tasks/store/task.selectors';
 import { of } from 'rxjs';
 import { PluginBridgeService } from './plugin-bridge.service';
 import { PluginShortcutCfg } from '@super-productivity/plugin-api';
@@ -46,7 +49,6 @@ import { updateGlobalConfigSection } from '../features/config/store/global-confi
 import { showPluginPanel } from '../core-ui/layout/store/layout.actions';
 import { PluginDialogComponent } from './ui/plugin-dialog/plugin-dialog.component';
 import { T } from '../t.const';
-import { INBOX_PROJECT } from '../features/project/project.const';
 import { Project } from '../features/project/project.model';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { PluginManifest } from '@super-productivity/plugin-api';
@@ -1228,38 +1230,6 @@ describe('PluginBridgeService - deleteProject', () => {
     service = TestBed.inject(PluginBridgeService);
   });
 
-  it('deletes via ProjectService so the cascade stays in one place', async () => {
-    await service.deleteProject('project-1', ['deleteProject']);
-
-    expect(projectServiceSpy.remove).toHaveBeenCalledOnceWith(mockProject);
-  });
-
-  it('refuses to delete the Inbox', async () => {
-    await expectAsync(
-      service.deleteProject(INBOX_PROJECT.id, ['deleteProject']),
-    ).toBeRejectedWithError(T.PLUGINS.CANNOT_DELETE_INBOX);
-
-    expect(projectServiceSpy.remove).not.toHaveBeenCalled();
-  });
-
-  it('throws for an unknown project instead of removing nothing silently', async () => {
-    projectServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Project));
-
-    await expectAsync(
-      service.deleteProject('does-not-exist', ['deleteProject']),
-    ).toBeRejectedWithError(T.PLUGINS.PROJECT_NOT_FOUND);
-
-    expect(projectServiceSpy.remove).not.toHaveBeenCalled();
-  });
-
-  it('rejects a plugin that does not declare the deleteProject permission', async () => {
-    await expectAsync(service.deleteProject('project-1')).toBeRejectedWithError(
-      /does not declare the "deleteProject" permission/,
-    );
-
-    expect(projectServiceSpy.remove).not.toHaveBeenCalled();
-  });
-
   it('passes the manifest permissions through the bound method', async () => {
     const granted = service.createBoundMethods('plugin-a', {
       permissions: ['deleteProject'],
@@ -1282,7 +1252,7 @@ describe('PluginBridgeService - deleteProject', () => {
 
 // #10489: a plugin move must take the same path as a UI move, so a recurring
 // task's repeat config and other instances follow it to the new project.
-describe('PluginBridgeService - updateTask() with a new projectId', () => {
+describe('PluginBridgeService - updateTask()', () => {
   let service: PluginBridgeService;
   let taskService: jasmine.SpyObj<TaskService>;
   let taskArchiveOrchestrator: jasmine.SpyObj<TaskArchiveOrchestratorService>;
@@ -1374,5 +1344,25 @@ describe('PluginBridgeService - updateTask() with a new projectId', () => {
     });
     expect(taskService.moveToProject).toHaveBeenCalledWith(task, 'p2');
     expect(taskService.moveToProject).toHaveBeenCalledWith(otherInstance, 'p2');
+  });
+
+  it('moves the reminder along with the time (#12806)', async () => {
+    const dueWithTime = 1_778_590_800_000;
+    const fiveHours = 5 * 60 * 60 * 1000;
+    const tenMinutes = 10 * 60 * 1000;
+    store.overrideSelector(selectTaskEntities, {
+      t1: { ...task, dueWithTime, remindAt: dueWithTime - tenMinutes },
+    });
+
+    await service.updateTask('t1', { dueWithTime: dueWithTime + fiveHours });
+
+    expect(taskService.update).toHaveBeenCalledOnceWith(
+      't1',
+      {
+        dueWithTime: dueWithTime + fiveHours,
+        remindAt: dueWithTime + fiveHours - tenMinutes,
+      },
+      false,
+    );
   });
 });

@@ -130,9 +130,11 @@ const ensureTrailingSlash = (url: string): string =>
 
 const normalizePath = (url: string): string => url.replace(/\/+$/, '');
 
+// A collection URL ends in a slash. Some servers refuse the URL without one
+// (Synology answers 405 for `/caldav.php`); the former client added it too.
 const getBaseUrl = (cfg: CaldavConfig): string => {
   const url = (cfg.caldavUrl || '').trim();
-  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  return ensureTrailingSlash(/^https?:\/\//i.test(url) ? url : `https://${url}`);
 };
 
 /**
@@ -701,6 +703,26 @@ const getOpenTodosCached = (
   return promise;
 };
 
+/** Break each RELATED-TO cycle among pending todos at its lowest UID. */
+const getCycleRoots = (parents: Map<string, string | undefined>): Set<string> => {
+  const visited = new Set<string>();
+  const roots = new Set<string>();
+  for (const [id, parent] of parents) {
+    if (!parent || visited.has(id)) continue;
+    const path: string[] = [];
+    let current: string | undefined = id;
+    while (current && !visited.has(current) && parents.has(current)) {
+      visited.add(current);
+      path.push(current);
+      current = parents.get(current);
+    }
+    if (!current) continue;
+    const start = path.indexOf(current);
+    if (start !== -1) roots.add(path.slice(start).sort()[0]);
+  }
+  return roots;
+};
+
 /**
  * All levels below a todo, nearest first: the host can show a todo under its
  * parent only once that one is added (#7307).
@@ -1187,19 +1209,25 @@ const definition: IssueProviderPluginDefinition = {
   ): Promise<PluginSearchResult[]> {
     const cfg = asConfig<CaldavConfig>(config);
     const todos = await getOpenTodosCached(http, cfg);
-    if (!cfg.isAddSubTasks) {
-      return todos;
+    const existingIds = new Set(ctx?.existingIssueIds);
+    const pending = new Map<string, string | undefined>();
+    for (const { id, parentId } of todos) {
+      if (!existingIds.has(id)) pending.set(id, parentId);
     }
+    const roots = getCycleRoots(pending);
+    // Both the host and this provider defer children until a parent can be
+    // imported. Give each cycle a starting point without changing the cache.
+    const candidates = roots.size
+      ? todos.map((todo) =>
+          roots.has(todo.id) ? { ...todo, parentId: undefined } : todo,
+        )
+      : todos;
+    if (!cfg.isAddSubTasks) return candidates;
     // A child whose open parent isn't imported yet comes with that parent
     // (getSubTasks); one whose parent exists is attached to it now. A parent
     // that is completed, outside the category filter or missing never comes,
     // so its child is imported on its own.
-    const existingIds = new Set(ctx?.existingIssueIds ?? []);
-    const openIds = new Set(todos.map((todo) => todo.id));
-    return todos.filter(
-      (todo) =>
-        !todo.parentId || existingIds.has(todo.parentId) || !openIds.has(todo.parentId),
-    );
+    return candidates.filter((todo) => !todo.parentId || !pending.has(todo.parentId));
   },
 
   async getSubTasks(

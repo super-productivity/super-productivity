@@ -44,7 +44,7 @@ import { unique } from '../../../util/unique';
 import { exists } from '../../../util/exists';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
-import { formatMonthDay } from '../../../util/format-month-day.util';
+import { formatMonthDayWithYearIfNeeded } from '../../../util/format-month-day.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import {
@@ -77,7 +77,18 @@ import { getRepeatDueWithTime } from '../store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { DateService } from '../../../core/date/date.service';
-import { MAT_SELECT_CONFIG } from '@angular/material/select';
+import {
+  MAT_SELECT_CONFIG,
+  MatOption,
+  MatSelect,
+  MatSelectTrigger,
+} from '@angular/material/select';
+import { ProjectService } from '../../project/project.service';
+import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.service';
+import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 import { getNextCreatedOccurrence } from '../store/get-next-created-occurrence.util';
 import { getNewestPossibleDueDate } from '../store/get-newest-possible-due-date.util';
 import { SCHEDULE_AFFECTING_FIELDS } from '../store/schedule-affecting-fields.const';
@@ -202,6 +213,11 @@ interface RuleSummary {
     MatInput,
     MatIcon,
     MatTooltip,
+    MatSelect,
+    MatOption,
+    MatSelectTrigger,
+    SelectOptionRowComponent,
+    ProjectTitlePipe,
     RepeatTaskHeatmapComponent,
     CollapsibleComponent,
   ],
@@ -209,10 +225,21 @@ interface RuleSummary {
 export class DialogEditTaskRepeatCfgComponent {
   private _globalConfigService = inject(GlobalConfigService);
   private _tagService = inject(TagService);
+  private _projectService = inject(ProjectService);
+  private _menuTreeService = inject(MenuTreeService);
+  private _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private _dateService = inject(DateService);
   private _elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private _injector = inject(Injector);
   private _document = inject(DOCUMENT);
+
+  readonly DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
+  projects = this._projectService.listInTreeOrder;
+  projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());
+  selectedProject = computed(() => {
+    const id = this.repeatCfg().projectId;
+    return id ? (this.projects().find((p) => p.id === id) ?? null) : null;
+  });
 
   plannedStartDateStr = computed(() => {
     const d = this.repeatCfg().startDate;
@@ -461,10 +488,7 @@ export class DialogEditTaskRepeatCfgComponent {
     const policyStr =
       cfg.isPaused && cfg.resumeOnDay
         ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_PAUSED_UNTIL, {
-            date: formatMonthDay(
-              dateStrToUtcDate(cfg.resumeOnDay),
-              this._dateTimeFormatService.monthDayLocale(),
-            ),
+            date: this._formatMonthDay(cfg.resumeOnDay),
           })
         : policyKey && translate.instant(policyKey);
     const withPolicy = (str: string): string =>
@@ -550,6 +574,21 @@ export class DialogEditTaskRepeatCfgComponent {
       date: this._formatMonthDay(this._data.targetDate),
     });
   });
+  // For the saved series, like canDetachInstance (#8452).
+  canCompleteInstance = computed(
+    () =>
+      this.canRemoveInstance() &&
+      !!this._data.repeatCfg &&
+      this._taskRepeatCfgService.isInstanceCompletable(
+        this._data.repeatCfg,
+        this._data.targetDate,
+      ),
+  );
+  completeInstanceButtonText = computed(() =>
+    this._translateService.instant(T.F.TASK_REPEAT.F.COMPLETE_FOR_DATE, {
+      date: this._formatMonthDay(this._data.targetDate ?? ''),
+    }),
+  );
   /**
    * Offered for a future occurrence of a saved series (#11694). Not for
    * "repeat from completion date": its future dates are forecasts that move
@@ -608,12 +647,14 @@ export class DialogEditTaskRepeatCfgComponent {
     const isStale =
       emitted.waitForCompletion !== current.waitForCompletion ||
       emitted.skipOverdue !== current.skipOverdue ||
+      emitted.projectId !== current.projectId ||
       (!isBehaviourForm && emitted.fallBehind !== current.fallBehind);
     const model: RepeatCfgModel = isStale
       ? {
           ...emitted,
           waitForCompletion: current.waitForCompletion,
           skipOverdue: current.skipOverdue,
+          projectId: current.projectId,
           fallBehind: isBehaviourForm ? emitted.fallBehind : current.fallBehind,
         }
       : emitted;
@@ -925,16 +966,31 @@ export class DialogEditTaskRepeatCfgComponent {
         changes.isPaused = finalRepeatCfg.isPaused;
         changes.resumeOnDay = finalRepeatCfg.resumeOnDay;
       }
+      const newProjectId =
+        typeof changes.projectId === 'string' ? changes.projectId : null;
+      delete changes.projectId;
       const isRelevantChangesForUpdateAllTasks = RELEVANT_KEYS_FOR_UPDATE_ALL_TASKS.some(
         (k) => k in changes,
       );
+      const repeatCfgId = exists((finalRepeatCfg as TaskRepeatCfg).id);
 
-      this._taskRepeatCfgService.updateTaskRepeatCfg(
-        exists((finalRepeatCfg as TaskRepeatCfg).id),
-        changes,
-        isRelevantChangesForUpdateAllTasks,
-      );
-      this.close();
+      if (newProjectId) {
+        const hasOtherChanges = Object.keys(changes).length > 0;
+        this.close();
+        void this._applyProjectChangeAndUpdate(
+          repeatCfgId,
+          newProjectId,
+          hasOtherChanges ? changes : null,
+          isRelevantChangesForUpdateAllTasks,
+        );
+      } else {
+        this._taskRepeatCfgService.updateTaskRepeatCfg(
+          repeatCfgId,
+          changes,
+          isRelevantChangesForUpdateAllTasks,
+        );
+        this.close();
+      }
     } else {
       // Seed skipOverdue from the FINAL schedule (the initial default assumed
       // Daily; the user may have switched to e.g. Monthly), the same default
@@ -948,6 +1004,25 @@ export class DialogEditTaskRepeatCfgComponent {
         newRepeatCfg,
       );
       this.close(createdRepeatCfgId);
+    }
+  }
+
+  private async _applyProjectChangeAndUpdate(
+    repeatCfgId: string,
+    newProjectId: string,
+    otherChanges: Partial<TaskRepeatCfgCopy> | null,
+    isRelevantChangesForUpdateAllTasks: boolean,
+  ): Promise<void> {
+    await this._taskMoveToProjectService.moveRepeatCfgToProject(
+      repeatCfgId,
+      newProjectId,
+    );
+    if (otherChanges) {
+      this._taskRepeatCfgService.updateTaskRepeatCfg(
+        repeatCfgId,
+        otherChanges,
+        isRelevantChangesForUpdateAllTasks,
+      );
     }
   }
 
@@ -1109,6 +1184,20 @@ export class DialogEditTaskRepeatCfgComponent {
       });
   }
 
+  completeInstance(): void {
+    const targetDate = this._data.targetDate;
+    const repeatCfgId = this._data.repeatCfg?.id;
+    if (!targetDate || !repeatCfgId || !this.canCompleteInstance()) {
+      return;
+    }
+    // By id, as in detachInstance.
+    void this._taskRepeatCfgService.completeTaskRepeatCfgInstance(
+      repeatCfgId,
+      targetDate,
+    );
+    this.close();
+  }
+
   detachInstance(): void {
     const targetDate = this._data.targetDate;
     const repeatCfgId = this._data.repeatCfg?.id;
@@ -1142,6 +1231,13 @@ export class DialogEditTaskRepeatCfgComponent {
 
   close(createdRepeatCfgId?: string): void {
     this._matDialogRef.close(createdRepeatCfgId);
+  }
+
+  onProjectChange(projectId: string): void {
+    this.repeatCfg.update((cfg) => ({
+      ...cfg,
+      projectId,
+    }));
   }
 
   addTag(id: string): void {
@@ -1202,12 +1298,17 @@ export class DialogEditTaskRepeatCfgComponent {
     return cfg;
   }
 
-  /** Same format as ShortDate2Pipe. */
+  /** Same format as LocalDateStrPipe: the year only outside the current one. */
   private _formatMonthDay(targetDate: string): string {
     const date = isDBDateStr(targetDate)
       ? dateStrToUtcDate(targetDate)
       : new Date(targetDate);
-    return formatMonthDay(date, this._dateTimeFormatService.monthDayLocale());
+    return formatMonthDayWithYearIfNeeded(
+      date,
+      this._dateTimeFormatService.currentLocale(),
+      this._dateService.getLogicalTodayDate(),
+      this._dateTimeFormatService.monthDayLocale(),
+    );
   }
 
   private _checkCanRemoveInstance(): void {

@@ -1,0 +1,886 @@
+[
+  {
+    "name": "addTaskForToday",
+    "expect": {
+      "t": {
+        "isDone": false,
+        "due": {
+          "day": "2100-01-01"
+        },
+        "title": "Title of t",
+        "projectId": "INBOX_PROJECT",
+        "parentId": ""
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] addTask",
+      "opType": "CRT",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": [],
+            "dueDay": "2100-01-01"
+          },
+          "workContextId": "TODAY",
+          "workContextType": "TAG",
+          "isAddToBacklog": false,
+          "isAddToBottom": false
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "updateTaskTitle",
+    "expect": {
+      "t": {
+        "title": "Renamed"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] updateTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "changes": {
+              "title": "Renamed"
+            }
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "updateTaskDone",
+    "expect": {
+      "t": {
+        "isDone": true
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] updateTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "changes": {
+              "isDone": true
+            }
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "updateTaskUndone",
+    "expect": {
+      "t": {
+        "isDone": false
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] updateTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "changes": {
+              "isDone": false
+            }
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "updateTasksDone",
+    "expect": {
+      "t1": {
+        "isDone": true
+      },
+      "t2": {
+        "isDone": true
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] updateTasks",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t1",
+      "entityIds": ["t1", "t2"],
+      "payload": {
+        "actionPayload": {
+          "tasks": [
+            {
+              "id": "t1",
+              "changes": {
+                "isDone": true
+              }
+            },
+            {
+              "id": "t2",
+              "changes": {
+                "isDone": true
+              }
+            }
+          ]
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "deleteTask",
+    "expect": {
+      "t": {
+        "isGone": true
+      },
+      "t-sub": {
+        "isGone": true
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] deleteTask",
+      "opType": "DEL",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": ["t-sub"],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": []
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "deleteTasks",
+    "expect": {
+      "t1": {
+        "isGone": true
+      },
+      "t2": {
+        "isGone": true
+      },
+      "t1-sub": {
+        "isGone": true
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] deleteTasks",
+      "opType": "DEL",
+      "entityType": "TASK",
+      "entityId": "t1",
+      "entityIds": ["t1", "t2"],
+      "payload": {
+        "actionPayload": {
+          "taskIds": ["t1", "t2"],
+          "tasks": [
+            {
+              "id": "t1",
+              "subTaskIds": ["t1-sub"],
+              "timeSpentOnDay": {},
+              "timeSpent": 0,
+              "timeEstimate": 0,
+              "isDone": false,
+              "title": "Title of t1",
+              "tagIds": [],
+              "created": 1755700000000,
+              "attachments": [],
+              "projectId": "INBOX_PROJECT",
+              "subTasks": []
+            },
+            {
+              "id": "t1-sub",
+              "subTaskIds": [],
+              "timeSpentOnDay": {},
+              "timeSpent": 0,
+              "timeEstimate": 0,
+              "isDone": false,
+              "title": "Title of t1-sub",
+              "tagIds": [],
+              "created": 1755700000000,
+              "attachments": [],
+              "projectId": "INBOX_PROJECT",
+              "subTasks": [],
+              "parentId": "t1"
+            },
+            {
+              "id": "t2",
+              "subTaskIds": [],
+              "timeSpentOnDay": {},
+              "timeSpent": 0,
+              "timeEstimate": 0,
+              "isDone": false,
+              "title": "Title of t2",
+              "tagIds": [],
+              "created": 1755700000000,
+              "attachments": [],
+              "projectId": "INBOX_PROJECT",
+              "subTasks": []
+            }
+          ]
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "moveToArchive",
+    "expect": {
+      "t": {
+        "isGone": true
+      },
+      "t-sub": {
+        "isGone": true
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] moveToArchive",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "entityIds": ["t", "t-sub"],
+      "payload": {
+        "actionPayload": {
+          "tasks": [
+            {
+              "id": "t",
+              "subTaskIds": ["t-sub"],
+              "timeSpentOnDay": {},
+              "timeSpent": 0,
+              "timeEstimate": 0,
+              "isDone": false,
+              "title": "Title of t",
+              "tagIds": [],
+              "created": 1755700000000,
+              "attachments": [],
+              "projectId": "INBOX_PROJECT",
+              "subTasks": [
+                {
+                  "id": "t-sub",
+                  "subTaskIds": [],
+                  "timeSpentOnDay": {},
+                  "timeSpent": 0,
+                  "timeEstimate": 0,
+                  "isDone": false,
+                  "title": "Title of t-sub",
+                  "tagIds": [],
+                  "created": 1755700000000,
+                  "attachments": [],
+                  "projectId": "INBOX_PROJECT",
+                  "subTasks": [],
+                  "parentId": "t"
+                }
+              ]
+            }
+          ]
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "deleteProject",
+    "expect": {
+      "t1": {
+        "isGone": true
+      },
+      "t2": {
+        "isGone": true
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] deleteProject",
+      "opType": "DEL",
+      "entityType": "PROJECT",
+      "entityId": "p",
+      "payload": {
+        "actionPayload": {
+          "projectId": "p",
+          "noteIds": [],
+          "allTaskIds": ["t1", "t2"],
+          "projectDeleteWins": true
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "restoreTaskToToday",
+    "expect": {
+      "t": {
+        "isDone": false,
+        "due": {
+          "day": "2100-01-01"
+        },
+        "title": "Title of t",
+        "projectId": "INBOX_PROJECT",
+        "parentId": ""
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] restoreTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": true,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": [],
+            "dueDay": "2100-01-01"
+          },
+          "subTasks": [],
+          "restoreToToday": {
+            "today": "2100-01-01",
+            "startOfNextDayDiffMs": 0
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "restoreDeletedTask",
+    "expect": {
+      "t": {
+        "isDone": false,
+        "due": {
+          "day": "2100-01-01"
+        },
+        "title": "Title of t",
+        "projectId": "INBOX_PROJECT",
+        "parentId": ""
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] restoreDeletedTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": [],
+            "dueDay": "2100-01-01"
+          },
+          "tagTaskIdMap": {},
+          "deletedTaskEntities": {
+            "t": {
+              "id": "t",
+              "subTaskIds": [],
+              "timeSpentOnDay": {},
+              "timeSpent": 0,
+              "timeEstimate": 0,
+              "isDone": false,
+              "title": "Title of t",
+              "tagIds": [],
+              "created": 1755700000000,
+              "attachments": [],
+              "projectId": "INBOX_PROJECT",
+              "subTasks": [],
+              "dueDay": "2100-01-01"
+            }
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "scheduleTaskWithTime",
+    "expect": {
+      "t": {
+        "due": {
+          "timeMs": 4102444800000
+        },
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] scheduleTaskWithTime",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": []
+          },
+          "dueWithTime": 4102444800000,
+          "isMoveToBacklog": false
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "unscheduleTask",
+    "expect": {
+      "t": {
+        "due": {}
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] unscheduleTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "id": "t"
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "unscheduleTaskLeaveInToday",
+    "expect": {
+      "t": {
+        "due": {
+          "day": "2100-01-01"
+        }
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] unscheduleTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "id": "t",
+          "isLeaveInToday": true,
+          "today": "2100-01-01"
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "planTasksForToday",
+    "expect": {
+      "t1": {
+        "due": {
+          "day": "2100-01-01"
+        }
+      },
+      "t2": {
+        "due": {
+          "day": "2100-01-01"
+        }
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] planTasksForToday",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t1",
+      "entityIds": ["t1", "t2"],
+      "payload": {
+        "actionPayload": {
+          "taskIds": ["t1", "t2"],
+          "today": "2100-01-01",
+          "startOfNextDayDiffMs": 0
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "planSubTaskForToday",
+    "expect": {
+      "t": {
+        "due": {
+          "day": "2100-01-01"
+        },
+        "parentId": "parent"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] planTasksForToday",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "entityIds": ["t"],
+      "payload": {
+        "actionPayload": {
+          "taskIds": ["t"],
+          "today": "2100-01-01",
+          "startOfNextDayDiffMs": 0,
+          "parentTaskMap": {
+            "t": "parent"
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "convertToMainTaskForToday",
+    "expect": {
+      "t": {
+        "due": {
+          "day": "2100-01-01"
+        },
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] convertToMainTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": [],
+            "parentId": "parent"
+          },
+          "isPlanForToday": true,
+          "today": "2100-01-01"
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "convertToSubTask",
+    "expect": {
+      "t": {
+        "due": {},
+        "parentId": "parent"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] convertToSubTask",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "taskId": "t",
+          "targetParentId": "parent",
+          "afterTaskId": null
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "planTaskForDay",
+    "expect": {
+      "t": {
+        "due": {
+          "day": "2100-01-05"
+        },
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
+      }
+    },
+    "op": {
+      "actionType": "[Planner] Plan Task for Day",
+      "opType": "UPD",
+      "entityType": "PLANNER",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": []
+          },
+          "day": "2100-01-05"
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "transferTask",
+    "expect": {
+      "t": {
+        "due": {
+          "day": "2100-01-05"
+        },
+        "parentId": "",
+        "carriedTitle": "Title of t",
+        "carriedProjectId": "INBOX_PROJECT"
+      }
+    },
+    "op": {
+      "actionType": "[Planner] Transfer Task",
+      "opType": "MOV",
+      "entityType": "PLANNER",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Title of t",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": []
+          },
+          "prevDay": "2100-01-01",
+          "newDay": "2100-01-05",
+          "targetIndex": 0,
+          "today": "2100-01-01"
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "shortSyntaxDay",
+    "expect": {
+      "t": {
+        "due": {
+          "day": "2100-01-05"
+        },
+        "title": "Call",
+        "projectId": "other-project",
+        "parentId": "",
+        "carriedTitle": "Call @friday",
+        "carriedProjectId": "INBOX_PROJECT"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] applyShortSyntax",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Call @friday",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": []
+          },
+          "taskChanges": {
+            "title": "Call"
+          },
+          "targetProjectId": "other-project",
+          "schedulingInfo": {
+            "day": "2100-01-05",
+            "isAddToTop": false
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "shortSyntaxTime",
+    "expect": {
+      "t": {
+        "due": {
+          "timeMs": 4102444800000
+        },
+        "title": "Call",
+        "parentId": "",
+        "carriedTitle": "Call @15:00",
+        "carriedProjectId": "INBOX_PROJECT"
+      }
+    },
+    "op": {
+      "actionType": "[Task Shared] applyShortSyntax",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "task": {
+            "id": "t",
+            "subTaskIds": [],
+            "timeSpentOnDay": {},
+            "timeSpent": 0,
+            "timeEstimate": 0,
+            "isDone": false,
+            "title": "Call @15:00",
+            "tagIds": [],
+            "created": 1755700000000,
+            "attachments": [],
+            "projectId": "INBOX_PROJECT",
+            "subTasks": []
+          },
+          "taskChanges": {
+            "title": "Call",
+            "dueWithTime": 4102444800000
+          },
+          "schedulingInfo": {
+            "dueWithTime": 4102444800000,
+            "isMoveToBacklog": false
+          }
+        },
+        "entityChanges": []
+      }
+    }
+  },
+  {
+    "name": "lwwReplaceDoneUnscheduled",
+    "expect": {
+      "t": {
+        "isDone": true,
+        "due": {},
+        "title": "Title of t",
+        "projectId": "INBOX_PROJECT",
+        "parentId": ""
+      }
+    },
+    "op": {
+      "actionType": "[TASK] LWW Update",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "payload": {
+        "actionPayload": {
+          "id": "t",
+          "subTaskIds": [],
+          "timeSpentOnDay": {},
+          "timeSpent": 0,
+          "timeEstimate": 0,
+          "isDone": true,
+          "title": "Title of t",
+          "tagIds": [],
+          "created": 1755700000000,
+          "attachments": [],
+          "projectId": "INBOX_PROJECT",
+          "subTasks": []
+        },
+        "entityChanges": [],
+        "lwwUpdateMode": "replace"
+      }
+    }
+  },
+  {
+    "name": "removeTasksFromTodayTag",
+    "expect": {},
+    "op": {
+      "actionType": "[Task Shared] removeTasksFromTodayTag",
+      "opType": "UPD",
+      "entityType": "TASK",
+      "entityId": "t",
+      "entityIds": ["t"],
+      "payload": {
+        "actionPayload": {
+          "taskIds": ["t"]
+        },
+        "entityChanges": []
+      }
+    }
+  }
+]

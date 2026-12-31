@@ -115,9 +115,9 @@ test.describe('@video mobile reel', () => {
           monochrome: true,
         },
         title: 'Take it anywhere.',
-        subtitle: 'superproductivity.com',
+        subtitle: 'super-productivity.com',
         stats: [
-          { template: '{n} ★ on Google Play', to: 4.8, decimals: 1 },
+          { template: '{n} ★ on Google Play', to: 4.9, decimals: 1 },
           'iOS · Android · Web · Desktop',
         ],
       },

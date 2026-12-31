@@ -6,6 +6,11 @@ import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archiv
 import { Router } from '@angular/router';
 import { HideSubTasksMode, Task } from '../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../features/project/project.const';
+import { WorkContextType } from '../../features/work-context/work-context.model';
+import { getCompleteStateForWorkContext } from '../../features/worklog/util/get-complete-state-for-work-context.util';
+import { getWorklogTimeSpentOnDay } from '../../features/worklog/util/map-archive-to-worklog';
+import { resolveDisplayTagIds } from '../../features/tasks/util/resolve-display-tag-ids.util';
+import { taskAdapter } from '../../features/tasks/store/task.adapter';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { DateService } from '../../core/date/date.service';
 import { TODAY_TAG } from '../../features/tag/tag.const';
@@ -97,35 +102,40 @@ export class NavigateToTaskService {
       // still well before the navigation below.
       this._expandCollapsedParent(task, isArchiveTask);
 
-      // Search opens over the current view, so it often starts in the task's own
-      // context. It still takes the route-change path below: only there does
-      // WorkViewComponent open the backlog, section or done panel that hides the
-      // row. The exception is a URL that already carries this `focusItem`: the
-      // router would ignore the same URL, so focus the row in place instead.
+      const isSameContext = this._router.url.startsWith(location);
+      const isRepeatedJump = isSameContext && this._isFocusItemInUrl(taskId);
+      // Search always takes the route-change path, unless the URL already
+      // carries this `focusItem`.
       if (
-        this._router.url.startsWith(location) &&
-        (!isFromSearch || this._isFocusItemInUrl(taskId))
+        isSameContext &&
+        (!isFromSearch || isRepeatedJump) &&
+        this._focusRenderedTask(taskId, isFromSearch)
       ) {
         recordSearchNavDebug('navigateToTask:sameContext', {
           taskId,
           currentUrl: this._router.url,
           location,
         });
-        this._focusTaskElement(taskId, isFromSearch);
         return true;
       }
 
-      // Route-change path: focus is handed off to the destination view via the
-      // `focusItem` query param (AppComponent), which owns its own reveal/retry.
-      // The explicit onFailure error snack is only wired to the same-context
-      // branch above; every location we route to here is one the task renders in
-      // — either it already lists the task, or the repair above just added it.
+      // Route-change path, also for a row of the current view that is not on
+      // screen: the destination view reads the query params to open whatever hides
+      // the row (backlog, section, done panel, History day), and owns the retry.
+      if (isRepeatedJump) {
+        // Query params that did not change are not emitted again, so the view would
+        // not react. Drop them first; `false` means another navigation took over.
+        const isCleared = await this._router.navigate([location], { replaceUrl: true });
+        if (!isCleared) {
+          return false;
+        }
+      }
       const queryParams: SearchQueryParams = { focusItem: taskId };
       if (isFromSearch) {
         queryParams.isFromSearch = true;
       }
       if (isArchiveTask) {
-        queryParams.dateStr = await this._getArchivedDate(task);
+        queryParams.dateStr = await this._getArchivedDate(task, contextTask);
       } else {
         queryParams.isInBacklog = this._isInBacklog(contextTask);
       }
@@ -136,7 +146,11 @@ export class NavigateToTaskService {
       });
       // `false` when the route change was cancelled (e.g. FocusOverlayOpenGuard)
       // or superseded. Awaited so a rejection still reaches the catch below.
-      return await this._router.navigate([location], { queryParams });
+      return await this._router.navigate([location], {
+        queryParams,
+        // The cleared entry above is only a stopover: keep it out of the history.
+        replaceUrl: isRepeatedJump,
+      });
     } catch (err) {
       recordSearchNavDebug('navigateToTask:error', {
         taskId,
@@ -158,7 +172,13 @@ export class NavigateToTaskService {
       task.parentId,
       isArchiveTask,
     );
-    return parentTask ?? task;
+    if (!parentTask) {
+      return task;
+    }
+    // A tag's History lists a subtask by its own tags, if it has any.
+    return isArchiveTask
+      ? { ...parentTask, tagIds: resolveDisplayTagIds(task, parentTask) }
+      : parentTask;
   }
 
   /**
@@ -375,47 +395,13 @@ export class NavigateToTaskService {
     return task.dueDay === this._dateService.todayStr();
   }
 
-  private _focusTaskElement(taskId: string, isFromSearch: boolean = false): void {
-    // KNOWN GAP: this branch gets the collapsed-parent reveal above and nothing
-    // else. The other containers that can drop a row from the DOM — customizer
-    // group, section, and the done/overdue/later panels — are opened by
-    // WorkViewComponent off the `focusItem` query param, which only the
-    // route-change branch sets.
-    //
-    // (The backlog works on the route-change branch: `isInBacklog` opens the split
-    // and LayoutService's loop, which is not bound to `#splitTopEl`, scrolls to and
-    // focuses the row — pinned by `global-search-backlog.spec.ts`. This branch
-    // never opens the split, so a task in a CLOSED backlog has no row and ends in
-    // the snack below.)
-    //
-    // This is NOT the reported bug: global search skips the same-context check
-    // above (unless its `focusItem` is already in the URL) and always routes. The
-    // cost lands on the
-    // in-app callers (tracked-task pill, notification actions, issue creation,
-    // calendar events), and it fails loudly through the snack below.
-    //
-    // Worst case there: a subtask whose parent is collapsed AND which sits inside
-    // a collapsed section. The parent reveal above has already written its synced
-    // op by then, so the user gets a cross-device write for a navigation that then
-    // visibly fails. Accepted rather than reordered, because running the parent
-    // reveal before the branch split is what makes it work on both paths.
-    //
-    // Re-routing here with `focusItem` is not the fix: the router default is
-    // `onSameUrlNavigation: 'ignore'` (see `provideRouter` in main.ts), so a second
-    // navigation to the same task would emit nothing at all. Closing this means one
-    // reveal path for both branches — consolidating the three retry loops that
-    // already compete here, rather than adding a fourth participant. (#8780)
-    //
-    // Never swallow silently: if the task never becomes focusable in the current
-    // context, surface the error instead of leaving the user on the wrong view.
-    this._layoutService.focusTaskInViewWhenReady(
-      taskId,
-      isFromSearch ? (el) => this._layoutService.highlightTaskBriefly(el) : undefined,
-      () => {
-        recordSearchNavDebug('navigateToTask:focusFailed', { taskId });
-        this._showNavErrorSnack();
-      },
-    );
+  /** @returns `false` when the task has no row on screen right now. */
+  private _focusRenderedTask(taskId: string, isFromSearch: boolean): boolean {
+    const el = this._layoutService.focusTaskInViewIfPossible(taskId);
+    if (el && isFromSearch) {
+      this._layoutService.highlightTaskBriefly(el);
+    }
+    return !!el;
   }
 
   private _isFocusItemInUrl(taskId: string): boolean {
@@ -433,19 +419,30 @@ export class NavigateToTaskService {
       : false;
   }
 
-  private async _getArchivedDate(task: Task): Promise<string> {
-    let dateStr = task.timeSpentOnDay ? Object.keys(task.timeSpentOnDay)[0] : undefined;
-    if (dateStr) return dateStr;
+  // Asks the worklog's own code for the day, otherwise the history expands a day
+  // without the task's row.
+  private async _getArchivedDate(task: Task, contextTask: Task): Promise<string> {
+    const emptyState = taskAdapter.getInitialState();
+    const archivedTasks = await this._taskArchiveOrchestrator.getArchivedTasks();
+    const { entities } = getCompleteStateForWorkContext(
+      contextTask.projectId
+        ? { id: contextTask.projectId, type: WorkContextType.PROJECT }
+        : { id: contextTask.tagIds[0], type: WorkContextType.TAG },
+      emptyState,
+      taskAdapter.setAll(archivedTasks, emptyState),
+    ).completeStateForWorkContext;
 
-    if (task.parentId) {
-      const tasks = await this._taskArchiveOrchestrator.getArchivedTasks();
-      const parentTask = tasks.find((innerTask) => innerTask.id === task.parentId);
-      if (parentTask && parentTask.timeSpentOnDay) {
-        dateStr = Object.keys(parentTask.timeSpentOnDay)[0];
-        return dateStr ?? getDbDateStr(parentTask.created);
-      }
-    }
-
-    return getDbDateStr(task.created);
+    const timeSpentOnDay = getWorklogTimeSpentOnDay(
+      entities,
+      entities[task.id] ?? task,
+      // Calendar, not logical, today: the worklog places untracked tasks on calendar days.
+      // eslint-disable-next-line local-rules/no-calendar-today -- see above
+      getDbDateStr(),
+    );
+    // The worklog leaves out subtasks on days without time.
+    const visibleDay = Object.keys(timeSpentOnDay).find(
+      (day) => !task.parentId || timeSpentOnDay[day] > 0,
+    );
+    return visibleDay ?? getDbDateStr(contextTask.doneOn || contextTask.created);
   }
 }

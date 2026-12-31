@@ -26,6 +26,9 @@ const confirmFocusedDay = async (page: Page, dialog: Locator): Promise<void> => 
   await expect(dialog.locator('.mat-calendar-body-active')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog.locator('.press-enter-msg')).toBeVisible();
+  // The message is there on key down, the picked day only after key up. Until
+  // then a second Enter would pick again.
+  await expect(dialog.locator('.mat-calendar-body-selected')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
 };
@@ -103,6 +106,24 @@ test.describe('Pick a past date (#12434)', () => {
     await closeDetailPanelIfOpen(page);
 
     await expect(task.locator('.deadline-btn')).toHaveClass(/mat-warn/);
+    await expectNoReminder(page);
+  });
+
+  test('plans a task by a past date typed into its title, without a reminder', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-typed-past`;
+    await workViewPage.addTask(title);
+    await page.locator('task task-title .display-value').click();
+    const input = page.locator('task task-title textarea');
+    // Day and month are the same, so their order does not matter.
+    await input.fill(`${title} @1.1.${new Date().getFullYear() - 1} 10:00`);
+    await input.press('Enter');
+
+    await expect(page.locator('.overdue-tasks').filter({ hasText: title })).toBeVisible();
     await expectNoReminder(page);
   });
 

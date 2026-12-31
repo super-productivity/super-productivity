@@ -2,6 +2,8 @@ package com.superproductivity.superproductivity.service
 
 import android.util.Log
 import com.superproductivity.superproductivity.crypto.OpPayloadDecryptor
+import com.superproductivity.superproductivity.widget.RemoteTaskChange
+import com.superproductivity.superproductivity.widget.RemoteTaskChanges
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -185,6 +187,7 @@ class SuperSyncBackgroundProvider(
         val repeatCfgIdsRemoved = mutableSetOf<String>()
         val detached = mutableMapOf<String, RepeatCfg>()
         var nextRepeatState = repeatState
+        val taskOps = mutableListOf<TaskOp>()
 
         for (i in 0 until ops.length()) {
             val serverOp = ops.getJSONObject(i)
@@ -195,6 +198,8 @@ class SuperSyncBackgroundProvider(
             if (op.optString("entityType", "") in RepeatCfgSync.ENTITY_TYPES) {
                 nextRepeatState = RepeatCfgSync.fold(nextRepeatState, op, payload, repeatCfgIdsRemoved, detached)
             }
+
+            taskOps.add(TaskOp(serverOp.optLong("serverSeq", 0L), op, payload))
 
             val tempMap = mutableMapOf<Pair<String, Boolean>, ReminderToSchedule>()
             extractRemindersToSchedule(op, payload, tempMap)
@@ -234,8 +239,22 @@ class SuperSyncBackgroundProvider(
             unreadableTaskIds = unreadableTaskIds,
             repeatCfgIdsRemoved = repeatCfgIdsRemoved,
             nextRepeatState = nextRepeatState,
+            foldTaskChanges = { foldTaskChanges(it, taskOps) },
             detachedSeries = RepeatCfgSyncState(detached.values.filter { nextRepeatState.byId(it.id) == null }),
         )
+    }
+
+    private class TaskOp(val seq: Long, val op: JSONObject, val payload: Lazy<JSONObject?>)
+
+    private fun foldTaskChanges(from: RemoteTaskChanges, ops: List<TaskOp>): Map<String, RemoteTaskChange> {
+        val changes = from.byTaskId.toMutableMap()
+        for (it in ops) {
+            if (it.seq <= from.syncedSeq) continue
+            RemoteTaskChangeFold.fold(changes, it.seq, it.op, it.payload) { payload ->
+                extractTaskPatches(it.op.optString("actionType", ""), payload)
+            }
+        }
+        return changes
     }
 
     /**
@@ -358,23 +377,6 @@ class SuperSyncBackgroundProvider(
     }
 
     /**
-     * Task fields carried by one op for one task.
-     *
-     * @param fields the changed fields (a patch) or the whole task (a snapshot)
-     * @param isSnapshot true when absent fields mean "cleared", i.e. a full
-     *   replacement of the task (LWW Update in replace mode)
-     * @param clearedFields fields cleared out-of-band (LWW patch `clearedFields`,
-     *   because JSON drops undefined-valued keys — #9776)
-     */
-    private data class TaskPatch(
-        val taskId: String,
-        val fields: JSONObject,
-        val title: String,
-        val isSnapshot: Boolean = false,
-        val clearedFields: Set<String> = emptySet(),
-    )
-
-    /**
      * Maps the reminder-carrying payload shapes of task actions to [TaskPatch]es.
      * Shapes (src/app/root-store/meta/task-shared.actions.ts):
      *   addTask:          { task: Task }
@@ -406,19 +408,33 @@ class SuperSyncBackgroundProvider(
                 if (id.isEmpty()) return emptyList()
                 // Copy so merging schedulingInfo never mutates the parsed payload
                 val changes = JSONObject(actionPayload.optJSONObject("taskChanges")?.toString() ?: "{}")
-                // Mirrors short-syntax-shared.reducer.ts: schedulingInfo.remindAt is
-                // applied only together with dueWithTime and only as a value
-                // (`remindAt ?? undefined`) — null or day-only planning never clears
-                // the task's reminder, so neither may cancel the alarm here.
+                // A typed date clears the old day, and with it that day's alarm, even
+                // when a new day replaces it below
+                val clearedFields =
+                    if (changes.has("dueDay") && changes.isNull("dueDay")) setOf("dueDay") else emptySet()
+                // Mirrors short-syntax-shared.reducer.ts: a typed time brings its own
+                // reminder or none, a day alone none; either way the old one goes.
                 val schedulingInfo = actionPayload.optJSONObject("schedulingInfo")
-                if (schedulingInfo != null &&
-                    hasTimestamp(schedulingInfo, "dueWithTime") &&
-                    hasTimestamp(schedulingInfo, "remindAt")
-                ) {
-                    changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                if (schedulingInfo != null) {
+                    val hasTime = hasTimestamp(schedulingInfo, "dueWithTime")
+                    val day = schedulingInfo.optString("day", "")
+                    if (hasTime && hasTimestamp(schedulingInfo, "remindAt")) {
+                        changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                    } else if (hasTime || day.isNotEmpty()) {
+                        changes.put("remindAt", JSONObject.NULL)
+                    }
+                    // The due date is the scheduled one, whatever taskChanges says
+                    if (hasTime) {
+                        changes.put("dueWithTime", schedulingInfo.optLong("dueWithTime"))
+                    } else if (day.isNotEmpty()) {
+                        changes.remove("dueWithTime")
+                        changes.put("dueDay", day)
+                    }
                 }
+                val targetProjectId = actionPayload.optString("targetProjectId", "")
+                if (targetProjectId.isNotEmpty()) changes.put("projectId", targetProjectId)
                 val title = changes.optString("title", "").ifEmpty { task.optString("title", "") }
-                listOf(TaskPatch(id, changes, title))
+                listOf(TaskPatch(id, changes, title, clearedFields = clearedFields))
             }
             ACTION_TASK_LWW_UPDATE -> {
                 val id = actionPayload.optString("id", "")
@@ -617,3 +633,20 @@ class SuperSyncBackgroundProvider(
         }
     }
 }
+
+/**
+ * Task fields carried by one op for one task.
+ *
+ * @param fields the changed fields (a patch) or the whole task (a snapshot)
+ * @param isSnapshot true when absent fields mean "cleared", i.e. a full
+ *   replacement of the task (LWW Update in replace mode)
+ * @param clearedFields fields cleared out-of-band (LWW patch `clearedFields`,
+ *   because JSON drops undefined-valued keys — #9776)
+ */
+internal data class TaskPatch(
+    val taskId: String,
+    val fields: JSONObject,
+    val title: String,
+    val isSnapshot: Boolean = false,
+    val clearedFields: Set<String> = emptySet(),
+)

@@ -236,6 +236,8 @@ export interface ElectronAPI {
 
   setDoneRegisterBeforeClose(id: string): void;
 
+  cancelBeforeClose(): void;
+
   setProgressBar(args: {
     progress: number;
     progressBarMode: 'normal' | 'paused' | 'none';
@@ -276,9 +278,11 @@ export interface ElectronAPI {
     task: Task | null,
     isPomodoroEnabled: boolean,
     currentPomodoroSessionTime: number,
-    isFocusModeEnabled?: boolean,
-    currentFocusSessionTime?: number,
-    focusModeMode?: string,
+    isFocusModeEnabled: boolean,
+    currentFocusSessionTime: number,
+    focusModeMode: string,
+    focusTimerProgress: number | undefined,
+    isFocusTimerRunning: boolean,
   );
 
   updateTodayTasks(

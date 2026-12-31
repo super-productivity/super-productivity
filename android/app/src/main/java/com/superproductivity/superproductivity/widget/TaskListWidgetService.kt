@@ -56,7 +56,8 @@ private class TaskListRemoteViewsFactory(
                 json,
                 WidgetDoneQueue.peek(context),
                 source,
-                WidgetDoneQueue.peekDoneTapTimes(context)
+                WidgetDoneQueue.peekDoneTapTimes(context),
+                RemoteTaskChangeStore.get(context)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget data", e)
@@ -85,11 +86,13 @@ private class TaskListRemoteViewsFactory(
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
 
         val task = rowAt(position) { tasks } ?: return rv
-        rv.setTextViewText(R.id.widget_task_title, task.title)
-        rv.setTextColor(
-            R.id.widget_task_title,
-            context.getColor(if (task.isDone) R.color.widget_ink_muted else R.color.widget_ink)
-        )
+        // One title view per color, never setTextColor(): see widget_task_row.xml.
+        val (titleId, otherTitleId) =
+            if (task.isDone) R.id.widget_task_title_done to R.id.widget_task_title
+            else R.id.widget_task_title to R.id.widget_task_title_done
+        rv.setTextViewText(titleId, task.title)
+        rv.setViewVisibility(titleId, android.view.View.VISIBLE)
+        rv.setViewVisibility(otherTitleId, android.view.View.GONE)
         rv.setImageViewResource(
             R.id.widget_done_checkbox,
             if (task.isDone) R.drawable.ic_widget_check_done else R.drawable.ic_widget_check_outline

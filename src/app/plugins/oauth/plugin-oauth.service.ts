@@ -213,7 +213,7 @@ export class PluginOAuthService {
     clientId: string,
     refreshToken: string,
     clientSecret?: string,
-  ): Promise<{ accessToken: string; expiresAt: number }> {
+  ): Promise<{ accessToken: string; refreshToken: string; expiresAt: number }> {
     const params: Record<string, string> = {
       grant_type: 'refresh_token',
       client_id: clientId,
@@ -225,6 +225,7 @@ export class PluginOAuthService {
 
     const response = await this._postTokenRequest<{
       access_token?: unknown;
+      refresh_token?: unknown;
       expires_in?: unknown;
       error?: unknown;
     }>(tokenUrl, params);
@@ -250,6 +251,12 @@ export class PluginOAuthService {
     const expiresInMs = expiresInSec * 1000;
     return {
       accessToken: response.access_token,
+      // A new refresh token replaces the old one (RFC 6749 §6). Microsoft sends one
+      // with every refresh; keeping the first would end the sign-in after 90 days.
+      refreshToken:
+        typeof response.refresh_token === 'string' && response.refresh_token
+          ? response.refresh_token
+          : refreshToken,
       expiresAt: Date.now() + expiresInMs,
     };
   }
@@ -372,6 +379,7 @@ export class PluginOAuthService {
       this._tokenStore.set(pluginId, {
         ...tokens,
         accessToken: refreshed.accessToken,
+        refreshToken: refreshed.refreshToken,
         expiresAt: refreshed.expiresAt,
       });
       this.tokensRefreshed$.next(pluginId);

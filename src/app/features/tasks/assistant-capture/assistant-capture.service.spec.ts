@@ -161,9 +161,9 @@ describe('AssistantCaptureService', () => {
   });
 
   it('schedules a timed capture in the one add op, with the default reminder', async () => {
-    await service.capture({ title: 'x', dueDay: '2026-11-02', dueTime: [9, 30] });
+    await service.capture({ title: 'x', dueDay: '2099-11-02', dueTime: [9, 30] });
 
-    const dueWithTime = new Date(2026, 10, 2, 9, 30).getTime();
+    const dueWithTime = new Date(2099, 10, 2, 9, 30).getTime();
     expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({
         additional: {
@@ -275,6 +275,20 @@ describe('AssistantCaptureService', () => {
     );
     expect(action.startTime).toBeUndefined();
     expect(writeFlush.flushPendingWrites).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets no reminder for a time that has already passed (#12434)', async () => {
+    await service.capture({ title: 'x', dueDay: '2025-11-02', dueTime: [9, 30] });
+
+    expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        additional: {
+          dueDay: undefined,
+          dueWithTime: new Date(2025, 10, 2, 9, 30).getTime(),
+          hasPlannedTime: true,
+        },
+      }),
+    );
   });
 
   it('gives a timed recurring capture its start day and time', async () => {

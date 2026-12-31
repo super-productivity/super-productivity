@@ -33,6 +33,13 @@ describe('search-match.util', () => {
     });
   });
 
+  describe('normalizeSearchText sigma', () => {
+    it('treats a final sigma and a medial sigma as one letter', () => {
+      expect(normalizeSearchText('ΟΔΟΣ')).toBe(normalizeSearchText('οδος'));
+      expect(normalizeSearchText('οδοσ')).toBe(normalizeSearchText('οδος'));
+    });
+  });
+
   describe('parseSearchQuery', () => {
     it('splits words and collapses whitespace', () => {
       expect(parseSearchQuery('  Q3   Réport ')).toEqual({
@@ -88,6 +95,15 @@ describe('search-match.util', () => {
       expect(marked(highlightMatches('Report: Q3 report', ['report', 'q3']))).toBe(
         '[Report]: [Q3] [report]',
       );
+    });
+
+    it('marks a Greek word whose capital sigma ends it (#12814)', () => {
+      const { terms } = parseSearchQuery('οδος');
+
+      expect(marked(highlightMatches('ΟΔΟΣ', terms))).toBe('[ΟΔΟΣ]');
+      expect(
+        marked(highlightMatches('Η οδός Σωκράτους', parseSearchQuery('οδος').terms)),
+      ).toBe('Η [οδός] Σωκράτους');
     });
 
     it('marks the original accented letters', () => {

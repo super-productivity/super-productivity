@@ -166,6 +166,30 @@ describe('ScheduleWeekDragService', () => {
         }),
       );
     });
+
+    it('should plan for the column day when shift-dropping over a timed block', () => {
+      const sourceEl = createScheduleEventElement('source', SVEType.ScheduledTask);
+      const targetEl = createScheduleEventElement('target', SVEType.ScheduledTask);
+      const colEl = document.createElement('div');
+      colEl.classList.add('col');
+      colEl.setAttribute('data-day', '2026-03-24');
+      spyOn(document, 'elementsFromPoint').and.returnValue([targetEl, colEl]);
+
+      service.setShiftMode(true);
+      service.handleDragReleased(
+        createReleaseEvent(createTaskEvent({ id: 'source' }), sourceEl),
+      );
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: PlannerActions.planTaskForDay.type,
+          day: '2026-03-24',
+        }),
+      );
+      expect(dispatchSpy).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: PlannerActions.moveBeforeTask.type }),
+      );
+    });
   });
 
   describe('tray drops', () => {
@@ -197,7 +221,9 @@ describe('ScheduleWeekDragService', () => {
         },
       }) as ScheduleEvent;
 
-    // drags to the pointer and returns the release, ended by `eventType`
+    // drags to the pointer and returns the release, ended by `eventType`. The
+    // drag starts 4h further down in the column, so the move has to replace
+    // the start's preview.
     const dragTo = (
       event: ScheduleEvent,
       elementsAtPoint: HTMLElement[],
@@ -208,11 +234,20 @@ describe('ScheduleWeekDragService', () => {
         element: { nativeElement: document.createElement('div') },
         reset: jasmine.createSpy('reset'),
       };
-      spyOn(document, 'elementsFromPoint').and.returnValue(elementsAtPoint);
-      service.handleDragStarted({ source } as unknown as CdkDragStart<ScheduleEvent>);
+      const fourHoursPx = 4 * FH;
+      const start = { x: pointer.x, y: pointer.y + fourHoursPx };
+      spyOn(document, 'elementsFromPoint').and.callFake((_x: number, y: number) =>
+        y === start.y ? [col] : elementsAtPoint,
+      );
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: start.x, clientY: start.y }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
+        // pressed where the drag starts
+        distance: { x: pointer.x - start.x, y: pointer.y - start.y },
       } as unknown as CdkDragMove<ScheduleEvent>);
       return (eventType = 'mouseup') =>
         service.handleDragReleased({
@@ -388,6 +423,152 @@ describe('ScheduleWeekDragService', () => {
     });
   });
 
+  describe('moving a block on the grid', () => {
+    const DAY = '2026-01-05';
+    const DUE = new Date(2026, 0, 5, 10, 0).getTime();
+    let grid: HTMLElement;
+    let col: HTMLElement;
+    let block: HTMLElement;
+
+    beforeEach(() => {
+      setupTestBed();
+      // 288 rows of 1px, so y = 120 is 10:00
+      grid = document.createElement('div');
+      grid.style.cssText = `position: fixed; top: 0; left: 0; width: 200px; height: ${24 * FH}px`;
+      document.body.appendChild(grid);
+      col = document.createElement('div');
+      col.classList.add('col');
+      col.setAttribute('data-day', DAY);
+      // the 30-minute block of a task due at 10:00
+      block = document.createElement('div');
+      block.style.cssText =
+        'position: fixed; top: 120px; left: 0; width: 200px; height: 6px';
+      document.body.appendChild(block);
+      service.setGridContainer(() => grid);
+      service.setDaysToShowAccessor(() => [DAY]);
+      spyOn(document, 'elementsFromPoint').and.returnValue([col]);
+    });
+
+    afterEach(() => {
+      service.destroy();
+      grid.remove();
+      block.remove();
+    });
+
+    // Grabs the block at grabY, by default one row (5 minutes) below its top,
+    // and drops it at dropY. Like the CDK, starts the drag only once the
+    // pointer has moved 5px.
+    const grabAndDropAt = (dropY: number, grabY = 121): void => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+        reset: jasmine.createSpy('reset'),
+      };
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: grabY + 5 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      service.handleDragMoved({
+        source,
+        pointerPosition: { x: 50, y: dropY },
+        distance: { x: 0, y: dropY - grabY },
+      } as unknown as CdkDragMove<ScheduleEvent>);
+      service.handleDragReleased({
+        source,
+        event: new MouseEvent('mouseup', { clientX: 50, clientY: dropY }),
+      } as unknown as CdkDragRelease<ScheduleEvent>);
+    };
+
+    it('shows the preview where a drag starts, before the pointer moves on', () => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+      };
+
+      // pressed at y = 121, the CDK starts the drag 5px further down
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      // until a move event says where it was grabbed, the block stays on its rows
+      expect(block.style.opacity).toBe('0');
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 121 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({ kind: 'time', timestamp: DUE });
+
+      // the first move event replaces it, with the block held at its grab point
+      service.handleDragMoved({
+        source,
+        pointerPosition: { x: 50, y: 127 },
+        distance: { x: 0, y: 6 },
+      } as unknown as CdkDragMove<ScheduleEvent>);
+
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 127 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({
+        kind: 'time',
+        timestamp: DUE + THIRTY_MINUTES_MS,
+      });
+    });
+
+    it('keeps its time when barely moved, wherever it was grabbed', () => {
+      grabAndDropAt(121);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE,
+        }),
+      );
+    });
+
+    it('moves by as much as the pointer does', () => {
+      // 6 rows down: 30 minutes
+      grabAndDropAt(127);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE + THIRTY_MINUTES_MS,
+        }),
+      );
+    });
+
+    it('stays at 23:55 when dragged by the top edge to the bottom of the grid', () => {
+      const height = 24 * FH * 9;
+      grid.style.height = `${height}px`;
+      block.style.top = '1080px';
+      block.style.height = '54px';
+      grabAndDropAt(height - 3, 1081);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: new Date(2026, 0, 5, 23, 55).getTime(),
+        }),
+      );
+    });
+
+    it('snaps its top to a row, not the point it was grabbed at', () => {
+      // rows of 9px, so y = 1080 is 10:00
+      grid.style.height = `${24 * FH * 9}px`;
+      block.style.top = '1080px';
+      block.style.height = '54px';
+      // grabbed 4px below its top, then moved down by 1px
+      grabAndDropAt(1085, 1084);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE,
+        }),
+      );
+    });
+  });
+
   describe('calendar event drag release', () => {
     const createReleaseEvent = (
       sourceEvent: ScheduleEvent,
@@ -458,6 +639,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -465,6 +647,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(createReleaseEvent(createCalendarEvent(), sourceEl));
 
@@ -485,6 +668,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -492,6 +676,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(createReleaseEvent(createCalendarEvent(), sourceEl));
 
@@ -508,6 +693,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -515,6 +701,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(releaseEvent);
 
@@ -536,6 +723,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -543,6 +731,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 5000 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
 
       expect(service.dragPreviewContext()).toBeNull();
@@ -579,6 +768,7 @@ describe('ScheduleWeekDragService', () => {
           data: event,
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -586,6 +776,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(createReleaseEvent(event, sourceEl));
 
@@ -793,6 +984,36 @@ describe('ScheduleWeekDragService', () => {
 
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
       // Task had schedule but no reminder, so remindAt should be undefined
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
+    it('should not set a reminder when dropping an unscheduled task on a passed time', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const scheduleTime = Date.now() - ONE_HOUR_MS;
+
+      (service as any)._scheduleTask({ ...baseTask }, scheduleTime);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.scheduleTaskWithTime.type);
+      expect(dispatchedAction.dueWithTime).toBe(scheduleTime);
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
+    it('should drop an existing reminder when moving a scheduled task to a passed time', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const dueWithTime = Date.now() + TWO_HOURS_MS;
+      const task = {
+        ...baseTask,
+        dueWithTime,
+        remindAt: dueWithTime - THIRTY_MINUTES_MS,
+      };
+      const scheduleTime = Date.now() - ONE_HOUR_MS;
+
+      (service as any)._scheduleTask(task, scheduleTime);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.reScheduleTaskWithTime.type);
+      expect(dispatchedAction.dueWithTime).toBe(scheduleTime);
       expect(dispatchedAction.remindAt).toBeUndefined();
     });
   });

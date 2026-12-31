@@ -5,6 +5,8 @@ import {
   MenuTreeFolderNode,
   MenuTreeKind,
   MenuTreeTreeNode,
+  MenuTreeViewFolderNode,
+  MenuTreeViewNode,
 } from './store/menu-tree.model';
 import { menuTreeFeatureKey } from './store/menu-tree.reducer';
 import {
@@ -360,6 +362,80 @@ describe('MenuTreeService', () => {
     });
   });
 
+  describe('persistProjectViewTree', () => {
+    const project = (id: string, changes: Partial<Project> = {}): Project =>
+      ({ id, title: id, ...changes }) as Project;
+    const [A, B, C] = ['a', 'b', 'c'].map((id) => project(id));
+    const node = (id: string): MenuTreeTreeNode => ({ id, k: MenuTreeKind.PROJECT });
+    const folder = (id: string, ...children: MenuTreeTreeNode[]): MenuTreeTreeNode => ({
+      id,
+      k: MenuTreeKind.FOLDER,
+      name: id,
+      isExpanded: true,
+      children,
+    });
+    const asText = (nodes: MenuTreeTreeNode[]): string =>
+      nodes
+        .map((n) =>
+          n.k === MenuTreeKind.FOLDER ? `${n.id}(${asText(n.children)})` : n.id,
+        )
+        .join(' ');
+
+    let persistedTree: () => string;
+
+    beforeEach(() => {
+      const dispatchSpy = spyOn(store, 'dispatch');
+      persistedTree = () =>
+        asText(
+          (
+            dispatchSpy.calls.mostRecent().args[0] as unknown as {
+              tree: MenuTreeTreeNode[];
+            }
+          ).tree,
+        );
+      store.overrideSelector(selectAllProjects, [
+        ...[A, B, C],
+        project('hidden', { isHiddenFromMenu: true }),
+        project('archived', { isArchived: true }),
+        project('nested', { isArchived: true }),
+      ]);
+      store.overrideSelector(selectMenuTreeProjectTree, [
+        folder(
+          'work',
+          node('a'),
+          node('hidden'),
+          node('b'),
+          folder('old', node('nested')),
+        ),
+        node('archived'),
+        node('deleted'),
+        node('c'),
+      ]);
+      store.refreshState();
+    });
+
+    it('keeps projects that the menu does not show, but no deleted one', () => {
+      service.persistProjectViewTree(service.buildProjectViewTree([A, B, C]));
+
+      expect(persistedTree()).toBe('work(a hidden b old(nested)) archived c');
+    });
+
+    it('keeps them behind what they followed when the order changes', () => {
+      const [work, c] = service.buildProjectViewTree([A, B, C]) as [
+        MenuTreeViewFolderNode,
+        MenuTreeViewNode,
+      ];
+      const [a, b, old] = work.children;
+
+      service.persistProjectViewTree([c, { ...work, children: [old, b, a] }]);
+      expect(persistedTree()).toBe('c work(old(nested) b a hidden) archived');
+
+      // What it followed has left the folder.
+      service.persistProjectViewTree([a, { ...work, children: [b, old] }, c]);
+      expect(persistedTree()).toBe('a work(hidden b old(nested)) archived c');
+    });
+  });
+
   describe('addProjectToFolder / addTagToFolder', () => {
     const folderNode = (
       id: string,
@@ -429,6 +505,32 @@ describe('MenuTreeService', () => {
       expect(lastTree().map((n) => n.id)).toEqual(['folder-1']);
       const folder = lastTree()[0] as MenuTreeFolderNode;
       expect(folder.children.map((c) => c.id)).toEqual(['t-1']);
+    });
+
+    it('applies a batch of project moves as a single updateProjectTree', () => {
+      store.overrideSelector(selectMenuTreeProjectTree, [
+        folderNode('folder-1', [{ id: 'p-1', k: MenuTreeKind.PROJECT }]),
+        folderNode('folder-2'),
+        { id: 'p-2', k: MenuTreeKind.PROJECT },
+      ]);
+      store.refreshState();
+
+      service.moveProjectsToFolders([
+        { projectId: 'p-1', folderId: 'folder-2' },
+        { projectId: 'p-2', folderId: 'folder-2' },
+      ]);
+
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      const [folder1, folder2, ...rest] = lastTree() as MenuTreeFolderNode[];
+      expect(folder1.children).toEqual([]);
+      expect(folder2.children.map((c) => c.id)).toEqual(['p-1', 'p-2']);
+      expect(rest).toEqual([]);
+    });
+
+    it('does not dispatch for an empty batch', () => {
+      service.moveProjectsToFolders([]);
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
     });
   });
 });

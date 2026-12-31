@@ -767,6 +767,7 @@ export class OperationLogSyncService {
     logPrefix: string,
   ): Promise<SyncImportConflictResolution> {
     return this.syncImportConflictCoordinator.handleSyncImportConflict(
+      syncProvider,
       dialogData,
       logPrefix,
       {

@@ -191,7 +191,7 @@ export class AssistantCaptureService {
         ...(input.tagIds ? { tagIds: input.tagIds } : {}),
         ...(input.notes ? { notes: input.notes } : {}),
         ...(estimate > 0 ? { timeEstimate: estimate } : {}),
-        ...toSchedule(input, remindOption),
+        ...toSchedule(input, remindOption, Date.now()),
         // In the addTask as in the add-task bar, so the deadline adds no op.
         ...toDeadline(input),
       },

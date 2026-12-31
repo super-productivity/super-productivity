@@ -24,11 +24,13 @@ import {
   aggregateEntityConflict,
   fieldPatchGroups,
   isFieldPatchEligible,
+  promotionSnapshotGroups,
   buildSurvivingFieldPatches,
   MERGED_SNAPSHOT_TYPES,
   mergedSnapshotState,
 } from './conflict-field-patch.util';
 import { mergeDuplicateCounterCreate } from './duplicate-counter-create.util';
+import { mergeConcurrentCounts } from './concurrent-counter-counts.util';
 import { RECREATE_FALLBACK } from '../core/recreate-fallback.const';
 import { asPatchSnapshotIfTypeShadowed } from './lww-snapshot-patch-mode.util';
 import { type MultiEntityRemoteOpWinners } from './lww-compensation-selection.util';
@@ -117,12 +119,23 @@ export class ConflictLocalWinOpsService {
     // NOTE (#9426): `isFieldPatchEligible` refuses multi-entity ops, which is
     // load-bearing: a patched conflict bypasses `resolutions` and would starve
     // `_preservePartiallyRejectedLocalBulkPlanOps` while rejecting the bulk row.
-    const groups = fieldPatchGroups(sides);
-    const asSnapshot = MERGED_SNAPSHOT_TYPES.has(entityType);
+    const patches = fieldPatchGroups(sides);
+    // A replacement must not overwrite a delta or another same-task op
+    // outside the conflict.
+    const promotion =
+      !patches &&
+      entityType === 'TASK' &&
+      !nonConflictingOps.some(
+        (op) => op.entityType === entityType && getOpEntityIds(op).includes(entityId),
+      )
+        ? promotionSnapshotGroups(sides)
+        : undefined;
+    const groups = patches ?? promotion;
+    const asSnapshot = !!promotion || MERGED_SNAPSHOT_TYPES.has(entityType);
     if ([...entityPlans, plan].some((p) => this._isWholeEntityWinPlan(p))) {
       return undefined;
     }
-    const counterMerge = await this._tryMergeDuplicateCounter(
+    const counterMerge = await this._tryMergeCounter(
       conflict,
       plan.winner,
       nonConflictingOps,
@@ -204,12 +217,13 @@ export class ConflictLocalWinOpsService {
   }
 
   /**
-   * One snapshot with both sides' days for a counter that two devices created
-   * with the same id (`mergeDuplicateCounterCreate`). It applies after the
-   * remote ops, like the snapshot of `MERGED_SNAPSHOT_TYPES`. It carries both
-   * sides, so it is stamped with the newest write of either.
+   * One row with both sides' days, for a counter that two devices created with
+   * the same id (a snapshot, `mergeDuplicateCounterCreate`) or both counted (a
+   * patch of the days, `mergeConcurrentCounts`). It applies after the remote
+   * ops, like the snapshot of `MERGED_SNAPSHOT_TYPES`. It carries both sides,
+   * so it is stamped with the newest write of either.
    */
-  private async _tryMergeDuplicateCounter(
+  private async _tryMergeCounter(
     conflict: EntityConflict,
     winner: 'local' | 'remote',
     nonConflictingOps: Operation[],
@@ -217,9 +231,15 @@ export class ConflictLocalWinOpsService {
     const { entityType, entityId, localOps, remoteOps } = conflict;
     if (entityType !== 'SIMPLE_COUNTER') return undefined;
     const current = await this.entityState.getCurrentEntityState(entityType, entityId);
-    const merged =
-      current &&
-      mergeDuplicateCounterCreate(conflict, current as Record<string, unknown>, winner);
+    if (!current) return undefined;
+    const counter = current as Record<string, unknown>;
+    const countOnDay = mergeConcurrentCounts(
+      conflict,
+      counter['countOnDay'] as Record<string, number> | undefined,
+    );
+    const merged = countOnDay
+      ? { countOnDay }
+      : mergeDuplicateCounterCreate(conflict, counter, winner);
     // Nothing pending (#9073): the device with the pending side sends the merge.
     if (
       !merged ||
@@ -235,7 +255,7 @@ export class ConflictLocalWinOpsService {
     const commuting = nonConflictingOps.filter(
       (op) => op.entityType === entityType && getOpEntityIds(op).includes(entityId),
     );
-    const snapshot = createLWWUpdateOp(
+    const row = createLWWUpdateOp(
       entityType,
       entityId,
       merged,
@@ -245,11 +265,11 @@ export class ConflictLocalWinOpsService {
         clientId,
       ),
       Math.max(...allOps.map((op) => op.timestamp)),
-      'replace',
+      countOnDay ? 'patch' : 'replace',
     );
     return {
       kind: 'field-patch',
-      merged: { conflict, mergedOps: [asPatchSnapshotIfTypeShadowed(snapshot)], winner },
+      merged: { conflict, mergedOps: [asPatchSnapshotIfTypeShadowed(row)], winner },
     };
   }
 
@@ -467,8 +487,8 @@ export class ConflictLocalWinOpsService {
    * unrelated placement that reached the server before this compensation.
    *
    * Each transfer must be a pure ordering restore — its replay force-writes
-   * `dueDay` and clears `dueWithTime` — so a placement whose day disagrees
-   * with the winning snapshot is skipped rather than re-imposed.
+   * `dueDay` and clears `dueWithTime` and `remindAt` — so a placement whose day
+   * disagrees with the winning snapshot is skipped rather than re-imposed.
    *
    * `Transfer Task` is an existing wire action understood by released clients,
    * so this needs neither a schema bump nor a new payload contract.
@@ -530,8 +550,8 @@ export class ConflictLocalWinOpsService {
           const task = extractActionPayload(winner.localWinOp.payload);
           if (typeof today !== 'string' || task['id'] !== taskId) return [];
           // Ordering-only restore: the transfer replay force-writes dueDay and
-          // clears dueWithTime, so a stale planner.days entry that disagrees
-          // with the winning snapshot (e.g. left by an earlier LWW snapshot
+          // clears dueWithTime and remindAt, so a stale planner.days entry that
+          // disagrees with the winning snapshot (e.g. left by an earlier LWW snapshot
           // that moved scheduling without touching planner state) must not be
           // re-imposed — it would revert the winner's schedule on every
           // client. Skip it; that winner keeps the pre-existing bounded gap.

@@ -50,10 +50,11 @@ export interface BoardSrcCfg {
   // and words, so they may only be extended (a new word reads as "any"),
   // never changed or reused with another meaning. Types: the rule strings,
   // `sortKey` string, `isUntagged` boolean, `BoardCfg.boardCols` number.
-  // Words: `TaskDateRule` strings; 'none'; estimate/time minimums as decimal
-  // ms strings; priority '1'..'3'; `sortBy` wins over `sortKey`. Details:
+  // Words: `TaskDateRule`/`TaskPlannedDateRule` strings; 'none'; estimate/time
+  // minimums as decimal ms strings; priority '1'..'3'; `sortBy` wins over `sortKey`. Details:
   // docs/plans/2026-10-30-saved-views.md § Stored vocabulary.
-  // Planned date: a `TaskDateRule` ('today', 'thisWeek', …).
+  // Planned date: a `TaskPlannedDateRule` ('today', 'thisWeek', …).
+  // 'todayOrOverdueOrUnscheduled' uses scheduledState All for older clients.
   dueState?: string;
   // Deadline: a `TaskDateRule`.
   deadlineState?: string;

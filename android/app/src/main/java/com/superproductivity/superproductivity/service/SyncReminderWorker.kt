@@ -4,6 +4,11 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.superproductivity.superproductivity.App
+import com.superproductivity.superproductivity.widget.RemoteTaskChangeStore
+import com.superproductivity.superproductivity.widget.RemoteTaskChanges
+import com.superproductivity.superproductivity.widget.TaskListWidgetProvider
+import com.superproductivity.superproductivity.widget.WidgetData
 
 /**
  * WorkManager CoroutineWorker that periodically fetches operations from the sync
@@ -12,7 +17,8 @@ import androidx.work.WorkerParameters
  *
  * Runs every 15 minutes when network is available. Does NOT apply full state changes —
  * only manages reminders for tasks that changed on another device (done, deleted,
- * archived, dismissed, or newly created/updated).
+ * archived, dismissed, or newly created/updated), and what the home screen widget
+ * shows for those tasks ([RemoteTaskChangeStore]).
  *
  * WebDAV/Nextcloud have no op API, so for them it reads the sync file instead
  * ([runFileSyncReminderCheck]).
@@ -110,6 +116,10 @@ class SyncReminderWorker(
                     return@synchronized
                 }
 
+                // Like the repeat configs: before the cursor, so no page is lost.
+                // After a server reset the old sequence numbers mean nothing.
+                updateTaskChanges(result, isServerReset = result.latestSeq < lastSeq)
+
                 // Update sequence cursor.
                 // Also reset if server's latestSeq is lower (server was wiped/reset).
                 if (result.latestSeq != lastSeq) {
@@ -149,6 +159,39 @@ class SyncReminderWorker(
         }
 
         return Result.success()
+    }
+
+    /**
+     * The widget's stored changes without those the app has applied since, or null
+     * when the snapshot does not say up to where it has synced (none yet, or one
+     * from before that field): then nothing can be laid over it.
+     */
+    private fun readTaskChanges(): RemoteTaskChanges? {
+        val snapshot = (applicationContext as App).keyValStore.get(WidgetData.KEYVAL_KEY, "{}")
+        val syncedSeq = WidgetData.syncedSeq(snapshot) ?: return null
+        return RemoteTaskChanges(
+            syncedSeq,
+            RemoteTaskChangeStore.get(applicationContext).filterValues { it.seq > syncedSeq },
+        )
+    }
+
+    /**
+     * Folds the page onto the widget's stored changes and redraws it. Reads the
+     * app's position only now: a snapshot written during the request may already
+     * contain what an earlier run stored. A failure costs the widget this page,
+     * never the reminders.
+     */
+    private fun updateTaskChanges(result: ReminderChangeResult, isServerReset: Boolean) {
+        try {
+            val next = if (isServerReset) emptyMap() else readTaskChanges()?.let(result.foldTaskChanges) ?: return
+            // Compared with the store itself, so what the app has applied goes there too
+            if (next == RemoteTaskChangeStore.get(applicationContext)) return
+            RemoteTaskChangeStore.save(applicationContext, next)
+            TaskListWidgetProvider.refreshAll(applicationContext)
+        } catch (e: Exception) {
+            // Only the type: a JSON error quotes its input, and that holds task titles
+            Log.w(TAG, "Failed to update the widget: ${e.javaClass.simpleName}")
+        }
     }
 
     private fun credentialsChanged(captured: BackgroundSyncCredentialStore.Credentials): Boolean {

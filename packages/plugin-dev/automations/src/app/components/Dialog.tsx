@@ -1,4 +1,4 @@
-import { JSX, onMount, onCleanup, createEffect } from 'solid-js';
+import { JSX, createEffect } from 'solid-js';
 
 interface DialogProps {
   isOpen: boolean;

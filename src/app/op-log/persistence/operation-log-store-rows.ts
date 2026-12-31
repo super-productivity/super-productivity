@@ -117,7 +117,10 @@ export interface LegacyTerminalRemoteFailuresMigrationEntry {
   version: number;
 }
 
-/** Ops whose effect is in the state cache although they have no row. */
+/**
+ * Ops whose effect is in the state cache although they have no row. Can be empty:
+ * adopting a file snapshot only needs it to record that this device has synced.
+ */
 export interface CatchUpLedgerEntry {
   opIds: string[];
 }

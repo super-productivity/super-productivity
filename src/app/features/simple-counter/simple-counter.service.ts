@@ -16,6 +16,7 @@ import {
   increaseSimpleCounterCounterToday,
   setSimpleCounterCounterForDate,
   setSimpleCounterCounterToday,
+  simpleCounterCountdownComplete,
   tickSimpleCounterLocal,
   toggleSimpleCounterCounter,
   turnOffAllSimpleCounterCounters,
@@ -60,6 +61,7 @@ export class SimpleCounterService implements OnDestroy {
   // Cache for countdown remaining time (survives component destruction/recreation)
   private _countdownRemaining = new Map<string, number>();
   private _startedCountdowns = new Set<string>();
+  private _completedCountdowns = new Set<string>();
 
   simpleCounters$: Observable<SimpleCounter[]> = this._store$.pipe(
     select(selectAllSimpleCounters),
@@ -115,6 +117,9 @@ export class SimpleCounterService implements OnDestroy {
   startCountdown(id: string, initialRemaining: number): void {
     this._startedCountdowns.add(id);
     this._countdownRemaining.set(id, initialRemaining);
+    if (initialRemaining > 0) {
+      this._completedCountdowns.delete(id);
+    }
   }
 
   /**
@@ -122,12 +127,23 @@ export class SimpleCounterService implements OnDestroy {
    * display while paused (paused-display is gated by `hasStartedCountdown`).
    */
   setCountdownRemaining(id: string, remaining: number): void {
+    const previousRemaining = this._countdownRemaining.get(id);
     this._countdownRemaining.set(id, remaining);
+    if (
+      remaining === 0 &&
+      previousRemaining !== undefined &&
+      previousRemaining > 0 &&
+      !this._completedCountdowns.has(id)
+    ) {
+      this._completedCountdowns.add(id);
+      this._store$.dispatch(simpleCounterCountdownComplete({ id }));
+    }
   }
 
   clearCountdownRemaining(id: string): void {
     this._countdownRemaining.delete(id);
     this._startedCountdowns.delete(id);
+    this._completedCountdowns.delete(id);
   }
 
   private _setupStopwatchTracking(): void {
@@ -249,8 +265,16 @@ export class SimpleCounterService implements OnDestroy {
     }
   }
 
-  setCounterForDate(id: string, date: string, newVal: number): void {
-    this._store$.dispatch(setSimpleCounterCounterForDate({ id, newVal, date }));
+  /** Pass `increaseBy` when the user counted, not when they set a value. */
+  setCounterForDate(id: string, date: string, newVal: number, increaseBy?: number): void {
+    this._store$.dispatch(
+      setSimpleCounterCounterForDate({
+        id,
+        newVal,
+        date,
+        ...(increaseBy === undefined ? {} : { increaseBy }),
+      }),
+    );
   }
 
   /**
@@ -286,7 +310,7 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(increaseSimpleCounterCounterToday({ id, increaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
+    this._syncCount(id, today, newVal, increaseBy);
   }
 
   /**
@@ -310,7 +334,29 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(decreaseSimpleCounterCounterToday({ id, decreaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
+    this._syncCount(id, today, newVal, newVal - currentVal);
+  }
+
+  /**
+   * Says how much was counted, so that a conflict adds up the counts of two
+   * devices (#12925). Not for a stopwatch: its total can hold time that no op
+   * has reported yet, which would be lost or counted twice.
+   */
+  private _syncCount(
+    id: string,
+    today: string,
+    newVal: number,
+    increaseBy: number,
+  ): void {
+    const isStopwatch = this._counterEntities()[id]?.type === SimpleCounterType.StopWatch;
+    this._store$.dispatch(
+      setSimpleCounterCounterToday({
+        id,
+        newVal,
+        today,
+        ...(isStopwatch ? {} : { increaseBy }),
+      }),
+    );
   }
 
   toggleCounter(id: string): void {

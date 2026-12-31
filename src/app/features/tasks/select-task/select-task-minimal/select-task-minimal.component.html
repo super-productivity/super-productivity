@@ -3,7 +3,10 @@
   [formControl]="taskSelectCtrl"
   [placeholder]="placeholder()"
   [matAutocomplete]="auto"
+  [mentionConfig]="(mentionCfg$ | async) ?? {}"
+  (listShownChange)="onMentionListShownChange($event)"
   (blur)="onBlur()"
+  (input)="onInput()"
   (keydown)="onKeyDown($event)"
   matInput
   autocomplete="off"
@@ -15,7 +18,8 @@
   class="select-task-minimal-panel"
   (optionSelected)="onOptionSelected($event)"
 >
-  @for (task of filteredTasks$ | async; track task.id) {
+  @let tasks = filteredTasks$ | async;
+  @for (task of isMentionListShown() ? [] : tasks; track task.id) {
     <mat-option [value]="task">
       {{ task.title }}
     </mat-option>

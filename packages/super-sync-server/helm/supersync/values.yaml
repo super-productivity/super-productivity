@@ -103,6 +103,9 @@ supersync:
   # -- Restrict who may register: comma-separated exact addresses and/or *@domain rules.
   # Empty means anyone who can reach the server may register.
   allowedEmails: ""
+  # -- Mail domains that currently reject this server's emails, comma-separated.
+  # New accounts there are refused with an explanation.
+  undeliverableEmailDomains: ""
   # -- Per-user storage quota in bytes for accounts created from now on.
   # Empty uses the built-in default (104857600 = 100 MB).
   defaultStorageQuotaBytes: ""

@@ -427,6 +427,16 @@ describe('calendar lookup and reads', () => {
     expect(results.map((r) => r.id)).toEqual(['a']);
   });
 
+  it('adds the trailing slash a server URL without one needs', async () => {
+    server.todos.push(todo('a'));
+    const results = await definition.searchIssues(
+      '',
+      cfg({ caldavUrl: ROOT.replace(/\/$/, '') }),
+      http,
+    );
+    expect(results.map((r) => r.id)).toEqual(['a']);
+  });
+
   it('reports a missing calendar', async () => {
     await expect(
       definition.searchIssues('', cfg({ resourceName: 'Nope' }), http),
@@ -640,6 +650,23 @@ describe('backlog and subtasks', () => {
     expect(await ids('parent')).toEqual(['child', 'level3', 'level4']);
     expect(await ids('level3')).toEqual(['level4']);
   });
+
+  it.each([false, true])(
+    'lets the host import a cycle when isAddSubTasks is %s',
+    async (isAddSubTasks) => {
+      server.todos.push(todo('b', ['RELATED-TO:a']), todo('a', ['RELATED-TO:b']));
+      const backlog = (existingIssueIds: string[]) =>
+        definition.getNewIssuesForBacklog!(cfg({ isAddSubTasks }), http, {
+          existingIssueIds,
+        });
+
+      const first = await backlog([]);
+      expect(first.find((r) => r.id === 'a')).toMatchObject({ id: 'a' });
+      expect(first.find((r) => r.id === 'a')?.parentId).toBeUndefined();
+      expect((await backlog(['a'])).find((r) => r.id === 'b')?.parentId).toBe('a');
+      expect((await backlog(['b'])).find((r) => r.id === 'a')?.parentId).toBe('b');
+    },
+  );
 
   it('ends on todos that name each other as parent', async () => {
     server.todos.push(todo('a', ['RELATED-TO:b']), todo('b', ['RELATED-TO:a']));

@@ -1,11 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { skip, first } from 'rxjs/operators';
 import { Store } from '@ngrx/store';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { SelectTaskMinimalComponent } from './select-task-minimal.component';
 import { WorkContextService } from '../../../work-context/work-context.service';
 import { Task } from '../../task.model';
+import { MentionConfigService } from '../../mention-config.service';
+import { MentionConfig } from '../../../../ui/mentions';
 
 describe('SelectTaskMinimalComponent', () => {
   let component: SelectTaskMinimalComponent;
@@ -56,6 +58,19 @@ describe('SelectTaskMinimalComponent', () => {
       providers: [
         { provide: Store, useValue: mockStore },
         { provide: WorkContextService, useValue: mockWorkContextService },
+        {
+          provide: MentionConfigService,
+          useValue: {
+            mentionConfig$: of({
+              mentions: [
+                { triggerChar: '#', items: [] },
+                { triggerChar: '@', items: [] },
+                { triggerChar: '!', items: [] },
+                { triggerChar: '+', items: [] },
+              ],
+            } as MentionConfig),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -110,6 +125,86 @@ describe('SelectTaskMinimalComponent', () => {
         done();
       });
       component.taskSelectCtrl.setValue('valid');
+    });
+  });
+
+  describe('short-syntax suggestions', () => {
+    it('should offer tags and projects but no dates, which the schedule sets', (done) => {
+      component.mentionCfg$.pipe(first()).subscribe((cfg) => {
+        expect(cfg.mentions?.map((m) => m.triggerChar)).toEqual(['#', '+']);
+        done();
+      });
+    });
+
+    it('should leave a key the suggestion list used to the list', () => {
+      const emitted: string[] = [];
+      component.keyPressed.subscribe((ev) => emitted.push(ev.key));
+      const keydown = (key: string, isUsedByList: boolean): KeyboardEvent => {
+        const ev = new KeyboardEvent('keydown', { key, cancelable: true });
+        // the autocomplete prevents the default of every Escape
+        ev.preventDefault();
+        if (isUsedByList) {
+          ev.stopImmediatePropagation();
+        }
+        return ev;
+      };
+
+      // MentionDirective emits listShownChange inside its keydown listener,
+      // before onKeyDown runs.
+      component.onMentionListShownChange(true);
+      component.onKeyDown(keydown('ArrowDown', true));
+      // Escape closes the list: it is hidden by the time onKeyDown runs.
+      component.onMentionListShownChange(false);
+      component.onKeyDown(keydown('Escape', true));
+      expect(emitted).toEqual([]);
+
+      component.onKeyDown(keydown('Escape', false));
+      expect(emitted).toEqual(['Escape']);
+
+      component.onMentionListShownChange(true);
+      component.onKeyDown(keydown('a', false));
+      // Enter picks a suggestion, which hides the list.
+      component.onMentionListShownChange(false);
+      component.onKeyDown(keydown('Enter', true));
+      expect(emitted).toEqual(['Escape', 'a']);
+    });
+
+    it('should close the editor on Escape while a search shows no list', () => {
+      const emitted: string[] = [];
+      component.keyPressed.subscribe((ev) => emitted.push(ev.key));
+      // Typing "#zzz": "#" shows the list, no tag matches, so it is hidden.
+      component.onMentionListShownChange(true);
+      component.onMentionListShownChange(false);
+      component.onKeyDown(new KeyboardEvent('keydown', { key: '#' }));
+      component.onKeyDown(new KeyboardEvent('keydown', { key: 'z' }));
+
+      // MentionDirective still searches and stops the Escape.
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      escape.preventDefault();
+      escape.stopImmediatePropagation();
+      component.onKeyDown(escape);
+
+      expect(emitted).toEqual(['#', 'z', 'Escape']);
+    });
+
+    it('should close the editor on Escape after composing text no tag matches', () => {
+      const emitted: string[] = [];
+      component.keyPressed.subscribe((ev) => emitted.push(ev.key));
+      component.onMentionListShownChange(true);
+      component.onKeyDown(new KeyboardEvent('keydown', { key: '#' }));
+
+      // An IME composes "zzz": onKeyDown skips the keydown, and MentionDirective
+      // hides the list in the input event that follows.
+      component.onKeyDown(new KeyboardEvent('keydown', { key: 'z', keyCode: 229 }));
+      component.onMentionListShownChange(false);
+      fixture.nativeElement.querySelector('input').dispatchEvent(new Event('input'));
+
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      escape.preventDefault();
+      escape.stopImmediatePropagation();
+      component.onKeyDown(escape);
+
+      expect(emitted).toEqual(['#', 'Escape']);
     });
   });
 });

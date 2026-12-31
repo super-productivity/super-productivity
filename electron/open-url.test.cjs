@@ -102,6 +102,15 @@ test('openLocalPath blocks executable file: URLs', () => {
   assert.deepEqual(openPathCalls, []);
 });
 
+// Explorer's "Copy as path" quotes a path; the quote must not hide the extension.
+test('openLocalPath blocks a quoted executable path', () => {
+  const { openLocalPath } = loadModule();
+  openLocalPath('"C:\\tmp\\evil.bat"');
+  openLocalPath('C:\\tmp\\evil.bat"');
+  openLocalPath('"C:\\tmp\\evil.exe". ');
+  assert.deepEqual(openPathCalls, []);
+});
+
 test('openLocalPath blocks UNC paths', () => {
   const { openLocalPath } = loadModule();
   openLocalPath('\\\\host\\share\\file.txt');

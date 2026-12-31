@@ -29,6 +29,7 @@ import { Task, TaskCopy } from '../features/tasks/task.model';
 import { PluginCreateTaskData } from '@super-productivity/plugin-api';
 import { DEFAULT_GLOBAL_CONFIG } from '../features/config/default-global-config.const';
 import EN_TRANSLATIONS from '../../assets/i18n/en.json';
+import { PluginProjectTreeService } from './plugin-project-tree.service';
 
 // Covers the plugin API's subtask-creation branch, which hand-rolls task
 // construction rather than going through TaskService.addSubTaskTo(). The
@@ -87,6 +88,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
         },
         PluginBridgeService,
         { provide: Store, useValue: storeSpy },
+        { provide: PluginProjectTreeService, useValue: {} },
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: ProjectService, useValue: projectServiceSpy },
         { provide: TagService, useValue: tagServiceSpy },
@@ -293,6 +295,32 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
 
     expect(taskService.add).not.toHaveBeenCalled();
     expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
+  for (const [label, id] of [
+    ['is empty', ''],
+    ['has other characters', 'rule/1'],
+    ['is longer than 100 characters', 'a'.repeat(101)],
+  ]) {
+    it(`rejects a given id that ${label}`, async () => {
+      const { service, store, taskService } = setup(true);
+
+      await expectAsync(service.addTask({ id, title: 'main' })).toBeRejectedWithError(
+        /\$input\.id/,
+      );
+
+      expect(taskService.add).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+  }
+
+  it('accepts a given id of 100 letters, digits, dashes and underscores', async () => {
+    const { service, taskService } = setup(true);
+    const id = 'aZ09-_'.repeat(16) + 'auto';
+
+    await service.addTask({ id, title: 'main' });
+
+    expect(taskService.add.calls.mostRecent().args[2]?.id).toBe(id);
   });
 
   // PluginCreateTaskData advertises dueDay, and TaskService.addSubTaskTo (used by

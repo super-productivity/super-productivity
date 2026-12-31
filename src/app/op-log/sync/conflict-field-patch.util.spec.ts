@@ -1,10 +1,12 @@
 import {
   aggregateEntityConflict,
   buildSurvivingFieldPatches,
+  fieldPatchGroups,
   isFieldPatchEligible,
   keptLocalTimeDeltas,
   localWinningFieldGroups,
   mergedSnapshotState,
+  promotionSnapshotGroups,
   supersededPatchFields,
   survivingLocalFields,
   timeDeltasSurvivingLww,
@@ -264,7 +266,10 @@ describe('conflict-field-patch.util', () => {
     });
 
     describe('a title shortcut (applyShortSyntax)', () => {
-      const typed = (props: Record<string, unknown>): Operation =>
+      const typed = (
+        props: Record<string, unknown>,
+        taskProps: Record<string, unknown> = {},
+      ): Operation =>
         op({
           id: 'typed',
           timestamp: 2000,
@@ -272,7 +277,13 @@ describe('conflict-field-patch.util', () => {
           payload: {
             actionPayload: {
               // the whole pre-edit task, never read as written fields
-              task: { id: 'task-1', title: 'Old @tomorrow', isDone: false, timeSpent: 0 },
+              task: {
+                id: 'task-1',
+                title: 'Old @tomorrow',
+                isDone: false,
+                timeSpent: 0,
+                ...taskProps,
+              },
               ...props,
             },
             entityChanges: [],
@@ -294,6 +305,94 @@ describe('conflict-field-patch.util', () => {
         const [group] = localWinningFieldGroups(sides([done], local));
         expect(group.changes['isDone']).toBe(true);
         expect('title' in group.changes).toBeFalse();
+      });
+
+      it('carries the reminder a typed day clears', () => {
+        const local = [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { day: '2026-12-23' } },
+            { dueWithTime: 9000, remindAt: 8000 },
+          ),
+        ];
+        expect(isFieldPatchEligible(sides(local, [done]))).toBeTrue();
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect('remindAt' in group.changes).toBeTrue();
+        expect(group.changes['remindAt']).toBeUndefined();
+      });
+
+      it('carries the reminder a typed time without one clears', () => {
+        const local = [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { dueWithTime: 7000 } },
+            { dueWithTime: 9000, remindAt: 8000 },
+          ),
+        ];
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect(group.changes['dueWithTime']).toBe(7000);
+        expect('remindAt' in group.changes).toBeTrue();
+        expect(group.changes['remindAt']).toBeUndefined();
+      });
+
+      it('names no reminder for a typed time on a task that has none', () => {
+        const local = [
+          typed({ taskChanges: { title: 'Old' }, schedulingInfo: { dueWithTime: 7000 } }),
+        ];
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect(group.changes['dueWithTime']).toBe(7000);
+        expect('remindAt' in group.changes).toBeFalse();
+      });
+
+      describe('a typed time without a reminder, crossing a schedule', () => {
+        const typedPassedTime = (
+          taskProps: Record<string, unknown> = {},
+        ): Operation[] => [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { dueWithTime: 7000 } },
+            taskProps,
+          ),
+        ];
+        const scheduled = (timestamp: number): Operation =>
+          op({
+            id: 'scheduled',
+            timestamp,
+            actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+            payload: {
+              actionPayload: {
+                task: { id: 'task-1' },
+                dueWithTime: 9000,
+                remindAt: 8000,
+              },
+              entityChanges: [],
+            },
+          });
+        const hadReminder = { dueWithTime: 6000, remindAt: 5000 };
+
+        it('leaves a newer time and its reminder alone', () => {
+          const crossing = sides(typedPassedTime(hadReminder), [scheduled(3000)]);
+          expect(isFieldPatchEligible(crossing)).toBeTrue();
+          expect(localWinningFieldGroups(crossing)).toEqual([
+            { timestamp: 2000, changes: { title: 'Old' } },
+          ]);
+        });
+
+        it('takes the whole task over an older time, so that its reminder goes', () => {
+          const crossing = sides(typedPassedTime(hadReminder), [scheduled(1000)]);
+          expect(isFieldPatchEligible(crossing)).toBeFalse();
+        });
+      });
+
+      it('keeps a typed estimate beside a newer time for a task without a reminder', () => {
+        const local = [
+          typed({
+            taskChanges: { title: 'Old', timeEstimate: 5 },
+            schedulingInfo: { day: '2026-12-23' },
+          }),
+        ];
+        const newerTime = edit({ dueWithTime: 9000 }, { timestamp: 3000 });
+        expect(isFieldPatchEligible(sides(local, [newerTime]))).toBeTrue();
+        const [group] = localWinningFieldGroups(sides(local, [newerTime]));
+        expect(group.changes['timeEstimate']).toBe(5);
+        expect('dueWithTime' in group.changes).toBeFalse();
       });
 
       it('reads a typed time, project, tag and estimate as the fields they write', () => {
@@ -379,9 +478,11 @@ describe('conflict-field-patch.util', () => {
 
       it('keeps a rename and a done state from the other device', () => {
         const renamed = edit({ title: 'New' }, { id: 'renamed', timestamp: 3000 });
-        for (const other of [done, renamed]) {
-          expect(isFieldPatchEligible(sides([promote()], [other]))).toBeTrue();
-          expect(isFieldPatchEligible(sides([other], [promote()]))).toBeTrue();
+        for (const promotion of [promote(), promote({ isPlanForToday: true })]) {
+          for (const other of [done, renamed]) {
+            expect(isFieldPatchEligible(sides([promotion], [other]))).toBeTrue();
+            expect(isFieldPatchEligible(sides([other], [promotion]))).toBeTrue();
+          }
         }
         expect(localWinningFieldGroups(sides([promote()], [renamed]))).toEqual([
           { timestamp: 2000, changes: { parentId: undefined, tagIds: ['t1'] } },
@@ -400,10 +501,37 @@ describe('conflict-field-patch.util', () => {
 
       it('plans for today unless the subtask has a time', () => {
         const plan = { isPlanForToday: true };
-        expect(promotedChanges(promote(plan))['dueDay']).toBe('2026-12-23');
+        const promotion = { parentId: undefined, tagIds: ['t1'] };
+        expect(promotedChanges(promote(plan))).toEqual({
+          ...promotion,
+          dueDay: '2026-12-23',
+        });
+        expect(promotedChanges(promote(plan, { dueWithTime: 9, remindAt: 8 }))).toEqual(
+          promotion,
+        );
+      });
+
+      it('keeps an untimed promotion readable after rejection or a winning tag edit', () => {
+        const promotion = promote({ isPlanForToday: true });
+        const entityType = 'TASK' as EntityType;
+        expect(supersededPatchFields([promotion], entityType, 'task', 'task-1')).toEqual([
+          'parentId',
+          'tagIds',
+          'dueDay',
+        ]);
+        const tagged = edit({ tagIds: ['new'] }, { id: 'tagged', timestamp: 3000 });
         expect(
-          'dueDay' in promotedChanges(promote(plan, { dueWithTime: 9 })),
-        ).toBeFalse();
+          survivingLocalFields(
+            {
+              entityType,
+              entityId: 'task-1',
+              localOps: [promotion],
+              remoteOps: [tagged],
+            },
+            { tagIds: ['new'], dueDay: '2026-12-23' },
+            'task',
+          ),
+        ).toEqual({ parentId: undefined, dueDay: '2026-12-23' });
       });
 
       it('reads a drop on the done and on the open list', () => {
@@ -424,6 +552,81 @@ describe('conflict-field-patch.util', () => {
           isDone: false,
           doneOn: undefined,
         });
+      });
+
+      describe('planned for today beside an appointment from the other device', () => {
+        const task = { id: 'task-1' };
+        const promotion = promote({ isPlanForToday: true });
+        const appointment = (timestamp: number): Operation =>
+          op({
+            actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+            timestamp,
+            payload: { task, dueWithTime: 5000, remindAt: 4000 },
+          });
+        const typedAppointment = (taskChanges: Record<string, unknown>): Operation =>
+          op({
+            actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+            timestamp: 1000,
+            payload: { task, taskChanges, schedulingInfo: { dueWithTime: 5000 } },
+          });
+        const plannedForToday = {
+          timestamp: 2000,
+          changes: {
+            parentId: undefined,
+            tagIds: ['t1'],
+            dueDay: '2026-12-23',
+            dueWithTime: undefined,
+            remindAt: undefined,
+          },
+        };
+
+        it('re-sends only a later appointment, so the promotion stays', () => {
+          expect(fieldPatchGroups(sides([appointment(3000)], [promotion]))).toEqual([
+            {
+              timestamp: 3000,
+              changes: { dueWithTime: 5000, remindAt: 4000, dueDay: undefined },
+            },
+          ]);
+        });
+
+        it('clears an older appointment with a snapshot that keeps the other edits', () => {
+          const older = appointment(1000);
+          expect(fieldPatchGroups(sides([promotion], [done, older]))).toBeUndefined();
+          expect(promotionSnapshotGroups(sides([promotion], [done, older]))).toEqual([
+            plannedForToday,
+          ]);
+          expect(
+            promotionSnapshotGroups(
+              sides([promotion], [done, typedAppointment({ title: 'Call' })]),
+            ),
+          ).toEqual([plannedForToday]);
+        });
+
+        it('needs no such snapshot, or cannot build one', () => {
+          for (const remoteOps of [
+            [appointment(1000)], // nothing to keep
+            [done], // nothing to clear
+            [done, appointment(3000)], // the appointment is newer
+            [done, typedAppointment({ tagIds: ['t2'] })],
+            [edit({ tagIds: ['t2'] }), appointment(1000)],
+            [edit({ dueDay: '2026-12-30' }), appointment(1000)],
+            [delta(), appointment(1000)],
+          ]) {
+            expect(
+              promotionSnapshotGroups(sides([promotion], remoteOps)),
+            ).toBeUndefined();
+          }
+        });
+      });
+
+      it('does not admit an overlapping schedule beside a drop onto Done alone', () => {
+        const schedule = op({
+          actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+          timestamp: 3000,
+          payload: { task: { id: 'task-1' }, dueWithTime: 5000, remindAt: 4000 },
+        });
+        const dropped = promote({ isDone: true, doneOn: 2000 });
+        expect(isFieldPatchEligible(sides([schedule], [dropped]))).toBeFalse();
       });
 
       it('refuses beside a tag write, as the reducer keeps stored tags', () => {
@@ -569,6 +772,22 @@ describe('conflict-field-patch.util', () => {
       ).toBeFalse();
     });
 
+    it('refuses scheduling for a time beside a time write', () => {
+      const schedule = op({
+        actionType: ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', title: 'a', dueWithTime: 1, timeSpent: 0 },
+            dueWithTime: 2,
+          },
+          entityChanges: [],
+        },
+      });
+      const time = edit({ timeSpentOnDay: { ['2026-01-01']: 5 }, timeSpent: 5 });
+      expect(isFieldPatchEligible(sides([schedule], [time]))).toBeFalse();
+      expect(isFieldPatchEligible(sides([time], [schedule]))).toBeTrue();
+    });
+
     it('refuses an overlapping patch that clears a reminder field', () => {
       const clear = edit({ title: 'a', reminderId: undefined });
       expect(isFieldPatchEligible(sides([clear], [edit({ title: 'b' })]))).toBeFalse();
@@ -603,6 +822,30 @@ describe('conflict-field-patch.util', () => {
       expect(localWinningFieldGroups(sides([at({ title: 'B' }, 'B', 4)], local))).toEqual(
         [{ timestamp: 4, changes: { title: 'B' } }],
       );
+    });
+
+    it('keeps a done beside a newer schedule, which carries the old task (#11184)', () => {
+      const schedule = op({
+        clientId: 'B',
+        timestamp: 4,
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', title: 'old', isDone: false, dueDay: '2026-01-01' },
+            dueWithTime: 9,
+            remindAt: 8,
+          },
+          entityChanges: [],
+        },
+      });
+      const done = [at({ isDone: true, title: 'A' }, 'A', 1)];
+      expect(localWinningFieldGroups(sides(done, [schedule]))).toEqual([
+        { timestamp: 1, changes: jasmine.objectContaining({ isDone: true, title: 'A' }) },
+      ]);
+      // The scheduling device re-sends the new appointment, not the old task.
+      expect(localWinningFieldGroups(sides([schedule], done))).toEqual([
+        { timestamp: 4, changes: { dueWithTime: 9, remindAt: 8, dueDay: undefined } },
+      ]);
     });
 
     it('wins a field per field, not per side', () => {

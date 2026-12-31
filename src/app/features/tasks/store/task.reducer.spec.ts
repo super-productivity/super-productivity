@@ -1287,6 +1287,32 @@ describe('Task Reducer', () => {
     });
   });
 
+  describe('PlannerActions.moveBeforeTask', () => {
+    it('clears the reminder with the time (#12807)', () => {
+      const timedTask = createTask('timed', {
+        dueWithTime: Date.now(),
+        remindAt: Date.now() - 60000,
+      });
+      const state: TaskState = {
+        ...initialTaskState,
+        ids: ['timed', 'untimed'],
+        entities: {
+          timed: timedTask,
+          untimed: createTask('untimed', { dueDay: '2024-01-02' }),
+        },
+      };
+
+      const result = taskReducer(
+        state,
+        PlannerActions.moveBeforeTask({ fromTask: timedTask, toTaskId: 'untimed' }),
+      );
+
+      expect(result.entities['timed']!.dueDay).toBe('2024-01-02');
+      expect(result.entities['timed']!.dueWithTime).toBeUndefined();
+      expect(result.entities['timed']!.remindAt).toBeUndefined();
+    });
+  });
+
   // -----------------------------------------------------------------------
   // timeSpentOnDay normalization (issue #7104)
   //
