@@ -32,6 +32,7 @@ describe('StartupService', () => {
   let pluginService: jasmine.SpyObj<PluginService>;
   let ratePromptService: jasmine.SpyObj<RatePromptService>;
   let jiraElectronBridge: jasmine.SpyObj<JiraElectronBridgeService>;
+  let snackServiceSpy: jasmine.SpyObj<SnackService>;
 
   beforeEach(() => {
     // Mock localStorage
@@ -78,7 +79,7 @@ describe('StartupService', () => {
       sync: signal(undefined),
     });
 
-    const snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
+    snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
     const ratePromptServiceSpy = jasmine.createSpyObj('RatePromptService', ['init']);
 
     const pluginServiceSpy = jasmine.createSpyObj('PluginService', ['initializePlugins']);
@@ -546,6 +547,76 @@ describe('StartupService', () => {
     // Basic test to ensure the method can be called
     it('should set up offline banner subscription', () => {
       expect(() => (service as any)._initOfflineBanner()).not.toThrow();
+    });
+  });
+
+  describe('_showProductivityTipSnack (private)', () => {
+    const tipWindow = window as Window & {
+      productivityTips?: string[][];
+      randomIndex?: number;
+    };
+    const showTip = (cfg: {
+      isAutoCloseProductivityTip?: boolean;
+      productivityTipDurationSeconds?: number;
+    }): void => (service as any)._showProductivityTipSnack(cfg);
+    const originalTips = tipWindow.productivityTips;
+    const originalIndex = tipWindow.randomIndex;
+
+    beforeEach(() => {
+      tipWindow.productivityTips = [['Focus', 'Do one thing']];
+      tipWindow.randomIndex = 0;
+    });
+
+    afterEach(() => {
+      if (originalTips === undefined) {
+        delete tipWindow.productivityTips;
+      } else {
+        tipWindow.productivityTips = originalTips;
+      }
+      if (originalIndex === undefined) {
+        delete tipWindow.randomIndex;
+      } else {
+        tipWindow.randomIndex = originalIndex;
+      }
+    });
+
+    it('should auto-close the tip after the configured seconds', () => {
+      showTip({
+        isAutoCloseProductivityTip: true,
+        productivityTipDurationSeconds: 30,
+      });
+
+      expect(snackServiceSpy.open).toHaveBeenCalledOnceWith({
+        ico: 'lightbulb',
+        config: { duration: 30000 },
+        isDismissible: false,
+        msg: '<strong>Focus:</strong> Do one thing',
+      });
+    });
+
+    it('should keep the tip open until dismissed when auto-close is off', () => {
+      showTip({
+        isAutoCloseProductivityTip: false,
+        productivityTipDurationSeconds: 30,
+      });
+
+      expect(snackServiceSpy.open).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          config: { duration: 0 },
+          isDismissible: true,
+        }),
+      );
+    });
+
+    it('should fall back to the previous duration for configs without timing fields', () => {
+      showTip({});
+
+      expect(snackServiceSpy.open).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          config: { duration: 16000 },
+          isDismissible: false,
+        }),
+      );
     });
   });
 });

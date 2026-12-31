@@ -10,6 +10,7 @@ import { GlobalConfigState } from './global-config.model';
 import { INBOX_PROJECT } from '../project/project.const';
 import { DEFAULT_MAX_BACKUP_FILES } from '../../../../electron/shared-with-frontend/backup-file-cleanup.util';
 import { BUNDLED_SYNC_SERVER_BASE_URL } from './bundled-sync-server.util';
+import { PRODUCTIVITY_TIP_DEFAULT_DURATION_SECONDS } from '../../core/startup/productivity-tip';
 
 const minute = 60 * 1000;
 const defaultTaskNotesTemplate = `**How can I best achieve it now?**
@@ -74,6 +75,8 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     // off only on GNOME+Wayland) and the settings checkbox is seeded display-only
     // in misc-settings-form (#7891).
     isShowProductivityTipLonger: false,
+    isAutoCloseProductivityTip: true,
+    productivityTipDurationSeconds: PRODUCTIVITY_TIP_DEFAULT_DURATION_SECONDS,
     customTheme: 'default',
     defaultStartPage: 0,
     backgroundImageDark: null,

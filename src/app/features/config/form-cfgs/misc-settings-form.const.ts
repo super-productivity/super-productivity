@@ -8,6 +8,11 @@ import { IS_ELECTRON, IS_GNOME_WAYLAND } from '../../../app.constants';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { isUpdateCheckPossible } from '../../../core/update-check/is-update-check-possible.util';
 import { LOGIN_ITEM_CHANNELS } from '../../../../../electron/shared-with-frontend/get-dist-channel';
+import {
+  PRODUCTIVITY_TIP_DEFAULT_DURATION_SECONDS,
+  PRODUCTIVITY_TIP_MAX_DURATION_SECONDS,
+  PRODUCTIVITY_TIP_MIN_DURATION_SECONDS,
+} from '../../../core/startup/productivity-tip';
 
 const distChannel = window.ea?.getDistChannel?.();
 
@@ -142,6 +147,32 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
       type: 'checkbox',
       templateOptions: {
         label: T.GCF.MISC.IS_SHOW_TIP_LONGER,
+      },
+    },
+    {
+      key: 'isAutoCloseProductivityTip',
+      type: 'checkbox',
+      defaultValue: true,
+      hideExpression: (m: MiscConfig) => !m.isShowProductivityTipLonger,
+      templateOptions: {
+        label: T.GCF.MISC.IS_AUTO_CLOSE_PRODUCTIVITY_TIP,
+        description: T.GCF.MISC.IS_AUTO_CLOSE_PRODUCTIVITY_TIP_HINT,
+      },
+    },
+    {
+      key: 'productivityTipDurationSeconds',
+      type: 'input',
+      defaultValue: PRODUCTIVITY_TIP_DEFAULT_DURATION_SECONDS,
+      hideExpression: (m: MiscConfig) =>
+        !m.isShowProductivityTipLonger || m.isAutoCloseProductivityTip === false,
+      // keep the chosen duration when auto-close is switched off and on again
+      resetOnHide: false,
+      templateOptions: {
+        type: 'number',
+        min: PRODUCTIVITY_TIP_MIN_DURATION_SECONDS,
+        max: PRODUCTIVITY_TIP_MAX_DURATION_SECONDS,
+        required: true,
+        label: T.GCF.MISC.PRODUCTIVITY_TIP_DURATION_SECONDS,
       },
     },
     {

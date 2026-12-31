@@ -36,6 +36,25 @@ describe('SnackCustomComponent', () => {
     expect(ref.dismiss).toHaveBeenCalled();
   });
 
+  it('should dismiss on Escape when marked dismissible', async () => {
+    const { component, ref } = createComponent({
+      msg: 'Tip',
+      isDismissible: true,
+    });
+
+    await component.onEscape();
+
+    expect(ref.dismiss).toHaveBeenCalled();
+  });
+
+  it('should ignore Escape for regular snacks', async () => {
+    const { component, ref } = createComponent({ msg: 'Saved', type: 'SUCCESS' });
+
+    await component.onEscape();
+
+    expect(ref.dismiss).not.toHaveBeenCalled();
+  });
+
   it('should not invoke the dismissal callback when the action is used', () => {
     const actionFn = jasmine.createSpy('actionFn');
     const dismissFn = jasmine.createSpy('dismissFn');

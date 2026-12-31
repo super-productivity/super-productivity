@@ -47,6 +47,10 @@ import { UpdateCheckService } from '../update-check/update-check.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { JiraElectronBridgeService } from '../../features/issue/providers/jira/jira-electron-bridge.service';
 import { StoragePersistenceService } from '../../imex/storage-persistence/storage-persistence.service';
+import {
+  getProductivityTipDurationMs,
+  ProductivityTipTimingConfig,
+} from './productivity-tip';
 
 const w = window as Window & { productivityTips?: string[][]; randomIndex?: number };
 
@@ -174,19 +178,7 @@ export class StartupService {
       }
 
       if (miscCfg?.isShowProductivityTipLonger && !this._isTourLikelyToBeShown()) {
-        if (w.productivityTips && w.randomIndex !== undefined) {
-          this._snackService.open({
-            ico: 'lightbulb',
-            config: {
-              duration: 16000,
-            },
-            msg:
-              '<strong>' +
-              w.productivityTips[w.randomIndex][0] +
-              ':</strong> ' +
-              w.productivityTips[w.randomIndex][1],
-          });
-        }
+        this._showProductivityTipSnack(miscCfg);
       }
 
       this._ratePromptService.init();
@@ -227,6 +219,22 @@ export class StartupService {
         this._chromeExtensionInterfaceService.init();
       }
     }
+  }
+
+  private _showProductivityTipSnack(miscCfg: ProductivityTipTimingConfig): void {
+    if (!w.productivityTips || w.randomIndex === undefined) {
+      return;
+    }
+    const duration = getProductivityTipDurationMs(miscCfg);
+    const tip = w.productivityTips[w.randomIndex];
+    this._snackService.open({
+      ico: 'lightbulb',
+      config: {
+        duration,
+      },
+      isDismissible: duration === 0,
+      msg: '<strong>' + tip[0] + ':</strong> ' + tip[1],
+    });
   }
 
   private _sendCurrentSettingsToElectronAfterDataLoad(): void {
