@@ -758,20 +758,27 @@ export class FocusModeEffects {
     { dispatch: false },
   );
 
-  // Handle session cancellation. When a work session is discarded, remove
-  // the time it tracked on the task again (#13052), reusing the same
-  // persistent removeTimeSpent path as the idle dialog. Cancelling from the
-  // break or session-done screens passes no discarded time, so completed
-  // work keeps its tracked time.
+  // Handle session cancellation. Discarding a work session removes the
+  // tracked time it actually credited, per task and day, from the ledger
+  // the reducer kept (#13052) — never the session's elapsed time, which
+  // would subtract from the wrong task after a task switch and from the
+  // wrong day after midnight. Each entry goes through the same persistent
+  // single-task removeTimeSpent path as the idle dialog, so every removal
+  // keeps its own per-task conflict boundary. Cancelling from the break or
+  // session-done screens has no pending entries (completed work cleared
+  // the ledger), so completed work keeps its tracked time.
   cancelSession$ = createEffect(() =>
     this.actions$.pipe(
       ofType(actions.cancelFocusSession),
-      tap(({ discardedTaskId, discardedDurationMs }) => {
-        if (discardedTaskId && discardedDurationMs && discardedDurationMs > 0) {
-          this.taskService.removeTimeSpent(discardedTaskId, discardedDurationMs);
+      withLatestFrom(this.store.select(selectors.selectDiscardedSessionTimeEntries)),
+      tap(([, discardedEntries]) => {
+        for (const { taskId, date, durationMs } of discardedEntries) {
+          if (durationMs > 0) {
+            this.taskService.removeTimeSpent(taskId, durationMs, date);
+          }
         }
       }),
-      map(() => unsetCurrentTask()),
+      switchMap(() => of(unsetCurrentTask(), actions.clearDiscardedSessionTime())),
     ),
   );
 

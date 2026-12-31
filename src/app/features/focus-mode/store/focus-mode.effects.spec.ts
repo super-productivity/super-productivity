@@ -1089,44 +1089,51 @@ describe('FocusModeEffects', () => {
   }
 
   describe('cancelSession$', () => {
-    it('should dispatch unsetCurrentTask when session is cancelled', (done) => {
-      actions$ = of(actions.cancelFocusSession({}));
+    it('should dispatch unsetCurrentTask and clear pending entries when cancelled', (done) => {
+      store.overrideSelector(selectors.selectDiscardedSessionTimeEntries, []);
+      actions$ = of(actions.cancelFocusSession());
 
-      effects.cancelSession$.subscribe((action) => {
-        expect(action).toEqual(unsetCurrentTask());
+      effects.cancelSession$.pipe(toArray()).subscribe((result) => {
+        expect(result).toEqual([
+          unsetCurrentTask(),
+          actions.clearDiscardedSessionTime(),
+        ]);
         expect(taskServiceMock.removeTimeSpent).not.toHaveBeenCalled();
         done();
       });
     });
 
-    it('should remove the tracked time when a work session is discarded', (done) => {
-      actions$ = of(
-        actions.cancelFocusSession({
-          discardedTaskId: 'task-1',
-          discardedDurationMs: 2 * 60 * 1000,
-        }),
-      );
+    it('should remove exactly the discarded entries, per task and day', (done) => {
+      // Task switch + midnight: each entry is removed from its own task
+      // and day, never the whole session elapsed time from the last task.
+      store.overrideSelector(selectors.selectDiscardedSessionTimeEntries, [
+        { taskId: 'task-a', date: '2026-01-01', durationMs: 2 * 60 * 1000 },
+        { taskId: 'task-b', date: '2026-01-01', durationMs: 1 * 60 * 1000 },
+        { taskId: 'task-b', date: '2026-01-02', durationMs: 30 * 1000 },
+      ]);
+      actions$ = of(actions.cancelFocusSession());
 
-      effects.cancelSession$.subscribe((action) => {
-        expect(action).toEqual(unsetCurrentTask());
+      effects.cancelSession$.pipe(toArray()).subscribe((result) => {
+        expect(result).toEqual([
+          unsetCurrentTask(),
+          actions.clearDiscardedSessionTime(),
+        ]);
+        expect(taskServiceMock.removeTimeSpent).toHaveBeenCalledTimes(3);
         expect(taskServiceMock.removeTimeSpent).toHaveBeenCalledWith(
-          'task-1',
+          'task-a',
           2 * 60 * 1000,
+          '2026-01-01',
         );
-        done();
-      });
-    });
-
-    it('should not remove time for a zero-length discarded session', (done) => {
-      actions$ = of(
-        actions.cancelFocusSession({
-          discardedTaskId: 'task-1',
-          discardedDurationMs: 0,
-        }),
-      );
-
-      effects.cancelSession$.subscribe(() => {
-        expect(taskServiceMock.removeTimeSpent).not.toHaveBeenCalled();
+        expect(taskServiceMock.removeTimeSpent).toHaveBeenCalledWith(
+          'task-b',
+          1 * 60 * 1000,
+          '2026-01-01',
+        );
+        expect(taskServiceMock.removeTimeSpent).toHaveBeenCalledWith(
+          'task-b',
+          30 * 1000,
+          '2026-01-02',
+        );
         done();
       });
     });
@@ -3276,7 +3283,7 @@ describe('FocusModeEffects', () => {
       setProgressBarSpy.calls.reset();
 
       setTimer(createMockTimer({ isRunning: false, purpose: null }));
-      dispatch(actions.cancelFocusSession({}));
+      dispatch(actions.cancelFocusSession());
       // Anything after the release (e.g. a stray tick) must not re-clear.
       dispatch(actions.tick());
       sub.unsubscribe();

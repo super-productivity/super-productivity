@@ -39,9 +39,12 @@ export const completeFocusSession = createAction(
   '[FocusMode] Complete Session',
   props<{ isManual?: boolean; completedDuration?: number }>(),
 );
-export const cancelFocusSession = createAction(
-  '[FocusMode] Cancel Session',
-  props<{ discardedTaskId?: string | null; discardedDurationMs?: number }>(),
+export const cancelFocusSession = createAction('[FocusMode] Cancel Session');
+
+// The cancel effect has removed the discarded session's tracked time from
+// its tasks; drop the pending entries so they are not removed twice.
+export const clearDiscardedSessionTime = createAction(
+  '[FocusMode] Clear Discarded Session Time',
 );
 
 export const endFlowtimeSession = createAction(

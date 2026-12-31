@@ -159,7 +159,7 @@ describe('FocusModeBreakComponent', () => {
     it('should dispatch cancelFocusSession (unified back-to-planning flow)', () => {
       component.exitToPlanning();
 
-      expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession({}));
+      expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession());
     });
   });
 

@@ -7,9 +7,13 @@ import * as a from './focus-mode.actions';
 import {
   FocusMainUIState,
   FocusModeMode,
+  FocusModeState,
   FocusScreen,
   FOCUS_MODE_DEFAULTS,
 } from '../focus-mode.model';
+import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
+import { removeTimeSpent } from '../../tasks/store/task.actions';
+import { Task } from '../../tasks/task.model';
 
 describe('FocusModeReducer', () => {
   beforeEach(() => {
@@ -392,7 +396,7 @@ describe('FocusModeReducer', () => {
         isOverlayShown: true,
       };
 
-      const action = a.cancelFocusSession({});
+      const action = a.cancelFocusSession();
       const result = focusModeReducer(runningState, action);
 
       expect(result.currentScreen).toBe(FocusScreen.Main);
@@ -785,7 +789,7 @@ describe('FocusModeReducer', () => {
 
     it('cancelFocusSession should reset _isOvertimeEnabled', () => {
       const state = { ...initialState, _isOvertimeEnabled: true };
-      const result = focusModeReducer(state, a.cancelFocusSession({}));
+      const result = focusModeReducer(state, a.cancelFocusSession());
 
       expect(result._isOvertimeEnabled).toBe(false);
     });
@@ -999,6 +1003,217 @@ describe('FocusModeReducer', () => {
       expect(restored.currentScreen).toBe(FocusScreen.Break);
       expect(restored.pausedTaskId).toBe('task-1');
       expect(focusModeReducer(restored, a.tick()).timer.elapsed).toBe(60_000);
+    });
+  });
+
+  // Discarding a work session must remove exactly the tracked time the
+  // session credited, per task and day (#13052). These tests drive the
+  // real credit/removal actions the tracking tick and idle correction
+  // dispatch, then cancel and inspect what the cancel effect is handed.
+  describe('session time ledger (discard)', () => {
+    const MIN = 60 * 1000;
+    const DAY1 = '2026-01-01';
+    const DAY2 = '2026-01-02';
+
+    const credit = (
+      state: FocusModeState,
+      taskId: string,
+      date: string,
+      durationMs: number,
+      isBackfill = false,
+    ): FocusModeState =>
+      focusModeReducer(
+        state,
+        TimeTrackingActions.addTimeSpent({
+          task: { id: taskId } as Task,
+          date,
+          duration: durationMs,
+          isFromTrackingReminder: false,
+          isBackfill,
+        }),
+      );
+
+    const startWork = (): FocusModeState =>
+      focusModeReducer(initialState, a.startFocusSession({ duration: 25 * MIN }));
+
+    const discard = (state: FocusModeState): FocusModeState =>
+      focusModeReducer(state, a.cancelFocusSession());
+
+    it('removes each task only the time credited to it after a task switch', () => {
+      // A for 2 minutes, switch to B for 1 minute, discard: A loses 2, B
+      // loses 1. Subtracting the 3 minute session from B (the old elapsed
+      // based approach) would erase unrelated time B already had.
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = credit(state, 'task-b', DAY1, 1 * MIN);
+
+      const result = discard(state);
+
+      expect(result.discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+        { taskId: 'task-b', date: DAY1, durationMs: 1 * MIN },
+      ]);
+      expect(result.sessionTimeEntries).toEqual([]);
+    });
+
+    it('keeps the day each credit was attributed to across midnight', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 90 * 1000);
+      state = credit(state, 'task-a', DAY2, 30 * 1000);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 90 * 1000 },
+        { taskId: 'task-a', date: DAY2, durationMs: 30 * 1000 },
+      ]);
+    });
+
+    it('does not count credits from before the session or during a break', () => {
+      // Tracking before the session starts is pre-existing time.
+      let state = credit(initialState, 'task-a', DAY1, 10 * MIN);
+      state = focusModeReducer(state, a.startFocusSession({ duration: 25 * MIN }));
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+      ]);
+
+      // Tracking during a break belongs to no work session.
+      let breakState = startWork();
+      breakState = credit(breakState, 'task-a', DAY1, 2 * MIN);
+      breakState = focusModeReducer(
+        breakState,
+        a.completeFocusSession({ isManual: true }),
+      );
+      breakState = focusModeReducer(breakState, a.startBreak({}));
+      breakState = credit(breakState, 'task-a', DAY1, 5 * MIN);
+
+      expect(discard(breakState).discardedSessionTimeEntries).toEqual([]);
+    });
+
+    it('keeps the ledger across pause and resume; the paused gap credits nothing', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 1 * MIN);
+      state = focusModeReducer(state, a.pauseFocusSession({ pausedTaskId: 'task-a' }));
+      // No tick credits arrive while paused, however long the pause lasts.
+      state = focusModeReducer(state, a.unPauseFocusSession());
+      state = credit(state, 'task-a', DAY1, 30 * 1000);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 90 * 1000 },
+      ]);
+    });
+
+    it('discards while paused, and ignores the timer elapsed time', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = focusModeReducer(state, a.pauseFocusSession({ pausedTaskId: 'task-a' }));
+      // Timer elapsed can differ from credited tracking time (sleep, wake-up
+      // ticks, idle correction); only the credited amount may be removed.
+      state = { ...state, timer: { ...state.timer, elapsed: 10 * MIN } };
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+      ]);
+    });
+
+    it('subtracts an idle correction already removed, instead of removing it twice', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 5 * MIN);
+      // Idle correction takes 2 minutes back off the task.
+      state = focusModeReducer(
+        state,
+        removeTimeSpent({ id: 'task-a', date: DAY1, duration: 2 * MIN }),
+      );
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 3 * MIN },
+      ]);
+    });
+
+    it('an idle correction after midnight does not double-subtract yesterday', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 5 * MIN);
+      // The idle removal is attributed to today (DAY2) even though the
+      // session credited DAY1; discard must still only remove the rest.
+      state = focusModeReducer(
+        state,
+        removeTimeSpent({ id: 'task-a', date: DAY2, duration: 2 * MIN }),
+      );
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 3 * MIN },
+      ]);
+    });
+
+    it('a removal larger than the session credited leaves nothing to discard', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = focusModeReducer(
+        state,
+        removeTimeSpent({ id: 'task-a', date: DAY1, duration: 5 * MIN }),
+      );
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([]);
+    });
+
+    it('a removal for another task leaves this session entries alone', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = credit(state, 'task-b', DAY1, 1 * MIN);
+      state = focusModeReducer(
+        state,
+        removeTimeSpent({ id: 'task-b', date: DAY1, duration: 1 * MIN }),
+      );
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+      ]);
+    });
+
+    it('completing the session keeps its time; a later cancel discards nothing', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = focusModeReducer(state, a.completeFocusSession({ isManual: true }));
+
+      expect(state.sessionTimeEntries).toEqual([]);
+      expect(discard(state).discardedSessionTimeEntries).toEqual([]);
+    });
+
+    it('ignores back-filled time logged during the session', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = credit(state, 'task-a', DAY1, 30 * MIN, true);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+      ]);
+    });
+
+    it('clearing discarded entries prevents a second removal', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = discard(state);
+      expect(state.discardedSessionTimeEntries?.length).toBe(1);
+
+      state = focusModeReducer(state, a.clearDiscardedSessionTime());
+      expect(state.discardedSessionTimeEntries).toEqual([]);
+      expect(discard(state).discardedSessionTimeEntries).toEqual([]);
+    });
+
+    it('restoring a session starts an empty ledger', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      const restored = focusModeReducer(
+        state,
+        a.restoreFocusSession({
+          timer: state.timer,
+          mode: state.mode,
+          currentCycle: 1,
+          pausedTaskId: 'task-a',
+        }),
+      );
+
+      expect(restored.sessionTimeEntries).toEqual([]);
     });
   });
 });

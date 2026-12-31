@@ -1101,9 +1101,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
     expect(cancelButton).toBeDefined();
     cancelButton!.click();
 
-    expect(mockStore.dispatch).toHaveBeenCalledWith(
-      actions.cancelFocusSession({ discardedTaskId: null, discardedDurationMs: 0 }),
-    );
+    expect(mockStore.dispatch).toHaveBeenCalledWith(actions.cancelFocusSession());
   });
 
   it('should label every icon-only primary session action', () => {

@@ -27,6 +27,18 @@ export enum FocusModeMode {
   'Countdown' = 'Countdown',
 }
 
+/**
+ * Tracked time credited to one task on one day during the current work
+ * session. Discarding the session removes exactly these amounts again, so
+ * time tracked before the session, on another task, or on another day is
+ * never touched (#13052).
+ */
+export interface SessionTimeEntry {
+  taskId: string;
+  date: string;
+  durationMs: number;
+}
+
 // Simplified state structure
 export interface FocusModeState {
   // The timer - single source of truth
@@ -50,6 +62,15 @@ export interface FocusModeState {
 
   // Internal flag: when true, tick reducer won't auto-stop work timer at duration
   _isOvertimeEnabled: boolean;
+
+  // Net tracked time credited during the current work session, per task and
+  // day. Optional: state restored from an older snapshot lacks it, and the
+  // reducer defaults it to an empty ledger.
+  sessionTimeEntries?: SessionTimeEntry[];
+
+  // Entries of a just-discarded work session, waiting for the cancel effect
+  // to remove them from their tasks. Cleared once removed.
+  discardedSessionTimeEntries?: SessionTimeEntry[];
 }
 
 // Mode strategy interface

@@ -5,10 +5,13 @@ import {
   FocusModeMode,
   FocusModeState,
   FocusScreen,
+  SessionTimeEntry,
   TimerState,
   FOCUS_MODE_DEFAULTS,
 } from '../focus-mode.model';
 import { LS } from '../../../core/persistence/storage-keys.const';
+import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
+import { removeTimeSpent } from '../../tasks/store/task.actions';
 
 export const FOCUS_MODE_FEATURE_KEY = 'focusMode';
 
@@ -35,6 +38,8 @@ export const initialState: FocusModeState = {
   pausedTaskId: null,
   _isResumingBreak: false,
   _isOvertimeEnabled: false,
+  sessionTimeEntries: [],
+  discardedSessionTimeEntries: [],
 };
 
 const createWorkTimer = (duration: number): TimerState => ({
@@ -62,6 +67,60 @@ const updateTimer = (timer: TimerState): TimerState => {
   const now = Date.now();
   const elapsed = now - timer.startedAt;
   return { ...timer, elapsed };
+};
+
+// Session time ledger (#13052): while a work session is active, record the
+// tracked time it actually credits, per task and day, so discarding the
+// session can remove exactly that and nothing else. The session's elapsed
+// timer time is not a substitute: switching tasks mid-session credits the
+// new task only from the switch, a session crossing midnight credits two
+// days, pauses credit nothing, and the idle correction may already have
+// removed part of the credited time.
+const creditSessionTime = (
+  entries: SessionTimeEntry[],
+  taskId: string,
+  date: string,
+  durationMs: number,
+): SessionTimeEntry[] => {
+  const existing = entries.find((e) => e.taskId === taskId && e.date === date);
+  if (!existing) {
+    return [...entries, { taskId, date, durationMs }];
+  }
+  return entries.map((e) =>
+    e === existing ? { ...e, durationMs: e.durationMs + durationMs } : e,
+  );
+};
+
+// A removal during the session (the idle correction) has already taken time
+// back off the task, so the ledger shrinks by the same amount and a later
+// discard does not subtract it twice. The same task/day entry goes first;
+// any remainder comes off the task's other days, because the idle removal
+// is attributed to today even when the session credited yesterday, and
+// removing the full amount again at discard would erase unrelated time.
+// The ledger never goes below zero: a removal larger than the session
+// credited already ate into pre-session time, which discard must not touch.
+const debitSessionTime = (
+  entries: SessionTimeEntry[],
+  taskId: string,
+  date: string,
+  durationMs: number,
+): SessionTimeEntry[] => {
+  let remaining = durationMs;
+  const debit = (entry: SessionTimeEntry): SessionTimeEntry => {
+    if (entry.taskId !== taskId || remaining <= 0) {
+      return entry;
+    }
+    const taken = Math.min(entry.durationMs, remaining);
+    remaining -= taken;
+    return { ...entry, durationMs: entry.durationMs - taken };
+  };
+  const sameDayFirst = entries
+    .filter((e) => e.taskId === taskId && e.date === date)
+    .map(debit);
+  const rest = entries
+    .filter((e) => !(e.taskId === taskId && e.date === date))
+    .map(debit);
+  return [...sameDayFirst, ...rest].filter((e) => e.durationMs > 0);
 };
 
 export const focusModeReducer = createReducer(
@@ -134,6 +193,10 @@ export const focusModeReducer = createReducer(
       timer,
       currentScreen: FocusScreen.Main,
       mainState: FocusMainUIState.InProgress,
+      // A new session discards only its own tracked time. Time the task
+      // already had, including tracking before this session started, is
+      // not part of the ledger.
+      sessionTimeEntries: [],
     };
   }),
 
@@ -188,6 +251,8 @@ export const focusModeReducer = createReducer(
       mainState: FocusMainUIState.Preparation,
       lastCompletedDuration: duration,
       _isOvertimeEnabled: false,
+      // Completed work keeps its tracked time; nothing left to discard.
+      sessionTimeEntries: [],
     };
   }),
 
@@ -199,7 +264,70 @@ export const focusModeReducer = createReducer(
     isOverlayShown: false,
     pausedTaskId: null,
     _isOvertimeEnabled: false,
+    sessionTimeEntries: [],
+    // Discarding a work session hands its ledger to the cancel effect,
+    // which removes those amounts from their tasks (#13052). Cancelling a
+    // break or the session-done screen discards no tracked time: the work
+    // session already completed and cleared its ledger.
+    discardedSessionTimeEntries:
+      state.timer.purpose === 'work'
+        ? (state.sessionTimeEntries ?? [])
+        : (state.discardedSessionTimeEntries ?? []),
   })),
+
+  on(a.clearDiscardedSessionTime, (state) => ({
+    ...state,
+    discardedSessionTimeEntries: [],
+  })),
+
+  // Tracked-time credits land on whichever task is current, on the day the
+  // tick is attributed to. Record the actual credit while a work session
+  // is active (running or paused); credits during a break or with no
+  // session are not the session's to discard. Back-filled time logged for
+  // another day is not session tracking either.
+  on(TimeTrackingActions.addTimeSpent, (state, { task, date, duration, isBackfill }) => {
+    if (
+      state.timer.purpose !== 'work' ||
+      isBackfill ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      sessionTimeEntries: creditSessionTime(
+        state.sessionTimeEntries ?? [],
+        task.id,
+        date,
+        duration,
+      ),
+    };
+  }),
+
+  // Removals during a work session (the idle correction) shrink the ledger
+  // so discard does not subtract the same time twice. The discard removals
+  // themselves run after cancel, when the timer purpose is null, so they
+  // never debit a later session's ledger.
+  on(removeTimeSpent, (state, { id, date, duration }) => {
+    if (
+      state.timer.purpose !== 'work' ||
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      !(state.sessionTimeEntries ?? []).some((e) => e.taskId === id)
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      sessionTimeEntries: debitSessionTime(
+        state.sessionTimeEntries ?? [],
+        id,
+        date,
+        duration,
+      ),
+    };
+  }),
 
   // Flowtime end-of-session: store elapsed duration and pause the timer. The
   // autoStartFlowtimeBreakOnSessionEnd$ effect then dispatches
@@ -234,6 +362,8 @@ export const focusModeReducer = createReducer(
       currentScreen: FocusScreen.Break,
       mainState: FocusMainUIState.Preparation,
       pausedTaskId: pausedTaskId ?? state.pausedTaskId,
+      // The work session before the break completed; its time stays.
+      sessionTimeEntries: [],
     };
   }),
 
@@ -396,6 +526,10 @@ export const focusModeReducer = createReducer(
         // running timer; we don't pop the full-screen overlay on app reopen.
         currentScreen: isBreak ? FocusScreen.Break : FocusScreen.Main,
         mainState: FocusMainUIState.InProgress,
+        // Credits from before the restore are unknown; discarding a
+        // restored session removes only what it credits from here on,
+        // never a guessed elapsed amount (#13052).
+        sessionTimeEntries: [],
       };
     },
   ),
@@ -409,6 +543,8 @@ export const focusModeReducer = createReducer(
     // Non-intrusive like the native restore: overlay visibility is untouched.
     currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
     mainState: FocusMainUIState.InProgress,
+    // See restoreFocusSessionFromNative: no guessed pre-restore credits.
+    sessionTimeEntries: [],
   })),
 );
 
