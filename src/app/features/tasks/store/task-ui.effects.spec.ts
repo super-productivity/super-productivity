@@ -1,6 +1,7 @@
+import { provideTranslateService } from '@ngx-translate/core';
 import { PLAINSPACE_TYPE } from '../../issue/issue.const';
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, take } from 'rxjs';
+import { defer, of, Subject, take } from 'rxjs';
 import { TaskUiEffects } from './task-ui.effects';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { TaskService } from '../task.service';
@@ -18,12 +19,14 @@ import { Task, TaskWithSubTasks } from '../task.model';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { selectProjectById } from '../../project/store/project.selectors';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
-import { LS } from '../../../core/persistence/storage-keys.const';
 import { Action } from '@ngrx/store';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateService } from '../../../core/date/date.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { selectUnplannedDeadlineTasksForToday } from './task.selectors';
+import {
+  selectTaskEntities,
+  selectUnplannedDeadlineTasksForToday,
+} from './task.selectors';
 import { Banner } from '../../../core/banner/banner.model';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 
@@ -97,6 +100,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -145,7 +149,6 @@ describe('TaskUiEffects', () => {
 
   describe('taskCreatedSnack$ with non-visible task', () => {
     beforeEach(() => {
-      localStorage.setItem(LS.ONBOARDING_HINTS_DONE, 'true');
       actions$ = new Subject<Action>();
       snackServiceMock = jasmine.createSpyObj('SnackService', ['open']);
       taskServiceMock = jasmine.createSpyObj('TaskService', ['setSelectedId']);
@@ -160,6 +163,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -280,8 +284,96 @@ describe('TaskUiEffects', () => {
       }, 10);
     });
 
-    afterEach(() => {
-      localStorage.removeItem(LS.ONBOARDING_HINTS_DONE);
+    it('should NOT show snack for the example tasks of a new install', (done) => {
+      const task = createMockTask({ id: 'new-task-456', projectId: 'project-1' });
+      let emitted = false;
+
+      effects.taskCreatedSnack$.subscribe(() => {
+        emitted = true;
+      });
+
+      const action = { ...createAddTaskAction(task), isExampleTask: true };
+      actions$.next(action);
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        expect(snackServiceMock.open).not.toHaveBeenCalled();
+        done();
+      }, 10);
+    });
+  });
+
+  describe('taskDoneSound$', () => {
+    let doneCountSubscriptions: number;
+    let doneSound: string | null;
+
+    beforeEach(() => {
+      doneCountSubscriptions = 0;
+      doneSound = null;
+      actions$ = new Subject<Action>();
+      TestBed.configureTestingModule({
+        providers: [
+          provideTranslateService(),
+          {
+            provide: TaskMultiSelectService,
+            useValue: { isBulkFeedbackSuppressed: () => false },
+          },
+          TaskUiEffects,
+          { provide: LOCAL_ACTIONS, useValue: actions$ },
+          provideMockStore({
+            initialState: {},
+            selectors: [{ selector: selectTaskEntities, value: {} }],
+          }),
+          { provide: SnackService, useValue: {} },
+          { provide: TaskService, useValue: {} },
+          { provide: NavigateToTaskService, useValue: {} },
+          { provide: LayoutService, useValue: {} },
+          {
+            provide: WorkContextService,
+            useValue: {
+              flatDoneTodayNr$: defer(() => {
+                doneCountSubscriptions++;
+                return of(3);
+              }),
+            },
+          },
+          { provide: NotifyService, useValue: {} },
+          { provide: BannerService, useValue: {} },
+          {
+            provide: GlobalConfigService,
+            useValue: { sound$: defer(() => of({ doneSound, volume: 0 })) },
+          },
+          { provide: Router, useValue: {} },
+        ],
+      });
+      effects = TestBed.inject(TaskUiEffects);
+    });
+
+    // The count scans every task; holding it subscribed re-ran that scan on
+    // every time-tracking tick even though only a done action reads it.
+    it('does not subscribe to the done count unless a sound will play', () => {
+      const sub = effects.taskDoneSound$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-123', changes: { isDone: true } },
+        }),
+      );
+
+      expect(doneCountSubscriptions).toBe(0);
+      sub.unsubscribe();
+    });
+
+    it('reads the done count once per done action when a sound plays', () => {
+      doneSound = 'ding.mp3';
+      const sub = effects.taskDoneSound$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-123', changes: { isDone: true } },
+        }),
+      );
+
+      expect(doneCountSubscriptions).toBe(1);
+      sub.unsubscribe();
     });
   });
 
@@ -308,6 +400,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -456,6 +549,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -568,6 +662,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },

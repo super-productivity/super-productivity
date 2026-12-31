@@ -50,9 +50,16 @@ export interface TaskRepeatCfgCopy {
   priority?: Task['priority'];
   startTime?: string;
   remindAt?: TaskReminderOptionId;
+  // Days from an occurrence's day to its deadline day; unset = no deadline.
+  deadlineOffsetDays?: number;
 
   // actual repeat cfg fields
   isPaused: boolean;
+  // First day (YYYY-MM-DD) a paused series adds copies again; unset = paused
+  // until resumed by hand. Only read while `isPaused`; read it through
+  // `isRepeatCfgPaused`. Optional on purpose: released clients lack it and
+  // read such a series as plainly paused (#4865).
+  resumeOnDay?: string;
   // has no direct effect, but is used to update values inside form
   quickSetting: RepeatQuickSetting;
   repeatCycle: RepeatCycleOption;
@@ -112,6 +119,7 @@ export type TaskRepeatCfgState = EntityState<TaskRepeatCfg>;
 
 export const DEFAULT_TASK_REPEAT_CFG: Omit<TaskRepeatCfgCopy, 'id'> = {
   lastTaskCreation: Date.now(),
+  // eslint-disable-next-line local-rules/no-calendar-today -- evaluated once at load, before the config is known
   lastTaskCreationDay: getDbDateStr(),
   title: null,
   defaultEstimate: undefined,

@@ -5,6 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { selectTaskFeatureState } from '../tasks/store/task.selectors';
 import { Task, TaskState } from '../tasks/task.model';
 import { TaskService } from '../tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { Action, Store, StoreModule } from '@ngrx/store';
 import { createProject } from './project.test-helper';
 import { EMPTY, of } from 'rxjs';
@@ -42,6 +43,7 @@ describe('ProjectService', () => {
   let service: ProjectService;
   let store: MockStore;
   let taskService: jasmine.SpyObj<TaskService>;
+  let taskArchiveOrchestrator: jasmine.SpyObj<TaskArchiveOrchestratorService>;
   let snackService: jasmine.SpyObj<SnackService>;
   let workContextService: jasmine.SpyObj<WorkContextService>;
   let timeTrackingService: jasmine.SpyObj<TimeTrackingService>;
@@ -149,6 +151,8 @@ describe('ProjectService', () => {
       'moveToProject',
       'setDone',
       'setUnDone',
+    ]);
+    taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getAllTasksForProject',
     ]);
     taskTimeSync = jasmine.createSpyObj('TaskTimeSyncService', ['clearOne']);
@@ -157,9 +161,10 @@ describe('ProjectService', () => {
       return createTask({
         id: `new-task-${taskCounter}`,
         title: `New Task ${taskCounter}`,
+        tagIds: [],
       });
     });
-    taskService.getAllTasksForProject.and.callFake((projectId: string) =>
+    taskArchiveOrchestrator.getAllTasksForProject.and.callFake((projectId: string) =>
       Promise.resolve(
         Object.values(initialTaskState.entities).filter(
           (task): task is Task => task?.projectId === projectId,
@@ -197,6 +202,7 @@ describe('ProjectService', () => {
         }),
         provideMockActions(() => EMPTY),
         { provide: TaskService, useValue: taskService },
+        { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         { provide: TaskTimeSyncService, useValue: taskTimeSync },
         {
           provide: TranslateService,
@@ -578,6 +584,22 @@ describe('ProjectService', () => {
       expect(addSubTaskCalls.length).toBe(1);
     }));
 
+    it('should not run short syntax on the titles of copied tasks', fakeAsync(() => {
+      const project = createProject({ id: 'project-1', taskIds: ['task-1'] });
+      spyOn(service, 'getByIdOnce$').and.returnValue(of(project));
+      const dispatch = spyOn(store, 'dispatch') as jasmine.Spy<(action: Action) => void>;
+      service.duplicateProject('project-1');
+      tick();
+      const flags = dispatch.calls
+        .allArgs()
+        .map(([action]) => action as Action & { isIgnoreShortSyntax?: boolean })
+        .filter(({ type }) =>
+          [TaskSharedActions.addTask.type, '[Task] Add SubTask'].includes(type),
+        )
+        .map((action) => action.isIgnoreShortSyntax);
+      expect(flags).toEqual([true, true]);
+    }));
+
     it('should not link copied tasks to the original repeat config', fakeAsync(() => {
       /* eslint-disable @typescript-eslint/naming-convention */
       store.overrideSelector(selectTaskFeatureState, {
@@ -870,7 +892,7 @@ describe('ProjectService', () => {
         parentId: 'archived-task',
         isDone: false,
       });
-      taskService.getAllTasksForProject.and.returnValue(
+      taskArchiveOrchestrator.getAllTasksForProject.and.returnValue(
         Promise.resolve([
           initialTaskState.entities['task-1']!,
           initialTaskState.entities['sub-task-1']!,

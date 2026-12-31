@@ -174,6 +174,19 @@ describe('validateCreateTaskArgs', () => {
     ).toEqual({ title: 'a', dueDate: '2028-02-29', dueTime: '09:30' });
   });
 
+  it('keeps a trimmed project title and rejects an empty or long one', () => {
+    expect(validateCreateTaskArgs({ title: 'a', project: ' Work ' })).toEqual({
+      title: 'a',
+      project: 'Work',
+    });
+    expect(typeof validateCreateTaskArgs({ title: 'a', project: '😀'.repeat(200) })).toBe(
+      'object',
+    );
+    for (const project of ['', '  ', 'x'.repeat(201), 1, null]) {
+      expect(typeof validateCreateTaskArgs({ title: 'a', project })).toBe('string');
+    }
+  });
+
   it('keeps a repeat in canonical form', () => {
     expect(
       validateCreateTaskArgs({
@@ -237,6 +250,47 @@ describe('validateCreateTaskArgs', () => {
       { dueDate: '2026-10-16', dueTime: 930 },
     ]) {
       expect(typeof validateCreateTaskArgs({ title: 'a', ...due })).toBe('string');
+    }
+  });
+
+  it('keeps a deadline day, an optional deadline time and an estimate', () => {
+    expect(
+      validateCreateTaskArgs({
+        title: 'a',
+        dueDate: '2026-10-15',
+        deadlineDate: '2026-10-16',
+        estimateMinutes: 45,
+      }),
+    ).toEqual({
+      title: 'a',
+      dueDate: '2026-10-15',
+      deadlineDate: '2026-10-16',
+      estimateMinutes: 45,
+    });
+    expect(
+      validateCreateTaskArgs({
+        title: 'a',
+        deadlineDate: '2026-10-16',
+        deadlineTime: '08:00',
+      }),
+    ).toEqual({ title: 'a', deadlineDate: '2026-10-16', deadlineTime: '08:00' });
+  });
+
+  it('refuses a bad deadline or estimate, and a deadline with repeat', () => {
+    for (const extra of [
+      { deadlineTime: '08:00' },
+      { deadlineDate: '2026-02-30' },
+      { deadlineDate: '0999-12-31' },
+      { deadlineDate: '2026-10-16T08:00' },
+      { deadlineDate: '2026-10-16', deadlineTime: '24:00' },
+      { deadlineDate: '2026-10-16', deadlineTime: '8:00' },
+      { deadlineDate: '2026-10-16', repeat: { cycle: 'weekly' } },
+      { estimateMinutes: 0 },
+      { estimateMinutes: 10081 },
+      { estimateMinutes: 1.5 },
+      { estimateMinutes: '30' },
+    ]) {
+      expect(typeof validateCreateTaskArgs({ title: 'a', ...extra })).toBe('string');
     }
   });
 });

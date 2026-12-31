@@ -12,6 +12,7 @@ import {
   PluginAppState,
   PluginBaseCfg,
   PluginCreateTaskData,
+  PluginTaskRepeatCfgSchedule,
   PluginUpdateTaskOptions,
   PluginHeaderBtnCfg,
   PluginHookHandler,
@@ -19,6 +20,7 @@ import {
   PluginManifest,
   PluginMenuEntryCfg,
   PluginTaskContextMenuEntryCfg,
+  PluginTaskDetailBlockCfg,
   PluginNodeScriptRequest,
   PluginNodeScriptResult,
   PluginRequestOptions,
@@ -28,6 +30,8 @@ import {
   ActiveWorkContext,
   PluginDayContext,
   Project,
+  ProjectFolderMove,
+  ProjectTreeNode,
   SnackCfg,
   Tag,
   Task,
@@ -130,6 +134,10 @@ export class PluginAPI implements PluginAPIInterface {
     this.#boundMethods.registerTaskContextMenuEntry(cfg);
   }
 
+  registerTaskDetailBlock(cfg: PluginTaskDetailBlockCfg): void {
+    this.#boundMethods.registerTaskDetailBlock(cfg);
+  }
+
   registerConfigHandler(handler: () => void): void {
     PluginLog.log(`Plugin ${this.#pluginId} registered config handler`);
     this.#boundMethods.registerConfigHandler(handler);
@@ -212,6 +220,11 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#boundMethods.stopTracking();
   }
 
+  async openProject(projectId: string): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} opened a project`, { projectId });
+    return this.#boundMethods.openProject(projectId);
+  }
+
   async getTasks(): Promise<Task[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested all tasks`);
     const tasks = await this.#pluginBridge.getTasks();
@@ -291,6 +304,18 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#boundMethods.deleteProject(projectId);
   }
 
+  async getProjectTree(): Promise<ProjectTreeNode[]> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested the project tree`);
+    return this.#boundMethods.getProjectTree();
+  }
+
+  async moveProjectsToFolders(moves: ProjectFolderMove[]): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to move projects to folders`, {
+      count: moves.length,
+    });
+    return this.#boundMethods.moveProjectsToFolders(moves);
+  }
+
   async getAllTags(): Promise<Tag[]> {
     PluginLog.log(`Plugin ${this.#pluginId} requested all tags`);
     const tags = await this.#pluginBridge.getAllTags();
@@ -305,6 +330,24 @@ export class PluginAPI implements PluginAPIInterface {
   async updateTag(tagId: string, updates: Partial<Tag>): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to update tag ${tagId}`);
     return this.#pluginBridge.updateTag(tagId, updates as Partial<TagCopy>);
+  }
+
+  async addTaskRepeatCfg(
+    taskId: string,
+    schedule?: PluginTaskRepeatCfgSchedule,
+  ): Promise<string> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to add repeat config to ${taskId}`);
+    return this.#boundMethods.addTaskRepeatCfg(taskId, schedule);
+  }
+
+  async updateTaskRepeatCfg(
+    repeatCfgId: string,
+    updates: PluginTaskRepeatCfgSchedule,
+  ): Promise<void> {
+    PluginLog.log(
+      `Plugin ${this.#pluginId} requested to update repeat config ${repeatCfgId}`,
+    );
+    return this.#boundMethods.updateTaskRepeatCfg(repeatCfgId, updates);
   }
 
   async reorderTasks(

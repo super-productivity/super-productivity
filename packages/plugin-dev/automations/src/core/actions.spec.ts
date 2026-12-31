@@ -53,6 +53,16 @@ describe('Actions', () => {
       });
     });
 
+    it('should create the task with the ID of a timed run', async () => {
+      const event = { type: 'timeBased' } as TaskEvent;
+      await ActionCreateTask.execute({ ...mockContext, newTaskId: 'run_0' }, event, 'New Task');
+      expect(mockPlugin.addTask).toHaveBeenCalledWith({
+        id: 'run_0',
+        title: 'New Task',
+        projectId: undefined,
+      });
+    });
+
     it('should not create task if value is empty', async () => {
       const event = {} as TaskEvent;
       await ActionCreateTask.execute(mockContext, event, '');

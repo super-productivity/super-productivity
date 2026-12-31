@@ -1,5 +1,7 @@
 # Plugin developer experience
 
+**Status:** Implemented on `master` in #11345 (`ae754d784d`: CI release publishing via `publish-plugin-api.yml`, opt-in global `PluginAPI` types, `author?` on `PluginManifest`, standalone `packages/plugin-starter`, updated guide, and plugins-page invite) and #11366 (`5a6d557efc`: AI-assistant plugin authoring guidance). Verified 2026-12-15 against `63f778da81`.
+
 ## Objective
 
 Make it much easier for users to build their own plugins, and more inviting to

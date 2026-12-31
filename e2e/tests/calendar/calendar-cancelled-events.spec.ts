@@ -28,8 +28,9 @@ const addFeed = async (page: Page, autoImport = true): Promise<void> => {
   await page.route(URL, (route) =>
     route.fulfill({ status: 200, contentType: 'text/calendar', body: icalBody }),
   );
+  await page.goto('about:blank');
   await page.clock.setFixedTime(NOW);
-  await page.reload();
+  await page.goto('/');
   await page.locator('.e2e-toggle-issue-provider-panel').click();
   await page.locator('mat-tab-group .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'Other (iCal)' }).click();

@@ -2,7 +2,9 @@ import { inject, Injectable } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SyncLog } from '../../core/log';
+import { SYNC_WAIT_TIMEOUT_MS } from './sync.const';
 
 /**
  * When the post-sync SuperSync encryption prompt fires while another dialog is
@@ -31,6 +33,7 @@ export interface SuperSyncEncryptionPromptContext {
 export class SuperSyncEncryptionPromptService {
   private _providerManager = inject(SyncProviderManager);
   private _matDialog = inject(MatDialog);
+  private _syncCycleGuard = inject(SyncCycleGuardService);
 
   /**
    * Reference to the encryption-required dialog to prevent multiple opens.
@@ -206,9 +209,12 @@ export class SuperSyncEncryptionPromptService {
           },
         );
 
-        this._encryptionRequiredDialog.afterClosed().subscribe((result) => {
+        this._encryptionRequiredDialog.afterClosed().subscribe(async (result) => {
           this._encryptionRequiredDialog = undefined;
           if (result?.success) {
+            // sync() skips instead of waiting while an immediate upload runs, and
+            // nothing would repeat this sync before the next interval.
+            await this._syncCycleGuard.waitUntilFree(SYNC_WAIT_TIMEOUT_MS);
             ctx.onEncryptionEnabled();
           }
         });

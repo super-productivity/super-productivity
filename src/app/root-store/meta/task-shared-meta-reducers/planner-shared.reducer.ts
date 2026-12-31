@@ -1,4 +1,4 @@
-import { Action, ActionReducer, MetaReducer } from '@ngrx/store';
+import { Action, MetaReducer } from '@ngrx/store';
 import { RootState } from '../../root-state';
 import { PlannerActions } from '../../../features/planner/store/planner.actions';
 import { Task } from '../../../features/tasks/task.model';
@@ -8,6 +8,7 @@ import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import {
   ActionHandlerMap,
+  createActionHandlerMetaReducer,
   addTaskToPlannerDay,
   filterOutTodayTag,
   getTag,
@@ -42,7 +43,7 @@ const handleTransferTask = (
   prevDay: string,
   targetTaskId?: string,
 ): RootState => {
-  // First, update the task's dueDay and clear dueWithTime (from task.reducer)
+  // First, update the task's dueDay and clear its time and reminder (from task.reducer)
   state = {
     ...state,
     [TASK_FEATURE_NAME]: taskAdapter.updateOne(
@@ -51,6 +52,7 @@ const handleTransferTask = (
         changes: {
           dueDay: newDay,
           dueWithTime: undefined,
+          remindAt: undefined,
         },
       },
       state[TASK_FEATURE_NAME],
@@ -65,7 +67,7 @@ const handleTransferTask = (
 
   // Update previous day (remove task)
   // Note: We intentionally DO remove from planner.days[today] when transferring away,
-  // so that AddTasksForTomorrowService doesn't find stale tasks in planner.days[today].
+  // so that planner.days[today] doesn't keep listing a task that has left today.
   // TODAY_TAG.taskIds handles today's task ordering, but planner.days[today] should stay consistent.
   const updatePrevDay =
     prevDay === ADD_TASK_PANEL_ID || prevDay === OVERDUE_LIST_ID || !daysCopy[prevDay];
@@ -339,17 +341,5 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
   },
 });
 
-export const plannerSharedMetaReducer: MetaReducer = (
-  reducer: ActionReducer<any, Action>,
-) => {
-  return (state: unknown, action: Action) => {
-    if (!state) return reducer(state, action);
-
-    const rootState = state as RootState;
-    const actionHandlers = createActionHandlers(rootState, action);
-    const handler = actionHandlers[action.type];
-    const updatedState = handler ? handler(rootState) : rootState;
-
-    return reducer(updatedState, action);
-  };
-};
+export const plannerSharedMetaReducer: MetaReducer =
+  createActionHandlerMetaReducer(createActionHandlers);

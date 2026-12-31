@@ -66,7 +66,7 @@ PluginAPI.registerHeaderButton({
 node scripts/pack.mjs   # writes plugin.zip and prints its SHA-256
 ```
 
-In the app: **Settings → Plugins → Choose Plugin File** → `plugin.zip`. Use a
+In the app: **Settings → Plugins → Community → Install from file** → `plugin.zip`. Use a
 test instance, not your real data — for example
 [test-app.super-productivity.com](https://test-app.super-productivity.com).
 
@@ -443,15 +443,16 @@ is [`types.ts`](../packages/plugin-api/src/types.ts) (`interface PluginAPI`).
 - `getCurrentContextTasks()` - Get tasks in current context
 - `getSelectedTask()` - Get the task selected in the task detail panel, or `null`
 - `getFocusedTask()` - Get the currently focused task row, or `null`. Task-row focus is cleared when focus moves elsewhere, including into iframe side panels; use `getSelectedTask()` for persistent side-panel task context.
-- `addTask(task)` - Create a new task. Short syntax in the title (`#tag`, `@date`, `+project`, `30m`) is parsed like typed input; pass `isIgnoreShortSyntax: true` to keep a title from user content or a model verbatim.
-- `updateTask(taskId, updates)` - Update existing task. Setting `dueDay` adds the task to that Planner day (or Today). A scheduled time (`dueWithTime`) and its reminder take precedence over `dueDay`, and `updateTask` cannot clear a reminder yet, so use this for tasks without a time. The task is added at the end of that day. Take day strings from `getDayContext().todayStr` so the user's start of next day is honoured. Pass `{ isIgnoreShortSyntax: true }` as the third argument to keep a new title verbatim.
+- `addTask(task)` - Create a new task. Short syntax in the title (`#tag`, `@date`, `+project`, `30m`) is parsed like typed input; pass `isIgnoreShortSyntax: true` to keep a title from user content or a model verbatim. Pass a fixed `id` when several synced devices may create the same task (e.g. on a timer), so that they end up with one task instead of one each. An `id` has 1 to 100 letters, digits, dashes and underscores; the call rejects any other.
+- `updateTask(taskId, updates)` - Update existing task. Setting `dueDay` adds the task to the end of that Planner day (or Today). A scheduled time (`dueWithTime`) takes precedence over `dueDay`, so pass `dueWithTime: null` with it to plan a timed task for a whole day. A reminder moves with `dueWithTime` and is removed with it, unless you set `remindAt` yourself. Take day strings from `getDayContext().todayStr` so the user's start of next day is honoured. Pass `{ isIgnoreShortSyntax: true }` as the third argument to keep a new title verbatim.
 - `startTracking(taskId)` / `stopTracking()` - Start or stop time tracking. Rejects for an unknown or done task (unlike the play button, it does not reopen it) and for a parent whose subtasks are all done. For a parent task, tracking starts on its first unfinished subtask. The tracked task arrives with `currentTaskChange`.
+- `openProject(projectId)` - Navigate to a project's task list, for example to show what the plugin just created. Rejects for an unknown project.
 
 #### Day
 
 - `getDayContext()` - `{ todayStr, startOfNextDayDiffMs }`. `todayStr` is the user's logical day (YYYY-MM-DD): before the configured start of the next day it is still the previous calendar day. To find a timestamp's logical day, subtract `startOfNextDayDiffMs` before taking its local date. Re-read it on `DAY_CHANGE`.
 
-Feature-detect `getDayContext`, `startTracking` and `stopTracking` on older hosts.
+Feature-detect `getDayContext`, `startTracking`, `stopTracking` and `openProject` on older hosts.
 
 #### Application State
 
@@ -463,12 +464,27 @@ Feature-detect `getDayContext`, `startTracking` and `stopTracking` on older host
 - `addProject(project)` - Create new project
 - `updateProject(projectId, updates)` - Update project
 - `deleteProject(projectId)` - Delete a project **and the tasks it contains** (backlog and subtasks included), the same cascade the UI's "Delete project" applies. Deleting the Inbox is rejected, and if the deleted project is the active one the app falls back to the Today context.
+- `getProjectTree()` - Get the sidebar's project folders and the projects in them, in sidebar order. Folders are `{ type: 'folder', id, name, isExpanded, children }` and nest; projects are `{ type: 'project', id }`. The Inbox is not part of the tree.
+- `moveProjectsToFolders(moves)` - Move projects into folders in one write, e.g. `[{ projectId, folderId }]`; `folderId: null` moves a project to the root. Pass every move in one call: each call rewrites the whole tree, so separate calls can drop a reorder made concurrently on another device. An unknown project or folder id rejects the whole batch. Creating, renaming and deleting folders is not exposed to plugins.
 
 #### Tags
 
 - `getAllTags()` - Get all tags
 - `addTag(tag)` - Create new tag
 - `updateTag(tagId, updates)` - Update tag
+
+#### Repeating tasks
+
+Read repeat configs from `getAppState().taskRepeatCfgs`. Both methods accept only the schedule fields of `PluginTaskRepeatCfgSchedule` and reject anything else with an error saying why; older app versions lack them, so check `typeof PluginAPI.addTaskRepeatCfg === 'function'` first.
+
+- `addTaskRepeatCfg(taskId, schedule?)` - Make an existing top-level task repeat, like "Repeat" in its schedule dialog (title, tags, estimate, day, time and the gap to its deadline day come from the task). Without a schedule it repeats daily. `repeatFromCompletionDate` (with `quickSetting: 'CUSTOM'`) counts the interval from completion; `repeatUntilDay` sets the last day. Resolves with the repeat config id.
+- `updateTaskRepeatCfg(repeatCfgId, updates)` - Change the schedule, `isPaused`, `skipOverdue` or the end day `repeatUntilDay` (`null` removes it). Changing the schedule requires `quickSetting`.
+
+```js
+const taskId = await PluginAPI.addTask({ title: 'Team sync', dueDay: '2026-10-13' });
+// the second Tuesday of every month, derived from the task's day
+await PluginAPI.addTaskRepeatCfg(taskId, { quickSetting: 'MONTHLY_NTH_WEEKDAY' });
+```
 
 #### Simple Counters
 
@@ -633,6 +649,32 @@ Entries appear under **Plugin actions** in the task's context menu. Labels conta
 most 80 characters; add a short plugin-specific prefix yourself when disambiguation is
 needed. Re-registering the same `id` replaces the previous entry, and all entries are
 removed when the plugin unloads.
+
+#### Task Detail Blocks
+
+Register a block in `plugin.js`. Include `index.html` and set `"iFrame": true`
+in the manifest. Set `"isSkipMenuEntry": true` if the plugin has no standalone
+view. Feature-detect the registration method when supporting older versions.
+
+```javascript
+PluginAPI.registerTaskDetailBlock?.({ id: 'summary', label: 'Task summary' });
+```
+
+In `index.html`, use the task ID supplied to this iframe.
+
+```html
+<p id="summary"></p>
+<script>
+  const context = PluginAPI.cfg.taskDetail;
+  if (context?.blockId === 'summary') {
+    document.getElementById('summary').textContent = `Task ID: ${context.taskId}`;
+  }
+</script>
+```
+
+The section appears after tags and starts collapsed. Opening it mounts an iframe.
+Closing it or switching tasks destroys the iframe. The registration lasts
+until the plugin unloads. Reusing an ID within a plugin replaces its label.
 
 #### Side Panel Button
 
@@ -1119,7 +1161,7 @@ If you create a useful plugin, consider:
 
 ### Get Listed in the App
 
-Settings → Plugins shows a **Community Plugins** list read from
+The **Community** tab of Settings → Plugins shows a **Community Plugins** list read from
 [community-plugins.json](../src/assets/community-plugins.json), which ships with
 the app. To be listed, open a PR that adds an entry:
 
@@ -1140,7 +1182,7 @@ the app. To be listed, open a PR that adds an entry:
 ```
 
 - `id` and `release` are optional. Without them the entry links to your page and
-  users install the ZIP by hand (Settings → Plugins → Choose Plugin File).
+  users install the ZIP by hand (Settings → Plugins → Community → Install from file).
 - `id` must equal the `id` in your `manifest.json`. With it, the list shows
   **Installed** for users who have the plugin.
 - With `release`, the list shows an **Install** button. The app downloads

@@ -6,13 +6,13 @@ import {
 } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { GlobalThemeService } from '../../../core/theme/global-theme.service';
 import { DEFAULT_PROJECT } from '../../../features/project/project.const';
 import { Project } from '../../../features/project/project.model';
 import { MenuTreeKind } from '../../../features/menu-tree/store/menu-tree.model';
 import { MenuTreeService } from '../../../features/menu-tree/menu-tree.service';
-import { selectAllDoneIds } from '../../../features/tasks/store/task.selectors';
+import { selectOpenTaskIds } from '../../../features/tasks/store/task.selectors';
 import { TreeDndComponent } from '../../../ui/tree-dnd/tree.component';
 import { MagicNavConfigService } from '../magic-nav-config.service';
 import { NavItem, NavTreeItem } from '../magic-side-nav.model';
@@ -130,8 +130,9 @@ describe('NavListTreeComponent expand/collapse animation', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [NavListTreeHostComponent, TranslateModule.forRoot()],
+      imports: [NavListTreeHostComponent],
       providers: [
+        provideTranslateService(),
         provideAnimations(),
         provideRouter([]),
         {
@@ -248,8 +249,9 @@ describe('NavListTreeComponent row indent (#10472)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [NavListTreeIndentHostComponent, TranslateModule.forRoot()],
+      imports: [NavListTreeIndentHostComponent],
       providers: [
+        provideTranslateService(),
         provideAnimations(),
         provideRouter([]),
         {
@@ -324,11 +326,14 @@ describe('NavListTreeComponent archived projects link (#10473)', () => {
   beforeEach(async () => {
     archivedProjectsCount.set(2);
     await TestBed.configureTestingModule({
-      imports: [ArchivedProjectsLinkHostComponent, TranslateModule.forRoot()],
+      imports: [ArchivedProjectsLinkHostComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         provideRouter([{ path: 'archived-projects', children: [] }]),
-        provideMockStore({ selectors: [{ selector: selectAllDoneIds, value: [] }] }),
+        provideMockStore({
+          selectors: [{ selector: selectOpenTaskIds, value: new Set<string>() }],
+        }),
         { provide: GlobalThemeService, useValue: {} },
         {
           provide: MagicNavConfigService,

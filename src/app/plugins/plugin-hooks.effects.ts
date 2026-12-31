@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { createEffect, ofType } from '@ngrx/effects';
 import { select, Store } from '@ngrx/store';
 import {
@@ -23,8 +24,6 @@ import {
 } from '../features/tasks/store/task.selectors';
 import { selectProjectFeatureState } from '../features/project/store/project.selectors';
 import { selectTagFeatureState } from '../features/tag/store/tag.reducer';
-import { selectLocalizationConfig } from '../features/config/store/global-config.reducer';
-import { updateGlobalConfigSection } from '../features/config/store/global-config.actions';
 import { Task } from '../features/tasks/task.model';
 import { isWontDoTask } from '../features/tasks/util/is-wont-do-task';
 import { DataInitStateService } from '../core/data-init/data-init-state.service';
@@ -51,7 +50,6 @@ import {
 } from '../features/work-context/store/work-context-meta.actions';
 import { LOCAL_ACTIONS } from '../util/local-actions.token';
 import { PlannerActions } from '../features/planner/store/planner.actions';
-import { LanguageCode } from '../core/locale.constants';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { toActiveWorkContext } from './util/active-work-context.util';
 import { SyncTriggerService } from '../imex/sync/sync-trigger.service';
@@ -60,6 +58,7 @@ import { diffChangedPluginIds } from './util/plugin-data-diff.util';
 import { GlobalTrackingIntervalService } from '../core/global-tracking-interval/global-tracking-interval.service';
 import { BeforeFinishDayService } from '../features/before-finish-day/before-finish-day.service';
 import { PluginLog } from '../core/log';
+import { LanguageService } from '../core/language/language.service';
 
 // Coalesces a sync batch or bulk action into one DATA_CHANGED call while
 // keeping views responsive. Time tracking updates the tracked task once a
@@ -77,6 +76,7 @@ export class PluginHooksEffects {
   private readonly _dataInitState = inject(DataInitStateService);
   private readonly _beforeFinishDayService = inject(BeforeFinishDayService);
   private readonly _globalTrackingInterval = inject(GlobalTrackingIntervalService);
+  private readonly _languageService = inject(LanguageService);
 
   taskComplete$ = createEffect(
     () =>
@@ -238,15 +238,10 @@ export class PluginHooksEffects {
     { dispatch: false },
   );
 
-  // Language change effect - listens to actual language config changes
+  // Notify plugins after the UI language has actually been applied.
   languageChange$ = createEffect(
     () =>
-      this.actions$.pipe(
-        ofType(updateGlobalConfigSection),
-        filter((action) => action.sectionKey === 'localization'),
-        withLatestFrom(this.store.pipe(select(selectLocalizationConfig))),
-        map(([_, localizationConfig]) => localizationConfig.lng),
-        filter((lng): lng is LanguageCode => typeof lng === 'string' && lng.length > 0),
+      toObservable(this._languageService.currentLanguage).pipe(
         distinctUntilChanged(),
         tap((newLanguage) => {
           // Update plugin i18n service with new language
@@ -406,9 +401,10 @@ export class PluginHooksEffects {
   // local writes, remote incremental sync, and post-boot `loadAllData` paths
   // (SYNC_IMPORT / BACKUP_IMPORT / validation repair / recovery) alike.
   //
-  // Gated on `afterInitialSyncDoneAndDataLoadedInitially$` so the boot-time
-  // selector emission seeds `pairwise` as the baseline rather than producing
-  // a per-plugin flood at startup. House pattern, cf. `task-due.effects.ts`.
+  // Gated on the data load so the boot-time selector emission seeds `pairwise`
+  // as the baseline rather than producing a per-plugin flood at startup. Not
+  // the sync gate: plugins load and read their data without waiting for the
+  // startup sync, so they must hear about what it changes (#8729).
   //
   // No inner `waitForSyncWindow` / `skipDuringSyncWindow`: the effect is
   // `{ dispatch: false }` and creates no ops, so sync rule 2 does not apply.
@@ -417,8 +413,7 @@ export class PluginHooksEffects {
   // exists to fire on.
   firePersistedDataChanged$ = createEffect(
     () =>
-      this.syncTrigger.afterInitialSyncDoneAndDataLoadedInitially$.pipe(
-        filter((done) => done),
+      this._dataInitState.isAllDataLoadedInitially$.pipe(
         switchMap(() =>
           this.store.pipe(
             select(selectPluginUserDataFeatureState),
@@ -441,9 +436,9 @@ export class PluginHooksEffects {
 
   // Selector-based for the same reasons as firePersistedDataChanged$: remote
   // ops, planning, archiving and bulk actions change task, project and tag
-  // state without passing anyTaskUpdate$'s local action list. Same gate and
-  // the same reason for having no skipDuringSyncWindow: no ops are created,
-  // and the remote changes are the point.
+  // state without passing anyTaskUpdate$'s local action list. Same reason
+  // for having no skipDuringSyncWindow: no ops are created, and the remote
+  // changes are the point.
   dataChanged$ = createEffect(
     () =>
       this.syncTrigger.afterInitialSyncDoneAndDataLoadedInitially$.pipe(

@@ -11,6 +11,7 @@ import {
   COMMENTS_CONFIG,
   registerIssueProvider,
   t,
+  textMapping,
   toMs,
 } from '../../issue-provider-kit';
 
@@ -79,6 +80,7 @@ interface GitlabApiIssue {
   labels?: string[];
   assignee?: GitlabUser | null;
   due_date?: string | null;
+  time_stats?: { time_estimate?: number | null } | null;
   web_url: string;
   references: { full: string };
 }
@@ -161,6 +163,7 @@ const mapIssue = (issue: GitlabApiIssue): PluginIssue => ({
   assigneeUrl: issue.assignee?.web_url || '',
   points: issue.weight ?? undefined,
   start: dueDateToStart(issue.due_date),
+  time_estimate: issue.time_stats?.time_estimate,
 });
 
 const mapNote = (note: GitlabApiNote): PluginIssueComment => ({
@@ -170,17 +173,26 @@ const mapNote = (note: GitlabApiNote): PluginIssueComment => ({
   avatarUrl: note.author?.avatar_url,
 });
 
-const getPage = async <T>(url: string, page: number, http: PluginHttp): Promise<T[]> => {
+const getPage = async <T>(
+  url: string,
+  page: number,
+  http: PluginHttp,
+  extraParams: Record<string, string> = {},
+): Promise<T[]> => {
   const res = await http.get<T[]>(url, {
-    params: { per_page: String(PER_PAGE), page: String(page) },
+    params: { ...extraParams, per_page: String(PER_PAGE), page: String(page) },
   });
   return Array.isArray(res) ? res : [];
 };
 
-const getAllPages = async <T>(url: string, http: PluginHttp): Promise<T[]> => {
+const getAllPages = async <T>(
+  url: string,
+  http: PluginHttp,
+  extraParams: Record<string, string> = {},
+): Promise<T[]> => {
   const all: T[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const batch = await getPage<T>(url, page, http);
+    const batch = await getPage<T>(url, page, http, extraParams);
     all.push(...batch);
     if (batch.length < PER_PAGE) {
       break;
@@ -210,6 +222,20 @@ const toGitlabDuration = (ms: number): string => {
   return `${hours > 0 ? `${hours}h` : ''}${minutes > 0 ? `${minutes}m` : ''}`;
 };
 
+const updateEstimate = async (
+  cfg: GitlabConfig,
+  issueId: string,
+  seconds: number,
+  http: PluginHttp,
+): Promise<void> => {
+  const url = issueApiUrl(cfg, issueId);
+  const duration = toGitlabDuration(seconds * 1000);
+  // GitLab cannot set an estimate of 0, it resets it instead
+  await (duration
+    ? http.post(`${url}/time_estimate`, { duration })
+    : http.post(`${url}/reset_time_estimate`, {}));
+};
+
 registerIssueProvider({
   configFields: [
     {
@@ -231,7 +257,6 @@ registerIssueProvider({
       key: 'scope',
       type: 'select',
       label: t('CFG.SCOPE'),
-      required: true,
       advanced: true,
       options: [
         { value: 'all', label: t('CFG.SCOPE_ALL') },
@@ -285,7 +310,12 @@ registerIssueProvider({
     const url = issueApiUrl(cfg, issueId);
     const issue = await http.get<GitlabApiIssue>(url);
     // Always loaded (incl. system notes): user_notes_count excludes system notes.
-    const notes = await getAllPages<GitlabApiNote>(`${url}/notes`, http);
+    // GitLab returns notes newest first; the host shows comments oldest first and
+    // treats the last one as "Last comment" (#5911).
+    const notes = await getAllPages<GitlabApiNote>(`${url}/notes`, http, {
+      order_by: 'created_at',
+      sort: 'asc',
+    });
     return { ...mapIssue(issue), comments: notes.map(mapNote) };
   },
 
@@ -322,6 +352,37 @@ registerIssueProvider({
     const issues = await getAllPages<GitlabApiIssue>(url, http);
     return issues.map(mapIssue) as PluginSearchResult[];
   },
+
+  // The host pushes mapped fields through this hook; GitLab only pushes the estimate
+  // (notes stay pull-only).
+  async updateIssue(
+    issueId: string,
+    changes: Record<string, unknown>,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<void> {
+    const seconds = changes['time_estimate'];
+    if (typeof seconds === 'number') {
+      await updateEstimate(asConfig<GitlabConfig>(config), issueId, seconds, http);
+    }
+  },
+
+  fieldMappings: [
+    { ...textMapping('notes', 'body', 'off'), isPullOnly: true },
+    // Imported on add; syncing later changes is opt-in so existing tasks' local
+    // estimates are not overwritten (#8263). 0 means "no estimate" and keeps the task's.
+    {
+      taskField: 'timeEstimate',
+      issueField: 'time_estimate',
+      defaultDirection: 'off',
+      // seconds, rounded to the whole minutes GitLab stores, so a push is not
+      // pulled back as a change
+      toIssueValue: (ms: unknown): number =>
+        typeof ms === 'number' && ms > 0 ? Math.round(ms / 60000) * 60 : 0,
+      toTaskValue: (seconds: unknown): number | undefined =>
+        typeof seconds === 'number' && seconds > 0 ? seconds * 1000 : undefined,
+    },
+  ],
 
   issueDisplay: [
     { field: 'title', label: t('DISPLAY.SUMMARY'), type: 'link', linkField: 'url' },

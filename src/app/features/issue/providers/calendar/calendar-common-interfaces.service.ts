@@ -18,6 +18,33 @@ import { CALENDAR_POLL_INTERVAL } from './calendar.const';
 import { passesCalendarEventRegexFilter } from '../../../calendar-integration/calendar-event-regex-filter';
 import { isCalendarProviderDisabledOnCurrentPlatform } from './is-calendar-provider-disabled-on-current-platform.util';
 
+/**
+ * The due fields a poll has to write; empty when the task already follows the
+ * event, or every poll would write the same update again.
+ *
+ * An all-day event has no time of its own, so a task time on one of the event's
+ * days is kept. Nothing stored tells a time the user set from one left over from
+ * when the event was timed. On any other day the time goes, with null: undefined
+ * is dropped from the op and would not replay on other devices (#9776).
+ */
+const getDueChanges = (calEv: ICalIssueReduced, task: Task): Partial<Task> => {
+  if (!calEv.isAllDay) {
+    return task.dueWithTime === calEv.start && !task.dueDay
+      ? {}
+      : { dueWithTime: calEv.start };
+  }
+  const firstDay = getDbDateStr(calEv.start);
+  if (typeof task.dueWithTime !== 'number') {
+    return task.dueDay === firstDay ? {} : { dueDay: firstDay };
+  }
+  // The end is exclusive: midnight after the last day.
+  const lastDay = getDbDateStr(calEv.start + Math.max(calEv.duration - 1, 0));
+  const taskDay = getDbDateStr(task.dueWithTime);
+  return firstDay <= taskDay && taskDay <= lastDay
+    ? {}
+    : { dueDay: firstDay, dueWithTime: null };
+};
+
 @Injectable({
   providedIn: 'root',
 })
@@ -160,17 +187,19 @@ export class CalendarCommonInterfacesService extends BaseIssueProviderService<Is
         // Feed descriptions seed new tasks; existing notes belong to the user.
         // A title/time update must not replace their meeting notes.
         const taskData = { ...this.getAddTaskData(matchingEvent) };
+        const dueChanges = getDueChanges(matchingEvent, task);
         delete taskData.notes;
+        delete taskData.dueDay;
+        delete taskData.dueWithTime;
         const hasChanges =
-          taskData.dueWithTime !== task.dueWithTime ||
-          taskData.dueDay !== task.dueDay ||
+          Object.keys(dueChanges).length > 0 ||
           taskData.title !== task.title ||
           taskData.timeEstimate !== task.timeEstimate;
 
         if (hasChanges) {
           results.push({
             task,
-            taskChanges: { ...taskData, issueWasUpdated: true },
+            taskChanges: { ...taskData, ...dueChanges, issueWasUpdated: true },
             issue: matchingEvent as unknown as IssueData,
           });
         }

@@ -17,6 +17,7 @@ interface RowInput {
   tags?: string;
   content?: string;
   checklist?: boolean;
+  start?: string;
   due?: string;
   reminder?: string;
   repeat?: string;
@@ -41,7 +42,7 @@ const row = (r: RowInput): string =>
     r.tags ?? '',
     r.content ?? '',
     r.checklist ? 'Y' : 'N',
-    '',
+    r.start ?? '',
     r.due ?? '',
     r.reminder ?? '',
     r.repeat ?? '',
@@ -125,6 +126,30 @@ describe('parseTickTickCsv', () => {
     );
     expect(model?.tasks[0].dueDay).toBe('2026-10-15');
     expect(model?.tasks[0].dueWithTime).toBeNull();
+  });
+
+  it('plans a task with a duration at its start, not its end', () => {
+    const model = parseTickTickCsv(
+      csv(
+        {
+          id: 'timed',
+          start: '2026-12-22T22:00:00+0000',
+          due: '2026-12-22T22:30:00+0000',
+        },
+        {
+          id: 'days',
+          start: '2026-12-22T23:00:00+0000',
+          due: '2026-12-24T23:00:00+0000',
+          allDay: true,
+        },
+      ),
+    );
+    const byId = (id: string): unknown => model?.tasks.find((t) => t.extId === id);
+    expect(byId('timed')).toMatchObject({
+      dueDay: null,
+      dueWithTime: Date.UTC(2026, 11, 22, 22),
+    });
+    expect(byId('days')).toMatchObject({ dueDay: '2026-12-23', dueWithTime: null });
   });
 
   it('keeps timed due dates as instants', () => {

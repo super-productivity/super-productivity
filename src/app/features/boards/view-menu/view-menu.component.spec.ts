@@ -2,7 +2,7 @@ import { Component, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatMenu, MatMenuTrigger } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { BoardCfg } from '../boards.model';
 import { BoardsService } from '../boards.service';
@@ -36,8 +36,11 @@ describe('ViewMenuComponent', () => {
       'removeBoard',
     ]);
     await TestBed.configureTestingModule({
-      imports: [HostComponent, NoopAnimationsModule, TranslateModule.forRoot()],
-      providers: [{ provide: BoardsService, useValue: service }],
+      imports: [HostComponent, NoopAnimationsModule],
+      providers: [
+        provideTranslateService(),
+        { provide: BoardsService, useValue: service },
+      ],
     }).compileComponents();
   });
 

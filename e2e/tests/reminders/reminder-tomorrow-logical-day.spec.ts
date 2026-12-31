@@ -1,6 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { translationText } from '../../utils/i18n-strings';
-import { flushPendingWrites } from '../../utils/waits';
+import { flushPendingWrites, waitForMenuSettled } from '../../utils/waits';
 import type { Page } from '@playwright/test';
 
 const readSchedule = async (
@@ -46,8 +46,11 @@ for (const scenario of [
     page,
     workViewPage,
   }) => {
+    // Install the clock before app timers exist; replacing live timers can leave
+    // RxJS holding timer IDs that the clock cannot cancel.
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-16T02:00:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Synthetic night schedule');
     // Dispatch the actual config/scheduling actions through the running app's
@@ -115,6 +118,7 @@ for (const scenario of [
       .locator('mat-dialog-actions')
       .getByRole('button', { name: 'More actions' })
       .click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Reschedule for tomorrow' }).click();
     await expect(dialog).toBeHidden();
     await expect(

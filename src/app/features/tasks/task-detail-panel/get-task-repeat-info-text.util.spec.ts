@@ -19,6 +19,24 @@ const mockTranslateService = {
 } as unknown as TranslateService;
 
 describe('getTaskRepeatInfoText()', () => {
+  it('names Gregorian repeat dates in Persian', () => {
+    const cfg = { ...DEFAULT_TASK_REPEAT_CFG, id: 'IDDD', startDate: '2026-01-15' };
+    const [, monthly] = getTaskRepeatInfoText(
+      { ...cfg, repeatCycle: 'MONTHLY' },
+      'fa',
+      undefined,
+      mockTranslateService,
+    );
+    const [, yearly] = getTaskRepeatInfoText(
+      { ...cfg, repeatCycle: 'YEARLY' },
+      'fa',
+      undefined,
+      mockTranslateService,
+    );
+    expect(monthly.dateDayStr).toBe('۱۵');
+    expect(yearly.dayAndMonthStr).toBe('۱/۱۵');
+  });
+
   (
     [
       // TODO make case work:

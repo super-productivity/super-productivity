@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (por exemplo: https://www.openproject.org/)",
+    "TOKEN": "Token de Acesso",
+    "HOW_TO_GET_TOKEN": "Como obter um token?",
+    "PROJECT_ID": "ID do projeto",
+    "PROJECT_ID_DESC": "Pode ser encontrado como parte da URL, ao visualizar o projeto no navegador.",
+    "SCOPE": "Escopo",
+    "SCOPE_ALL": "Todos",
+    "SCOPE_CREATED": "Criado por mim",
+    "SCOPE_ASSIGNED": "Atribuído a mim",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Mostrar caixa de diálogo de rastreamento de tempo para relatar ao OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Requer que o módulo de controle de tempo seja habilitado para o projeto OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Mostrar caixa de diálogo de controle de tempo quando as subtarefas forem concluídas",
+    "DEFAULT_TIME": "Valor de tempo padrão para a caixa de diálogo",
+    "DEFAULT_TIME_ALL_TIME": "Preencha todo o tempo gasto na tarefa",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Preencha todo o tempo gasto menos o tempo registrado",
+    "DEFAULT_TIME_TODAY": "Preencha apenas o tempo gasto hoje",
+    "DEFAULT_TIME_YESTERDAY": "Preencha apenas o tempo gasto ontem",
+    "TRANSITION_ON_START": "Status para iniciar a tarefa",
+    "TRANSITION_ON_DONE": "Status para conclusão da tarefa",
+    "TRANSITION_DO_NOT": "Não faça a transição",
+    "TRANSITION_ALWAYS_ASK": "Sempre abrir diálogo"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Resumo",
+    "TYPE": "Tipo",
+    "STATUS": "Estado",
+    "PRIORITY": "Prioridade",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Atribuído",
+    "TIME_SPENT": "Tempo gasto",
+    "DESCRIPTION": "Descrição",
+    "ATTACHMENTS": "Anexos"
+  }
+}

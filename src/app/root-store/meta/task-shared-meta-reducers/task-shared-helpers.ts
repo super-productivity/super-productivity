@@ -1,5 +1,5 @@
 import { Update } from '@ngrx/entity';
-import { Action } from '@ngrx/store';
+import { Action, MetaReducer } from '@ngrx/store';
 import { RootState } from '../../root-state';
 import { Tag } from '../../../features/tag/tag.model';
 import { Project } from '../../../features/project/project.model';
@@ -37,6 +37,24 @@ export type ActionHandler = (state: RootState) => RootState;
 export type ActionHandlerMap = Record<string, ActionHandler>;
 
 // =============================================================================
+// META-REDUCER FACTORY
+// =============================================================================
+
+/** Runs the handler `createActionHandlers` maps to the action's type, then the inner reducer. */
+export const createActionHandlerMetaReducer =
+  (
+    createActionHandlers: (state: RootState, action: Action) => ActionHandlerMap,
+  ): MetaReducer =>
+  (reducer) =>
+  (state, action) => {
+    if (!state) return reducer(state, action);
+
+    const rootState = state as RootState;
+    const handler = createActionHandlers(rootState, action)[action.type];
+    return reducer(handler ? handler(rootState) : rootState, action);
+  };
+
+// =============================================================================
 // STATE UPDATE HELPERS
 // =============================================================================
 
@@ -56,6 +74,53 @@ export const updateTags = (state: RootState, updates: Update<Tag>[]): RootState 
   ...state,
   [TAG_FEATURE_NAME]: tagAdapter.updateMany(updates, state[TAG_FEATURE_NAME]),
 });
+
+/** Keeps the task order of every tag in step with a change of `task.tagIds`. */
+export const handleTagUpdates = (
+  state: RootState,
+  taskId: string,
+  oldTagIds: string[],
+  newTagIds: string[],
+  isAddToBottom: boolean = false,
+): RootState => {
+  // PERF: Use Sets for O(1) lookups instead of O(n) Array.includes()
+  const oldTagIdSet = new Set(oldTagIds);
+  const newTagIdSet = new Set(newTagIds);
+  // Filter TODAY_TAG from both sides - it's a virtual tag where membership is
+  // determined by task.dueDay, not by being in tagIds
+  const tagsToRemoveFrom = oldTagIds
+    .filter((oldId) => !newTagIdSet.has(oldId))
+    .filter((oldId) => oldId !== TODAY_TAG.id)
+    .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
+  const tagsToAddTo = newTagIds
+    .filter((newId) => !oldTagIdSet.has(newId))
+    .filter((newId) => newId !== TODAY_TAG.id)
+    .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
+
+  const removeUpdates = tagsToRemoveFrom.map(
+    (tagId): Update<Tag> => ({
+      id: tagId,
+      changes: {
+        taskIds: getTag(state, tagId).taskIds.filter((id) => id !== taskId),
+      },
+    }),
+  );
+
+  const addUpdates = tagsToAddTo.map(
+    (tagId): Update<Tag> => ({
+      id: tagId,
+      changes: {
+        taskIds: unique(
+          isAddToBottom
+            ? [...getTag(state, tagId).taskIds, taskId]
+            : [taskId, ...getTag(state, tagId).taskIds],
+        ),
+      },
+    }),
+  );
+
+  return updateTags(state, [...removeUpdates, ...addUpdates]);
+};
 
 /**
  * Collects parent task IDs plus children found through either side of the

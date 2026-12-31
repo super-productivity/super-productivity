@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { MatButton } from '@angular/material/button';
@@ -23,8 +23,8 @@ describe('FinishDayBtnComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [FinishDayBtnComponent, NoopAnimationsModule, TranslateModule.forRoot()],
-      providers: [provideRouter([])],
+      imports: [FinishDayBtnComponent, NoopAnimationsModule],
+      providers: [provideTranslateService(), provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FinishDayBtnComponent);

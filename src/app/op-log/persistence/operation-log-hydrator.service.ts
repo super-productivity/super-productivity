@@ -13,7 +13,6 @@ import { OperationLogSnapshotService } from './operation-log-snapshot.service';
 import { TabSeqFrontierService } from './tab-seq-frontier.service';
 import { OperationLogCompactionService } from './operation-log-compaction.service';
 import { OperationLogRecoveryService } from './operation-log-recovery.service';
-import { SyncHydrationService } from './sync-hydration.service';
 import { ArchiveMigrationService } from './archive-migration.service';
 import { OpLog } from '../../core/log';
 import { withoutReducerRejected } from './without-reducer-rejected.util';
@@ -86,7 +85,6 @@ export class OperationLogHydratorService {
   private snapshotService = inject(OperationLogSnapshotService);
   private compactionService = inject(OperationLogCompactionService);
   private recoveryService = inject(OperationLogRecoveryService);
-  private syncHydrationService = inject(SyncHydrationService);
   private archiveMigrationService = inject(ArchiveMigrationService);
 
   // Track if schema migration ran during this hydration (requires validation)
@@ -540,12 +538,12 @@ export class OperationLogHydratorService {
     // durable reducer outcome. An earlier pending row still needs bulk
     // replay/checkpointing even if a later full-state op replaces its
     // visible state; otherwise that row would quarantine sync forever.
-    const hasPendingReducerWork = tailOps.some(
-      (entry) => entry.applicationStatus === 'pending',
+    // Full-state loads preserve local sync settings, so replay earlier config changes.
+    const requiresReplay = tailOps.some(
+      (entry) =>
+        entry.applicationStatus === 'pending' || entry.op.entityType === 'GLOBAL_CONFIG',
     );
-    const appData = hasPendingReducerWork
-      ? undefined
-      : this._extractFullStateFromOp(lastOp);
+    const appData = requiresReplay ? undefined : this._extractFullStateFromOp(lastOp);
     if (appData) {
       OpLog.normal(
         `OperationLogHydratorService: Last of ${tailOps.length} tail ops is ${lastOp.opType}, loading directly`,
@@ -1180,6 +1178,7 @@ export class OperationLogHydratorService {
       buildIdbOpenErrorMessage(error, {
         channel: detectChannel(),
         appVersion: getAppVersionStr(),
+        isIdbAvailable: typeof indexedDB !== 'undefined',
       }),
     );
   }

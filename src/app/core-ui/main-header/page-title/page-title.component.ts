@@ -16,13 +16,14 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { of } from 'rxjs';
-import { filter, map, switchMap } from 'rxjs/operators';
+import { firstValueFrom, of } from 'rxjs';
+import { filter, first, map, switchMap } from 'rxjs/operators';
 import { Store } from '@ngrx/store';
 import { WorkContextService } from '../../../features/work-context/work-context.service';
 import { WorkContextType } from '../../../features/work-context/work-context.model';
 import { DEFAULT_PROJECT_ICON } from '../../../features/project/project.const';
 import { NAV_SECTION_ICON } from '../../magic-side-nav/nav-section-icons.const';
+import { isTouchActive } from '../../../util/input-intent';
 import { isSingleEmoji } from '../../../util/extract-first-emoji';
 import { selectIsProjectSharedOnPlainspace } from '../../../features/issue/store/issue-provider.selectors';
 import { PlainspaceShareService } from '../../../features/issue/providers/plainspace/plainspace-share.service';
@@ -42,7 +43,12 @@ import {
 import { BoardCfg } from '../../../features/boards/boards.model';
 import { ViewMenuComponent } from '../../../features/boards/view-menu/view-menu.component';
 import { BoardsService } from '../../../features/boards/boards.service';
+import { MatDialog } from '@angular/material/dialog';
+import { ProjectService } from '../../../features/project/project.service';
+import { TagService } from '../../../features/tag/tag.service';
+import { openWorkContextSettingsWithErrorHandling } from '../../../features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
 import { LayoutService } from '../../layout/layout.service';
+import { SnackService } from '../../../core/snack/snack.service';
 
 @Component({
   selector: 'page-title',
@@ -62,20 +68,25 @@ import { LayoutService } from '../../layout/layout.service';
   ],
   template: `
     @if (activeWorkContextTypeAndId()) {
-      <!-- On a view page the title opens the view's editor and stays put;
-           elsewhere it links to the task list. One element either way: the
-           static tabindex makes it a tab stop on every page (RouterLink leaves
-           a static tabindex alone), and a null routerLink lets the click
-           through to onTitleClick(). -->
+      <!-- On a view page the title opens the editor; on a task-list page it
+           opens the context settings. Elsewhere it links to the task list.
+           One element either way: the static tabindex makes it a tab stop on
+           every page (RouterLink leaves it alone), and a null routerLink lets
+           the click through to onTitleClick() when it opens a dialog. -->
       <div
         [matTooltip]="
-          (viewBoard() ? T.F.BOARDS.V.EDIT_BOARD : T.MH.GO_TO_TASK_LIST) | translate
+          (viewBoard()
+            ? T.F.BOARDS.V.EDIT_BOARD
+            : isWorkViewPage()
+              ? T.MH.SETTINGS
+              : T.MH.GO_TO_TASK_LIST
+          ) | translate
         "
         class="page-title"
         mat-ripple
         tabindex="0"
-        [routerLink]="viewBoard() ? null : '/active/tasks'"
-        [attr.role]="viewBoard() ? 'button' : null"
+        [routerLink]="opensDialog() ? null : '/active/tasks'"
+        [attr.role]="opensDialog() ? 'button' : null"
         (click)="onTitleClick()"
         (keydown.enter)="onTitleClick()"
         (keydown.space)="onTitleClick($event)"
@@ -128,13 +139,18 @@ import { LayoutService } from '../../layout/layout.service';
             #workContextMenu
             [contextId]="activeWorkContextTypeAndId()!.activeId"
             [contextType]="activeWorkContextTypeAndId()!.activeType"
+            [hasFilterItem]="isXs() && isWorkViewPage()"
+            (filterItemClick)="openCustomizerMenuFromMenu()"
           ></work-context-menu>
           @if (isWorkViewPage()) {
             <button
               #customizerMenuTrigger
               class="task-filter-btn"
               [class.isCustomized]="taskViewCustomizerService.isCustomized()"
+              [class.isAnchorOnly]="isFilterBtnHidden()"
+              [tabIndex]="isFilterBtnHidden() ? -1 : 0"
               [matMenuTriggerFor]="customizerPanel.menu"
+              (menuClosed)="onCustomizerMenuClosed()"
               [attr.aria-label]="
                 T.GCF.KEYBOARD.TOGGLE_TASK_VIEW_CUSTOMIZER_PANEL | translate
               "
@@ -402,6 +418,17 @@ import { LayoutService } from '../../layout/layout.service';
           cursor: not-allowed;
           background: transparent !important;
         }
+
+        /* Still in the row: its menu opens here, and hands the focus back. */
+        &.isAnchorOnly {
+          max-width: 0;
+          margin-inline-start: calc(
+            -1 * var(--header-title-action-gap, var(--s-quarter))
+          );
+          opacity: 0;
+          pointer-events: none;
+          transition: none;
+        }
       }
 
       :host-context(.wrapper:hover) .project-settings-btn,
@@ -433,6 +460,10 @@ export class PageTitleComponent {
   private _pluginBridge = inject(PluginBridgeService);
   private _pluginService = inject(PluginService);
   private _boardsService = inject(BoardsService);
+  private _matDialog = inject(MatDialog);
+  private _projectService = inject(ProjectService);
+  private _tagService = inject(TagService);
+  private _snackService = inject(SnackService);
 
   readonly T = T;
 
@@ -504,7 +535,6 @@ export class PageTitleComponent {
     // `/boards` or one view, `/boards/<id>` (titled with the view, see below).
     [/^\/boards(\/[^/]+)?$/, T.MH.BOARDS, NAV_SECTION_ICON.BOARDS],
     [/habits$/, T.MH.HABITS, NAV_SECTION_ICON.HABITS],
-    [/search$/, T.MH.SEARCH, NAV_SECTION_ICON.SEARCH],
     [/scheduled-list$/, T.WW.RECURRING_TASKS, NAV_SECTION_ICON.RECURRING_TASKS],
     [/donate$/, T.MH.DONATE, NAV_SECTION_ICON.DONATE],
     [/config$/, T.PS.GLOBAL_SETTINGS, NAV_SECTION_ICON.SETTINGS],
@@ -608,6 +638,26 @@ export class PageTitleComponent {
   // render: a view's title bar is its name and its ⋮ menu only.
   readonly isXs = inject(LayoutService).isXs;
 
+  /**
+   * On phones the ⋮ menu has the filter button's action, and the button shows
+   * only while it has something to tell: with it, "Today" read "T…" at 360px.
+   */
+  isFilterBtnHidden = computed(
+    () => this.isXs() && !this.taskViewCustomizerService.isCustomized(),
+  );
+
+  /** Waits for the ⋮ menu to close, which moves the focus to its button. */
+  openCustomizerMenuFromMenu(): void {
+    window.setTimeout(() => this._customizerMenuTrigger()?.openMenu());
+  }
+
+  /** Material treats the focus as a keyboard one when code opened the menu. */
+  onCustomizerMenuClosed(): void {
+    if (isTouchActive()) {
+      this._customizerMenuTrigger()?.focus('touch');
+    }
+  }
+
   /** The List/Board switch of the open view: the other mode. */
   viewLayoutSwitch = computed(() => {
     const board = this.viewBoard();
@@ -618,18 +668,41 @@ export class PageTitleComponent {
     return (this._configService.cfg()?.keyboard as KeyboardConfig) || {};
   }
 
+  /** The title is a button (not a link) on a view page and on a task list. */
+  opensDialog = computed(() => !!this.viewBoard() || this.isWorkViewPage());
+
   /**
-   * Click, Enter or Space on the title: opens the editor on a view page,
-   * where the title is a button; elsewhere the router link (click) is all.
+   * Click, Enter or Space on the title: opens the editor on a view page or
+   * settings on a task-list page; elsewhere the router link navigates.
    */
   onTitleClick(ev?: Event): void {
     const board = this.viewBoard();
     if (!board) {
+      if (this.isWorkViewPage()) {
+        ev?.preventDefault();
+        void this._openContextSettings();
+      }
       return;
     }
     // Space would scroll the page.
     ev?.preventDefault();
     void this._boardsService.editBoard(board);
+  }
+
+  private async _openContextSettings(): Promise<void> {
+    const ctx = this.activeWorkContextTypeAndId();
+    if (!ctx) {
+      return;
+    }
+    const isProject = ctx.activeType === WorkContextType.PROJECT;
+    await openWorkContextSettingsWithErrorHandling(this._matDialog, this._snackService, {
+      contextId: ctx.activeId,
+      isProject,
+      loadEntity: () =>
+        isProject
+          ? firstValueFrom(this._projectService.getByIdOnce$(ctx.activeId))
+          : firstValueFrom(this._tagService.getTagById$(ctx.activeId).pipe(first())),
+    });
   }
 
   /** A list-layout view's filter button (and its shortcut): the editor. */

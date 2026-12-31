@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { DialogBackupsListComponent } from './dialog-backups-list.component';
 import { BackupListEntry, BackupSourcesService } from '../backup-sources.service';
@@ -56,8 +56,9 @@ describe('DialogBackupsListComponent', () => {
     snack = jasmine.createSpyObj('SnackService', ['open']);
 
     await TestBed.configureTestingModule({
-      imports: [DialogBackupsListComponent, TranslateModule.forRoot()],
+      imports: [DialogBackupsListComponent],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: matDialog },
         { provide: SnackService, useValue: snack },

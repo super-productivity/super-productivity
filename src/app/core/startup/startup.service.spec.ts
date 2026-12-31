@@ -1,6 +1,5 @@
 import { TestBed, fakeAsync, tick, flush } from '@angular/core/testing';
 import { StartupService } from './startup.service';
-import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { TranslateService } from '@ngx-translate/core';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
 import { GlobalConfigService } from '../../features/config/global-config.service';
@@ -26,6 +25,7 @@ import { selectSyncConfig } from '../../features/config/store/global-config.redu
 import { selectEnabledIssueProviders } from '../../features/issue/store/issue-provider.selectors';
 import { RatePromptService } from '../../features/dialog-please-rate/rate-prompt.service';
 import { JiraElectronBridgeService } from '../../features/issue/providers/jira/jira-electron-bridge.service';
+import { StoragePersistenceService } from '../../imex/storage-persistence/storage-persistence.service';
 
 describe('StartupService', () => {
   let service: StartupService;
@@ -44,7 +44,6 @@ describe('StartupService', () => {
     );
 
     // Create spies for all dependencies
-    const imexViewServiceSpy = jasmine.createSpyObj('ImexViewService', ['init']);
     const translateServiceSpy = jasmine.createSpyObj('TranslateService', ['instant']);
 
     const localBackupServiceSpy = jasmine.createSpyObj('LocalBackupService', [
@@ -76,6 +75,7 @@ describe('StartupService', () => {
       misc: signal({
         isShowProductivityTipLonger: false,
       }),
+      sync: signal(undefined),
     });
 
     const snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
@@ -137,11 +137,14 @@ describe('StartupService', () => {
     TestBed.configureTestingModule({
       providers: [
         StartupService,
-        { provide: ImexViewService, useValue: imexViewServiceSpy },
         { provide: TranslateService, useValue: translateServiceSpy },
         { provide: LocalBackupService, useValue: localBackupServiceSpy },
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: SnackService, useValue: snackServiceSpy },
+        {
+          provide: StoragePersistenceService,
+          useValue: jasmine.createSpyObj('StoragePersistenceService', ['init']),
+        },
         { provide: RatePromptService, useValue: ratePromptServiceSpy },
         { provide: PluginService, useValue: pluginServiceSpy },
         { provide: JiraElectronBridgeService, useValue: jiraElectronBridgeSpy },
@@ -536,50 +539,6 @@ describe('StartupService', () => {
       // Should not throw
       await expectAsync((service as any)._initPlugins()).toBeResolved();
     });
-  });
-
-  describe('_requestPersistence (private)', () => {
-    // Same reason as the user-agent stub above: defining `storage` on
-    // `navigator` itself leaks the mock into every later spec in the run.
-    const stubStorage = (storage: unknown): void => {
-      spyOnProperty(Navigator.prototype, 'storage', 'get').and.returnValue(
-        storage as StorageManager,
-      );
-    };
-
-    it('should request persistent storage', fakeAsync(() => {
-      const mockStorage = {
-        persisted: jasmine.createSpy().and.returnValue(Promise.resolve(false)),
-        persist: jasmine.createSpy().and.returnValue(Promise.resolve(true)),
-        estimate: jasmine.createSpy(),
-      };
-      stubStorage(mockStorage);
-
-      (service as any)._requestPersistence();
-      tick();
-
-      expect(mockStorage.persisted).toHaveBeenCalled();
-      expect(mockStorage.persist).toHaveBeenCalled();
-
-      flush();
-    }));
-
-    it('should not request persistence if already persisted', fakeAsync(() => {
-      const mockStorage = {
-        persisted: jasmine.createSpy().and.returnValue(Promise.resolve(true)),
-        persist: jasmine.createSpy(),
-        estimate: jasmine.createSpy(),
-      };
-      stubStorage(mockStorage);
-
-      (service as any)._requestPersistence();
-      tick();
-
-      expect(mockStorage.persisted).toHaveBeenCalled();
-      expect(mockStorage.persist).not.toHaveBeenCalled();
-
-      flush();
-    }));
   });
 
   describe('_initOfflineBanner (private)', () => {

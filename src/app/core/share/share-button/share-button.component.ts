@@ -15,6 +15,7 @@ import { SharePayload } from '../share.model';
     <button
       mat-icon-button
       type="button"
+      [attr.aria-label]="tooltip()"
       [matTooltip]="tooltip()"
       (click)="share()"
       [disabled]="disabled()"

@@ -168,7 +168,9 @@ export const test = base.extend<VideoFixtures>({
     if (isMobile) {
       await installTapRipple(page);
     } else {
-      await installCursor(page, { style: VARIANT === 'updates' ? 'arrow' : 'ring' });
+      await installCursor(page, {
+        style: VARIANT === 'updates' || VARIANT === 'ms-todo' ? 'arrow' : 'ring',
+      });
     }
 
     // Suppress UI noise that fights with the choreographed reel:
@@ -233,8 +235,11 @@ export const test = base.extend<VideoFixtures>({
           zoom: 1.6;
         }
         /* Mobile and hero use small CSS viewports that activate SP's
-           responsive layouts; DPR, not zoom, gives them their pixels. */
+           responsive layouts; DPR, not zoom, gives them their pixels.
+           ms-todo does too: Playwright cannot click inside an iframe
+           under an ancestor's CSS zoom. */
         body[data-sp-video-variant="mobile"] app-root,
+        body[data-sp-video-variant="ms-todo"] app-root,
         body[data-sp-video-variant="hero"] app-root,
         body[data-sp-video-variant="hero-light"] app-root {
           zoom: 1;
@@ -244,17 +249,18 @@ export const test = base.extend<VideoFixtures>({
            No width override needed here — the panel's own resize logic
            handles sizing correctly so the schedule grid inside computes
            its column widths properly. */
-        /* Hide overlays that pop on top of the add-task-bar while typing
-           — these aren't "styles" on the bar itself, they're separate
-           cdk-overlay surfaces that would otherwise read as glitchy
+        /* Hide what opens around the add-task-bar while typing — these aren't
+           "styles" on the bar itself, and would otherwise read as glitchy
            white boxes on the gif:
            - mat-autocomplete dropdown (suggestion list)
-           - mention-list (#tag and @due dropdowns from short syntax)
+           - the bar's panel of choices and the mention-list (#tag and @due
+             from short syntax)
            - search loading spinner */
         .mat-mdc-autocomplete-panel.add-task-bar-panel,
         .cdk-overlay-pane:has(.add-task-bar-panel) {
           display: none !important;
         }
+        add-task-bar-panel,
         mention-list,
         .mention-menu,
         .dropdown-menu.scrollable-menu {

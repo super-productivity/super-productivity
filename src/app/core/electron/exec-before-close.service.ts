@@ -20,4 +20,8 @@ export class ExecBeforeCloseService {
   setDone(id: string): void {
     window.ea.setDoneRegisterBeforeClose(id);
   }
+
+  cancel(): void {
+    window.ea.cancelBeforeClose();
+  }
 }

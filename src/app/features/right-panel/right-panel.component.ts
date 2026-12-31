@@ -29,7 +29,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatRippleModule } from '@angular/material/core';
 import { RightPanelContentComponent } from './right-panel-content.component';
 import { TaskService } from '../tasks/task.service';
-import { LayoutService } from '../../core-ui/layout/layout.service';
+import {
+  findTaskFocusTarget,
+  LayoutService,
+  REPLACEMENT_TASK_ID_PREFIX,
+} from '../../core-ui/layout/layout.service';
 import { Store } from '@ngrx/store';
 import { hidePluginPanel } from '../../core-ui/layout/store/layout.actions';
 import {
@@ -43,6 +47,8 @@ import { MatBottomSheet, MatBottomSheetRef } from '@angular/material/bottom-shee
 import { InputModalityDetector } from '@angular/cdk/a11y';
 import { getBottomPanelSheetConfig } from './bottom-panel-sheet-config';
 import { PanelContentService } from '../panels/panel-content.service';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../t.const';
 // Right panel resize constants
 const RIGHT_PANEL_CONFIG = {
   DEFAULT_WIDTH: 320,
@@ -87,7 +93,13 @@ const clampWidth = (width: number, maxWidth: number | string): number => {
   styleUrls: ['./right-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [fadeAnimation, slideRightPanelAni],
-  imports: [SwipeDirective, MatIconModule, MatRippleModule, RightPanelContentComponent],
+  imports: [
+    SwipeDirective,
+    MatIconModule,
+    MatRippleModule,
+    RightPanelContentComponent,
+    TranslatePipe,
+  ],
   host: {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '[class.isOpen]': 'isOpen()',
@@ -101,6 +113,7 @@ const clampWidth = (width: number, maxWidth: number | string): number => {
   standalone: true,
 })
 export class RightPanelComponent implements AfterViewInit, OnDestroy {
+  readonly T = T;
   private _layoutService = inject(LayoutService);
   private _domSanitizer = inject(DomSanitizer);
   private _languageService = inject(LanguageService);
@@ -395,6 +408,7 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   close(): void {
+    const selectedTaskId = this._taskService.selectedTaskId();
     // FORCE blur because otherwise task notes won't save.
     // On mobile, tapping close doesn't blur the textarea naturally.
     // On desktop, pointerdown preventDefault() (for drag handling) suppresses the natural blur.
@@ -411,6 +425,13 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
     this._store.dispatch(hidePluginPanel());
 
     this.wasClosed.emit();
+    // Explicit Close removes the panel content along with its focus effect.
+    if (selectedTaskId && !isTouchActive()) {
+      const target = findTaskFocusTarget(selectedTaskId);
+      if (target?.id.startsWith(REPLACEMENT_TASK_ID_PREFIX)) {
+        target.focus({ preventScroll: true });
+      }
+    }
   }
 
   private _getWidthRelatedStyles(): CssString {

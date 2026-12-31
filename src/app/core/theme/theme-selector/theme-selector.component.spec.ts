@@ -5,7 +5,7 @@ import { GlobalThemeService } from '../global-theme.service';
 import { CustomTheme, CustomThemeService } from '../custom-theme.service';
 import { ThemeStorageService, StoredTheme } from '../theme-storage.service';
 import { SnackService } from '../../snack/snack.service';
-import { TranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 
 const makeFile = (name: string, contents: string): File =>
@@ -188,5 +188,43 @@ describe('ThemeSelectorComponent — install warnings', () => {
     await cmp.onFileSelected(makeFileEvent(makeFile('complete.css', ':root {}')));
 
     expect(snackMock.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('ThemeSelectorComponent — closed select', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('shows only the theme name, not the remove button icon of an installed theme (#12934)', async () => {
+    const themes = signal<CustomTheme[]>([
+      { id: 'my-theme', name: 'My Theme', kind: 'user', requiredMode: 'system' },
+    ]);
+    TestBed.configureTestingModule({
+      imports: [ThemeSelectorComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: GlobalThemeService, useValue: { darkMode: signal('system') } },
+        {
+          provide: CustomThemeService,
+          useValue: {
+            themes,
+            activeRef: signal({ kind: 'user', id: 'my-theme' }),
+          },
+        },
+        { provide: ThemeStorageService, useValue: {} },
+        { provide: SnackService, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(ThemeSelectorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const shown = (
+      fixture.nativeElement.querySelector('.mat-mdc-select-value') as HTMLElement
+    ).textContent!.trim();
+
+    expect(shown).toBe('My Theme');
   });
 });

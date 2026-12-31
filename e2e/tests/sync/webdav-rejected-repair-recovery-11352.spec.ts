@@ -115,6 +115,7 @@ const runRejectedRepairScenario = async (
   const fromBMeanwhile = `From B meanwhile ${folder}`;
   const bPending = `B pending ${folder}`;
   const afterRecovery = `After recovery ${folder}`;
+  const afterRepairOfB = `After repair of B ${folder}`;
   const cfg = { ...WEBDAV_CONFIG_TEMPLATE, syncFolderPath: `/${folder}` };
   await createSyncFolder(request, folder);
 
@@ -205,6 +206,25 @@ const runRejectedRepairScenario = async (
       await expect(task(a.page, title)).toBeVisible();
       await expect(task(b.page, title)).toBeVisible();
     }
+
+    // B now repairs its state too and replaces the remote with its snapshot, which A
+    // adopts. A must not take up its old rejected REPAIR again (#12862): it would
+    // replace the remote once more, and B's next sync would stop at the dialog.
+    await addGhostTagReference(a.page, shared);
+    await syncA.triggerSync();
+    expect(await waitForSyncComplete(a.page, syncA)).toBe('success');
+    await syncB.triggerSync();
+    expect(await waitForSyncComplete(b.page, syncB)).toBe('success');
+    await workB.addTask(afterRepairOfB);
+    await waitForStatePersistence(b.page);
+    await syncA.triggerSync();
+    expect(await waitForSyncComplete(a.page, syncA)).toBe('success');
+    await syncB.triggerSync();
+    expect(await waitForSyncComplete(b.page, syncB)).toBe('success');
+    await syncA.triggerSync();
+    expect(await waitForSyncComplete(a.page, syncA)).toBe('success');
+    await expect(task(a.page, afterRepairOfB)).toBeVisible();
+    await expect(task(b.page, afterRepairOfB)).toBeVisible();
   } finally {
     await closeContextsSafely(a.context, b?.context);
   }

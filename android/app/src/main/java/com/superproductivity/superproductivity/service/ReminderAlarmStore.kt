@@ -83,6 +83,8 @@ object ReminderAlarmStore {
                 filtered.put(obj)
             }
         }
+        // Most cancels name a slot that has no alarm; skip the synchronous write then
+        if (filtered.length() == array.length()) return
 
         prefs.edit().putString(KEY_ALARMS, filtered.toString()).commit()
     }

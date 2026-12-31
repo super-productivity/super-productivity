@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "میزبان (به عنوان مثال: https://www.openproject.org/)",
+    "TOKEN": "نشانه دسترسی",
+    "HOW_TO_GET_TOKEN": "چگونه یک توکن دریافت کنیم؟",
+    "PROJECT_ID": "شناسه پروژه",
+    "PROJECT_ID_DESC": "هنگام مشاهده پروژه در مرورگر ، می توانید آن را به عنوان بخشی از URL پیدا کنید.",
+    "SCOPE": "محدوده",
+    "SCOPE_ALL": "همه",
+    "SCOPE_CREATED": "ایجاد شده توسط من",
+    "SCOPE_ASSIGNED": "به من اختصاص داده شده است",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "نمایش گفتگوی ردیابی زمان برای گزارش به OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "برای پروژه OpenProject به ماژول ردیابی زمان نیاز دارد",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "نمایش گفتگوی ردیابی زمان پس از تکمیل وظایف فرعی",
+    "DEFAULT_TIME": "مقدار زمان پیش‌فرض برای گفتگو",
+    "DEFAULT_TIME_ALL_TIME": "تمام زمان صرف شده برای کار را پر کنید",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "تمام زمان صرف شده منهای زمان ثبت شده را پر کنید",
+    "DEFAULT_TIME_TODAY": "فقط زمان صرف شده امروز را پر کنید",
+    "DEFAULT_TIME_YESTERDAY": "فقط زمانی را که دیروز صرف کرده اید پر کنید",
+    "TRANSITION_ON_START": "وضعیت شروع کار",
+    "TRANSITION_ON_DONE": "وضعیت برای تکمیل کار",
+    "TRANSITION_DO_NOT": "انتقال نکنید",
+    "TRANSITION_ALWAYS_ASK": "همیشه گفتگو را باز کنید"
+  },
+  "DISPLAY": {
+    "SUMMARY": "خلاصه",
+    "TYPE": "نوع",
+    "STATUS": "وضعیت",
+    "PRIORITY": "اولویت",
+    "AUTHOR": "نویسنده",
+    "ASSIGNEE": "وکیل",
+    "TIME_SPENT": "زمان صرف شده",
+    "DESCRIPTION": "توضیحات",
+    "ATTACHMENTS": "پیوست"
+  }
+}

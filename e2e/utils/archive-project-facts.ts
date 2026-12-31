@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { waitForMenuSettled } from './waits';
 
 /**
  * Store/archive facts and actions for the project-delete vs archive E2E specs.
@@ -108,6 +109,7 @@ export const deleteOpenProject = async (
     .locator('.work-context-menu-panel button[mat-menu-item]')
     .filter({ hasText: 'Delete project' });
   await deleteMenuItem.waitFor({ state: 'visible', timeout: 5000 });
+  await waitForMenuSettled(page);
   await deleteMenuItem.click();
 
   const confirmBtn = page.locator('dialog-confirm button[e2e="confirmBtn"]');

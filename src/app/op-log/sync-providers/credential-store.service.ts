@@ -12,7 +12,7 @@ import { SyncLog } from '../../core/log';
  * Replaces the legacy 'pf' database for OAuth tokens and provider configs.
  */
 const DB_NAME = 'sup-sync';
-const DB_STORE_NAME = 'credentials';
+export const SYNC_CREDENTIALS_STORE = 'credentials';
 const DB_VERSION = 1;
 
 /**
@@ -24,12 +24,25 @@ const LEGACY_DB_STORE_NAME = 'main';
 /**
  * Schema for the sync credentials database.
  */
-interface SyncCredentialsDb extends DBSchema {
-  [DB_STORE_NAME]: {
+export interface SyncCredentialsDb extends DBSchema {
+  [SYNC_CREDENTIALS_STORE]: {
     key: string;
     value: unknown;
   };
 }
+
+/** Opens the database of device-local sync secrets, creating it if needed. */
+export const openSyncCredentialsDb = (): Promise<IDBPDatabase<SyncCredentialsDb>> =>
+  openDB<SyncCredentialsDb>(DB_NAME, DB_VERSION, {
+    upgrade: (database) => {
+      if (!database.objectStoreNames.contains(SYNC_CREDENTIALS_STORE)) {
+        database.createObjectStore(SYNC_CREDENTIALS_STORE);
+        SyncLog.normal(
+          `[SyncCredentialStore] Created ${SYNC_CREDENTIALS_STORE} object store`,
+        );
+      }
+    },
+  });
 
 /**
  * Callback type for configuration change notifications.
@@ -98,7 +111,7 @@ export class SyncCredentialStore<
 
       // Try to load from new database
       let loadedConfig = (await db.get(
-        DB_STORE_NAME,
+        SYNC_CREDENTIALS_STORE,
         this._dbKey,
       )) as PrivateCfgByProviderId<PID> | null;
 
@@ -190,7 +203,7 @@ export class SyncCredentialStore<
 
     try {
       const db = await this._ensureDb();
-      await db.delete(DB_STORE_NAME, this._dbKey);
+      await db.delete(SYNC_CREDENTIALS_STORE, this._dbKey);
     } catch (error) {
       SyncLog.critical(`Failed to clear credentials: ${error}`);
       throw new Error(`Failed to clear credentials: ${error}`);
@@ -211,17 +224,7 @@ export class SyncCredentialStore<
 
   private async _doInit(): Promise<void> {
     try {
-      this._db = await openDB<SyncCredentialsDb>(DB_NAME, DB_VERSION, {
-        upgrade: (database) => {
-          // Create the credentials store if it doesn't exist
-          if (!database.objectStoreNames.contains(DB_STORE_NAME)) {
-            database.createObjectStore(DB_STORE_NAME);
-            SyncLog.normal(
-              `[${SyncCredentialStore.L}] Created ${DB_STORE_NAME} object store`,
-            );
-          }
-        },
-      });
+      this._db = await openSyncCredentialsDb();
       SyncLog.verbose(
         `[${SyncCredentialStore.L}] Database connection initialized for ${this._providerId}`,
       );
@@ -326,11 +329,11 @@ export class SyncCredentialStore<
 
     try {
       const db = await this._ensureDb();
-      await db.put(DB_STORE_NAME, privateCfg, this._dbKey);
+      await db.put(SYNC_CREDENTIALS_STORE, privateCfg, this._dbKey);
       SyncLog.normal(
         `${SyncCredentialStore.L}._save() SUCCESS`,
         this._providerId,
-        `wrote to ${DB_STORE_NAME}/${this._dbKey}`,
+        `wrote to ${SYNC_CREDENTIALS_STORE}/${this._dbKey}`,
       );
     } catch (error) {
       SyncLog.critical(`Failed to save credentials: ${error}`);

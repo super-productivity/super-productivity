@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
+import { waitForMenuSettled } from '../../utils/waits';
 
 // E2E reproduction for #9651: a task must keep its OWN tags when it is
 // converted to a subtask (drag into a subtask list) and when it is converted
@@ -108,6 +109,7 @@ test.describe('Convert task keeps own tags (#9651)', () => {
     await moverAsSub.locator('task-title').click({ button: 'right' });
     const menu = page.locator('.mat-mdc-menu-panel');
     await expect(menu).toBeVisible();
+    await waitForMenuSettled(page);
     await menu.getByRole('menuitem', { name: /convert to parent task/i }).click();
 
     // Root-levelness is asserted via the sub-list toHaveCount(0) check below.

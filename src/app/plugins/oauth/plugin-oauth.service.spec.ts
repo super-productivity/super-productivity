@@ -413,6 +413,37 @@ describe('PluginOAuthService', () => {
         clientId: 'cid',
       });
 
+    const refreshWith = async (body: object): Promise<unknown> => {
+      const promise = service.getValidToken('plugin-1');
+      const req = httpMock.expectOne(REFRESH_TOKEN_URL);
+      req.flush(body);
+      await promise;
+      return new URLSearchParams(String(req.request.body)).get('refresh_token');
+    };
+
+    it('uses and persists a new refresh token from the refresh response', async () => {
+      // expires_in within the 5-min buffer, so that the next call refreshes again
+      storeNearExpiryTokens();
+      const first = { access_token: 'a1', refresh_token: 'rotated', expires_in: 60 };
+
+      expect(await refreshWith(first)).toBe('refresh-token');
+      expect(JSON.parse(service.serializeTokens('plugin-1') as string).refreshToken).toBe(
+        'rotated',
+      );
+      expect(await refreshWith({ access_token: 'a2', expires_in: 60 })).toBe('rotated');
+    });
+
+    it('keeps the refresh token when the refresh response has none', async () => {
+      storeNearExpiryTokens();
+
+      expect(await refreshWith({ access_token: 'a1', expires_in: 60 })).toBe(
+        'refresh-token',
+      );
+      expect(await refreshWith({ access_token: 'a2', expires_in: 60 })).toBe(
+        'refresh-token',
+      );
+    });
+
     it('should keep tokens when the refresh fails with a network error', async () => {
       const invalidated: string[] = [];
       service.tokenInvalidated$.subscribe((id) => invalidated.push(id));

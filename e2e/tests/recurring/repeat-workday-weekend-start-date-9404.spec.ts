@@ -117,17 +117,15 @@ test.describe('Recurring Task - workday schedule on a weekend date (#9404)', () 
       timeout: 10000,
     });
 
-    const repeatButton = page.locator(REPEAT_BUTTON).first();
-    await repeatButton.click();
+    // The shortcut, because the button can be under "More"
+    await input.press('Control+8');
     await page
-      .locator('button[mat-menu-item]')
-      .filter({ hasText: /Every Monday through Friday/i })
-      .first()
+      .locator(ADD_TASK_BAR)
+      .getByRole('button', { name: /Every Monday through Friday/i })
       .click();
-    await expect(repeatButton).toHaveClass(/has-value/, { timeout: 10000 });
-    // `has-value` flips on click, but focus only returns to the input once the
-    // menu's close animation ends (menuClosed -> refocus). Pressing Enter
-    // before that would re-open the menu off the still-focused trigger.
+    await expect(page.locator(REPEAT_BUTTON).first()).toHaveClass(/has-value/, {
+      timeout: 10000,
+    });
     await expect(input).toBeFocused({ timeout: 10000 });
 
     await page.keyboard.press('Enter');

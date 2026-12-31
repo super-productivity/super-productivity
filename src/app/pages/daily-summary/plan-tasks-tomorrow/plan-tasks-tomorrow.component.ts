@@ -52,13 +52,21 @@ export class PlanTasksTomorrowComponent {
       .toPromise();
     tasks.forEach((task) => {
       this._store.dispatch(
-        PlannerActions.planTaskForDay({ day: tomorrow!.dayDate, task }),
+        PlannerActions.planTaskForDay({
+          day: tomorrow!.dayDate,
+          task,
+          isIndirectDateChange: true,
+        }),
       );
       if (task.subTasks) {
         task.subTasks.forEach((subTask) => {
           if (subTask.dueDay && subTask.dueDay === todayStr) {
             this._store.dispatch(
-              PlannerActions.planTaskForDay({ day: tomorrow!.dayDate, task: subTask }),
+              PlannerActions.planTaskForDay({
+                day: tomorrow!.dayDate,
+                task: subTask,
+                isIndirectDateChange: true,
+              }),
             );
           }
         });

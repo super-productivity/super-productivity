@@ -17,6 +17,7 @@ import { AddTaskBarComponent } from '../../tasks/add-task-bar/add-task-bar.compo
 import { TaskCopy } from '../../tasks/task.model';
 import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
 import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
+import { DateHasOtherYearPipe } from '../../../ui/pipes/date-has-other-year.pipe';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { dragDelayForTouch } from '../../../util/input-intent';
 import {
@@ -24,6 +25,7 @@ import {
   readClockUntilDue,
 } from '../../tasks/util/get-scheduled-date-color';
 import type { ScheduledDateColor } from '../../tasks/util/get-scheduled-date-color';
+import { isDeadlineOverdue } from '../../tasks/util/is-deadline-overdue';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateService } from '../../../core/date/date.service';
 import { T } from '../../../t.const';
@@ -52,6 +54,7 @@ import { BOARD_PANEL } from './board-panel.token';
     TranslatePipe,
     LocalDateStrPipe,
     ShortPlannedAtPipe,
+    DateHasOtherYearPipe,
     MsToStringPipe,
   ],
   templateUrl: './board-panel-cards.component.html',
@@ -63,6 +66,7 @@ export class BoardPanelCardsComponent {
   protected readonly T = T;
   protected readonly dragDelayForTouch = dragDelayForTouch;
   private readonly _trackingInterval = inject(GlobalTrackingIntervalService);
+  readonly todayDateStr = this._trackingInterval.todayDateStr;
   private readonly _dateService = inject(DateService);
   private readonly _cards = viewChildren(PlannerTaskComponent, { read: ElementRef });
 
@@ -91,5 +95,19 @@ export class BoardPanelCardsComponent {
           )
         : 0,
     );
+  }
+
+  deadlineColor(task: TaskCopy): ScheduledDateColor {
+    if (task.isDone) return '';
+    // Timed deadlines read the shared clock so an idle OnPush board recolors at expiry.
+    const isOverdue = task.deadlineWithTime
+      ? task.deadlineWithTime <=
+        readClockUntilDue(
+          this._trackingInterval.clockTimestamp,
+          this._trackingInterval.clockMinute,
+          task.deadlineWithTime,
+        )
+      : isDeadlineOverdue(task, this._trackingInterval.todayDateStr());
+    return isOverdue ? 'overdue' : '';
   }
 }
