@@ -495,9 +495,9 @@
     "authorUrl": "https://github.com/eclix2",
     "id": "rule-based-task-colors",
     "release": {
-      "version": "0.9.5",
-      "downloadUrl": "https://github.com/eclix2/sp-rule-based-task-colors/releases/download/v0.9.5/sp-rule-based-task-colors-0.9.5.zip",
-      "sha256": "4145513a818f84e2e5cf03b12dea6a88d5d4b3c002870c40ac2c81a024af2fdd"
+      "version": "0.10.1",
+      "downloadUrl": "https://github.com/eclix2/sp-rule-based-task-colors/releases/download/v0.10.1/sp-rule-based-task-colors-0.10.1.zip",
+      "sha256": "e6199e588034f5b527f7b982ae7ede2fed7f380bed49b112a030e161eb4a7c9d"
     }
   }
 ]
