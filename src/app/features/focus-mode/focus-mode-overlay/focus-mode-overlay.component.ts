@@ -90,7 +90,7 @@ export class FocusModeOverlayComponent implements OnDestroy {
     this._store.dispatch(hideFocusOverlay());
   }
 
-  cancelFocusSession({}): void {
+  cancelFocusSession(): void {
     this._store.dispatch(cancelFocusSession({}));
   }
 

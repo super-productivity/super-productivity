@@ -152,7 +152,7 @@ describe('FocusModeOverlayComponent', () => {
 
   describe('cancelFocusSession', () => {
     it('should dispatch cancelFocusSession action', () => {
-      component.cancelFocusSession({});
+      component.cancelFocusSession();
 
       expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession({}));
     });
