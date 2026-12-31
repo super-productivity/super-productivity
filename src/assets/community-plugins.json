@@ -486,5 +486,18 @@
     "author": "Khk-NL",
     "authorUrl": "https://github.com/Khk-NL",
     "id": "study-courses"
+  },
+  {
+    "name": "Automatio",
+    "shortDescription": "Give a task to an AI agent. It works on it at automatio.ai (account and API key needed), and the result is added to the notes of the task.",
+    "url": "https://github.com/automatio-co/automatio-super-productivity",
+    "author": "Automatio",
+    "authorUrl": "https://automatio.ai",
+    "id": "automatio",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/automatio-co/automatio-super-productivity/releases/download/v1.0.0/plugin.zip",
+      "sha256": "3891712cc52ca13dd60f2f7c02d1657291a3f2f2716e54b5b0cfa1b7f04ea28a"
+    }
   }
 ]
