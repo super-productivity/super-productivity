@@ -90,8 +90,9 @@ const creditSessionTime = (
   );
 };
 
-// The idle correction has already taken time back off the task, so the
-// ledger shrinks by the amount that actually came off, and a later discard
+// Time already taken back off the task (idle correction, or a manual
+// absolute edit lowering a day's total) shrinks the ledger by the amount
+// that actually came off, so a later discard
 // does not subtract it twice. Only the same task/day entry is debited, and
 // never below zero. The idle removal is attributed to today and clamped by
 // the task reducer to today's balance: if the session credited yesterday
@@ -307,31 +308,39 @@ export const focusModeReducer = createReducer(
     },
   ),
 
-  // Only the idle correction debits the ledger, through its own local
-  // action carrying the amount actually applied on that day. Listening to
-  // the generic removeTimeSpent action instead would also catch manual
-  // removals and, worse, debit the requested amount even when the task
-  // reducer clamped the removal to a smaller same-day balance. The discard
-  // removals themselves dispatch no such action, so they never debit a
-  // later session's ledger.
-  on(a.idleCorrectionRemovedTime, (state, { taskId, date, appliedDurationMs }) => {
-    if (
-      state.timer.purpose !== 'work' ||
-      !Number.isFinite(appliedDurationMs) ||
-      appliedDurationMs <= 0
-    ) {
-      return state;
-    }
-    return {
-      ...state,
-      sessionTimeEntries: debitSessionTime(
-        state.sessionTimeEntries ?? [],
-        taskId,
-        date,
-        appliedDurationMs,
-      ),
-    };
-  }),
+  // Only removals that report the amount actually applied on that day
+  // debit the ledger, through their own local actions: the idle
+  // correction, and a manual absolute edit lowering a day's total
+  // (TaskService.update computes the reduction against the previous
+  // total; the new total alone cannot say how much came off, and
+  // capping the entry at the new total would still let discard eat
+  // pre-existing time when the edit merely removed the session's own
+  // credit). Listening to the generic removeTimeSpent or updateTask
+  // actions instead would debit requested or carried-over amounts that
+  // never came off that day. The discard removals themselves dispatch
+  // neither action, so they never debit a later session's ledger.
+  on(
+    a.idleCorrectionRemovedTime,
+    a.manualTimeSpentEditRemovedTime,
+    (state, { taskId, date, appliedDurationMs }) => {
+      if (
+        state.timer.purpose !== 'work' ||
+        !Number.isFinite(appliedDurationMs) ||
+        appliedDurationMs <= 0
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        sessionTimeEntries: debitSessionTime(
+          state.sessionTimeEntries ?? [],
+          taskId,
+          date,
+          appliedDurationMs,
+        ),
+      };
+    },
+  ),
 
   // Flowtime end-of-session: store elapsed duration and pause the timer. The
   // autoStartFlowtimeBreakOnSessionEnd$ effect then dispatches

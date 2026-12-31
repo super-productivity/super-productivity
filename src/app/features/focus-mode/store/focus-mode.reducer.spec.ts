@@ -16,6 +16,8 @@ import { removeTimeSpent } from '../../tasks/store/task.actions';
 import { initialTaskState, taskReducer } from '../../tasks/store/task.reducer';
 import { Task, TaskState } from '../../tasks/task.model';
 import { calcAppliedTimeRemoval } from '../../tasks/util/calc-applied-time-removal';
+import { calcAbsoluteTimeSpentReductions } from '../../tasks/util/calc-absolute-time-spent-reductions';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 
 describe('FocusModeReducer', () => {
   beforeEach(() => {
@@ -1073,6 +1075,19 @@ describe('FocusModeReducer', () => {
         a.idleCorrectionRemovedTime({ taskId, date, appliedDurationMs }),
       );
 
+    // The debit TaskService.update reports after a manual absolute edit
+    // lowered a day's total by the given amount.
+    const manualEditDebit = (
+      state: FocusModeState,
+      taskId: string,
+      date: string,
+      appliedDurationMs: number,
+    ): FocusModeState =>
+      focusModeReducer(
+        state,
+        a.manualTimeSpentEditRemovedTime({ taskId, date, appliedDurationMs }),
+      );
+
     const startWork = (): FocusModeState =>
       focusModeReducer(initialState, a.startFocusSession({ duration: 25 * MIN }));
 
@@ -1417,6 +1432,148 @@ describe('FocusModeReducer', () => {
       expect(focus.discardedSessionTimeEntries).toEqual([
         { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
       ]);
+    });
+
+    it('a manual edit debit for another task or day leaves this entry alone', () => {
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 5 * MIN);
+      state = manualEditDebit(state, 'task-b', DAY1, 5 * MIN);
+      state = manualEditDebit(state, 'task-a', DAY2, 5 * MIN);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+      ]);
+    });
+
+    // Both reducers together, with the manual absolute edit dispatched
+    // the way TaskService.update does it: updateTask carrying the day's
+    // new total, then a debit per day that went down. The edit has
+    // already removed that time, so discard must not remove it again
+    // from the time that was there before the session.
+    describe('integration: manual absolute day edit, then discard', () => {
+      const setup = () => {
+        const taskA = {
+          id: 'task-a',
+          parentId: undefined,
+          subTaskIds: [],
+          // 8 pre-existing minutes today.
+          timeSpentOnDay: { [DAY1]: 8 * MIN },
+          timeSpent: 8 * MIN,
+        } as unknown as Task;
+        let tasks: TaskState = {
+          ...initialTaskState,
+          ids: ['task-a'],
+          entities: { 'task-a': taskA },
+          currentTaskId: 'task-a',
+        };
+        let focus = startWork();
+        const both = (action: { type: string }): void => {
+          tasks = taskReducer(tasks, action);
+          focus = focusModeReducer(focus, action);
+        };
+
+        // The session tracks 5 minutes: the day now holds 13.
+        both(
+          TimeTrackingActions.addTimeSpent({
+            task: taskA,
+            date: DAY1,
+            duration: 5 * MIN,
+            isFromTrackingReminder: false,
+            isFromTrackingTick: true,
+          }),
+        );
+        expect(tasks.entities['task-a']!.timeSpentOnDay[DAY1]).toBe(13 * MIN);
+
+        const manualAbsoluteEdit = (nextTimeSpentOnDay: {
+          [date: string]: number;
+        }): void => {
+          const reductions = calcAbsoluteTimeSpentReductions(
+            tasks.entities['task-a']!.timeSpentOnDay,
+            nextTimeSpentOnDay,
+          );
+          both(
+            TaskSharedActions.updateTask({
+              task: {
+                id: 'task-a',
+                changes: { timeSpentOnDay: nextTimeSpentOnDay },
+              },
+            }),
+          );
+          reductions.forEach(({ date, appliedDurationMs }) =>
+            both(
+              a.manualTimeSpentEditRemovedTime({
+                taskId: 'task-a',
+                date,
+                appliedDurationMs,
+              }),
+            ),
+          );
+        };
+
+        const discardAndApply = (): void => {
+          focus = discard(focus);
+          for (const entry of focus.discardedSessionTimeEntries ?? []) {
+            tasks = taskReducer(
+              tasks,
+              removeTimeSpent({
+                id: entry.taskId,
+                date: entry.date,
+                duration: entry.durationMs,
+              }),
+            );
+          }
+        };
+
+        return {
+          manualAbsoluteEdit,
+          discardAndApply,
+          dayTotal: () => tasks.entities['task-a']!.timeSpentOnDay[DAY1],
+          discarded: () => focus.discardedSessionTimeEntries,
+        };
+      };
+
+      it('editing the day back to its pre-session total leaves nothing to discard', () => {
+        const { manualAbsoluteEdit, discardAndApply, dayTotal, discarded } = setup();
+
+        // The user sets today back to 8 minutes, removing the session's
+        // 5 by hand. Discard must not take another 5 off the 8 that
+        // were there before the session.
+        manualAbsoluteEdit({ [DAY1]: 8 * MIN });
+        expect(dayTotal()).toBe(8 * MIN);
+
+        discardAndApply();
+        expect(discarded()).toEqual([]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('a partial edit debits only the part already removed', () => {
+        const { manualAbsoluteEdit, discardAndApply, dayTotal, discarded } = setup();
+
+        // 13 edited down to 10: 3 of the session's 5 are already gone,
+        // so discard removes the remaining 2 and the pre-existing 8
+        // survive whole.
+        manualAbsoluteEdit({ [DAY1]: 10 * MIN });
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+        ]);
+        expect(dayTotal()).toBe(8 * MIN);
+      });
+
+      it('raising the day total keeps the session credit for discard', () => {
+        const { manualAbsoluteEdit, discardAndApply, dayTotal, discarded } = setup();
+
+        // 13 edited up to 20: the extra 7 are hand-logged and stay,
+        // the session's 5 still come off on discard.
+        manualAbsoluteEdit({ [DAY1]: 20 * MIN });
+
+        discardAndApply();
+        expect(discarded()).toEqual([
+          { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+        ]);
+        expect(dayTotal()).toBe(15 * MIN);
+      });
     });
   });
 });

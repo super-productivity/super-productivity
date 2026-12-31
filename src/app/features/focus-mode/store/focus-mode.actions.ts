@@ -59,6 +59,19 @@ export const idleCorrectionRemovedTime = createAction(
   props<{ taskId: string; date: string; appliedDurationMs: number }>(),
 );
 
+// A manual absolute edit of a task's time spent on a day (the
+// time-estimate dialog, through TaskService.update) replaced that day's
+// total with a lower one, so that much time has already come off the
+// task. Local-only, dispatched by TaskService.update with the reduction
+// it computed against the day's previous total. The session ledger
+// debits the same task/day entry by that amount, so discarding the
+// session afterwards does not remove the same time a second time from
+// pre-existing or hand-logged time (#13052).
+export const manualTimeSpentEditRemovedTime = createAction(
+  '[FocusMode] Manual Time Spent Edit Removed Time',
+  props<{ taskId: string; date: string; appliedDurationMs: number }>(),
+);
+
 export const endFlowtimeSession = createAction(
   '[FocusMode] End Flowtime Session',
   props<{ pausedTaskId?: string | null }>(),
