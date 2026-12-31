@@ -776,6 +776,14 @@ describe('FocusModeReducer', () => {
       expect(result._isOvertimeEnabled).toBe(true);
     });
 
+    it('setResumingBreakFlag and clearResumingBreakFlag should toggle _isResumingBreak', () => {
+      const setState = focusModeReducer(initialState, a.setResumingBreakFlag());
+      expect(setState._isResumingBreak).toBe(true);
+
+      const clearedState = focusModeReducer(setState, a.clearResumingBreakFlag());
+      expect(clearedState._isResumingBreak).toBe(false);
+    });
+
     it('completeFocusSession should reset _isOvertimeEnabled', () => {
       const state = { ...initialState, _isOvertimeEnabled: true };
       const result = focusModeReducer(state, a.completeFocusSession({ isManual: true }));

@@ -1743,6 +1743,35 @@ describe('FocusModeEffects', () => {
       }, 100);
     });
 
+    it('should NOT pause break when tracking stops while isPauseTrackingDuringBreak is true (#13068)', (done) => {
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: true,
+      });
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'break' }),
+      );
+      store.refreshState();
+
+      effects = TestBed.inject(FocusModeEffects);
+
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStopToSession$,
+      );
+      currentTaskId$.next('task-123');
+
+      setTimeout(() => {
+        currentTaskId$.next(null);
+      }, 10);
+
+      setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
+        done();
+      }, 50);
+    });
+
     it('should NOT dispatch when switching to different task (not stopping)', (done) => {
       store.overrideSelector(selectFocusModeConfig, {
         isSkipPreparation: false,
@@ -2926,6 +2955,336 @@ describe('FocusModeEffects', () => {
         expect(action).toEqual(actions.setOvertimeEnabled({ enabled: false }));
         done();
       });
+    });
+  });
+
+  describe('syncOvertimeWithFocusModeConfig$ (#13068)', () => {
+    it('should enable overtime when isManualBreakStart is enabled during an active Pomodoro work session', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work', duration: 25 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isManualBreakStart: true,
+      });
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncOvertimeWithFocusModeConfig$.pipe(take(1)).subscribe((action) => {
+        expect(action).toEqual(actions.setOvertimeEnabled({ enabled: true }));
+        done();
+      });
+    });
+
+    it('should disable overtime when isManualBreakStart is disabled during an active Pomodoro work session', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work', duration: 25 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isManualBreakStart: false,
+      });
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, true);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncOvertimeWithFocusModeConfig$.pipe(take(1)).subscribe((action) => {
+        expect(action).toEqual(actions.setOvertimeEnabled({ enabled: false }));
+        done();
+      });
+    });
+
+    it('should NOT dispatch when overtime flag already matches isManualBreakStart', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work', duration: 25 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isManualBreakStart: true,
+      });
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, true);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncOvertimeWithFocusModeConfig$.pipe(toArray()).subscribe((actionsArr) => {
+        expect(actionsArr).toEqual([]);
+        done();
+      });
+    });
+
+    it('should NOT dispatch for non-Pomodoro modes', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work', duration: 25 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isManualBreakStart: true,
+      });
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncOvertimeWithFocusModeConfig$.pipe(toArray()).subscribe((actionsArr) => {
+        expect(actionsArr).toEqual([]);
+        done();
+      });
+    });
+
+    it('should NOT dispatch when no work session is active', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'break', duration: 5 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isManualBreakStart: true,
+      });
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncOvertimeWithFocusModeConfig$.pipe(toArray()).subscribe((actionsArr) => {
+        expect(actionsArr).toEqual([]);
+        done();
+      });
+    });
+
+    it('should NOT dispatch for non-focusMode config section updates', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work', duration: 25 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isManualBreakStart: true,
+      });
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'pomodoro',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncOvertimeWithFocusModeConfig$.pipe(toArray()).subscribe((actionsArr) => {
+        expect(actionsArr).toEqual([]);
+        done();
+      });
+    });
+  });
+
+  describe('syncBreakTrackingWithFocusModeConfig$ (#13068)', () => {
+    it('should save pausedTaskId and unsetCurrentTask when isPauseTrackingDuringBreak is enabled during a break', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'break', duration: 5 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: true,
+      });
+      store.overrideSelector(selectors.selectPausedTaskId, null);
+      currentTaskId$.next('task-123');
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncBreakTrackingWithFocusModeConfig$
+        .pipe(toArray())
+        .subscribe((actionsArr) => {
+          expect(actionsArr).toEqual([
+            actions.setPausedTaskId({ pausedTaskId: 'task-123' }),
+            unsetCurrentTask(),
+          ]);
+          done();
+        });
+    });
+
+    it('should NOT dispatch when isPauseTrackingDuringBreak is enabled during a break with no active task', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'break', duration: 5 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: true,
+      });
+      store.overrideSelector(selectors.selectPausedTaskId, 'task-123');
+      currentTaskId$.next(null);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncBreakTrackingWithFocusModeConfig$
+        .pipe(toArray())
+        .subscribe((actionsArr) => {
+          expect(actionsArr).toEqual([]);
+          done();
+        });
+    });
+
+    it('should resume paused task with resuming-break guard when isPauseTrackingDuringBreak is disabled during a running break', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'break', duration: 5 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: false,
+      });
+      store.overrideSelector(selectors.selectPausedTaskId, 'test-paused-task-id');
+      currentTaskId$.next(null);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncBreakTrackingWithFocusModeConfig$
+        .pipe(toArray())
+        .subscribe((actionsArr) => {
+          expect(actionsArr).toEqual([
+            actions.setResumingBreakFlag(),
+            actions.setPausedTaskId({ pausedTaskId: null }),
+            setCurrentTask({ id: 'test-paused-task-id' }),
+          ]);
+          done();
+        });
+    });
+
+    it('should NOT resume tracking when isPauseTrackingDuringBreak is disabled while break is paused', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: false, purpose: 'break', duration: 5 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: false,
+      });
+      store.overrideSelector(selectors.selectPausedTaskId, 'test-paused-task-id');
+      currentTaskId$.next(null);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncBreakTrackingWithFocusModeConfig$
+        .pipe(toArray())
+        .subscribe((actionsArr) => {
+          expect(actionsArr).toEqual([]);
+          done();
+        });
+    });
+
+    it('should NOT resume tracking when paused task is completed or missing', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'break', duration: 5 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: false,
+      });
+      store.overrideSelector(selectors.selectPausedTaskId, 'done-task');
+      store.overrideSelector(selectTaskEntities, {
+        ['done-task']: {
+          ...DEFAULT_TASK,
+          id: 'done-task',
+          projectId: 'test-project',
+          isDone: true,
+        },
+      });
+      currentTaskId$.next(null);
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncBreakTrackingWithFocusModeConfig$
+        .pipe(toArray())
+        .subscribe((actionsArr) => {
+          expect(actionsArr).toEqual([]);
+          done();
+        });
+    });
+
+    it('should NOT dispatch when not in a break', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work', duration: 25 * 60 * 1000 }),
+      );
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isPauseTrackingDuringBreak: true,
+      });
+      currentTaskId$.next('task-123');
+      store.refreshState();
+      actions$ = of(
+        updateGlobalConfigSection({
+          sectionKey: 'focusMode',
+          sectionCfg: {},
+        }),
+      );
+
+      effects.syncBreakTrackingWithFocusModeConfig$
+        .pipe(toArray())
+        .subscribe((actionsArr) => {
+          expect(actionsArr).toEqual([]);
+          done();
+        });
     });
   });
 

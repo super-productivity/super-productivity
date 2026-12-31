@@ -173,6 +173,11 @@ export const focusModeReducer = createReducer(
     };
   }),
 
+  on(a.setResumingBreakFlag, (state) => ({
+    ...state,
+    _isResumingBreak: true,
+  })),
+
   on(a.clearResumingBreakFlag, (state) => ({
     ...state,
     _isResumingBreak: false,

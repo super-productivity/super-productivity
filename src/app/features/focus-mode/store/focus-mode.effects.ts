@@ -182,11 +182,13 @@ export class FocusModeEffects {
       withLatestFrom(
         this.store.select(selectors.selectTimer),
         this.store.select(selectIsFocusModeEnabled),
+        this.store.select(selectFocusModeConfig),
       ),
       filter(
-        ([[prevTaskId, currTaskId], timer, isFocusModeEnabled]) =>
+        ([[prevTaskId, currTaskId], timer, isFocusModeEnabled, config]) =>
           isFocusModeEnabled &&
-          (timer.purpose === 'work' || timer.purpose === 'break') &&
+          (timer.purpose === 'work' ||
+            (timer.purpose === 'break' && !config?.isPauseTrackingDuringBreak)) &&
           timer.isRunning &&
           !!prevTaskId &&
           !currTaskId, // Was tracking (prevTaskId exists) and now stopped (currTaskId is null)
@@ -618,6 +620,71 @@ export class FocusModeEffects {
           enabled: mode === FocusModeMode.Pomodoro && !!config?.isManualBreakStart,
         }),
       ),
+    ),
+  );
+
+  // Sync overtime flag when focusMode settings change during an active Pomodoro work session (#13068)
+  syncOvertimeWithFocusModeConfig$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(updateGlobalConfigSection),
+      filter(({ sectionKey }) => sectionKey === 'focusMode'),
+      withLatestFrom(
+        this.store.select(selectors.selectTimer),
+        this.store.select(selectors.selectMode),
+        this.store.select(selectFocusModeConfig),
+        this.store.select(selectors.selectIsOvertimeEnabled),
+      ),
+      switchMap(([_action, timer, mode, config, isOvertimeEnabled]) => {
+        if (timer.purpose !== 'work' || mode !== FocusModeMode.Pomodoro) {
+          return EMPTY;
+        }
+        const shouldEnableOvertime = !!config?.isManualBreakStart;
+        if (shouldEnableOvertime === isOvertimeEnabled) {
+          return EMPTY;
+        }
+        return of(actions.setOvertimeEnabled({ enabled: shouldEnableOvertime }));
+      }),
+    ),
+  );
+
+  // Sync task tracking when isPauseTrackingDuringBreak changes during an active break (#13068)
+  syncBreakTrackingWithFocusModeConfig$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(updateGlobalConfigSection),
+      filter(({ sectionKey }) => sectionKey === 'focusMode'),
+      withLatestFrom(
+        this.store.select(selectors.selectTimer),
+        this.store.select(selectFocusModeConfig),
+        this.store.select(selectors.selectPausedTaskId),
+        this.taskService.currentTaskId$,
+        this.store.select(selectTaskEntities),
+      ),
+      switchMap(([_action, timer, config, pausedTaskId, currentTaskId, entities]) => {
+        if (timer.purpose !== 'break') {
+          return EMPTY;
+        }
+        if (config?.isPauseTrackingDuringBreak) {
+          if (!currentTaskId) {
+            return EMPTY;
+          }
+          return of(
+            actions.setPausedTaskId({ pausedTaskId: currentTaskId }),
+            unsetCurrentTask(),
+          );
+        }
+        if (!timer.isRunning || currentTaskId || !pausedTaskId) {
+          return EMPTY;
+        }
+        const task = entities[pausedTaskId];
+        if (!task || task.isDone) {
+          return EMPTY;
+        }
+        return of(
+          actions.setResumingBreakFlag(),
+          actions.setPausedTaskId({ pausedTaskId: null }),
+          setCurrentTask({ id: pausedTaskId }),
+        );
+      }),
     ),
   );
 

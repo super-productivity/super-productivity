@@ -31,6 +31,7 @@ export const pauseFocusSession = createAction(
   props<{ pausedTaskId?: string | null }>(),
 );
 export const unPauseFocusSession = createAction('[FocusMode] Resume Session');
+export const setResumingBreakFlag = createAction('[FocusMode] Set Resuming Break Flag');
 export const clearResumingBreakFlag = createAction(
   '[FocusMode] Clear Resuming Break Flag',
 );
