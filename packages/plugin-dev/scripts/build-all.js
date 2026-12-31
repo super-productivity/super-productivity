@@ -659,6 +659,7 @@ const plugins = [
     },
   },
   esbuildPlugin('gitea-issue-provider'),
+  esbuildPlugin('onedev-issue-provider'),
   esbuildPlugin('linear-issue-provider'),
   esbuildPlugin('trello-issue-provider'),
   esbuildPlugin('azure-devops-issue-provider'),
