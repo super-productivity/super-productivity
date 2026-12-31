@@ -29,7 +29,7 @@ export interface IssueSyncAdapter<TCfg> {
   createIssue?(
     title: string,
     cfg: TCfg,
-    ctx?: { taskId: string },
+    ctx?: { taskId: string; remoteProjectId?: string },
   ): Promise<{
     issueId: string;
     issueNumber?: number;

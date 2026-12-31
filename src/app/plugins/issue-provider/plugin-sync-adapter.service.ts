@@ -160,7 +160,7 @@ export const createPluginSyncAdapter = (
     createIssue: async (
       title: string,
       cfg: IssueProviderPluginType,
-      ctx?: { taskId: string },
+      ctx?: { taskId: string; remoteProjectId?: string },
     ): Promise<{
       issueId: string;
       issueNumber?: number;
