@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   canUseClaudeDesktopExtension,
   CLAUDE_DESKTOP_EXTENSION_URL,
@@ -43,12 +43,11 @@ describe('FormlyAssistantAccessSettingsComponent', () => {
   beforeEach(async () => {
     snackServiceSpy = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyAssistantAccessSettingsComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
+      imports: [FormlyAssistantAccessSettingsComponent, FormlyModule.forRoot()],
+      providers: [
+        provideTranslateService(),
+        { provide: SnackService, useValue: snackServiceSpy },
       ],
-      providers: [{ provide: SnackService, useValue: snackServiceSpy }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FormlyAssistantAccessSettingsComponent);
@@ -111,6 +110,32 @@ describe('FormlyAssistantAccessSettingsComponent', () => {
     await component.setScope('tasks:read', false);
 
     expect(setAssistantAccessScopes).toHaveBeenCalledOnceWith(['tasks:capture']);
+  });
+
+  it('grants time tracking from its own checkbox, without read access', async () => {
+    const setAssistantAccessScopes = jasmine
+      .createSpy()
+      .and.callFake(async (scopes) => state({ scopes }));
+    setEa({
+      getAssistantAccessState: jasmine
+        .createSpy()
+        .and.resolveTo(state({ scopes: ['tasks:capture'] })),
+      setAssistantAccessScopes,
+    });
+    fixture.detectChanges();
+    await settle();
+
+    const checkbox = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('mat-checkbox'),
+    ).find((el) => el.textContent?.includes(T.GCF.MISC.ASSISTANT_ACCESS_SCOPE_TRACK));
+    expect(checkbox).toBeDefined();
+    checkbox?.querySelector('input')?.click();
+    await settle();
+
+    expect(setAssistantAccessScopes).toHaveBeenCalledOnceWith([
+      'tasks:capture',
+      'tasks:track',
+    ]);
   });
 
   it('shows a generated key once and puts it into the setup snippets', async () => {

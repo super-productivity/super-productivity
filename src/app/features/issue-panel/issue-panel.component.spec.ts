@@ -5,9 +5,9 @@ import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import {
-  TranslateLoader,
-  TranslateModule,
   TranslateNoOpLoader,
+  provideTranslateService,
+  provideTranslateLoader,
 } from '@ngx-translate/core';
 import { IssuePanelComponent } from './issue-panel.component';
 import { WorkContextService } from '../work-context/work-context.service';
@@ -29,14 +29,9 @@ describe('IssuePanelComponent', () => {
     store.select.and.returnValue(providers$);
 
     await TestBed.configureTestingModule({
-      imports: [
-        IssuePanelComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [IssuePanelComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         { provide: Store, useValue: store },
         { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
         { provide: WorkContextService, useValue: { activeWorkContextId: 'ctx1' } },

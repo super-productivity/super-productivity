@@ -32,59 +32,6 @@
   box-shadow: var(--whiteframe-shadow-8dp);
 }
 
-.color-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--s-half);
-}
-
-.color-swatch {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  transition: var(--transition-fast);
-
-  &:hover {
-    transform: scale(1.15);
-  }
-
-  &.selected {
-    border-color: var(--text-color);
-  }
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-    color: #fff;
-  }
-}
-
-.custom-color-btn {
-  background-color: var(--card-bg);
-  border-color: var(--text-color-muted);
-  border-style: dashed;
-
-  mat-icon {
-    color: var(--text-color-muted);
-  }
-
-  &.selected {
-    border-style: solid;
-    border-color: var(--text-color);
-
-    mat-icon {
-      color: #fff;
-    }
-  }
-}
-
 .native-color-input {
   position: absolute;
   opacity: 0;

@@ -32,13 +32,15 @@ All ciphertexts are base64-encoded for transport. The format is discriminated by
 ### Salt and IV semantics
 
 - The **IV** (12 bytes) is freshly random per call. AES-GCM security under a fixed key reduces to IV uniqueness, which this guarantees.
-- The **salt** (16 bytes) is derived once per `(process session, password)` pair and reused across every `encrypt`/`encryptBatch` call in that session. This is intentional — it lets the session cache amortize the ~500 ms–2 s Argon2id derivation. Two encryptions of the same plaintext within a session therefore share the salt prefix and differ only in IV and ciphertext. Do not assert per-call salt uniqueness in tests.
+- The **salt** (16 bytes) is made once per `(device, password)` pair and reused across every `encrypt`/`encryptBatch` call, also after a restart when the host registers a key store (otherwise once per process session). This is intentional — every reader pays one ~500 ms–2 s Argon2id derivation per salt. Two encryptions of the same plaintext therefore share the salt prefix and differ only in IV and ciphertext. Do not assert per-call salt uniqueness in tests.
 
 ### Session key caching
 
 `encrypt`/`decrypt`/`encryptBatch`/`decryptBatch` all share three in-memory caches (encrypt key, decrypt key by salt, legacy PBKDF2 key) that survive across sync cycles. Argon2id derivation is expensive (~500–2000 ms on mobile with the default 64 MiB / 3 iterations); the cache turns repeated syncs from minutes into seconds.
 
-Call `clearSessionKeyCache()` whenever the user changes their password or logs out. Keys live in memory only and are never persisted.
+By default the keys live in memory only. `setSessionKeyStore(store)` keeps the encrypt and decrypt keys across restarts, so that a start derives no key the device already derived. A stored key decrypts everything the password decrypts: use a device-local store that already holds the password, never synced or exported data. Stored keys are ignored when they belong to another password or other Argon2id parameters.
+
+Call `clearSessionKeyCache()` whenever the user changes their password or logs out. It clears the store as well.
 
 ### Legacy-KDF migration
 

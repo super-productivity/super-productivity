@@ -30,11 +30,9 @@ export const createTimeBlockContext = (opts: {
   configKey: string;
   registry: PluginIssueProviderRegistryService;
   httpService: PluginHttpService;
-  filterProviderId?: string;
 }): TimeBlockContext | null => {
   const provider = opts.providers.find(
     (p): p is IssueProviderPluginType =>
-      (!opts.filterProviderId || p.id === opts.filterProviderId) &&
       isPluginIssueProvider(p.issueProviderKey) &&
       !!(p as IssueProviderPluginType).pluginConfig?.[opts.configKey],
   );

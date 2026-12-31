@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { HumanizeTimestampPipe } from './humanize-timestamp.pipe';
 
 describe('HumanizeTimestampPipe', () => {
@@ -8,8 +8,7 @@ describe('HumanizeTimestampPipe', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
-      providers: [HumanizeTimestampPipe],
+      providers: [provideTranslateService(), HumanizeTimestampPipe],
     });
 
     pipe = TestBed.inject(HumanizeTimestampPipe);

@@ -1,5 +1,7 @@
 import { TaskReminderOptionId } from '../task.model';
 import {
+  getRemindAtForDroppedTime,
+  getRemindAtForPickedTime,
   millisecondsDiffToRemindOption,
   remindOptionToMilliseconds,
 } from './remind-option-to-milliseconds';
@@ -95,5 +97,129 @@ describe('millisecondsDiffToRemindOption long lead times', () => {
     expect(millisecondsDiffToRemindOption(DUE, DUE + TWO_DAYS)).toBe(
       TaskReminderOptionId.AtStart,
     );
+  });
+});
+
+describe('getRemindAtForPickedTime', () => {
+  const NOW = new Date(2026, 5, 15, 12, 0, 30).getTime();
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(NOW));
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('gives no reminder for a time on a past day', () => {
+    const due = new Date(2026, 5, 10, 14, 0).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.AtStart)).toBeUndefined();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.d1)).toBeUndefined();
+  });
+
+  it('gives no reminder for a time that passed earlier today', () => {
+    const due = new Date(2026, 5, 15, 11, 0).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.AtStart)).toBeUndefined();
+  });
+
+  it('still reminds for the minute that is running', () => {
+    const due = new Date(2026, 5, 15, 12, 0).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.AtStart)).toBe(due);
+  });
+
+  it('still reminds for an upcoming time whose lead has already started', () => {
+    const due = new Date(2026, 5, 15, 12, 30).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.h1)).toBe(
+      new Date(2026, 5, 15, 11, 30).getTime(),
+    );
+  });
+
+  it('gives no reminder when none was chosen', () => {
+    const due = new Date(2026, 5, 16, 12, 0).getTime();
+    expect(
+      getRemindAtForPickedTime(due, TaskReminderOptionId.DoNotRemind),
+    ).toBeUndefined();
+  });
+});
+
+describe('getRemindAtForDroppedTime', () => {
+  const NOW = new Date(2026, 5, 15, 12, 0, 30).getTime();
+  const PASSED = new Date(2026, 5, 14, 14, 0).getTime();
+  const RUNNING_MINUTE = new Date(2026, 5, 15, 12, 0).getTime();
+  const UPCOMING = new Date(2026, 5, 16, 14, 0).getTime();
+  const UPCOMING_MINUS_30M = new Date(2026, 5, 16, 13, 30).getTime();
+
+  const UNSCHEDULED = {};
+  const REMINDS_30M_BEFORE = {
+    dueWithTime: new Date(2026, 5, 15, 18, 0).getTime(),
+    remindAt: new Date(2026, 5, 15, 17, 30).getTime(),
+  };
+  const REMINDER_WITHOUT_TIME = { reminderId: 'legacy-reminder' };
+  const SCHEDULED_WITHOUT_REMINDER = {
+    dueWithTime: new Date(2026, 5, 15, 18, 0).getTime(),
+  };
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(NOW));
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('gives an unscheduled task the default reminder', () => {
+    expect(
+      getRemindAtForDroppedTime(UNSCHEDULED, UPCOMING, TaskReminderOptionId.m30),
+    ).toBe(UPCOMING_MINUS_30M);
+  });
+
+  it('moves an existing reminder along with its option', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        REMINDS_30M_BEFORE,
+        UPCOMING,
+        TaskReminderOptionId.AtStart,
+      ),
+    ).toBe(UPCOMING_MINUS_30M);
+  });
+
+  it('reminds at the dropped time if the existing reminder has no usable time', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        REMINDER_WITHOUT_TIME,
+        UPCOMING,
+        TaskReminderOptionId.m30,
+      ),
+    ).toBe(UPCOMING);
+  });
+
+  it('gives no reminder to a task that was scheduled without one', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        SCHEDULED_WITHOUT_REMINDER,
+        UPCOMING,
+        TaskReminderOptionId.AtStart,
+      ),
+    ).toBeUndefined();
+  });
+
+  for (const [label, task] of [
+    ['an unscheduled task', UNSCHEDULED],
+    ['a task with a reminder', REMINDS_30M_BEFORE],
+    ['a task whose reminder has no usable time', REMINDER_WITHOUT_TIME],
+  ] as const) {
+    it(`gives ${label} no reminder for a time that has passed`, () => {
+      expect(
+        getRemindAtForDroppedTime(task, PASSED, TaskReminderOptionId.AtStart),
+      ).toBeUndefined();
+    });
+  }
+
+  it('still reminds for the minute that is running', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        UNSCHEDULED,
+        RUNNING_MINUTE,
+        TaskReminderOptionId.AtStart,
+      ),
+    ).toBe(RUNNING_MINUTE);
   });
 });

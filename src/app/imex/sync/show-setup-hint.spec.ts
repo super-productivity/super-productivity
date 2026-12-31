@@ -25,12 +25,20 @@ describe('showSetupHint', () => {
     providerManager = jasmine.createSpyObj('SyncProviderManager', ['setSyncStatus']);
   });
 
-  it('shows the CORS hint without touching the status, also on auto-sync', () => {
-    expect(run(new PotentialCorsError('https://example.com'), false)).toBe(true);
+  it('sets ERROR and shows the CORS hint on a user-triggered sync', () => {
+    expect(run(new PotentialCorsError('https://example.com'), true)).toBe(true);
+    expect(providerManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
     expect(snackService.open).toHaveBeenCalledWith(
       jasmine.objectContaining({ msg: T.F.SYNC.S.ERROR_CORS, type: 'ERROR' }),
     );
-    expect(providerManager.setSyncStatus).not.toHaveBeenCalled();
+  });
+
+  // A dropped connection on the web looks the same as CORS; a snack on every
+  // automatic sync would flash for each network blip.
+  it('sets ERROR but stays silent for a CORS error on auto-sync', () => {
+    expect(run(new PotentialCorsError('https://example.com'), false)).toBe(true);
+    expect(providerManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+    expect(snackService.open).not.toHaveBeenCalled();
   });
 
   it('sets ERROR and shows the certificate hint on a user-triggered sync', () => {

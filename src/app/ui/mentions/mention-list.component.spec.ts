@@ -359,4 +359,65 @@ describe('MentionListComponent', () => {
       expect(maxHeight).toBeLessThanOrEqual(269);
     });
   });
+
+  /**
+   * Issue #12403: on a phone a list with a long tag name was shifted left by its
+   * right overflow with nothing stopping it at the left edge of the screen.
+   */
+  describe('horizontal position', () => {
+    const VIEWPORT_WIDTH = 390;
+    const CARET_LEFT = 92;
+
+    const positionList = (naturalWidth: number): { left: number; width: number } => {
+      const listEl = component.list.nativeElement as HTMLElement;
+      const hostEl = fixture.nativeElement as HTMLElement;
+      const hostLeft = (): number => parseFloat(hostEl.style.left) || 0;
+      spyOnProperty(window, 'innerWidth', 'get').and.returnValue(VIEWPORT_WIDTH);
+      spyOnProperty(window, 'visualViewport', 'get').and.returnValue({
+        height: 844,
+      } as VisualViewport);
+      // behaves like layout: follows the host, as wide as the stylesheet's cap allows
+      const width = Math.min(naturalWidth, VIEWPORT_WIDTH - 16);
+      const rect = (): DOMRect => {
+        const left = hostLeft();
+        return {
+          left,
+          width,
+          right: left + width,
+          top: 48,
+          bottom: 136,
+          height: 88,
+        } as DOMRect;
+      };
+      spyOn(listEl, 'getBoundingClientRect').and.callFake(rect);
+      component['coords'] = { top: 20, left: CARET_LEFT };
+      hostEl.style.left = `${CARET_LEFT}px`;
+
+      component.reset();
+
+      return rect();
+    };
+
+    it('should keep a list wider than the screen inside both edges', () => {
+      const { left, width } = positionList(436);
+
+      // the stub assumes the stylesheet caps the width
+      expect(getComputedStyle(component.list.nativeElement).maxWidth).not.toBe('none');
+
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left + width).toBeLessThanOrEqual(VIEWPORT_WIDTH - 8);
+    });
+
+    it('should shift a list that only overflows on the right back on screen', () => {
+      const { left, width } = positionList(360);
+
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left + width).toBeLessThanOrEqual(VIEWPORT_WIDTH - 8);
+      expect(width).toBe(360);
+    });
+
+    it('should leave a list that fits at the caret', () => {
+      expect(positionList(184).left).toBe(CARET_LEFT);
+    });
+  });
 });

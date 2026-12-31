@@ -309,7 +309,6 @@ describe('Service Logic Integration', () => {
               entityId,
               localOps: localOpsForEntity,
               remoteOps: [remoteOp],
-              suggestedResolution: 'manual',
             });
           }
         }

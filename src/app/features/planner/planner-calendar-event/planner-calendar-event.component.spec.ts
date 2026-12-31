@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { PlannerCalendarEventComponent } from './planner-calendar-event.component';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
@@ -35,12 +35,9 @@ describe('PlannerCalendarEventComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [
-        PlannerCalendarEventComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [PlannerCalendarEventComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         // Stubbed so the pipe chain resolves to a deterministic clock string.
         { provide: DateService, useValue: { isToday: () => true } },
         {

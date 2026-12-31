@@ -14,7 +14,7 @@ import { ClipboardImageService } from '../../core/clipboard-image/clipboard-imag
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { of, Subject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { Log } from '../../core/log';
 import { Location } from '@angular/common';
@@ -61,13 +61,9 @@ describe('InlineMarkdownComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        InlineMarkdownComponent,
-        MarkdownModule.forRoot(),
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [InlineMarkdownComponent, MarkdownModule.forRoot(), NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: ClipboardImageService, useValue: mockClipboardImageService },

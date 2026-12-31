@@ -193,4 +193,89 @@ test.describe('@supersync Provider Switch WebDAV to SuperSync', () => {
       if (clientB) await closeClient(clientB);
     }
   });
+
+  /**
+   * The account already has data, so the device must choose. Its synced tasks went
+   * to WebDAV, not to this account: the question names all of them, not only the
+   * pending provider change, and recommends nothing (#12900).
+   */
+  test('Switching from WebDAV to a SuperSync account with data names the tasks at stake', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }, testInfo) => {
+    test.setTimeout(180000);
+
+    const webdavAvailable = await isWebDavServerUp();
+    if (!webdavAvailable && process.env.E2E_REQUIRE_WEBDAV === 'true') {
+      throw new Error('WebDAV is required for provider-switch coverage.');
+    }
+    testInfo.skip(!webdavAvailable, 'WebDAV server not running on localhost:2345');
+
+    const appUrl = baseURL || 'http://localhost:4242';
+    let clientA: SimulatedE2EClient | null = null;
+    let contextB: Awaited<ReturnType<typeof browser.newContext>> | null = null;
+
+    try {
+      const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
+
+      // ============ A sets up the account ============
+      clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
+      await clientA.sync.setupSuperSync(syncConfig);
+      const taskA = `Account-${testRunId}`;
+      await clientA.workView.addTask(taskA);
+      await clientA.sync.syncAndWait();
+
+      // ============ B syncs four tasks with WebDAV ============
+      const syncFolderName = generateSyncFolderName(`e2e-join-supersync-${testRunId}`);
+      const webdavRequestContext = await browser.newContext();
+      try {
+        await createSyncFolder(webdavRequestContext.request, syncFolderName);
+      } finally {
+        await webdavRequestContext.close();
+      }
+      const { context, page: pageB } = await setupSyncClient(browser, appUrl);
+      contextB = context;
+      const syncPageB = new SyncPage(pageB);
+      const workViewPageB = new WorkViewPage(pageB);
+      await workViewPageB.waitForTaskList();
+      await syncPageB.setupWebdavSync({
+        ...WEBDAV_CONFIG_TEMPLATE,
+        syncFolderPath: `/${syncFolderName}`,
+      });
+      for (let i = 1; i <= 4; i++) {
+        await workViewPageB.addTask(`Device-${i}-${testRunId}`);
+      }
+      await waitForStatePersistence(pageB);
+      await syncPageB.triggerSync();
+      await waitForSyncComplete(pageB, syncPageB);
+
+      // ============ B switches to the account ============
+      const superSyncPageB = new SuperSyncPage(pageB);
+      await superSyncPageB.setupSuperSync({ ...syncConfig, waitForInitialSync: false });
+
+      const dialog = superSyncPageB.syncImportConflictDialog;
+      await expect(dialog).toBeVisible({ timeout: 30000 });
+      await expect(dialog.locator('.e2e-first-sync-count')).toHaveText(
+        'Tasks on this device: 4',
+      );
+      const useAccount = superSyncPageB.firstSyncUseAccountRadio.locator('input');
+      await expect(useAccount).not.toBeChecked();
+      await expect(superSyncPageB.firstSyncSubmitBtn).toBeDisabled();
+
+      await useAccount.check();
+      await expect(dialog.locator('.e2e-first-sync-warning')).toContainText(
+        'removes all tasks on this device (4)',
+      );
+      await expect(superSyncPageB.firstSyncSubmitBtn).toHaveText(/Remove 4 tasks/);
+
+      await superSyncPageB.chooseSyncImportUseRemote();
+      await superSyncPageB.syncAndWait();
+      await waitForTask(pageB, taskA);
+      await expect(pageB.locator('task')).toHaveCount(1);
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (contextB) await closeContextsSafely(contextB);
+    }
+  });
 });

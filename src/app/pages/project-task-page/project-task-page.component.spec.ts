@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { T } from '../../t.const';
 import { BehaviorSubject, of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, ParamMap } from '@angular/router';
 import { ProjectTaskPageComponent } from './project-task-page.component';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { ProjectService } from '../../features/project/project.service';
@@ -41,15 +42,18 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
   let backlog$: BehaviorSubject<TaskWithSubTasks[]>;
   let done$: BehaviorSubject<TaskWithSubTasks[]>;
   let undone$: BehaviorSubject<TaskWithSubTasks[]>;
+  let queryParamMap$: BehaviorSubject<ParamMap>;
 
   beforeEach(() => {
     team$ = new BehaviorSubject<PlainspaceTeamOverview | null>(null);
     backlog$ = new BehaviorSubject<TaskWithSubTasks[]>([]);
     done$ = new BehaviorSubject<TaskWithSubTasks[]>([]);
     undone$ = new BehaviorSubject<TaskWithSubTasks[]>([]);
+    queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParamMap$ } },
         {
           provide: WorkContextService,
           useValue: {
@@ -86,6 +90,19 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
     expect(component.onlyMine()).toBeTrue();
     team$.next({ providerId: 'provider-2', status: 'ready', tasks: [] });
     expect(component.onlyMine()).toBeFalse();
+  });
+
+  it('shows Everyone again for a new jump to a task, which Only mine may hide', () => {
+    team$.next({ providerId: 'provider-1', status: 'ready', tasks: [] });
+    component.onlyMine.set(true);
+    queryParamMap$.next(convertToParamMap({ focusItem: 'task-1' }));
+    expect(component.onlyMine()).toBeFalse();
+
+    component.onlyMine.set(true);
+    // Dropping the param, or a refresh with the same one, keeps the choice.
+    queryParamMap$.next(convertToParamMap({}));
+    team$.next({ providerId: 'provider-1', status: 'ready', tasks: [] });
+    expect(component.onlyMine()).toBeTrue();
   });
 
   it('projects known foreign tasks from their exact provider and keeps their local children reachable', () => {

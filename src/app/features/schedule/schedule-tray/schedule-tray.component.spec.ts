@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ScheduleTrayComponent } from './schedule-tray.component';
 import { ScheduleWeekDragService } from '../schedule-week/schedule-week-drag.service';
 import { ScheduleDayTray } from '../schedule.model';
@@ -10,6 +10,7 @@ import { TaskService } from '../../tasks/task.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DialogScheduleTaskComponent } from '../../planner/dialog-schedule-task/dialog-schedule-task.component';
+import { T } from '../../../t.const';
 
 const H = 60 * 60 * 1000;
 const MON = '2026-01-05';
@@ -58,8 +59,9 @@ describe('ScheduleTrayComponent', () => {
     matDialog = jasmine.createSpyObj('MatDialog', ['open']);
     isXs = signal(false);
     TestBed.configureTestingModule({
-      imports: [ScheduleTrayComponent, TranslateModule.forRoot()],
+      imports: [ScheduleTrayComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: ScheduleWeekDragService,
           useValue: {
@@ -186,7 +188,7 @@ describe('ScheduleTrayComponent', () => {
     expect(el().querySelector('.summary')).toBeNull();
   });
 
-  it("shows count and free time in a phone's scrolling week and opens the day on click", () => {
+  it("shows free time in a phone's scrolling week and opens the day on click", () => {
     isXs.set(true);
     const opened: string[] = [];
     fixture.componentInstance.openDay.subscribe((day) => opened.push(day));
@@ -194,10 +196,17 @@ describe('ScheduleTrayComponent', () => {
 
     expect(el().querySelectorAll('.chip').length).toBe(0);
     const summary = el().querySelector<HTMLButtonElement>('.summary');
-    expect((summary?.textContent || '').trim().startsWith('2')).toBe(true);
+    expect((summary?.textContent || '').trim()).toBe(T.F.SCHEDULE.TRAY_FREE);
 
     summary?.click();
 
     expect(opened).toEqual([TUE]);
+  });
+
+  it("falls back to the count in a phone's scrolling week when there is no capacity", () => {
+    isXs.set(true);
+    render({ [TUE]: fakeTray(['A', 'B']) }, true);
+
+    expect((el().querySelector('.summary')?.textContent || '').trim()).toBe('2');
   });
 });

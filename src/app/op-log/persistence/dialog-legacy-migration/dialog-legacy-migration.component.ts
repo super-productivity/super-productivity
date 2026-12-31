@@ -6,7 +6,7 @@ import {
   MatDialogActions,
 } from '@angular/material/dialog';
 import { MatButton } from '@angular/material/button';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { T } from '../../../t.const';
@@ -26,7 +26,7 @@ export const START_FRESH_RESULT = 'START_FRESH';
     MatDialogContent,
     MatDialogActions,
     MatButton,
-    TranslateModule,
+    TranslatePipe,
     MatIcon,
     MatProgressSpinner,
   ],

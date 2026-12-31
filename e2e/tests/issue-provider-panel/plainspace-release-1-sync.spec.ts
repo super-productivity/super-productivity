@@ -1,6 +1,7 @@
 import { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { ProjectPage } from '../../pages/project.page';
+import { TaskPage } from '../../pages/task.page';
 import {
   addPlainspaceProvider,
   FakePlainspace,
@@ -49,13 +50,7 @@ const renameTask = async (
   newTitle: string,
   shownTitle = newTitle,
 ): Promise<void> => {
-  const row = taskRow(page, title);
-  const taskId = await row.getAttribute('data-task-id');
-  await row.locator('task-title').click();
-  const textarea = page.locator(`task[data-task-id="${taskId}"] textarea`).first();
-  await expect(textarea).toBeVisible();
-  await textarea.fill(newTitle);
-  await page.keyboard.press('Tab');
+  await new TaskPage(page).editTaskTitle(taskRow(page, title), newTitle);
   await expect(taskRow(page, shownTitle)).toBeVisible();
 };
 

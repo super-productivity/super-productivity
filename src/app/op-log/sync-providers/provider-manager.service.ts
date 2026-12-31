@@ -135,6 +135,14 @@ export class SyncProviderManager {
   private _hasShownLocalFileReselectSnack = false;
 
   /**
+   * Set by SyncWrapperService when a sync stopped because the remote is
+   * unencrypted while this device expects encryption. FileBasedEncryptionService
+   * clears it before its own sync, so Disable Encryption can tell that stop apart.
+   * A completed sync does not reset it: read it only right after clearing it.
+   */
+  isRemoteRejectedAsUnencrypted = false;
+
+  /**
    * Observable for whether the sync provider is enabled and ready
    */
   public readonly isProviderReady$: Observable<boolean> = this._isProviderReady$.pipe(
@@ -204,7 +212,7 @@ export class SyncProviderManager {
    *
    * `isTargetChanged` is scoped to ONE provider's config and says nothing about
    * which provider is ACTIVE — the two axes have separate detectors. A provider
-   * SWITCH is handled by `SyncWrapperService`'s `getLastSyncedProviderId()` check
+   * SWITCH is handled by `SyncWrapperService`'s `isSyncTargetSwitch()` check
    * → `forceFromSeq0`, so switching to an already-configured provider correctly
    * emits `isTargetChanged: false`: its provider-id-keyed state still describes
    * its own unchanged remote.
@@ -271,14 +279,6 @@ export class SyncProviderManager {
   ): Promise<SyncProviderBase<SyncProviderId> | undefined> {
     const providers = await this._ensureProviders();
     return providers.find((p) => p.id === providerId);
-  }
-
-  /**
-   * Gets all available sync providers
-   */
-  async getAllProviders(): Promise<SyncProviderBase<SyncProviderId>[]> {
-    const providers = await this._ensureProviders();
-    return [...providers];
   }
 
   /**
@@ -452,6 +452,41 @@ export class SyncProviderManager {
 
   setLastSyncedProviderId(id: SyncProviderId): void {
     localStorage.setItem(this._LAST_SYNCED_PROVIDER_KEY, id);
+  }
+
+  /**
+   * Whether the device synced elsewhere since it last synced with this target:
+   * with another provider (#12690) or another account of this one (#12709).
+   * Makes the full sync download the whole history, which a first visit to an
+   * account does not need: it has no cursor, so it starts at the beginning anyway.
+   */
+  async isSyncTargetSwitch(provider: SyncProviderBase<SyncProviderId>): Promise<boolean> {
+    return (
+      this._isOtherProviderThanLastSynced(provider) ||
+      ((await provider.isReturnToEarlierAccount?.()) ?? false)
+    );
+  }
+
+  /**
+   * Whether the device's data comes from another provider or account than this
+   * one. Until the full sync has settled which side to keep, nothing may sync in
+   * the background. Wider than `isSyncTargetSwitch`: a backup import clears the
+   * cursors that one relies on.
+   */
+  async isLocalDataFromOtherTarget(
+    provider: SyncProviderBase<SyncProviderId>,
+  ): Promise<boolean> {
+    return (
+      this._isOtherProviderThanLastSynced(provider) ||
+      ((await provider.isOtherAccountThanLastSynced?.()) ?? false)
+    );
+  }
+
+  private _isOtherProviderThanLastSynced(
+    provider: SyncProviderBase<SyncProviderId>,
+  ): boolean {
+    const lastSyncedProviderId = this.getLastSyncedProviderId();
+    return lastSyncedProviderId !== null && lastSyncedProviderId !== provider.id;
   }
 
   /**

@@ -15,13 +15,20 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
   selector: 'planner-repeat-projection',
   templateUrl: './planner-repeat-projection.component.html',
   styleUrl: './planner-repeat-projection.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MsToStringPipe, TranslatePipe, TagListComponent],
+  imports: [
+    MatIcon,
+    MsToStringPipe,
+    TranslatePipe,
+    TagListComponent,
+    RepeatCfgContextMenuComponent,
+  ],
 })
 export class PlannerRepeatProjectionComponent {
   private _matDialog = inject(MatDialog);

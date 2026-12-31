@@ -5,7 +5,9 @@ import { PluginMenuEntryCfg } from '../../plugins/plugin-api.model';
 import {
   BOTTOM_NAV_SLOT_OPTIONS,
   BottomNavSlotOption,
+  findBottomNavSlot,
   getAvailableBottomNavSlotOptions,
+  getBottomNavSlotPickerOptions,
   isBottomNavSlotActive,
   readStoredBottomNavSlot,
   resolveBottomNavSlot,
@@ -208,21 +210,111 @@ describe('mobile bottom nav slot', () => {
     });
   });
 
+  // The panels button has no destination by default: `null` means it shows
+  // the panels, so a stale choice must give `null`, never Planner.
+  describe('findBottomNavSlot', () => {
+    const views = [{ id: 'v1', title: 'Week focus', cols: 1 }];
+    const pluginEntries: PluginMenuEntryCfg[] = [
+      { pluginId: 'p1', label: 'Doc Mode', onClick: () => undefined },
+    ];
+
+    it('is null when nothing is stored', () => {
+      expect(findBottomNavSlot(null, features())).toBeNull();
+    });
+
+    it('resolves a stored destination', () => {
+      expect(findBottomNavSlot('search', features())?.id).toBe('search');
+      expect(findBottomNavSlot('view:v1', features(), { views })?.id).toBe('view:v1');
+      expect(
+        findBottomNavSlot('plugin:p1:Doc Mode', features(), { pluginEntries })?.id,
+      ).toBe('plugin:p1:Doc Mode');
+    });
+
+    it('is null for a destination that is gone or disabled', () => {
+      expect(findBottomNavSlot('nonsense', features())).toBeNull();
+      expect(
+        findBottomNavSlot('plugin:p2:Gone', features(), { pluginEntries }),
+      ).toBeNull();
+      expect(
+        findBottomNavSlot('search', features({ isSearchEnabled: false })),
+      ).toBeNull();
+      expect(
+        findBottomNavSlot('view:v1', features({ isBoardsEnabled: false }), { views }),
+      ).toBeNull();
+    });
+
+    it('opens the last view for a deleted view', () => {
+      expect(findBottomNavSlot('view:gone', features(), { views })?.id).toBe('boards');
+    });
+  });
+
+  describe('getBottomNavSlotPickerOptions', () => {
+    const route = (id: string): BottomNavSlotOption =>
+      BOTTOM_NAV_SLOT_OPTIONS.find((o) => o.id === id)!;
+
+    it("leaves out the other slot's destination", () => {
+      expect(
+        getBottomNavSlotPickerOptions(
+          BOTTOM_NAV_SLOT_OPTIONS,
+          null,
+          route('planner'),
+        ).map((o) => o.id),
+      ).toEqual(['inbox', 'boards', 'schedule', 'search']);
+    });
+
+    it('offers everything when the other slot has no destination', () => {
+      expect(
+        getBottomNavSlotPickerOptions(BOTTOM_NAV_SLOT_OPTIONS, route('planner'), null)
+          .length,
+      ).toBe(5);
+    });
+
+    it('keeps its own choice when both slots show the same one', () => {
+      const planner = route('planner');
+      expect(
+        getBottomNavSlotPickerOptions(BOTTOM_NAV_SLOT_OPTIONS, planner, planner).map(
+          (o) => o.id,
+        ),
+      ).toEqual(['planner', 'inbox', 'boards', 'schedule', 'search']);
+    });
+  });
+
   describe('persistence', () => {
-    afterEach(() => localStorage.removeItem(LS.BOTTOM_NAV_SLOT));
+    afterEach(() => {
+      localStorage.removeItem(LS.BOTTOM_NAV_SLOT);
+      localStorage.removeItem(LS.BOTTOM_NAV_PANELS_SLOT);
+    });
 
     it('round-trips the choice through localStorage', () => {
-      expect(readStoredBottomNavSlot()).toBeNull();
-      writeStoredBottomNavSlot('inbox');
+      expect(readStoredBottomNavSlot('primary')).toBeNull();
+      writeStoredBottomNavSlot('primary', 'inbox');
       expect(localStorage.getItem(LS.BOTTOM_NAV_SLOT)).toBe('inbox');
-      expect(readStoredBottomNavSlot()).toBe('inbox');
+      expect(readStoredBottomNavSlot('primary')).toBe('inbox');
+    });
+
+    it('stores the panels button under its own key', () => {
+      writeStoredBottomNavSlot('panels', 'search');
+      expect(localStorage.getItem(LS.BOTTOM_NAV_PANELS_SLOT)).toBe('search');
+      expect(readStoredBottomNavSlot('panels')).toBe('search');
+      expect(readStoredBottomNavSlot('primary')).toBeNull();
+    });
+
+    it('clears the choice to restore the default', () => {
+      writeStoredBottomNavSlot('panels', 'search');
+      writeStoredBottomNavSlot('panels', null);
+      expect(localStorage.getItem(LS.BOTTOM_NAV_PANELS_SLOT)).toBeNull();
+      expect(readStoredBottomNavSlot('panels')).toBeNull();
     });
 
     it('survives storage that throws', () => {
       spyOn(Storage.prototype, 'getItem').and.throwError('denied');
       spyOn(Storage.prototype, 'setItem').and.throwError('denied');
-      expect(readStoredBottomNavSlot()).toBeNull();
-      expect(() => writeStoredBottomNavSlot('inbox')).not.toThrow();
+      const removeItem = spyOn(Storage.prototype, 'removeItem').and.throwError('denied');
+      expect(readStoredBottomNavSlot('panels')).toBeNull();
+      expect(() => writeStoredBottomNavSlot('panels', 'inbox')).not.toThrow();
+      expect(() => writeStoredBottomNavSlot('panels', null)).not.toThrow();
+      // afterEach clears storage before Jasmine removes the spy.
+      removeItem.and.callThrough();
     });
   });
 });

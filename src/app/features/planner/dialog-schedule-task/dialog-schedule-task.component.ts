@@ -38,6 +38,7 @@ import { millisecondsDiffToRemindOption } from '../../tasks/util/remind-option-t
 import { DateService } from '../../../core/date/date.service';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { ReminderService } from '../../reminder/reminder.service';
 import {
   getLogicalDayOfTimestamp,
@@ -55,7 +56,10 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Log } from '../../../core/log';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { selectAllTasksWithDueTimeSorted } from '../../tasks/store/task.selectors';
+import {
+  selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
+} from '../../tasks/store/task.selectors';
 import { selectTimelineConfig } from '../../config/store/global-config.reducer';
 import { getTimeConflictTaskIds } from '../../tasks/util/get-time-conflict-task-ids';
 import { isTaskOutsideWorkHours } from '../../tasks/util/is-task-outside-work-hours';
@@ -95,6 +99,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
     targetTime?: string;
     isSelectDueOnly?: boolean;
     showQuickAccess?: boolean;
+    /** Past days are selectable unless the caller sets a first day. */
     minDate?: Date | null;
     isSubmitOnQuickAccess?: boolean;
     /** Defaults to every task option; repeat configs pass a narrower list. */
@@ -109,6 +114,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
   private _datePipe = inject(LocaleDatePipe);
   private _taskService = inject(TaskService);
   private _taskSchedulingService = inject(TaskSchedulingService);
+  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private _reminderService = inject(ReminderService);
   private _translateService = inject(TranslateService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -118,6 +124,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
     selectAllTasksWithDueTimeSorted,
   );
   private readonly _timelineConfig = this._store.selectSignal(selectTimelineConfig);
+  private readonly _currentTaskId = this._store.selectSignal(selectCurrentTaskId);
 
   // Wait for localization config to be loaded before rendering calendar
   // This ensures DateAdapter.getFirstDayOfWeek() returns the correct value
@@ -127,11 +134,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
 
   T: typeof T = T;
   readonly DO_NOT_REMIND = TaskReminderOptionId.DoNotRemind;
-  // Logical today, so the day that is still running after midnight stays pickable
-  minDate =
-    this.data.minDate === undefined
-      ? this._dateService.getLogicalTodayDate()
-      : this.data.minDate;
+  minDate = this.data.minDate ?? null;
 
   // A repeating task takes its reminder from the repeat config, which holds at
   // most a 1h lead; offering longer leads would silently drop back (#11816).
@@ -251,28 +254,44 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       };
     }
 
+    const task = this._liveTask() ?? this.task;
     const candidateTask = {
       id: this._previewTaskId,
       dueWithTime: plannedTimestamp,
-      timeEstimate: this.task?.timeEstimate || 0,
-      timeSpent: this.task?.timeSpent || 0,
-      subTaskIds: this.task?.subTaskIds || [],
+      timeEstimate: task?.timeEstimate || 0,
+      timeSpent: task?.timeSpent || 0,
+      subTaskIds: task?.subTaskIds || [],
       isDone: false,
-      projectId: this.task?.projectId || '',
-      timeSpentOnDay: this.task?.timeSpentOnDay || {},
-      attachments: this.task?.attachments || [],
-      title: this.task?.title || '',
-      tagIds: this.task?.tagIds || [],
-      created: this.task?.created || 0,
+      projectId: task?.projectId || '',
+      timeSpentOnDay: task?.timeSpentOnDay || {},
+      attachments: task?.attachments || [],
+      title: task?.title || '',
+      tagIds: task?.tagIds || [],
+      created: task?.created || 0,
     };
-    const conflictIds = getTimeConflictTaskIds([
-      ...this._tasksWithDueTimeSorted().filter((task) => task.id !== this.task?.id),
-      candidateTask,
-    ]);
+    const trackingTaskId = this._currentTaskId();
+    const currentTaskId =
+      task?.id === trackingTaskId ? this._previewTaskId : trackingTaskId;
+    const now = Date.now();
+    const conflictIds = getTimeConflictTaskIds(
+      [
+        ...this._tasksWithDueTimeSorted().filter(
+          (scheduled) => scheduled.id !== task?.id,
+        ),
+        candidateTask,
+      ],
+      currentTaskId,
+      now,
+    );
 
     return {
       hasOverlap: conflictIds.has(this._previewTaskId),
-      isOutsideWorkHours: isTaskOutsideWorkHours(candidateTask, this._timelineConfig()),
+      isOutsideWorkHours: isTaskOutsideWorkHours(
+        candidateTask,
+        this._timelineConfig(),
+        currentTaskId,
+        now,
+      ),
     };
   });
 
@@ -556,6 +575,12 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       newDate.getTime(),
       this.selectedReminderCfgId,
       false,
+    );
+    // after scheduling, so this offer replaces the "scheduled" snack
+    this._repeatSeriesOffer.offerTimeChange(
+      this._liveTask() ?? task,
+      plannedTimestamp,
+      this.selectedReminderCfgId,
     );
     // TODO if we want this, we should add it as an effect
     // const isTodayI = isToday(newDate);

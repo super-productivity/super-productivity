@@ -36,6 +36,7 @@ export enum GROUP_OPTION_TYPE {
   project = 'project',
   scheduledDate = 'scheduledDate',
   deadline = 'deadline',
+  priority = 'priority',
 }
 
 // === FILTER ===
@@ -47,6 +48,7 @@ export interface FilterOption extends BaseOption<FILTER_OPTION_TYPE> {
 }
 
 export enum FILTER_OPTION_TYPE {
+  folder = 'folder',
   tag = 'tag',
   project = 'project',
   scheduledDate = 'scheduledDate',
@@ -172,6 +174,10 @@ const groupOptions: GroupOption[] = [
     type: GROUP_OPTION_TYPE.deadline,
     label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_DEADLINE,
   },
+  {
+    type: GROUP_OPTION_TYPE.priority,
+    label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY,
+  },
 ];
 
 const filterOptions: FilterOption[] = [
@@ -185,6 +191,11 @@ const filterOptions: FilterOption[] = [
     type: FILTER_OPTION_TYPE.project,
     preset: null,
     label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_PROJECT,
+  },
+  {
+    type: FILTER_OPTION_TYPE.folder,
+    preset: null,
+    label: T.F.PROJECT_FOLDER.SELECT.LABEL,
   },
   {
     type: FILTER_OPTION_TYPE.scheduledDate,

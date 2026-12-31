@@ -5,6 +5,7 @@ import { DbKey } from './op-log-db-adapter';
 import { OP_LOG_DB_SCHEMA } from './op-log-db-schema';
 import { STORE_NAMES, OPS_INDEXES, SINGLETON_KEY } from './db-keys.const';
 import { runDbUpgrade } from './db-upgrade';
+import { ArchiveStoreName } from './archive-write-notifier.service';
 
 /**
  * Verifies IndexedDbOpLogAdapter against a real (faked) IndexedDB: CRUD,
@@ -14,6 +15,7 @@ import { runDbUpgrade } from './db-upgrade';
  */
 describe('IndexedDbOpLogAdapter', () => {
   let adapter: IndexedDbOpLogAdapter;
+  let archiveWrites: ArchiveStoreName[];
 
   const makeOpEntry = (
     id: string,
@@ -33,7 +35,8 @@ describe('IndexedDbOpLogAdapter', () => {
     const owner = await openDB(OP_LOG_DB_SCHEMA.name, OP_LOG_DB_SCHEMA.version, {
       upgrade: (d, oldVersion, _newVersion, tx) => runDbUpgrade(d, oldVersion, tx),
     });
-    adapter = new IndexedDbOpLogAdapter();
+    archiveWrites = [];
+    adapter = new IndexedDbOpLogAdapter((store) => archiveWrites.push(store));
     adapter.adoptConnection(owner as unknown as IDBPDatabase);
   });
 
@@ -466,6 +469,55 @@ describe('IndexedDbOpLogAdapter', () => {
     await expectAsync(adapter.get(STORE_NAMES.OPS, 1)).toBeRejectedWithError(
       /not initialized/i,
     );
+  });
+
+  describe('archive write announcements', () => {
+    const { ARCHIVE_YOUNG, ARCHIVE_OLD, OPS } = STORE_NAMES;
+    const entry = { id: SINGLETON_KEY, data: {}, lastModified: 1 };
+
+    it('announces every kind of single-store write', async () => {
+      await adapter.put(ARCHIVE_YOUNG, entry);
+      await adapter.delete(ARCHIVE_YOUNG, SINGLETON_KEY);
+      await adapter.add(ARCHIVE_OLD, entry);
+      await adapter.iterate(ARCHIVE_OLD, {}, () => 'delete');
+      await adapter.clear(ARCHIVE_OLD);
+      expect(archiveWrites).toEqual([
+        ARCHIVE_YOUNG,
+        ARCHIVE_YOUNG,
+        ARCHIVE_OLD,
+        ARCHIVE_OLD,
+        ARCHIVE_OLD,
+      ]);
+    });
+
+    it('announces a transaction once per archive store, after its commit', async () => {
+      await adapter.transaction(
+        [OPS, ARCHIVE_YOUNG, ARCHIVE_OLD],
+        'readwrite',
+        async (tx) => {
+          await tx.put(ARCHIVE_YOUNG, entry);
+          await tx.put(ARCHIVE_OLD, entry);
+          expect(archiveWrites).toEqual([]);
+        },
+      );
+      expect(archiveWrites).toEqual([ARCHIVE_YOUNG, ARCHIVE_OLD]);
+    });
+
+    it('stays silent on reads, other stores and a rolled-back transaction', async () => {
+      await adapter.get(ARCHIVE_YOUNG, SINGLETON_KEY);
+      await adapter.iterate(ARCHIVE_YOUNG, { mode: 'readonly' }, () => 'continue');
+      await adapter.transaction([ARCHIVE_YOUNG], 'readonly', (tx) =>
+        tx.get(ARCHIVE_YOUNG, SINGLETON_KEY),
+      );
+      await adapter.add(OPS, makeOpEntry('a', 'local'));
+      await expectAsync(
+        adapter.transaction([ARCHIVE_YOUNG], 'readwrite', async (tx) => {
+          await tx.put(ARCHIVE_YOUNG, entry);
+          throw new Error('rollback');
+        }),
+      ).toBeRejected();
+      expect(archiveWrites).toEqual([]);
+    });
   });
 
   describe('adoptConnection (shared-connection seam)', () => {

@@ -1,10 +1,13 @@
 # Survey 2026: bringing Planner and Schedule closer
 
-> **Status: Option A implemented** (Planner cards onto the day panel in v20.0.0, overdue tasks in the panel in #11703). The rest of the direction decided 2026-10-28 (§ 11) is not scheduled; the survey is still open
+> **Status: Options A and B implemented** (verified 2026-12-15 against
+> `63f778da81`): Planner cards onto the day panel in v20.0.0, overdue tasks in
+> the day panel in #11703, and Schedule tray mode for untimed tasks in #11712
+> (follow-ups #11717, #12065).
 >
 > **Owner / tracking:** Unassigned; related open issues #10853, #5614, #8132.
 >
-> **Last verified against the code:** 2026-10-28 (`79c678aab9`)
+> **Last verified against the code:** 2026-12-15 (`63f778da81`)
 >
 > **Removal condition:** delete once a decision is recorded in an issue.
 

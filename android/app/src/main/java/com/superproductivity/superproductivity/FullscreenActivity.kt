@@ -177,11 +177,6 @@ class FullscreenActivity : AppCompatActivity() {
             IntentFilter(NotificationActionReceiver.ACTION_DRAIN)
         )
         isNotificationActionDrainReceiverRegistered = true
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState)
-        } else {
-            webView.loadUrl(appUrl)
-        }
 
 
         val rootView = findViewById<View>(android.R.id.content)
@@ -208,18 +203,15 @@ class FullscreenActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         // Save scoped storage permission on Android 10+
         storageHelper.onSaveInstanceState(outState)
-        if (::webView.isInitialized) {
-            webView.saveState(outState)
-        }
+        // No webView.saveState: its back/forward history can exceed the ~500 KB
+        // Binder limit and crash with TransactionTooLargeException on stop. Data lives in
+        // IndexedDB; after process death only the open page and back history reset.
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         // Restore scoped storage permission on Android 10+
         super.onRestoreInstanceState(savedInstanceState)
         storageHelper.onRestoreInstanceState(savedInstanceState)
-        if (::webView.isInitialized) {
-            webView.restoreState(savedInstanceState)
-        }
     }
 
     override fun onPause() {

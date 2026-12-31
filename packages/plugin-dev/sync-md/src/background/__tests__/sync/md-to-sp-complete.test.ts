@@ -1,4 +1,4 @@
-import { mdToSp } from '../../sync/md-to-sp';
+import { importContent } from '../import-content';
 import { parseMarkdownWithHeader } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 import { Task } from '@super-productivity/plugin-api';
@@ -90,13 +90,14 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: mockParsedTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockReturnValue(mockOperations);
 
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      await importContent(mockMarkdownContent, mockProjectId);
 
-      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(mockMarkdownContent);
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(mockMarkdownContent, []);
       expect(mockPluginAPI.getTasks).toHaveBeenCalledWith();
       expect(generateTaskOperations).toHaveBeenCalledWith(
         mockParsedTasks,
@@ -110,12 +111,16 @@ describe('MD to SP Sync - Complete Tests', () => {
     });
 
     it('should handle empty markdown content', async () => {
-      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({ tasks: [], errors: [] });
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows: [],
+        errors: [],
+      });
       (generateTaskOperations as jest.Mock).mockReturnValue([]);
 
-      await mdToSp('', mockProjectId);
+      await importContent('', mockProjectId);
 
-      expect(parseMarkdownWithHeader).toHaveBeenCalledWith('');
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith('', []);
       // batchUpdateForProject won't be called with empty operations
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
@@ -123,12 +128,16 @@ describe('MD to SP Sync - Complete Tests', () => {
     it('should handle markdown with only whitespace', async () => {
       const whitespaceContent = '   \n\n   \t   ';
 
-      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({ tasks: [], errors: [] });
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows: [],
+        errors: [],
+      });
       (generateTaskOperations as jest.Mock).mockReturnValue([]);
 
-      await mdToSp(whitespaceContent, mockProjectId);
+      await importContent(whitespaceContent, mockProjectId);
 
-      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(whitespaceContent);
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(whitespaceContent, []);
       // batchUpdateForProject won't be called with empty operations
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
@@ -172,11 +181,12 @@ describe('MD to SP Sync - Complete Tests', () => {
       mockPluginAPI.getTasks.mockResolvedValue(existingTasks);
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: mockParsedTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockReturnValue(mockOperations);
 
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      await importContent(mockMarkdownContent, mockProjectId);
 
       expect(generateTaskOperations).toHaveBeenCalledWith(
         mockParsedTasks,
@@ -188,7 +198,7 @@ describe('MD to SP Sync - Complete Tests', () => {
     it('should handle project not found', async () => {
       mockPluginAPI.getAllProjects.mockResolvedValue([]);
 
-      await expect(mdToSp(mockMarkdownContent, mockProjectId)).rejects.toThrow(
+      await expect(importContent(mockMarkdownContent, mockProjectId)).rejects.toThrow(
         'Project test-project not found',
       );
 
@@ -206,7 +216,9 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       mockPluginAPI.getTasks.mockRejectedValue(error);
 
-      await expect(mdToSp(mockMarkdownContent, mockProjectId)).rejects.toThrow(error);
+      await expect(importContent(mockMarkdownContent, mockProjectId)).rejects.toThrow(
+        error,
+      );
 
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
@@ -218,7 +230,9 @@ describe('MD to SP Sync - Complete Tests', () => {
         throw error;
       });
 
-      await expect(mdToSp(mockMarkdownContent, mockProjectId)).rejects.toThrow(error);
+      await expect(importContent(mockMarkdownContent, mockProjectId)).rejects.toThrow(
+        error,
+      );
 
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
@@ -237,6 +251,7 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: parsedTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockReturnValue([
@@ -244,7 +259,9 @@ describe('MD to SP Sync - Complete Tests', () => {
       ]);
       mockPluginAPI.batchUpdateForProject.mockRejectedValue(error);
 
-      await expect(mdToSp(mockMarkdownContent, mockProjectId)).rejects.toThrow(error);
+      await expect(importContent(mockMarkdownContent, mockProjectId)).rejects.toThrow(
+        error,
+      );
     });
 
     it('should handle very large markdown content', async () => {
@@ -267,11 +284,12 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: largeTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockReturnValue(largeOperations);
 
-      await mdToSp('large content', mockProjectId);
+      await importContent('large content', mockProjectId);
 
       expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalledWith({
         projectId: mockProjectId,
@@ -309,6 +327,7 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: orderedTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockImplementation((tasks) => {
@@ -317,7 +336,7 @@ describe('MD to SP Sync - Complete Tests', () => {
         return [];
       });
 
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      await importContent(mockMarkdownContent, mockProjectId);
 
       expect(generateTaskOperations).toHaveBeenCalled();
     });
@@ -349,11 +368,12 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: specialTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockReturnValue([]);
 
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      await importContent(mockMarkdownContent, mockProjectId);
 
       expect(generateTaskOperations).toHaveBeenCalledWith(
         specialTasks,
@@ -362,7 +382,8 @@ describe('MD to SP Sync - Complete Tests', () => {
       );
     });
 
-    it('should handle deeply nested tasks', async () => {
+    // The app knows two levels, so a third one must not get a subtask as its parent
+    it('should make a task below a subtask a top-level task', async () => {
       const nestedTasks = [
         { id: 'root', title: 'Root', completed: false, isSubtask: false, parentId: null },
         {
@@ -390,27 +411,63 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
         tasks: nestedTasks,
+        unparsedRows: [],
         errors: [],
       });
       (generateTaskOperations as jest.Mock).mockReturnValue([]);
 
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      await importContent(mockMarkdownContent, mockProjectId);
 
-      expect(generateTaskOperations).toHaveBeenCalledWith(nestedTasks, [], mockProjectId);
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        [
+          ...nestedTasks.slice(0, 3),
+          expect.objectContaining({
+            id: 'grandchild',
+            isSubtask: false,
+            parentId: null,
+          }),
+        ],
+        [],
+        mockProjectId,
+      );
+    });
+
+    it('should keep the task of an unparsed row', async () => {
+      const unparsedRows = [{ id: 'task1', title: '', line: 0 }];
+      const task = { id: 'task1', title: 'Kept', isDone: true, projectId: mockProjectId };
+      mockPluginAPI.getTasks.mockResolvedValue([task]);
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await importContent(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: 'task1', title: 'Kept', completed: true })],
+        [task],
+        mockProjectId,
+      );
     });
 
     it('should skip sync when no operations are needed', async () => {
-      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({ tasks: [], errors: [] });
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows: [],
+        errors: [],
+      });
       (generateTaskOperations as jest.Mock).mockReturnValue([]);
 
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      await importContent(mockMarkdownContent, mockProjectId);
 
       // batchUpdateForProject should not be called with empty operations
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
 
     it('should handle null projectId gracefully', async () => {
-      await expect(mdToSp(mockMarkdownContent, null as any)).rejects.toThrow(
+      await expect(importContent(mockMarkdownContent, null as any)).rejects.toThrow(
         'Project null not found',
       );
 
@@ -424,7 +481,7 @@ describe('MD to SP Sync - Complete Tests', () => {
     });
 
     it('should handle undefined projectId gracefully', async () => {
-      await expect(mdToSp(mockMarkdownContent, undefined as any)).rejects.toThrow(
+      await expect(importContent(mockMarkdownContent, undefined as any)).rejects.toThrow(
         'Project undefined not found',
       );
 

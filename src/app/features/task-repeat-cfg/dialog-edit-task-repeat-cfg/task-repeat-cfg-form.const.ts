@@ -276,6 +276,22 @@ export const TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG: FormlyFieldConfig[] = [
       description: T.F.TASK_REPEAT.F.IS_PAUSED_DESCRIPTION,
     },
   },
+  // Optional first day the series adds copies again (#4865). Stored like the
+  // end day: a YYYY-MM-DD string, `undefined` when cleared. Its `min` (the
+  // logical tomorrow) is set by the dialog.
+  {
+    key: 'resumeOnDay',
+    type: 'date',
+    hideExpression: (model: Partial<TaskRepeatCfg>) => !model.isPaused,
+    templateOptions: {
+      label: T.F.TASK_REPEAT.F.RESUME_ON_DAY,
+      description: T.F.TASK_REPEAT.F.RESUME_ON_DAY_DESCRIPTION,
+    },
+    parsers: [
+      (value: Date | string | null | undefined) =>
+        value instanceof Date ? getDbDateStr(value) : value || undefined,
+    ],
+  },
 ];
 
 // What new copies get, after the tags in Options.

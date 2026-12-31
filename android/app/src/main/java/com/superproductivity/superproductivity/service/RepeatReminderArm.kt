@@ -16,6 +16,7 @@ internal fun armRepeatReminders(
     protectedIds: Set<String>,
     now: Long = System.currentTimeMillis(),
     zone: TimeZone = TimeZone.getDefault(),
+    retainProtectedSlots: Boolean = false,
 ) {
     val stored = RepeatReminderCache.getSlots(context)
     // No snapshot yet (for example a WebDAV 304 before the first readable
@@ -42,5 +43,13 @@ internal fun armRepeatReminders(
         if (reminder.taskId in protectedIds) continue
         scheduleReminderFromSync(context, reminder, useAlarmStyle)
     }
-    RepeatReminderCache.saveSlots(context, plan.slots)
+    // A series that waits for completion can be paused later. Keep its still-armed
+    // slots in the next diff, so the worker then cancels even the occurrences
+    // beyond the app's cap.
+    val slots = if (retainProtectedSlots) {
+        plan.slots + previous.orEmpty().filter { (id, at) ->
+            at > now && id in protectedIds && id in armedTitles
+        }
+    } else plan.slots
+    RepeatReminderCache.saveSlots(context, slots)
 }

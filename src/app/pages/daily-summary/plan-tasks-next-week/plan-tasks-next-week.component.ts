@@ -46,7 +46,9 @@ export class PlanTasksNextWeekComponent {
   planOpenTasksOnMonday(): void {
     const day = this._dayStrs[0];
     for (const task of this.openTasks()) {
-      this._store.dispatch(PlannerActions.planTaskForDay({ day, task }));
+      this._store.dispatch(
+        PlannerActions.planTaskForDay({ day, task, isIndirectDateChange: true }),
+      );
     }
   }
 }

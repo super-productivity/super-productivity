@@ -4,7 +4,7 @@ import { NgModel } from '@angular/forms';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { DialogSelectDateTimeComponent } from './dialog-select-date-time.component';
 
@@ -19,12 +19,9 @@ describe('DialogSelectDateTimeComponent', () => {
     dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogSelectDateTimeComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogSelectDateTimeComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideNativeDateAdapter(),
         { provide: MatDialogRef, useValue: dialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: { dateTime: initialDateTime.getTime() } },

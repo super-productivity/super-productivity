@@ -1,4 +1,4 @@
-import { inject, Injectable, Injector } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { Operation, OpType, RepairSummary, VectorClock } from '../core/operation.types';
 import { OpLog } from '../../core/log';
@@ -6,7 +6,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
 import { DownloadCallback, RejectedOpInfo } from '../core/types/sync-results.types';
-import { handleStorageQuotaError } from './sync-error-utils';
+import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import {
   MAX_CONCURRENT_RESOLUTION_ATTEMPTS,
   REPAIR_STALE_ERROR_CODE,
@@ -71,8 +71,8 @@ type ConcurrentResolutionResult =
 })
 export class RejectedOpsHandlerService {
   private opLogStore = inject(OperationLogStoreService);
-  private injector = inject(Injector);
   private snackService = inject(SnackService);
+  private storageQuotaNotice = inject(StorageQuotaNoticeService);
   private supersededOperationResolver = inject(SupersededOperationResolverService);
   private repairOperationService = inject(RepairOperationService);
   private downloadService = inject(OperationLogDownloadService);
@@ -140,13 +140,13 @@ export class RejectedOpsHandlerService {
     }> = [];
 
     for (const rejected of rejectedOps) {
-      // Check for storage quota exceeded - show strong alert and skip marking as rejected
+      // Check for storage quota exceeded - show the notice and skip marking as rejected
       // This is a critical error that requires user action
       if (rejected.errorCode === 'STORAGE_QUOTA_EXCEEDED') {
         OpLog.error(
           `RejectedOpsHandlerService: Storage quota exceeded - sync is broken!`,
         );
-        handleStorageQuotaError(rejected.errorCode, this.injector);
+        this.storageQuotaNotice.handle(rejected.errorCode);
         // Don't mark as rejected - user needs to take action to fix storage
         continue;
       }

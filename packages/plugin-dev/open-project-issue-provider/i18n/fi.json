@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Isäntä (esim.: https://www.openproject.org/)",
+    "TOKEN": "Käyttöoikeustunnus",
+    "HOW_TO_GET_TOKEN": "Miten saan tunnuksen?",
+    "PROJECT_ID": "Projektin ID",
+    "PROJECT_ID_DESC": "Löytyy osana URL-osoitetta, kun katsot projektia selaimessa.",
+    "SCOPE": "Laajuus",
+    "SCOPE_ALL": "Kaikki",
+    "SCOPE_CREATED": "Minun luomat",
+    "SCOPE_ASSIGNED": "Minulle osoitetut",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Näytä ajanseurantaikkuna raportoidaksesi OpenProjectiin",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Vaatii ajanseuranta-moduulin olevan käytössä OpenProject-projektille",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Näytä ajanseurantaikkuna, kun alitehtävät on suoritettu",
+    "DEFAULT_TIME": "Oletusaika ikkunalle",
+    "DEFAULT_TIME_ALL_TIME": "Täytä kaikki tehtävään käytetty aika",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Täytä kaikki käytetty aika miinus kirjattu aika",
+    "DEFAULT_TIME_TODAY": "Täytä vain tänään käytetty aika",
+    "DEFAULT_TIME_YESTERDAY": "Täytä vain eilen käytetty aika",
+    "TRANSITION_ON_START": "Tila tehtävän aloituksessa",
+    "TRANSITION_ON_DONE": "Tila tehtävän valmistuessa",
+    "TRANSITION_DO_NOT": "Älä siirrä",
+    "TRANSITION_ALWAYS_ASK": "Avaa aina ikkuna"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Yhteenveto",
+    "TYPE": "Tyyppi",
+    "STATUS": "Tila",
+    "PRIORITY": "Prioriteetti",
+    "AUTHOR": "Tekijä",
+    "ASSIGNEE": "Vastuuhenkilö",
+    "TIME_SPENT": "Käytetty aika",
+    "DESCRIPTION": "Kuvaus",
+    "ATTACHMENTS": "Liitteet"
+  }
+}

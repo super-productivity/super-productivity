@@ -20,6 +20,7 @@ import {
   PluginManifest,
   PluginMenuEntryCfg,
   PluginTaskContextMenuEntryCfg,
+  PluginTaskDetailBlockCfg,
   PluginNodeScriptRequest,
   PluginNodeScriptResult,
   PluginRequestOptions,
@@ -29,6 +30,8 @@ import {
   ActiveWorkContext,
   PluginDayContext,
   Project,
+  ProjectFolderMove,
+  ProjectTreeNode,
   SnackCfg,
   Tag,
   Task,
@@ -129,6 +132,10 @@ export class PluginAPI implements PluginAPIInterface {
 
   registerTaskContextMenuEntry(cfg: PluginTaskContextMenuEntryCfg): void {
     this.#boundMethods.registerTaskContextMenuEntry(cfg);
+  }
+
+  registerTaskDetailBlock(cfg: PluginTaskDetailBlockCfg): void {
+    this.#boundMethods.registerTaskDetailBlock(cfg);
   }
 
   registerConfigHandler(handler: () => void): void {
@@ -295,6 +302,18 @@ export class PluginAPI implements PluginAPIInterface {
   async deleteProject(projectId: string): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to delete project ${projectId}`);
     return this.#boundMethods.deleteProject(projectId);
+  }
+
+  async getProjectTree(): Promise<ProjectTreeNode[]> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested the project tree`);
+    return this.#boundMethods.getProjectTree();
+  }
+
+  async moveProjectsToFolders(moves: ProjectFolderMove[]): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to move projects to folders`, {
+      count: moves.length,
+    });
+    return this.#boundMethods.moveProjectsToFolders(moves);
   }
 
   async getAllTags(): Promise<Tag[]> {

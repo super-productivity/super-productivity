@@ -1,4 +1,4 @@
-import { mdToSp } from '../../sync/md-to-sp';
+import { importContent } from '../import-content';
 
 describe('Error Recovery Integration', () => {
   beforeEach(() => {
@@ -25,7 +25,7 @@ describe('Error Recovery Integration', () => {
   - [ ] <!--child--> Child Task`;
 
     // Should not throw and should sync successfully
-    await expect(mdToSp(markdown, 'test-project')).resolves.not.toThrow();
+    await expect(importContent(markdown, 'test-project')).resolves.not.toThrow();
 
     // Should NOT show error notifications for valid markdown
     expect(global.PluginAPI.showSnack).not.toHaveBeenCalledWith(
@@ -41,7 +41,7 @@ describe('Error Recovery Integration', () => {
 
     const markdown = `- [ ] Task`;
 
-    await expect(mdToSp(markdown, 'test-project')).rejects.toThrow();
+    await expect(importContent(markdown, 'test-project')).rejects.toThrow();
 
     expect(global.PluginAPI.showSnack).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -59,7 +59,7 @@ describe('Error Recovery Integration', () => {
       new Error('Network error'),
     );
 
-    await expect(mdToSp(markdown, 'test-project')).rejects.toThrow();
+    await expect(importContent(markdown, 'test-project')).rejects.toThrow();
 
     // Verify error was communicated to user
     expect(global.PluginAPI.showSnack).toHaveBeenCalledWith(
@@ -72,6 +72,6 @@ describe('Error Recovery Integration', () => {
       createdTaskIds: {},
     });
 
-    await expect(mdToSp(markdown, 'test-project')).resolves.not.toThrow();
+    await expect(importContent(markdown, 'test-project')).resolves.not.toThrow();
   });
 });

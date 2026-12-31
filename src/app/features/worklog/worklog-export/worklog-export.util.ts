@@ -7,6 +7,8 @@ import { unique } from '../../../util/unique';
 import { ProjectCopy } from '../../project/project.model';
 import { TagCopy } from '../../tag/tag.model';
 import { WorklogTask } from '../../tasks/task.model';
+import { calcTotalTimeSpent } from '../../tasks/util/calc-total-time-spent';
+import { getTimeWithoutSubtasks } from '../util/get-time-without-subtasks';
 import { resolveDisplayTagIds } from '../../tasks/util/resolve-display-tag-ids.util';
 import {
   WorklogColTypes,
@@ -111,21 +113,15 @@ const handleDateGroup = (
       continue;
     }
     const taskFields = getTaskFields(task, lookups);
-    const numDays = Object.keys(task.timeSpentOnDay).length;
-    let timeEstimate = 0;
-    let timeSpent = 0;
-    Object.keys(task.timeSpentOnDay).forEach((day) => {
-      if (!task.subTaskIds || task.subTaskIds.length === 0) {
-        timeSpent = task.timeSpentOnDay[day];
-        timeEstimate = task.timeEstimate / numDays;
-      }
-
+    const days = Object.keys(task.timeSpentOnDay);
+    const ownTime = getTimeWithoutSubtasks(task, (id) => lookups.tasks.get(id));
+    days.forEach((day) => {
       const timeFields: TimeFields = {
         dates: [day],
         workStart: data.workTimes.start[day],
         workEnd: data.workTimes.end[day],
-        timeSpent,
-        timeEstimate,
+        timeSpent: ownTime[day] ?? 0,
+        timeEstimate: task.subTaskIds?.length ? 0 : task.timeEstimate / days.length,
       };
 
       const group = taskGroups[day];
@@ -169,17 +165,6 @@ const handleDateGroup = (
 };
 
 /**
- * If we're grouping by parent task ignore subtasks
- * If we're grouping by task ignore parent tasks
- */
-const skipTask = (task: WorklogTask, groupBy: WorklogGrouping): boolean => {
-  return (
-    (groupBy === WorklogGrouping.PARENT && !!task.parentId) ||
-    (groupBy === WorklogGrouping.TASK && task.subTaskIds.length > 0)
-  );
-};
-
-/**
  * For each task creates a new rowItem without needing to push to previous taskGroups, unlike handleDateGroup.
  * We're still creating a map since we will use the key for sorting in the next step.
  */
@@ -190,18 +175,28 @@ const handleTaskGroup = (
 ): ItemsByKey<RowItem> => {
   const taskGroups: ItemsByKey<RowItem> = {};
   for (const task of data.tasks) {
-    if (skipTask(task, groupBy)) {
-      continue;
-    }
     if (!task.timeSpentOnDay) {
       continue;
     }
+    if (task.parentId) {
+      // A tag can include a subtask without its parent. Export its tracked days,
+      // but not the undated placeholder History uses for an untracked child.
+      const hasParent = lookups.tasks.has(task.parentId);
+      if (hasParent && groupBy === WorklogGrouping.PARENT) continue;
+      if (!hasParent && !Object.keys(task.timeSpentOnDay).length) continue;
+    }
+    const splitParent = groupBy === WorklogGrouping.TASK && task.subTaskIds.length > 0;
+    const times = splitParent
+      ? getTimeWithoutSubtasks(task, (id) => lookups.tasks.get(id))
+      : task.timeSpentOnDay;
+    const timeSpent = calcTotalTimeSpent(times);
+    if (splitParent && !timeSpent) continue;
     const taskFields = getTaskFields(task, lookups);
-    const dates = sortDateStrings(Object.keys(task.timeSpentOnDay));
+    const dates = sortDateStrings(Object.keys(times));
     taskGroups[task.id] = {
       dates,
-      timeEstimate: task.timeEstimate,
-      timeSpent: Object.values(task.timeSpentOnDay).reduce((acc, curr) => acc + curr, 0),
+      timeEstimate: splitParent ? 0 : task.timeEstimate,
+      timeSpent,
       workStart: 0,
       workEnd: 0,
       ...taskFields,
@@ -223,13 +218,14 @@ const handleWorklogGroup = (
     if (!task.timeSpentOnDay) {
       continue;
     }
+    const ownTime = getTimeWithoutSubtasks(task, (id) => lookups.tasks.get(id));
     Object.keys(task.timeSpentOnDay).forEach((day) => {
       const groupKey = day + '_' + task.id;
       const taskFields = getTaskFields(task, lookups);
       taskGroups[groupKey] = {
         dates: [day],
         timeEstimate: task.subTaskIds.length > 0 ? 0 : task.timeEstimate,
-        timeSpent: task.subTaskIds.length > 0 ? 0 : task.timeSpentOnDay[day],
+        timeSpent: ownTime[day] ?? 0,
         workStart: data.workTimes.start[day],
         workEnd: data.workTimes.end[day],
         ...taskFields,
@@ -260,22 +256,17 @@ const clearRepeatedWorklogDayTimes = (rows: RowItem[]): RowItem[] => {
  */
 const getTaskFields = (task: WorklogTask, lookups: ExportLookups): TaskFields => {
   const titlesWithSub = [task.title];
-  const parentTask = task.parentId
-    ? // NOTE: we use 'ERR' to still throw an error for invalid data
-      (lookups.tasks.get(task.parentId) as WorklogTask) || 'ERR'
-    : undefined;
-
-  const titles = parentTask ? [parentTask.title] : [task.title];
+  const parentTask = task.parentId ? lookups.tasks.get(task.parentId) : undefined;
+  const titles = [parentTask?.title ?? task.title];
 
   const notes = task.notes ? [task.notes.replace(/\n/g, ' - ')] : [];
   const projects = task.projectId
     ? [(lookups.projects.get(task.projectId) as ProjectCopy).title]
     : [];
 
-  const tags = resolveDisplayTagIds(
-    task,
-    typeof parentTask === 'object' ? parentTask : undefined,
-  ).map((tagId) => (lookups.tags.get(tagId) as TagCopy).title);
+  const tags = resolveDisplayTagIds(task, parentTask).map(
+    (tagId) => (lookups.tags.get(tagId) as TagCopy).title,
+  );
 
   const tasks = [task];
   return { tasks, titlesWithSub, titles, notes, projects, tags };

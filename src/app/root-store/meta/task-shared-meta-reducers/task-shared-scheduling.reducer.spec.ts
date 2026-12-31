@@ -381,6 +381,10 @@ describe('taskSharedSchedulingMetaReducer', () => {
 
     it('should handle parentTaskMap filtering', () => {
       const testState = createStateWithExistingTasks([], [], [], ['parent-task']);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueDay: getDbDateStr(),
+      });
       // Add task entities for subtask1 and task2
       testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
         id: 'subtask1',
@@ -433,6 +437,7 @@ describe('taskSharedSchedulingMetaReducer', () => {
       // Create parent and subtask entities
       testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
         id: 'parent-task',
+        dueDay: getDbDateStr(),
       });
       testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
         id: 'subtask1',
@@ -460,6 +465,7 @@ describe('taskSharedSchedulingMetaReducer', () => {
       // Create parent tasks and subtasks
       testState[TASK_FEATURE_NAME].entities['parent1'] = createMockTask({
         id: 'parent1',
+        dueDay: getDbDateStr(),
       });
       testState[TASK_FEATURE_NAME].entities['parent2'] = createMockTask({
         id: 'parent2',
@@ -488,6 +494,73 @@ describe('taskSharedSchedulingMetaReducer', () => {
         mockReducer,
         testState,
       );
+    });
+
+    // #12313: the overdue cleanup (localRemoveOverdueFromToday) is local-only
+    // and runs after sync, so TODAY_TAG.taskIds can still hold yesterday's
+    // parent. Only the parent's schedule decides whether it is in Today.
+    it('should add subtask when its overdue parent is still in the Today order (#12313)', () => {
+      const yesterday = '2024-06-14';
+      const testState = createStateWithExistingTasks([], [], [], ['parent-task']);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueDay: yesterday,
+        subTaskIds: ['done-sub', 'subtask1'],
+      });
+      testState[TASK_FEATURE_NAME].entities['done-sub'] = createMockTask({
+        id: 'done-sub',
+        parentId: 'parent-task',
+        isDone: true,
+      });
+      testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
+        id: 'subtask1',
+        parentId: 'parent-task',
+      });
+      testState[TASK_FEATURE_NAME].ids.push('done-sub', 'subtask1');
+
+      const action = TaskSharedActions.planTasksForToday({
+        taskIds: ['subtask1'],
+        today: getDbDateStr(),
+        startOfNextDayDiffMs: 0,
+        parentTaskMap: { subtask1: 'parent-task' },
+      });
+
+      metaReducer(testState, action);
+      const updatedState = mockReducer.calls.mostRecent().args[0];
+      expect(updatedState[TASK_FEATURE_NAME].entities.subtask1.dueDay).toBe(
+        getDbDateStr(),
+      );
+      expect(updatedState[TAG_FEATURE_NAME].entities.TODAY.taskIds).toEqual([
+        'subtask1',
+        'parent-task',
+      ]);
+      // The overdue parent itself is left alone.
+      expect(updatedState[TASK_FEATURE_NAME].entities['parent-task'].dueDay).toBe(
+        yesterday,
+      );
+    });
+
+    it('should NOT add subtask when its parent is timed for today', () => {
+      const testState = createStateWithExistingTasks([], [], [], []);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueWithTime: Date.now() + 3600000,
+      });
+      testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
+        id: 'subtask1',
+        parentId: 'parent-task',
+      });
+      testState[TASK_FEATURE_NAME].ids.push('parent-task', 'subtask1');
+
+      const action = TaskSharedActions.planTasksForToday({
+        taskIds: ['subtask1'],
+        today: getDbDateStr(),
+        startOfNextDayDiffMs: 0,
+        parentTaskMap: { subtask1: 'parent-task' },
+      });
+
+      const result = metaReducer(testState, action);
+      expect(result).toBe(testState);
     });
 
     it('should skip non-existent task IDs (sync scenario)', () => {

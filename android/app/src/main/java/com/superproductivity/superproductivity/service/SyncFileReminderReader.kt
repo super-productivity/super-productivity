@@ -126,7 +126,7 @@ object SyncFileReminderReader {
     private fun toReminders(openTasks: List<TaskFields>): List<ReminderToSchedule> {
         val out = mutableListOf<ReminderToSchedule>()
         for (task in openTasks) {
-            val title = task.title.ifEmpty { "Task reminder" }
+            val title = task.title.ifEmpty { UNTITLED_REMINDER_TITLE }
             task.remindAt?.let { out.add(ReminderToSchedule(task.id, title, it, isDeadline = false)) }
             task.deadlineRemindAt?.let { out.add(ReminderToSchedule(task.id, title, it, isDeadline = true)) }
         }
@@ -219,8 +219,8 @@ object SyncFileReminderReader {
 
     private val repeatCfgKeys = setOf(
         "id", "title", "projectId", "tagIds", "lastTaskCreation", "lastTaskCreationDay",
-        "startTime", "remindAt", "isPaused", "repeatCycle", "startDate", "repeatUntilDay",
-        "repeatEvery", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
+        "startTime", "remindAt", "isPaused", "resumeOnDay", "repeatCycle", "startDate",
+        "repeatUntilDay", "repeatEvery", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
         "saturday", "monthlyWeekOfMonth", "monthlyWeekday", "monthlyLastDay",
         "repeatFromCompletionDate", "waitForCompletion", "deletedInstanceDates",
     )

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, from, Observable } from 'rxjs';
 import { SimpleMetrics } from './metric.model';
-import { filter, map, switchMap, take, withLatestFrom } from 'rxjs/operators';
+import { filter, map, switchMap, take } from 'rxjs/operators';
 import { mapSimpleMetrics } from './metric.util';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { WorklogService } from '../worklog/worklog.service';
@@ -12,9 +12,11 @@ import { TimeTrackingState } from '../time-tracking/time-tracking.model';
 import { WorkContextService } from '../work-context/work-context.service';
 import { TODAY_TAG } from '../tag/tag.const';
 
-@Injectable({
-  providedIn: 'root',
-})
+/**
+ * Provided by MetricComponent: its subscription, and the archive reads it
+ * starts on context switches, end when the page closes.
+ */
+@Injectable()
 export class AllTasksMetricsService {
   private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _worklogService = inject(WorklogService);
@@ -29,9 +31,9 @@ export class AllTasksMetricsService {
   private _simpleMetricsObs$: Observable<SimpleMetrics | undefined> =
     this._workContextService.activeWorkContext$.pipe(
       filter((ctx) => ctx?.type === WorkContextType.TAG && ctx.id === TODAY_TAG.id),
-      // Ensure worklog is loaded before computing metrics
-      withLatestFrom(this._worklogService.worklog$),
-      filter(([, worklog]) => !!worklog),
+      // combineLatest waits for the worklog to load. A withLatestFrom gate
+      // here dropped the context while the worklog was still loading, which
+      // left the page empty when opened from Today.
       switchMap(() =>
         combineLatest([
           this._getAllBreakNr$(),

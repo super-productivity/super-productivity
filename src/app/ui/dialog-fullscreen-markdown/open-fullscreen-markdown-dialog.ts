@@ -5,6 +5,7 @@ import {
   MatDialogRef,
   MatDialogState,
 } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 import { DialogFullscreenMarkdownComponent } from './dialog-fullscreen-markdown.component';
 
 type FullscreenMarkdownData = {
@@ -20,6 +21,53 @@ const FULLSCREEN_MARKDOWN_DIALOG_CONFIG: MatDialogConfig = {
   height: '100vh',
   restoreFocus: true,
   autoFocus: 'textarea',
+};
+
+const _saveAndClose = (
+  dialogRef: MatDialogRef<DialogFullscreenMarkdownComponent>,
+): void => {
+  // A breakpoint-crossing resize can emit more than one popstate; only act
+  // while the dialog is still open so we don't re-run its exit animation
+  // (MatDialogRef.close() is not idempotent). The guard runs synchronously,
+  // so the component instance is guaranteed present while OPEN.
+  //
+  // Stand down while the discard confirmation is up: this dialog is still
+  // OPEN behind it, and close() with no args is the SAVE path — so a back
+  // press there would resolve the exact opposite of the Discard the user just
+  // clicked. The confirm closes itself on the same navigation (it keeps
+  // MatDialog's default closeOnNavigation), leaving the editor open.
+  if (
+    dialogRef.getState() === MatDialogState.OPEN &&
+    !dialogRef.componentInstance.isDiscardConfirmOpen
+  ) {
+    dialogRef.componentInstance.close();
+  }
+};
+
+/**
+ * Save and close every open fullscreen note editor, including the new-note
+ * dialog, so an in-app jump is not hidden behind it. Not `MatDialog.closeAll()`:
+ * that closes without a result and drops the edit.
+ *
+ * Resolves once they are closed: the opener saves and takes focus back in
+ * `afterClosed`, which would undo a jump made before that. An editor waiting on
+ * its discard confirmation stays open and is not waited for.
+ */
+export const saveAndCloseFullscreenMarkdownDialogs = async (
+  matDialog: MatDialog,
+): Promise<void> => {
+  const editorRefs = matDialog.openDialogs.filter(
+    (ref): ref is MatDialogRef<DialogFullscreenMarkdownComponent> =>
+      ref.componentInstance instanceof DialogFullscreenMarkdownComponent &&
+      !ref.componentInstance.isDiscardConfirmOpen,
+  );
+  const allClosed = Promise.all(
+    editorRefs.map((ref) =>
+      firstValueFrom(ref.afterClosed(), { defaultValue: undefined }),
+    ),
+  );
+  editorRefs.forEach(_saveAndClose);
+  await allClosed;
 };
 
 /**
@@ -55,24 +103,7 @@ export const openFullscreenMarkdownDialog = (
     { ...FULLSCREEN_MARKDOWN_DIALOG_CONFIG, closeOnNavigation: false, data },
   );
 
-  const locationSub = location.subscribe(() => {
-    // A breakpoint-crossing resize can emit more than one popstate; only act
-    // while the dialog is still open so we don't re-run its exit animation
-    // (MatDialogRef.close() is not idempotent). The guard runs synchronously,
-    // so the component instance is guaranteed present while OPEN.
-    //
-    // Stand down while the discard confirmation is up: this dialog is still
-    // OPEN behind it, and close() with no args is the SAVE path — so a back
-    // press there would resolve the exact opposite of the Discard the user just
-    // clicked. The confirm closes itself on the same navigation (it keeps
-    // MatDialog's default closeOnNavigation), leaving the editor open.
-    if (
-      dialogRef.getState() === MatDialogState.OPEN &&
-      !dialogRef.componentInstance.isDiscardConfirmOpen
-    ) {
-      dialogRef.componentInstance.close();
-    }
-  });
+  const locationSub = location.subscribe(() => _saveAndClose(dialogRef));
   dialogRef.afterClosed().subscribe(() => locationSub.unsubscribe());
 
   return dialogRef;

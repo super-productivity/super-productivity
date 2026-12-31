@@ -243,7 +243,7 @@ test.describe('@video Microsoft To Do migration reel', () => {
     await showEndCard(page, {
       title: 'Your tasks. Your device.',
       subtitle: 'Super Productivity',
-      stats: ['Free · Open source · Works offline', 'superproductivity.com'],
+      stats: ['Free · Open source · Works offline', 'super-productivity.com'],
       logo: { src: '/assets/icons/sp.svg', monochrome: true },
     });
     void caption?.hide();

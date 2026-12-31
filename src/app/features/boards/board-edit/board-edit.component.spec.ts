@@ -3,7 +3,7 @@ import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Store } from '@ngrx/store';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { BoardEditComponent } from './board-edit.component';
 import { BoardCfg, BoardPanelCfg, BoardPanelCfgTaskDoneState } from '../boards.model';
 import { DEFAULT_BOARD_CFG, DEFAULT_BOARDS, DEFAULT_PANEL_CFG } from '../boards.const';
@@ -51,8 +51,9 @@ describe('BoardEditComponent with the view editor', () => {
     tasks.set([]);
     isXs.set(false);
     await TestBed.configureTestingModule({
-      imports: [BoardEditComponent, TranslateModule.forRoot()],
+      imports: [BoardEditComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         {
           provide: Store,

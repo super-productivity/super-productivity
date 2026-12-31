@@ -1,5 +1,5 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { InlineInputComponent } from './inline-input.component';
 
 describe('InlineInputComponent', () => {
@@ -39,7 +39,8 @@ describe('InlineInputComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [InlineInputComponent, TranslateModule.forRoot()],
+      imports: [InlineInputComponent],
+      providers: [provideTranslateService()],
     });
   });
 

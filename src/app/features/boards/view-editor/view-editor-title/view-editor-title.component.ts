@@ -16,6 +16,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../../t.const';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 let nextTitleId = 0;
 
@@ -77,8 +78,8 @@ export class ViewEditorTitleComponent {
     });
   }
 
-  onEnter(ev: KeyboardEvent): void {
-    if (ev.isComposing || ev.keyCode === 229) return;
+  onKeydown(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || isImeKeyEvent(ev)) return;
     ev.preventDefault();
     this.finish(true);
   }
