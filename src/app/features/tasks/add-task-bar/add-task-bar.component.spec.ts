@@ -14,6 +14,7 @@ import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { AddTaskBarComponent } from './add-task-bar.component';
 import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
+import { SectionService } from '../../section/section.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
@@ -77,6 +78,7 @@ describe('AddTaskBarComponent', () => {
   let mockTagService: jasmine.SpyObj<TagService>;
   let mockGlobalConfigService: jasmine.SpyObj<GlobalConfigService>;
   let mockStore: jasmine.SpyObj<Store>;
+  let mockAllSections: unknown[];
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockAddTaskBarIssueSearchService: jasmine.SpyObj<AddTaskBarIssueSearchService>;
@@ -245,9 +247,19 @@ describe('AddTaskBarComponent', () => {
       shortSyntax: mockShortSyntax,
       localization: () => ({ timeLocale: DEFAULT_LOCALE }),
     });
-    mockStore = jasmine.createSpyObj('Store', ['select', 'dispatch', 'pipe']);
+    mockStore = jasmine.createSpyObj('Store', [
+      'select',
+      'selectSignal',
+      'dispatch',
+      'pipe',
+    ]);
     mockStore.pipe.and.returnValue(of([]));
     mockStore.select.and.returnValue(of([]));
+    // The component reads selectAllSections through a signal; tests swap the
+    // backing value (see setupSectionAdd) rather than re-stubbing the spy,
+    // since the signal field is created once at construction.
+    mockAllSections = [];
+    mockStore.selectSignal.and.returnValue(((): unknown[] => mockAllSections) as any);
     mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
     mockAddTaskBarIssueSearchService = jasmine.createSpyObj(
@@ -737,6 +749,70 @@ describe('AddTaskBarComponent', () => {
       const taskData = mockTaskService.add.calls.mostRecent()
         .args[2] as Partial<TaskCopy>;
       expect(taskData.tagIds).toEqual(['need']);
+    });
+  });
+
+  describe('addTask → section placement', () => {
+    const designSection = {
+      id: 'sec-1',
+      // The project that the bar adds to here
+      contextId: 'INBOX_PROJECT',
+      contextType: 'PROJECT',
+      title: 'Design',
+      taskIds: [],
+    };
+    let addToSectionSpy: jasmine.Spy;
+
+    // The section comes from the text, like in the app: addTask() waits for its parse
+    const addWithTypedSection = async (sections: unknown[]): Promise<void> => {
+      mockAllSections = sections;
+      (mockGlobalConfigService.shortSyntax$ as BehaviorSubject<ShortSyntaxConfig>).next({
+        isEnableProject: true,
+      } as ShortSyntaxConfig);
+      mockTaskService.add.and.returnValue('task-1');
+      addToSectionSpy = spyOn(TestBed.inject(SectionService), 'addTaskToSection');
+      component.stateService.updateInputTxt('New task /Design');
+      await component.addTask();
+    };
+
+    it('should file the new task into the typed section of its project', async () => {
+      await addWithTypedSection([designSection]);
+
+      expect(mockTaskService.add.calls.mostRecent().args[0]).toBe('New task');
+      expect(addToSectionSpy).toHaveBeenCalledWith('sec-1', 'task-1', null, null);
+    });
+
+    it('should respect add-to-bottom inside the section', async () => {
+      component.isAddToBottom.set(true);
+      await addWithTypedSection([{ ...designSection, taskIds: ['t-a', 't-b'] }]);
+
+      expect(addToSectionSpy).toHaveBeenCalledWith('sec-1', 'task-1', 't-b', null);
+    });
+
+    it('should not file the task into a section of another project', async () => {
+      await addWithTypedSection([{ ...designSection, contextId: 'project-2' }]);
+
+      expect(mockTaskService.add.calls.mostRecent().args[0]).toBe('New task /Design');
+      expect(addToSectionSpy).not.toHaveBeenCalled();
+    });
+
+    it('should skip section placement for backlog adds', async () => {
+      component.isAddToBacklog.set(true);
+      await addWithTypedSection([designSection]);
+
+      expect(mockTaskService.add).toHaveBeenCalled();
+      expect(addToSectionSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not carry the section over to the next task', async () => {
+      await addWithTypedSection([designSection]);
+      addToSectionSpy.calls.reset();
+
+      component.stateService.updateInputTxt('Next task');
+      await component.addTask();
+
+      expect(mockTaskService.add.calls.mostRecent().args[0]).toBe('Next task');
+      expect(addToSectionSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -1990,6 +2066,29 @@ describe('AddTaskBarComponent', () => {
       await fixture.whenStable();
       inputEl = fixture.nativeElement.querySelector('.main-input');
       inputEl.focus();
+    });
+
+    it('completes a typed section with Enter, then adds the task to it', async () => {
+      mockAllSections = [
+        {
+          id: 'sec-1',
+          contextId: component.stateService.state().projectId,
+          title: 'Design',
+          taskIds: [],
+        },
+      ];
+      const addToSectionSpy = spyOn(TestBed.inject(SectionService), 'addTaskToSection');
+
+      await typeText('Call Anna /des');
+      expect(getChoice('sec-1')?.classList).toContain('isMarked');
+
+      await press('Enter');
+      expect(mockTaskService.add).not.toHaveBeenCalled();
+      expect(inputEl.value).toBe('Call Anna /Design ');
+
+      await press('Enter');
+      expect(mockTaskService.add.calls.mostRecent().args[0]).toBe('Call Anna');
+      expect(addToSectionSpy).toHaveBeenCalledWith('sec-1', 'task-1', null, null);
     });
 
     it('completes a typed value with Enter, then adds the task', async () => {

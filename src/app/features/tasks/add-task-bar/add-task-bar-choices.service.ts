@@ -1,4 +1,5 @@
 import { computed, inject, Injectable } from '@angular/core';
+import { Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
@@ -16,6 +17,7 @@ import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
 import { Project } from '../../project/project.model';
 import { ProjectService } from '../../project/project.service';
+import { selectAllSections } from '../../section/store/section.selectors';
 import { Tag } from '../../tag/tag.model';
 import { TagService } from '../../tag/tag.service';
 import { buildRepeatQuickSettingOptions } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/build-repeat-quick-setting-options';
@@ -24,6 +26,7 @@ import {
   RepeatCycleOption,
   RepeatQuickSetting,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { isSectionTypeableByTitle } from '../short-syntax';
 import { TASK_PRIORITY_LABEL_KEY, TASK_PRIORITY_LEVELS } from '../task-priority.const';
 import { TaskReminderOptionId } from '../task.model';
 import {
@@ -44,6 +47,7 @@ const NR_OF_TIMES = 4;
 const DAY_TIMES = ['09:00', '12:00', '15:00', '18:00', '21:00'];
 const MAX_PHRASES = 10;
 const HALF_HOUR = 30 * 60 * 1000;
+const SECTION_ICON = 'view_agenda';
 
 // The short syntax ends a one-word tag at these, so its title cannot be typed
 const UNTYPEABLE_TAG_REG_EX = /^\S*[()+#@!|]\S*$/;
@@ -93,6 +97,7 @@ export class AddTaskBarChoicesService {
   private readonly _dateService = inject(DateService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
   private readonly _translateService = inject(TranslateService);
+  private readonly _allSections = inject(Store).selectSignal(selectAllSections);
 
   // Includes menu-hidden projects: hiding only affects the sidebar (#8207)
   readonly allProjects = this._projectService.listInTreeOrder;
@@ -250,6 +255,28 @@ export class AddTaskBarChoicesService {
       typedAs: typeableProjects.has(project) ? project.title : undefined,
       pick: () => this._parserService.applyUserProjectPick(project.id),
     }));
+  }
+
+  /**
+   * The sections of the set project. They have no button and are only typed, so
+   * those that their title does not stand for are left out.
+   */
+  getSections(): AddTaskBarChoice[] {
+    const { projectId, sectionId } = this._stateService.state();
+    const allSections = this._allSections();
+    return allSections
+      .filter(
+        (section) =>
+          section.contextId === projectId &&
+          isSectionTypeableByTitle(section, allSections),
+      )
+      .map(({ id, title }) => ({
+        id,
+        label: title,
+        isSet: id === sectionId,
+        icon: SECTION_ICON,
+        typedAs: title,
+      }));
   }
 
   getTags(): AddTaskBarChoice[] {

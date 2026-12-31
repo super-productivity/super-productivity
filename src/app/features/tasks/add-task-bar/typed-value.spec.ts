@@ -32,6 +32,7 @@ describe('getTypedValueAt', () => {
       query: 'Open so',
     });
     expect(getAtEnd('Call !fri')).toEqual({ field: 'deadline', start: 5, query: 'fri' });
+    expect(getAtEnd('Call /des')).toEqual({ field: 'section', start: 5, query: 'des' });
   });
 
   it('finds the last of several values', () => {
@@ -52,6 +53,8 @@ describe('getTypedValueAt', () => {
     expect(getAtEnd('Learn C++')).toBeNull();
     expect(getAtEnd('Solve 5 + 3')).toBeNull();
     expect(getAtEnd('Meet @ work')).toBeNull();
+    expect(getAtEnd('Tea w/ milk')).toBeNull();
+    expect(getAtEnd('Either/or')).toBeNull();
   });
 
   it('ignores disabled syntax', () => {
@@ -59,6 +62,8 @@ describe('getTypedValueAt', () => {
     expect(getAtEnd('Call @fri', { ...ALL_ENABLED, isEnableDue: false })).toBeNull();
     expect(getAtEnd('Call #a', { ...ALL_ENABLED, isEnableTag: false })).toBeNull();
     expect(getAtEnd('Call +a', { ...ALL_ENABLED, isEnableProject: false })).toBeNull();
+    // A section is part of the project syntax
+    expect(getAtEnd('Call /a', { ...ALL_ENABLED, isEnableProject: false })).toBeNull();
   });
 });
 

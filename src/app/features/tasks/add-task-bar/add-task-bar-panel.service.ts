@@ -44,7 +44,8 @@ const startsWith = (choice: AddTaskBarChoice, query: string): boolean =>
 
 /**
  * The panel of choices inside the add task bar. A field's button opens it, and so
- * does typing `@ ! # +`: both ways offer the same choices.
+ * does typing `@ ! # +`: both ways offer the same choices. Typing `/` offers the
+ * sections of the project, which have no button.
  */
 @Injectable()
 export class AddTaskBarPanelService {
@@ -72,9 +73,15 @@ export class AddTaskBarPanelService {
     if (!typed || typed.forText !== this._stateService.inputTxt()) {
       return null;
     }
-    return typed.field === 'due' || typed.field === 'deadline'
-      ? this._getTypedDateView(typed, typed.field)
-      : this._getTypedTitleView(typed, typed.field);
+    switch (typed.field) {
+      case 'due':
+      case 'deadline':
+        return this._getTypedDateView(typed, typed.field);
+      case 'section':
+        return this._getTypedSectionView(typed);
+      default:
+        return this._getTypedTitleView(typed, typed.field);
+    }
   });
   private readonly _shownTypedView = computed(() =>
     this._openedField() || this._typedValue()?.start === this._dismissedStart()
@@ -290,6 +297,28 @@ export class AddTaskBarPanelService {
           isComplete:
             !matches.length ||
             choices.some(({ typedAs }) => typedAs?.toLowerCase() === q.trim()),
+        }
+      : null;
+  }
+
+  private _getTypedSectionView({ query }: TypedValue): TypedView | null {
+    const q = query.toLowerCase();
+    const sections = this._choicesService.getSections();
+    // Only by the start of the title, unlike a project or tag: a slash is common
+    // in a title, and Enter must not turn the "/me" of "call /me" into "/Home".
+    const matches = sections.filter((choice) => startsWith(choice, q));
+    return matches.length
+      ? {
+          // Shown as choices of the project, which the sections belong to
+          field: 'project',
+          grid: [],
+          list: matches,
+          matches,
+          // A title typed in full is read as that section, whatever follows it:
+          // "/Design rev" is in "Design", although "Design Reviews" goes on from it.
+          isComplete: sections.some(({ typedAs = '' }) =>
+            `${q} `.startsWith(`${typedAs.toLowerCase()} `),
+          ),
         }
       : null;
   }

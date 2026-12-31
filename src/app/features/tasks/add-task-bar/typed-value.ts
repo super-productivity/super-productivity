@@ -5,13 +5,14 @@ import { getDiffInDays } from '../../../util/get-diff-in-days';
 
 export type DateField = 'due' | 'deadline';
 /** The fields whose value can be typed into the title after a symbol. */
-export type TypedField = DateField | 'tags' | 'project';
+export type TypedField = DateField | 'tags' | 'project' | 'section';
 
 export const TYPED_FIELD_SYMBOL: Record<TypedField, string> = {
   due: '@',
   deadline: '!',
   tags: '#',
   project: '+',
+  section: '/',
 };
 
 /** A value the user is typing, like the `@tom` of "Call Anna @tom". */
@@ -32,6 +33,8 @@ const isFieldTypeable = (field: TypedField, cfg: ShortSyntaxConfig): boolean => 
     case 'tags':
       return cfg.isEnableTag;
     case 'project':
+    // A section is part of the project syntax
+    case 'section':
       return cfg.isEnableProject;
   }
 };

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
 import { WritableSignal } from '@angular/core';
 import { DateService } from '../../../core/date/date.service';
@@ -7,6 +8,8 @@ import { INBOX_PROJECT } from '../../project/project.const';
 import { Project } from '../../project/project.model';
 import { ProjectService } from '../../project/project.service';
 import { createProject } from '../../project/project.test-helper';
+import { Section } from '../../section/section.model';
+import { selectAllSections } from '../../section/store/section.selectors';
 import { TaskReminderOptionId } from '../task.model';
 import { AddTaskBarChoicesService } from './add-task-bar-choices.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
@@ -14,6 +17,7 @@ import { AddTaskBarChoice } from './add-task-bar.const';
 import {
   ADD_TASK_BAR_TEST_NOW,
   provideAddTaskBar,
+  TEST_SECTIONS,
   TEST_TAGS,
   typeInAddTaskBar,
 } from './add-task-bar.test-helper';
@@ -141,6 +145,36 @@ describe('AddTaskBarChoicesService', () => {
 
       expect(stateService.inputTxt()).toBe('Fix it now');
       expect(getSet(service.getProjects())).toEqual(['OPEN_SOURCE']);
+    });
+  });
+
+  describe('sections', () => {
+    it('offers those of the set project', async () => {
+      expect(getLabels(service.getSections())).toEqual(['Home']);
+
+      await typeInAddTaskBar('Anna +Work /design');
+      expect(getLabels(service.getSections())).toEqual(['Design', 'Design Reviews']);
+      expect(getSet(service.getSections())).toEqual(['DESIGN']);
+    });
+
+    it('leaves out those that their title does not stand for', () => {
+      const section = (id: string, title: string): Section => ({
+        ...TEST_SECTIONS[0],
+        id,
+        title,
+      });
+      const sections = TestBed.inject(Store).selectSignal(selectAllSections);
+      (sections as unknown as WritableSignal<Section[]>).set([
+        section('FIRST', 'Later'),
+        // The short syntax finds the first of the two
+        section('SECOND', 'later'),
+        // "//" and "/ " are plain text
+        section('SLASH', '/etc'),
+        section('SPACE', ' Padded'),
+        section('EMPTY', ''),
+      ]);
+
+      expect(service.getSections().map(({ id }) => id)).toEqual(['FIRST']);
     });
   });
 
