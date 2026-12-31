@@ -758,10 +758,19 @@ export class FocusModeEffects {
     { dispatch: false },
   );
 
-  // Handle session cancellation
+  // Handle session cancellation. When a work session is discarded, remove
+  // the time it tracked on the task again (#13052), reusing the same
+  // persistent removeTimeSpent path as the idle dialog. Cancelling from the
+  // break or session-done screens passes no discarded time, so completed
+  // work keeps its tracked time.
   cancelSession$ = createEffect(() =>
     this.actions$.pipe(
       ofType(actions.cancelFocusSession),
+      tap(({ discardedTaskId, discardedDurationMs }) => {
+        if (discardedTaskId && discardedDurationMs && discardedDurationMs > 0) {
+          this.taskService.removeTimeSpent(discardedTaskId, discardedDurationMs);
+        }
+      }),
       map(() => unsetCurrentTask()),
     ),
   );

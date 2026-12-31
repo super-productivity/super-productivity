@@ -608,7 +608,17 @@ export class FocusModeMainComponent {
   cancelSession(): void {
     // Ends the session without logging it: unlike completing, it advances no
     // Pomodoro cycle and starts no break. Clears tracking and hides the overlay.
-    this._store.dispatch(cancelFocusSession());
+    // A discarded work session also gives back the time it tracked on the
+    // task (#13052); cancelling outside a work session discards nothing.
+    const discardedTaskId = this._isInProgress()
+      ? (this.displayedTask()?.id ?? null)
+      : null;
+    this._store.dispatch(
+      cancelFocusSession({
+        discardedTaskId,
+        discardedDurationMs: discardedTaskId ? this.timeElapsed() : 0,
+      }),
+    );
   }
 
   selectMode(mode: FocusModeMode | string | number): void {

@@ -101,6 +101,7 @@ describe('FocusModeEffects', () => {
     taskServiceMock = {
       currentTaskId$: currentTaskId$.asObservable(),
       currentTaskId: jasmine.createSpy('currentTaskId').and.returnValue(null),
+      removeTimeSpent: jasmine.createSpy('removeTimeSpent'),
     };
 
     globalConfigServiceMock = {
@@ -1093,6 +1094,39 @@ describe('FocusModeEffects', () => {
 
       effects.cancelSession$.subscribe((action) => {
         expect(action).toEqual(unsetCurrentTask());
+        expect(taskServiceMock.removeTimeSpent).not.toHaveBeenCalled();
+        done();
+      });
+    });
+
+    it('should remove the tracked time when a work session is discarded', (done) => {
+      actions$ = of(
+        actions.cancelFocusSession({
+          discardedTaskId: 'task-1',
+          discardedDurationMs: 2 * 60 * 1000,
+        }),
+      );
+
+      effects.cancelSession$.subscribe((action) => {
+        expect(action).toEqual(unsetCurrentTask());
+        expect(taskServiceMock.removeTimeSpent).toHaveBeenCalledWith(
+          'task-1',
+          2 * 60 * 1000,
+        );
+        done();
+      });
+    });
+
+    it('should not remove time for a zero-length discarded session', (done) => {
+      actions$ = of(
+        actions.cancelFocusSession({
+          discardedTaskId: 'task-1',
+          discardedDurationMs: 0,
+        }),
+      );
+
+      effects.cancelSession$.subscribe(() => {
+        expect(taskServiceMock.removeTimeSpent).not.toHaveBeenCalled();
         done();
       });
     });

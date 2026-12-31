@@ -39,7 +39,10 @@ export const completeFocusSession = createAction(
   '[FocusMode] Complete Session',
   props<{ isManual?: boolean; completedDuration?: number }>(),
 );
-export const cancelFocusSession = createAction('[FocusMode] Cancel Session');
+export const cancelFocusSession = createAction(
+  '[FocusMode] Cancel Session',
+  props<{ discardedTaskId?: string | null; discardedDurationMs?: number }>(),
+);
 
 export const endFlowtimeSession = createAction(
   '[FocusMode] End Flowtime Session',
