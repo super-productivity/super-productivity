@@ -95,6 +95,40 @@ describe('markdown-toolbar.util', () => {
   // Line-based formatting tests
   // =========================================================================
 
+  describe('line selection', () => {
+    it('selects the whole heading even with a collapsed cursor', () => {
+      expect(applyHeading('p\nabc\nz', 3, 3, 2)).toEqual({
+        text: 'p\n## abc\nz',
+        selectionStart: 2,
+        selectionEnd: 8,
+      });
+    });
+
+    it('clamps the cursor when replacing a task marker with a bullet', () => {
+      expect(applyBulletList('- [x] abc', 1, 1)).toEqual({
+        text: '- abc',
+        selectionStart: 0,
+        selectionEnd: 0,
+      });
+    });
+
+    it('moves the cursor by the prefix difference on an indented line', () => {
+      expect(applyTaskList('p\n  12. abc', 9, 9)).toEqual({
+        text: 'p\n  - [ ] abc',
+        selectionStart: 11,
+        selectionEnd: 11,
+      });
+    });
+
+    it('expands a partial selection to the renumbered lines and keeps indentation', () => {
+      expect(applyNumberedList('p\n  - a\n\t12. b\nz', 5, 11)).toEqual({
+        text: 'p\n  1. a\n\t2. b\nz',
+        selectionStart: 2,
+        selectionEnd: 14,
+      });
+    });
+  });
+
   describe('applyHeading', () => {
     it('should add # prefix for H1', () => {
       const result = applyHeading('hello world', 0, 11, 1);

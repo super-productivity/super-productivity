@@ -189,7 +189,7 @@ describe('Repeat Task Sync Integration', () => {
       expect(latestPayload.deletedInstanceDates).toContain('2024-01-16');
     });
 
-    it('should merge deleted dates from concurrent edits', async () => {
+    it('should detect skips of different dates on two devices as concurrent', async () => {
       const clientA = new TestClient('client-a-test');
       const clientB = new TestClient('client-b-test');
       const cfgId = 'repeat-cfg-1';
@@ -215,8 +215,8 @@ describe('Repeat Task Sync Integration', () => {
       const comparison = compareVectorClocks(opA.vectorClock, opB.vectorClock);
       expect(comparison).toBe(VectorClockComparison.CONCURRENT);
 
-      // Note: Actual merge of deletedInstanceDates arrays would happen
-      // in the reducer when applying these operations
+      // Not merged: each op carries the whole list, so conflict resolution keeps
+      // the later one (#11699, conflict-field-patch.util.spec.ts).
     });
   });
 

@@ -461,6 +461,32 @@ export interface Project {
   icon?: string | null;
 }
 
+/**
+ * A node of the sidebar's project tree, as returned by `getProjectTree()`.
+ * Folders nest; a project sits in exactly one folder or at the root.
+ */
+export type ProjectTreeNode = ProjectTreeFolderNode | ProjectTreeProjectNode;
+
+export interface ProjectTreeFolderNode {
+  type: 'folder';
+  id: string;
+  name: string;
+  isExpanded: boolean;
+  children: ProjectTreeNode[];
+}
+
+export interface ProjectTreeProjectNode {
+  type: 'project';
+  /** The project's id, as in `getAllProjects()`. */
+  id: string;
+}
+
+export interface ProjectFolderMove {
+  projectId: string;
+  /** Target folder id from `getProjectTree()`; `null` moves the project to the root. */
+  folderId: string | null;
+}
+
 export interface Tag {
   id: string;
   title: string;
@@ -891,6 +917,21 @@ export interface PluginAPI {
    */
   deleteProject(projectId: string): Promise<void>;
 
+  /**
+   * The sidebar's project folders with the projects placed in them, in sidebar
+   * order. Covers the projects `getAllProjects()` returns, except the Inbox.
+   */
+  getProjectTree(): Promise<ProjectTreeNode[]>;
+
+  /**
+   * Moves projects into folders (or to the root with `folderId: null`) in one
+   * local write. Sync replaces the whole project tree, so concurrent reorders
+   * on another device can be lost. A moved project is appended to its target
+   * folder. One already in that folder keeps its position. Unknown project
+   * or folder ids reject the whole batch.
+   */
+  moveProjectsToFolders(moves: ProjectFolderMove[]): Promise<void>;
+
   // tags
   getAllTags(): Promise<Tag[]>;
 
@@ -1066,6 +1107,15 @@ export interface PluginHookHandlerRegistration<T extends Hooks = Hooks> {
 }
 
 export interface PluginCreateTaskData {
+  /**
+   * Fixed ID for the new task. Several devices creating a task with the same ID
+   * end up with one task after syncing. If an active or archived task already
+   * has this ID, nothing is created and the ID is returned. Without `projectId`, the task goes to the default
+   * project instead of the open one, which may differ between devices.
+   * 1 to 100 letters, digits, `-` and `_`; any other ID is rejected.
+   * Default: a random ID.
+   */
+  id?: string;
   title: string;
   projectId?: string | null;
   tagIds?: string[];

@@ -20,7 +20,14 @@
       "optionalData": ["taskTitles", "taskStatus", "ids"]
     }
   ],
-  "hooks": ["taskCreated", "taskComplete", "taskUpdate", "anyTaskUpdate", "currentTaskChange"],
+  "hooks": [
+    "taskCreated",
+    "taskComplete",
+    "taskUpdate",
+    "anyTaskUpdate",
+    "currentTaskChange",
+    "persistedDataChanged"
+  ],
   "iFrame": true,
   "sidePanel": false,
   "isSkipMenuEntry": false,

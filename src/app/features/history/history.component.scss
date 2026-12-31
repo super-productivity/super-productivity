@@ -6,6 +6,11 @@
   margin: 0 auto;
 }
 
+.history-title {
+  margin: var(--s2) 0 0;
+  padding-left: var(--s);
+}
+
 .no-time-recorded {
   margin-top: var(--s4);
   margin-bottom: var(--s3);

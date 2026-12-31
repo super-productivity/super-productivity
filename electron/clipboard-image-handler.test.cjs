@@ -82,3 +82,104 @@ test('CLIPBOARD_COPY_IMAGE_FILE copies an actual image file', async () => {
   assert.ok(result && typeof result.id === 'string');
   assert.equal(fs.readdirSync(imagesDir()).length, 1);
 });
+
+// Records every source path the handler touches, so tests can prove a UNC path
+// is refused before any filesystem access (which on Windows would open an SMB
+// connection and leak the user's NTLM hash).
+const trackFsCalls = (t) => {
+  const touched = [];
+  for (const fn of ['lstat', 'stat', 'copyFile', 'realpath']) {
+    const orig = fs.promises[fn];
+    fs.promises[fn] = (p, ...rest) => {
+      touched.push(String(p));
+      return orig.call(fs.promises, p, ...rest);
+    };
+    t.after(() => (fs.promises[fn] = orig));
+  }
+  const origRealpath = fs.realpathSync.native;
+  fs.realpathSync.native = (p, ...rest) => {
+    touched.push(String(p));
+    return origRealpath(p, ...rest);
+  };
+  t.after(() => (fs.realpathSync.native = origRealpath));
+  return touched;
+};
+
+const copy = (filePath) =>
+  handlers['CLIPBOARD_COPY_IMAGE_FILE']({}, { basePath: imagesDir(), filePath });
+
+const copiedFiles = () => (fs.existsSync(imagesDir()) ? fs.readdirSync(imagesDir()) : []);
+
+test('CLIPBOARD_COPY_IMAGE_FILE refuses a UNC source without touching it', async (t) => {
+  const touched = trackFsCalls(t);
+  for (const unc of ['\\\\attacker\\share\\a.png', '//attacker/share/a.png']) {
+    assert.equal(await copy(unc), null);
+  }
+  assert.deepEqual(
+    touched.filter((p) => p.includes('attacker')),
+    [],
+    'no fs call on the UNC path',
+  );
+  assert.equal(copiedFiles().length, 0);
+});
+
+test('CLIPBOARD_COPY_IMAGE_FILE refuses an image-named symlink to a secret', async () => {
+  const secret = path.join(externalDir, 'secret.txt');
+  fs.writeFileSync(secret, 'topsecret');
+  const link = path.join(externalDir, 'innocent.png');
+  fs.symlinkSync(secret, link);
+
+  assert.equal(await copy(link), null);
+  assert.equal(copiedFiles().length, 0);
+});
+
+test('CLIPBOARD_COPY_IMAGE_FILE refuses a source inside userData', async () => {
+  const bgDir = path.join(userDataDir, 'bg-images');
+  fs.mkdirSync(bgDir);
+  const cached = path.join(bgDir, 'deadbeef.png');
+  fs.writeFileSync(cached, 'pngbytes');
+
+  assert.equal(await copy(cached), null);
+  assert.equal(copiedFiles().length, 0);
+});
+
+test('CLIPBOARD_COPY_IMAGE_FILE refuses a directory named like an image', async () => {
+  const dir = path.join(externalDir, 'folder.png');
+  fs.mkdirSync(dir);
+
+  assert.equal(await copy(dir), null);
+  assert.equal(copiedFiles().length, 0);
+});
+
+test('CLIPBOARD_LIST refuses a sibling userData subdir', async () => {
+  const bgDir = path.join(userDataDir, 'bg-images');
+  fs.mkdirSync(bgDir);
+  fs.writeFileSync(path.join(bgDir, 'deadbeef.png'), 'pngbytes');
+
+  const listed = await handlers['CLIPBOARD_IMAGE_LIST']({}, { basePath: bgDir });
+  assert.deepEqual(listed, []);
+  const loaded = await handlers['CLIPBOARD_IMAGE_LOAD'](
+    {},
+    { basePath: bgDir, imageId: 'deadbeef' },
+  );
+  assert.equal(loaded, null);
+});
+
+test('DELETE / GET_PATH / SAVE refuse a sibling userData subdir', async () => {
+  const bgDir = path.join(userDataDir, 'bg-images');
+  fs.mkdirSync(bgDir);
+  const cached = path.join(bgDir, 'deadbeef.png');
+  fs.writeFileSync(cached, 'pngbytes');
+  const args = { basePath: bgDir, imageId: 'deadbeef' };
+
+  assert.equal(await handlers['CLIPBOARD_IMAGE_GET_PATH']({}, args), null);
+  assert.equal(await handlers['CLIPBOARD_IMAGE_DELETE']({}, args), false);
+  assert.ok(fs.existsSync(cached), 'not deleted');
+  await assert.rejects(() =>
+    handlers['CLIPBOARD_IMAGE_SAVE'](
+      {},
+      { basePath: bgDir, fileName: 'deadbeef.png', base64Data: 'eA==' },
+    ),
+  );
+  assert.equal(fs.readFileSync(cached, 'utf8'), 'pngbytes', 'not overwritten');
+});

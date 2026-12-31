@@ -14,9 +14,9 @@ import { extractOwnerPluginId } from './plugin-persistence-key.util';
  * Correctness contract: equality is `===` on the encoded `data` blob.
  * **Never decode the gzip+base64 payload to "compare smartly."** Decoding
  * allocates and the encoded form is what sync compares — the differ has to
- * agree. Re-encoding identical plaintext yields byte-identical base64 per
- * WHATWG `CompressionStream('gzip')` semantics, so identity check on the
- * blob is sufficient to skip no-op writes.
+ * agree. Skipping no-op writes is not the differ's job:
+ * `PluginUserPersistenceService` does that before dispatch, on decoded data,
+ * because gzip bytes for the same input can differ between platforms.
  */
 export const diffChangedPluginIds = (
   prev: PluginUserDataState,

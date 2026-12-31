@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/supersync.fixture';
 import {
   createTestUser,
@@ -257,6 +257,63 @@ test.describe('@supersync Planner Sync', () => {
         taskIds[0],
       ]);
       expect(getMatchingOrder(clientBState.plannerTaskIds, taskIds)).toEqual([]);
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (clientB) await closeClient(clientB);
+    }
+  });
+
+  test('A reorder after a delete gives a planned day the same order on both devices', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    const uniqueId = Date.now();
+    let clientA: SimulatedE2EClient | null = null;
+    let clientB: SimulatedE2EClient | null = null;
+
+    try {
+      const user = await createTestUser(testRunId);
+      const syncConfig = getSuperSyncConfig(user);
+      clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+      await clientA.sync.setupSuperSync(syncConfig);
+
+      const tomorrow = await getDbDateStr(clientA.page, 1);
+      const getCards = (client: SimulatedE2EClient): Locator =>
+        client.page.locator(
+          `planner-day[data-day="${tomorrow}"] .normal-tasks planner-task`,
+        );
+      const toTitles = (names: string[]): RegExp[] =>
+        names.map((name) => new RegExp(`${name}-${uniqueId}`));
+
+      // New tasks go to the top of the day.
+      for (const name of ['Fourth', 'Third', 'Second', 'First']) {
+        await clientA.workView.addTask(`${name}-${uniqueId} @tomorrow`, false, null);
+      }
+      await clientA.sync.syncAndWait();
+
+      clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      await clientB.sync.setupSuperSync(syncConfig);
+      await clientB.sync.syncAndWait();
+
+      await clientA.page.goto('/#/planner');
+      const cardsA = getCards(clientA);
+      await expect(cardsA).toHaveText(toTitles(['First', 'Second', 'Third', 'Fourth']));
+      await cardsA.first().focus();
+      await clientA.page.keyboard.press('Backspace');
+      await clientA.page.locator('[e2e="confirmBtn"]').click();
+      await expect(cardsA).toHaveText(toTitles(['Second', 'Third', 'Fourth']));
+
+      await cardsA.last().focus();
+      await clientA.page.keyboard.press('Control+Shift+ArrowUp');
+      const newOrder = toTitles(['Second', 'Fourth', 'Third']);
+      await expect(cardsA).toHaveText(newOrder);
+
+      // B's Planner opens only after the sync, like that of a device in a pocket.
+      await clientA.sync.syncAndWait();
+      await clientB.sync.syncAndWait();
+      await clientB.page.goto('/#/planner');
+      await expect(getCards(clientB)).toHaveText(newOrder);
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);

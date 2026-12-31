@@ -144,6 +144,51 @@ describe('ScheduleService', () => {
     });
   });
 
+  describe('getCalendarWeekDaysToShow', () => {
+    it('should anchor to Monday when firstDayOfWeek is 1', () => {
+      // Wed Jan 21, 2026 -> Mon Jan 19 .. Sun Jan 25
+      const result = service.getCalendarWeekDaysToShow(1, new Date(2026, 0, 21));
+      expect(result).toEqual([
+        '2026-01-19',
+        '2026-01-20',
+        '2026-01-21',
+        '2026-01-22',
+        '2026-01-23',
+        '2026-01-24',
+        '2026-01-25',
+      ]);
+    });
+
+    it('should wrap Sunday back to the preceding Monday when firstDayOfWeek is 1', () => {
+      // Sun Jan 25, 2026 -> Mon Jan 19 .. Sun Jan 25
+      const result = service.getCalendarWeekDaysToShow(1, new Date(2026, 0, 25));
+      expect(result[0]).toBe('2026-01-19');
+      expect(result[6]).toBe('2026-01-25');
+    });
+
+    it('should anchor to Sunday when firstDayOfWeek is 0', () => {
+      // Wed Jan 21, 2026 -> Sun Jan 18 .. Sat Jan 24
+      const result = service.getCalendarWeekDaysToShow(0, new Date(2026, 0, 21));
+      expect(result[0]).toBe('2026-01-18');
+      expect(result[6]).toBe('2026-01-24');
+      expect(result.length).toBe(7);
+    });
+
+    it('should anchor to Saturday when firstDayOfWeek is 6', () => {
+      // Wed Jan 21, 2026 -> Sat Jan 17 .. Fri Jan 23
+      const result = service.getCalendarWeekDaysToShow(6, new Date(2026, 0, 21));
+      expect(result[0]).toBe('2026-01-17');
+      expect(result[6]).toBe('2026-01-23');
+    });
+
+    it('should not mutate a provided reference date', () => {
+      const referenceDate = new Date(2026, 0, 21, 10, 0);
+      const before = referenceDate.getTime();
+      service.getCalendarWeekDaysToShow(1, referenceDate);
+      expect(referenceDate.getTime()).toBe(before);
+    });
+  });
+
   describe('getDayClass', () => {
     it('should ring the logical today between midnight and the start-of-next-day offset', () => {
       // Same clock setup as the window specs: at 00:30 with a 04:00 offset the

@@ -1,3 +1,4 @@
+import { For } from 'solid-js';
 import { Condition, ConditionType } from '../../types';
 
 interface ConditionInputProps {
@@ -24,9 +25,7 @@ export function ConditionInput(props: ConditionInputProps) {
             props.onChange({ ...props.condition, type: e.currentTarget.value as ConditionType })
           }
         >
-          {types.map((t) => (
-            <option value={t}>{t}</option>
-          ))}
+          <For each={types}>{(t) => <option value={t}>{t}</option>}</For>
         </select>
       </div>
       <div class="grow">

@@ -1,5 +1,6 @@
 import {
   _cleanHtml,
+  getGithubBugReportUrl,
   getGithubErrorUrl,
   getSimpleMeta,
   logAdvancedStacktrace,
@@ -20,14 +21,41 @@ describe('global-error-handler.util', () => {
       expect(url).toContain('%F0%9F%92%A5'); // 💥 emoji URL-encoded
     });
 
-    it('should include stacktrace in body when provided', () => {
+    it('should include stacktrace in console-output form field when provided', () => {
       const url = getGithubErrorUrl('Error', 'at function1\nat function2');
-      expect(url).toContain('function1');
+      const params = new URL(url).searchParams;
+      const consoleOutput = params.get('console-output')!;
+      expect(consoleOutput).toContain('URL:');
+      expect(consoleOutput).toContain('META:');
+      expect(consoleOutput).toContain('at function1\nat function2');
+      expect(consoleOutput).not.toMatch(/###|<!--|```/);
+      expect(params.get('environment-version')).toContain('SP');
+      expect(params.has('body')).toBe(false);
     });
 
-    it('should use bug report template', () => {
+    it('should include the version in the bug report form field', () => {
+      const params = new URL(getGithubBugReportUrl()).searchParams;
+
+      expect(params.get('template')).toBe('bug_report.yml');
+      expect(params.get('environment-version')).toContain('SP');
+    });
+
+    it('should include additional error logs in plain text', () => {
+      const url = getGithubErrorUrl(
+        'Error',
+        undefined,
+        { additionalLog: 'additional diagnostic text' },
+        true,
+      );
+      const consoleOutput = new URL(url).searchParams.get('console-output')!;
+
+      expect(consoleOutput).toContain('additional diagnostic text');
+      expect(consoleOutput).not.toMatch(/###|<!--|```/);
+    });
+
+    it('should use internal error report template', () => {
       const url = getGithubErrorUrl('Error');
-      expect(url).toContain('template=in_app_bug_report.md');
+      expect(url).toContain('template=internal_error_report.yml');
     });
   });
 

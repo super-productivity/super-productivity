@@ -137,11 +137,10 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   // next logical day has no instance yet; one extra day keeps the view filled (#3378)
   const firstDate = new Date(isViewingCurrentDay ? now - startOfNextDayDiffMs : now);
   const lastI = isSameDay(firstDate.getTime(), now) ? nrOfDays : nrOfDays + 1;
-  let i: number = isViewingCurrentDay ? 1 : 0;
-  if (!isViewingCurrentDay && startOfNextDayDiffMs > 0) {
-    // the previous logical day's late night falls on the first viewed day
-    i = -1;
-  }
+  // Today's instance exists as a task, so a view of today starts with tomorrow. Any
+  // other view starts a day early: a late task runs past midnight into it (#10087)
+  let i: number = isViewingCurrentDay ? 1 : -1;
+  const viewStart = new Date(firstDate).setHours(0, 0, 0, 0);
   while (i < lastI) {
     // Calculate proper day start instead of adding 24-hour increments
     const targetDate = new Date(firstDate);
@@ -170,6 +169,10 @@ const createBlockerBlocksForScheduledRepeatProjections = (
         startOfNextDayDiffMs,
       );
       const end = start + (repeatCfg.defaultEstimate || 0);
+      // what ends before the view starts is not part of it
+      if (start < viewStart && end <= viewStart) {
+        return;
+      }
       blockedBlocks.push({
         start,
         end,

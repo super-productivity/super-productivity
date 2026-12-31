@@ -59,7 +59,11 @@
     }
 
     <div class="edit-section">
-      <div class="date-label">Edit for {{ formatSelectedDate() }}</div>
+      <div class="date-label">
+        {{
+          T.F.SIMPLE_COUNTER.D_EDIT.EDIT_FOR | translate: { date: formatSelectedDate() }
+        }}
+      </div>
 
       @switch (counter.type) {
         @case (SimpleCounterType.StopWatch) {

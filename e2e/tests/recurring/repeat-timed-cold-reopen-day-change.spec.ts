@@ -34,8 +34,9 @@ test.describe('Repeat Task - Timed + Cold Reopen Day Change', () => {
     const taskTitle = `${testPrefix}-TimedDailyColdReopen`;
 
     // 1. Boot on Day X at 09:00 (before the 13:00 start time) with a moving clock.
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T09:00:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 2. Create the task.

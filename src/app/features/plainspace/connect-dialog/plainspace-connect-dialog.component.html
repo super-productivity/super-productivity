@@ -80,7 +80,7 @@
           class="e2e-plainspace-name"
           [maxlength]="maxDisplayNameLength"
           [(ngModel)]="displayName"
-          (keydown.enter)="createAccount()"
+          (keydown)="onNameKeydown($event)"
         />
         <mat-hint>{{ T.PLAINSPACE.CONNECT.NAME_HINT | translate }}</mat-hint>
       </mat-form-field>

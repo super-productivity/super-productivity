@@ -1,0 +1,28 @@
+{
+  "id": "obsidian-issue-provider",
+  "name": "Obsidian Vault",
+  "version": "0.1.0",
+  "manifestVersion": 1,
+  "minSupVersion": "20.4.0",
+  "description": "Brings the tasks you mark in your Obsidian notes into Super Productivity, and writes the check and the time spent back into the note. Works in the desktop app, also while Obsidian is closed.",
+  "author": "Super Productivity",
+  "type": "issueProvider",
+  "icon": "icon.svg",
+  "iFrame": false,
+  "permissions": ["nodeExecution"],
+  "dataSharing": [],
+  "hooks": ["finishDay", "action"],
+  "i18n": {
+    "languages": ["en"]
+  },
+  "issueProvider": {
+    "pollIntervalMs": 60000,
+    "icon": "description",
+    "humanReadableName": "Obsidian",
+    "issueStrings": {
+      "singular": "Note task",
+      "plural": "Note tasks"
+    },
+    "defaultAutoAddToBacklog": true
+  }
+}

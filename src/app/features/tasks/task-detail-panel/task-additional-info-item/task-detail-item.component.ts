@@ -68,6 +68,7 @@ export class TaskDetailItemComponent {
     // Enter on the deadline's remove X would also open the deadline dialog.
     if (targetEl !== this.elementRef.nativeElement) return;
 
+    // eslint-disable-next-line local-rules/require-ime-check -- only for the focused row
     if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
       if (this.type === 'panel') {
         if (this.expanded()) {

@@ -4,7 +4,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { buildStubs, docsUrl, slug, contributingPages } = require('./wiki-stubs');
+const {
+  buildStubs,
+  docsUrl,
+  slug,
+  contributingPages,
+  PINNED_STUBS,
+} = require('./wiki-stubs');
 
 const DOCS = 'https://super-productivity.com/docs';
 
@@ -174,9 +180,36 @@ test('every page in docs/wiki gets a stub', () => {
     const pages = fs
       .readdirSync(wikiDir)
       .filter((name) => /\.md$/i.test(name) && !name.startsWith('_'));
-    assert.deepEqual(Object.keys(urls).sort(), pages.sort());
+    // pinned stubs outlive their source page, so they may be extra keys
+    const unpinned = Object.keys(urls).filter(
+      (file) => pages.includes(file) || !(file in PINNED_STUBS),
+    );
+    assert.deepEqual(unpinned.sort(), pages.sort());
     for (const page of pages) assert.ok(fs.existsSync(path.join(out, page)), page);
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('buildStubs keeps the wiki pages released app versions link to, even without a source', () => {
+  const wiki = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-src-'));
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-out-')), 'stubs');
+  try {
+    fs.writeFileSync(path.join(wiki, 'Home.md'), '# Home\n');
+    const urls = buildStubs(wiki, out);
+    const expected = {
+      '2.09-Configure-Sync-Backend.md': `${DOCS}/how-to/configure-sync-backend/`,
+      '2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android.md': `${DOCS}/how-to/sync-webdav-with-a-private-certificate-on-android/`,
+    };
+    for (const [file, url] of Object.entries(expected)) {
+      assert.equal(urls[file], url);
+      assert.ok(
+        fs.readFileSync(path.join(out, file), 'utf8').includes(`](${url})`),
+        file,
+      );
+    }
+  } finally {
+    fs.rmSync(wiki, { recursive: true, force: true });
+    fs.rmSync(path.dirname(out), { recursive: true, force: true });
   }
 });

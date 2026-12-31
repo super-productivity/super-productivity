@@ -67,10 +67,11 @@ for (const scenario of [
     page,
     workViewPage,
   }) => {
+    await page.goto('about:blank');
     await page.clock.setSystemTime(
       await page.evaluate((day) => new Date(`${day}T23:00:00`).getTime(), scenario.start),
     );
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Synthetic night schedule');
 

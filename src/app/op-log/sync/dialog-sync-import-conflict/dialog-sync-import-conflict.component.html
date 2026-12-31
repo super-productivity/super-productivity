@@ -1,6 +1,7 @@
 @if (isFirstSuperSync) {
   <sync-first-choice
     [accountTaskCount]="data.accountTaskCount"
+    [hasSyncedElsewhere]="!!data.isNewToAccount"
     (chosen)="closeFirstSync($event)"
   />
 } @else {

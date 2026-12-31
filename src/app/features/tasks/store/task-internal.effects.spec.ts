@@ -1,10 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
+import { Action } from '@ngrx/store';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { TaskInternalEffects } from './task-internal.effects';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
-import { setCurrentTask, toggleStart, unsetCurrentTask } from './task.actions';
+import {
+  addSubTask,
+  setCurrentTask,
+  toggleStart,
+  unsetCurrentTask,
+} from './task.actions';
 import { selectTaskFeatureState } from './task.selectors';
 import {
   selectConfigFeatureState,
@@ -18,7 +24,9 @@ import { GlobalConfigState, TasksConfig } from '../../config/global-config.model
 import { WorkContextType } from '../../work-context/work-context.model';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
-import { IN_PROGRESS_TAG } from '../../tag/tag.const';
+import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
+import { isAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
+import { BatchOperation } from '@super-productivity/plugin-api';
 
 describe('TaskInternalEffects', () => {
   let effects: TaskInternalEffects;
@@ -26,6 +34,10 @@ describe('TaskInternalEffects', () => {
   let store: MockStore;
   let mainListTaskIds$: BehaviorSubject<string[]>;
   let dateService: jasmine.SpyObj<DateService>;
+  let workContextServiceMock: {
+    mainListTaskIds$: BehaviorSubject<string[]>;
+    activeWorkContextId: string;
+  };
 
   const createTask = (id: string, partial: Partial<Task> = {}): Task => ({
     ...DEFAULT_TASK,
@@ -91,8 +103,9 @@ describe('TaskInternalEffects', () => {
     dateService.todayStr.and.returnValue('2026-01-05');
     dateService.getStartOfNextDayDiffMs.and.returnValue(0);
 
-    const workContextServiceMock = {
+    workContextServiceMock = {
       mainListTaskIds$,
+      activeWorkContextId: 'project-1',
     };
 
     TestBed.configureTestingModule({
@@ -624,6 +637,28 @@ describe('TaskInternalEffects', () => {
       actions$.next(createAddTaskAction(newSubTask));
     });
 
+    it('should mark the default estimate of a new task or subtask as automatic', () => {
+      store.overrideSelector(
+        selectConfigFeatureState,
+        createConfigState({
+          timeTracking: {
+            ...DEFAULT_GLOBAL_CONFIG.timeTracking,
+            defaultEstimate: 3600000,
+            defaultEstimateSubTasks: 1800000,
+          },
+        }),
+      );
+      store.refreshState();
+      const emitted: Action[] = [];
+      effects.setDefaultEstimateIfNonGiven$.subscribe((action) => emitted.push(action));
+
+      actions$.next(createAddTaskAction(createTask('new-task', { timeEstimate: 0 })));
+      const task = createTask('new-subtask', { timeEstimate: 0 });
+      actions$.next(addSubTask({ task, parentId: 'parent' }));
+
+      expect(emitted.map(isAutomaticAction)).toEqual([true, true]);
+    });
+
     it('should NOT set default estimate when task already has estimate', (done) => {
       const newTask = createTask('new-task', { timeEstimate: 7200000 }); // 2 hours
       const configState = createConfigState({
@@ -1045,6 +1080,177 @@ describe('TaskInternalEffects', () => {
       actions$.next(toggleStart());
     });
 
+    describe('after a plugin batch update', () => {
+      const runBatch = (
+        tasks: Task[],
+        currentTaskId: string | null,
+        operations: BatchOperation[],
+        isAutoStartNextTask = false,
+      ): Action[] => {
+        store.overrideSelector(
+          selectTaskFeatureState,
+          createTaskState(tasks, currentTaskId),
+        );
+        store.overrideSelector(
+          selectConfigFeatureState,
+          createConfigState({
+            timeTracking: { ...DEFAULT_GLOBAL_CONFIG.timeTracking, isAutoStartNextTask },
+          }),
+        );
+        mainListTaskIds$.next(tasks.map((task) => task.id));
+        store.refreshState();
+
+        const emitted: Action[] = [];
+        effects.autoSetNextTask$.subscribe((action) => emitted.push(action));
+        actions$.next(
+          TaskSharedActions.batchUpdateForProject({
+            projectId: 'project-1',
+            operations,
+            createdTaskIds: {},
+          }),
+        );
+        return emitted;
+      };
+      const doneOp = (taskId: string): BatchOperation => ({
+        type: 'update',
+        taskId,
+        updates: { isDone: true },
+      });
+
+      it('should stop the timer when the batch completes the tracked task', () => {
+        const tasks = [createTask('task1', { isDone: true }), createTask('task2')];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task1')])).toEqual([unsetCurrentTask()]);
+      });
+
+      it('should start the next task when that is switched on', () => {
+        const tasks = [createTask('task1', { isDone: true }), createTask('task2')];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task1')], true)).toEqual([
+          setCurrentTask({ id: 'task2' }),
+        ]);
+      });
+
+      it('should stop the timer when the batch deletes the tracked task', () => {
+        const tasks = [createTask('task2')];
+
+        expect(runBatch(tasks, 'task1', [{ type: 'delete', taskId: 'task1' }])).toEqual([
+          unsetCurrentTask(),
+        ]);
+      });
+
+      it('should leave the timer alone when the batch changes other tasks', () => {
+        const tasks = [createTask('task1'), createTask('task2', { isDone: true })];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task2')])).toEqual([]);
+        expect(runBatch(tasks, null, [doneOp('task2')])).toEqual([]);
+      });
+
+      // e.g. the reducer refuses the whole batch when it does not know the project
+      it('should leave the timer alone when the tracked task did not get completed', () => {
+        expect(runBatch([createTask('task1')], 'task1', [doneOp('task1')])).toEqual([]);
+      });
+
+      // A large batch goes out in parts, and a part can list a subtask that a
+      // later part creates.
+      it('should start the next task while a listed subtask does not exist yet', () => {
+        const tasks = [
+          createTask('task1', { isDone: true }),
+          createTask('parent', { subTaskIds: ['not-created-yet'] }),
+          createTask('task2'),
+        ];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task1')], true)).toEqual([
+          setCurrentTask({ id: 'task2' }),
+        ]);
+      });
+    });
+
+    describe('with appointments later today', () => {
+      const at = (hour: number): number => new Date(2026, 0, 5, hour).getTime();
+
+      const getNextId = (
+        tasks: Task[],
+        mainListIds: string[],
+        action: Action = toggleStart(),
+        currentTaskId: string | null = null,
+      ): string | undefined => {
+        const config = createConfigState({
+          timeTracking: {
+            ...DEFAULT_GLOBAL_CONFIG.timeTracking,
+            isAutoStartNextTask: true,
+          },
+        });
+        store.overrideSelector(
+          selectTaskFeatureState,
+          createTaskState(tasks, currentTaskId),
+        );
+        store.overrideSelector(selectConfigFeatureState, config);
+        mainListTaskIds$.next(mainListIds);
+        store.refreshState();
+        let nextId: string | undefined;
+        effects.autoSetNextTask$.subscribe((a) => {
+          nextId = (a as ReturnType<typeof setCurrentTask>).id ?? undefined;
+        });
+        actions$.next(action);
+        return nextId;
+      };
+
+      beforeEach(() => {
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(at(15)));
+        workContextServiceMock.activeWorkContextId = TODAY_TAG.id;
+      });
+
+      afterEach(() => {
+        jasmine.clock().uninstall();
+      });
+
+      const later = createTask('later', { dueWithTime: at(20) });
+      const task1 = createTask('task1');
+
+      it('should start the first task of the main list instead', () => {
+        expect(getNextId([later, task1], ['later', 'task1'])).toBe('task1');
+      });
+
+      it('should start an appointment whose time has come', () => {
+        const started = createTask('started', { dueWithTime: at(14) });
+        expect(getNextId([started, task1], ['started', 'task1'])).toBe('started');
+      });
+
+      it('should skip a parent that is listed there for its subtask', () => {
+        const parent = createTask('parent', { subTaskIds: ['subA', 'subB'] });
+        const subA = createTask('subA', { parentId: 'parent' });
+        const subB = createTask('subB', { parentId: 'parent', dueWithTime: at(20) });
+        expect(getNextId([parent, subA, subB, task1], ['parent', 'task1'])).toBe('task1');
+      });
+
+      it('should start the appointment when nothing else is left', () => {
+        const done = createTask('done', { isDone: true });
+        expect(getNextId([later, done], ['later', 'done'])).toBe('later');
+      });
+
+      it('should still prefer an appointment tagged as in progress', () => {
+        const inProgress = { ...later, tagIds: [IN_PROGRESS_TAG.id] };
+        expect(getNextId([task1, inProgress], ['task1', 'later'])).toBe('later');
+      });
+
+      it('should keep the list order outside of Today', () => {
+        workContextServiceMock.activeWorkContextId = 'project-1';
+        expect(getNextId([later, task1], ['later', 'task1'])).toBe('later');
+      });
+
+      it('should skip it when the next task starts after completing one', () => {
+        const old = createTask('old', { isDone: true });
+        const action = TaskSharedActions.updateTask({
+          task: { id: 'old', changes: { isDone: true } },
+        });
+        expect(
+          getNextId([old, later, task1], ['old', 'later', 'task1'], action, 'old'),
+        ).toBe('task1');
+      });
+    });
+
     it('should unset current task on toggleStart when there is a current task', (done) => {
       const task1 = createTask('task1', { isDone: false });
       const taskState = createTaskState([task1], 'task1');
@@ -1117,6 +1323,39 @@ describe('TaskInternalEffects', () => {
           task: { id: 'task1', changes: { isDone: true } },
         }),
       );
+    });
+
+    it('should keep the current task when other tasks are archived', () => {
+      const task2 = createTask('task2');
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task2], 'task2'));
+      store.refreshState();
+
+      const emitted: string[] = [];
+      effects.autoSetNextTask$.subscribe((action) => emitted.push(action.type));
+
+      actions$.next(
+        TaskSharedActions.moveToArchive({
+          tasks: [{ ...createTask('task1', { isDone: true }), subTasks: [] }],
+        }),
+      );
+
+      expect(emitted).toEqual([]);
+    });
+
+    it('should unset the current task when the archive removed it', () => {
+      store.overrideSelector(selectTaskFeatureState, createTaskState([], null));
+      store.refreshState();
+
+      const emitted: string[] = [];
+      effects.autoSetNextTask$.subscribe((action) => emitted.push(action.type));
+
+      actions$.next(
+        TaskSharedActions.moveToArchive({
+          tasks: [{ ...createTask('task1', { isDone: true }), subTasks: [] }],
+        }),
+      );
+
+      expect(emitted).toEqual([unsetCurrentTask.type]);
     });
   });
 });

@@ -46,7 +46,7 @@ describe('#11883 a done that syncs before "add to today" from another device', (
           const [first, second] = desktopSyncsFirst
             ? (['D', 'P'] as const)
             : (['P', 'D'] as const);
-          const harness = await SyncFuzzHarness.create({ providerId });
+          const harness = await SyncFuzzHarness.create(providerId && { providerId });
           const desktop = await harness.addDevice('D');
           const phone = await harness.addDevice('P');
           const run = (device: FuzzDevice, intent: Intent): Promise<unknown> =>

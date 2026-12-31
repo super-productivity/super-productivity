@@ -617,6 +617,12 @@ export const createServer = (
         status: 'ok',
       }));
 
+      // Unauthenticated on purpose: the app asks before the user has a
+      // Plainspace account, and the address is public anyway.
+      fastifyServer.get('/api/server-info', async () => ({
+        plainspaceUrl: fullConfig.plainspaceUrl,
+      }));
+
       // API Routes
       await fastifyServer.register(apiRoutes, {
         prefix: '/api',

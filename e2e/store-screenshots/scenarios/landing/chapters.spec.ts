@@ -10,7 +10,7 @@
 import { test } from '../../fixture';
 import { applySideNavCollapsed, applyTheme, gotoAndSettle } from '../../helpers';
 import type { Page } from '@playwright/test';
-import { hideSnackbars, stageDay } from './landing-helpers';
+import { hideSnackbars, openHistory, stageDay } from './landing-helpers';
 
 const THEMES = ['light', 'dark'] as const;
 
@@ -23,21 +23,6 @@ const stageFocus = async (page: Page): Promise<void> => {
   await page.locator('focus-mode-main focus-mode-task-tracking').waitFor();
   await page.clock.runFor(8 * 60_000);
   await page.waitForTimeout(400);
-};
-
-/** In-app navigation: a reload would drop the in-memory tracked time. */
-const openHistory = async (page: Page): Promise<void> => {
-  await page.evaluate(() => (location.hash = '#/tag/TODAY/history'));
-  const week = page.locator('history .week').first();
-  await week.waitFor();
-  // Yesterday has the fullest day of the demo week.
-  await week
-    .locator('.day-toggle')
-    .filter({ hasText: /^\s*Tue\b/ })
-    .click();
-  await page.waitForTimeout(600);
-  await week.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await page.waitForTimeout(300);
 };
 
 test.describe('@screenshot landing chapters', () => {

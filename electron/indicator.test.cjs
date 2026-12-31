@@ -490,27 +490,81 @@ test('tray title shows the task title when countdown display is disabled', () =>
   assert.equal(traySetToolTipCalls.at(-1), 'Write release notes');
 });
 
-// Both writers fire every second while a focus session runs with the overlay
-// hidden: CURRENT_TASK_UPDATED carries task progress, SET_PROGRESS_BAR carries
-// the session's. When both reached the icon it flipped between the two frames
-// twice a second — the blink reported in #9944. Values differ on purpose here:
-// identical ones would be swallowed by setTrayIcon's path dedupe and the test
-// would pass even with two writers.
-test('tray icon has a single writer per tick while the focus overlay is hidden', () => {
-  Object.defineProperty(process, 'platform', {
-    configurable: true,
-    value: 'darwin',
-  });
-  const { initIndicator } = loadIndicatorModule();
+for (const platform of ['darwin', 'linux', 'win32']) {
+  test(`${platform}: tray shows the focus timer even when break tracking stops`, () => {
+    mockIsTrayShowCurrentTask = true;
+    mockIsTrayShowCurrentCountdown = true;
+    initIndicatorForMenu(platform);
+    const update = ipcHandlers.get('CURRENT_TASK_UPDATED');
+    const task = { id: 'T1', title: 'Write release notes', timeSpent: 30 * 60000 };
+    const menuTime = () => traySetContextMenuCalls.at(-1).template[0].label;
 
-  initIndicator({
-    showApp: () => {},
-    quitApp: () => {},
-    ICONS_FOLDER: '/icons/',
-    forceDarkTray: false,
-    app: { on: () => {} },
-  });
+    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, true);
+    assert.equal(menuTime(), '17m');
+    assert.equal(traySetTitleCalls.at(-1), '17m');
 
+    update({}, task, false, 0, true, 26 * 60000, 'Pomodoro', 1, true);
+    assert.equal(menuTime(), '26m');
+
+    update({}, null, false, 0, true, 4 * 60000, 'Pomodoro', 0.2, true);
+    assert.equal(menuTime(), '4m');
+    assert.equal(traySetTitleCalls.at(-1), '4m');
+
+    assert.match(
+      traySetImageCalls.at(-1).iconPath ?? traySetImageCalls.at(-1),
+      /running/,
+    );
+    const { refreshIndicator } = require(indicatorModulePath);
+    refreshIndicator();
+    assert.equal(menuTime(), '4m');
+    assert.equal(traySetTitleCalls.at(-1), '4m');
+
+    mockIsTrayShowCurrentCountdown = false;
+    refreshIndicator();
+    assert.equal(menuTime(), '4m');
+    assert.equal(traySetTitleCalls.at(-1), '');
+    mockIsTrayShowCurrentCountdown = true;
+
+    update({}, task, false, 0, false, 0, 'Pomodoro');
+    assert.equal(menuTime(), '30m');
+    assert.equal(traySetTitleCalls.at(-1), '30m');
+  });
+}
+
+for (const platform of ['darwin', 'linux', 'win32']) {
+  test(`${platform}: tray shows the stopped icon while a focus timer is paused and no task is tracked`, () => {
+    mockIsTrayShowCurrentTask = true;
+    mockIsTrayShowCurrentCountdown = true;
+    initIndicatorForMenu(platform);
+    const update = ipcHandlers.get('CURRENT_TASK_UPDATED');
+    const task = { id: 'T1', title: 'Write release notes', timeSpent: 30 * 60000 };
+    const iconPath = () => traySetImageCalls.at(-1).iconPath ?? traySetImageCalls.at(-1);
+
+    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, true);
+    assert.match(iconPath(), /\/running/);
+
+    update({}, null, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, false);
+    assert.match(iconPath(), /\/stopped-[dl]\.png$/);
+    // The remaining time stays readable in the menu, but a time that no longer
+    // moves must not sit next to the stopped icon.
+    const assertTimeOnlyInMenu = () => {
+      assert.equal(traySetContextMenuCalls.at(-1).template[0].label, '17m');
+      assert.equal(traySetTitleCalls.at(-1), '');
+      if (platform !== 'darwin') assert.equal(traySetToolTipCalls.at(-1), '');
+    };
+    assertTimeOnlyInMenu();
+    require(indicatorModulePath).refreshIndicator();
+    assertTimeOnlyInMenu();
+
+    // A tracked task still shows as running, whatever the focus timer does.
+    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, false);
+    assert.match(iconPath(), /\/running/);
+    assert.equal(traySetTitleCalls.at(-1), '17m');
+  });
+}
+
+test('tray icon uses the focus timer snapshot regardless of OS progress event order', () => {
+  initIndicatorForMenu('darwin');
   const currentTaskUpdated = ipcHandlers.get('CURRENT_TASK_UPDATED');
   const setProgressBar = ipcHandlers.get('SET_PROGRESS_BAR');
   const task = {
@@ -520,59 +574,27 @@ test('tray icon has a single writer per tick while the focus overlay is hidden',
     timeEstimate: 60 * 60000,
   };
 
+  currentTaskUpdated({}, task, false, 0, false, 0, 'Pomodoro');
+  assert.match(traySetImageCalls.at(-1).iconPath, /running-anim-l\/8\.png$/);
   traySetImageCalls = [];
-  for (let i = 0; i < 3; i++) {
-    task.timeSpent += 1000;
-    // task-electron.effects: isFocusModeEnabled === isOverlayShown === false
-    currentTaskUpdated({}, { ...task }, false, 0, false, 0, 'Pomodoro');
-    // focus-mode.effects: session progress, unrelated to the task estimate
-    setProgressBar({}, { progress: 0.2, progressBarMode: 'normal' });
-  }
 
-  const iconPaths = traySetImageCalls.map((image) => image.iconPath);
-  assert.deepEqual(iconPaths, ['/icons/indicator/running-anim-l/8.png']);
-});
-
-// The mirror case: with the overlay shown CURRENT_TASK_UPDATED stands down, so
-// the icon has to follow SET_PROGRESS_BAR. During a Flowtime session that
-// message carries the *task* progress (the session owns no progress of its
-// own), which is what keeps the ring rendering instead of the plain icon.
-test('tray icon follows SET_PROGRESS_BAR while the focus overlay is shown', () => {
-  Object.defineProperty(process, 'platform', {
-    configurable: true,
-    value: 'darwin',
-  });
-  const { initIndicator } = loadIndicatorModule();
-
-  initIndicator({
-    showApp: () => {},
-    quitApp: () => {},
-    ICONS_FOLDER: '/icons/',
-    forceDarkTray: false,
-    app: { on: () => {} },
-  });
-
-  const currentTaskUpdated = ipcHandlers.get('CURRENT_TASK_UPDATED');
-  const setProgressBar = ipcHandlers.get('SET_PROGRESS_BAR');
-
-  // isFocusModeEnabled === isOverlayShown === true
-  currentTaskUpdated(
-    {},
-    { id: 'T1', title: 'Task', timeSpent: 30 * 60000, timeEstimate: 60 * 60000 },
-    false,
-    0,
-    true,
-    0,
-    'Flowtime',
+  setProgressBar({}, { progress: 0.2, progressBarMode: 'normal' });
+  currentTaskUpdated({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.2, true);
+  assert.deepEqual(
+    traySetImageCalls.map((image) => image.iconPath),
+    ['/icons/indicator/running-anim-l/3.png'],
   );
-  traySetImageCalls = [];
+
   setProgressBar({}, { progress: 0.5, progressBarMode: 'normal' });
-
-  assert.equal(traySetImageCalls.length, 1);
-  assert.match(
-    traySetImageCalls.at(-1).iconPath,
-    /\/icons\/indicator\/running-anim-l\/8\.png$/,
+  currentTaskUpdated({}, task, false, 0, true, 16 * 60000, 'Pomodoro', 0.3, true);
+  setProgressBar({}, { progress: 0.3, progressBarMode: 'normal' });
+  assert.deepEqual(
+    traySetImageCalls.map((image) => image.iconPath),
+    ['/icons/indicator/running-anim-l/3.png', '/icons/indicator/running-anim-l/5.png'],
   );
+
+  currentTaskUpdated({}, task, false, 0, true, 0, 'Flowtime', undefined, true);
+  assert.match(traySetImageCalls.at(-1).iconPath, /running-anim-l\/8\.png$/);
 });
 
 const initIndicatorForMenu = (platform = 'linux') => {

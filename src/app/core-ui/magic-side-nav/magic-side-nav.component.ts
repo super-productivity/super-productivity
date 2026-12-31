@@ -801,6 +801,8 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   }
 
   private _handlePointerUp(event: MouseEvent | TouchEvent): void {
+    // The system took over the touch (a call, a gesture): nothing was dropped.
+    if (event.type === 'touchcancel') return;
     const ids = [...this._multiDrag.ids()];
     if (ids.length > 1) {
       if (this._multiDrag.isCancelled()) return;
@@ -841,8 +843,10 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     if (navItemElement.hasAttribute('data-project-id')) {
       // Task is dropped on a project
 
-      // Exclude subtasks dragged on projects
+      // Exclude subtasks dragged on projects. The list they left on the way here
+      // would still take them, as main tasks of the current project.
       if (draggedTask.parentId) {
+        this._externalDragService.setCancelNextDrop(true);
         return;
       }
 

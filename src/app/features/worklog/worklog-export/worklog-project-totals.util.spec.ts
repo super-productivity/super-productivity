@@ -63,6 +63,22 @@ describe('getProjectTotals', () => {
     expect(result).toEqual([{ projectId: 'a', title: 'Alpha', timeSpent: H, share: 1 }]);
   });
 
+  it('counts additional time on the parent once in project totals', () => {
+    const result = getProjectTotals(
+      [
+        task('parent', {
+          projectId: 'a',
+          subTaskIds: ['sub'],
+          timeSpentOnDay: { [D1]: 2 * H },
+        }),
+        task('sub', { projectId: 'a', parentId: 'parent', timeSpentOnDay: { [D1]: H } }),
+        task('other', { projectId: 'b', timeSpentOnDay: { [D1]: 2 * H } }),
+      ],
+      PROJECTS,
+    );
+    expect(result.map((row) => row.share)).toEqual([0.5, 0.5]);
+  });
+
   it('should use the parent project for a subtask, even if its own differs', () => {
     const result = getProjectTotals(
       [

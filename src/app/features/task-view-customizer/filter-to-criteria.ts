@@ -9,6 +9,12 @@ import {
 } from './types';
 import { TaskSortKey } from '../tasks/task-criteria/task-criteria';
 
+export interface ProjectFolderFilter {
+  id: string;
+  path: string;
+  projectIds: string[];
+}
+
 const SCHEDULE_PRESETS: ReadonlySet<string> = new Set(Object.values(FILTER_SCHEDULE));
 
 const toDateRule = (value: string): TaskDateRule | null =>
@@ -31,6 +37,7 @@ export const filterToCriteria = (
   filter: FilterOption,
   lookups: {
     tags: readonly { id: string; title: string }[];
+    folders?: readonly ProjectFolderFilter[];
     projects: readonly { id: string; title: string }[];
   },
 ): TaskCriteria | null => {
@@ -56,6 +63,13 @@ export const filterToCriteria = (
         .map((tag) => tag.id);
       return ids.length
         ? { includedTagIds: ids, includedTagsMatch: 'any' }
+        : { isNoMatch: true };
+    }
+    case FILTER_OPTION_TYPE.folder: {
+      const folder = lookups.folders?.find((item) => item.id === value);
+      if (!folder) return null;
+      return folder.projectIds.length
+        ? { projectIds: folder.projectIds }
         : { isNoMatch: true };
     }
     case FILTER_OPTION_TYPE.project: {

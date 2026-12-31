@@ -67,6 +67,51 @@ const ctrlSelect = async (taskPage: TaskPage, titles: string[]): Promise<void> =
 };
 
 test.describe('Task multi-select bulk actions', () => {
+  test('keeps the selected tasks while typing or pasting in a plugin field', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const titles = await addTasks(workViewPage, testPrefix, ['Keep A', 'Keep B']);
+    await ctrlSelect(taskPage, titles);
+    await expect(page.locator(BAR)).toContainText('2 selected');
+
+    // Plugin code runs in the app's document and may render into a shadow root.
+    await page.evaluate(() => {
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;top:0;left:0;z-index:99999';
+      host.attachShadow({ mode: 'open' }).innerHTML =
+        '<input aria-label="Plugin field" />';
+      document.body.appendChild(host);
+    });
+    const field = page.getByLabel('Plugin field');
+    await field.focus();
+    await page.keyboard.type('ab');
+    await page.keyboard.press('Backspace');
+
+    await expect(field).toHaveValue('a');
+    await expect(page.locator(BAR)).toContainText('2 selected');
+    for (const title of titles) {
+      await expect(taskPage.getTaskByText(title)).toHaveCount(1);
+    }
+
+    const isPasteLeftToField = await field.evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', '- [ ] one\n- [ ] two');
+      return el.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(isPasteLeftToField).toBe(true);
+  });
+
   test('marks the selection done and not done again from the menu', async ({
     page,
     workViewPage,

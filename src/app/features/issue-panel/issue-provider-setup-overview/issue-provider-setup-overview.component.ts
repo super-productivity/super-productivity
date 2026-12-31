@@ -13,10 +13,11 @@ import {
 } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginService } from '../../../plugins/plugin.service';
 import { IssueLog } from '../../../core/log';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'issue-provider-setup-overview',
-  imports: [MatIcon],
+  imports: [MatIcon, TranslatePipe],
   templateUrl: './issue-provider-setup-overview.component.html',
   styleUrl: './issue-provider-setup-overview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

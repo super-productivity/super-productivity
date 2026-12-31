@@ -74,8 +74,9 @@ test.describe('Recurring task: turn one future occurrence into a normal task (#1
     const taskTitle = `${testPrefix}-DetachFutureDaily`;
     const controlTitle = `${testPrefix}-DailyControlDetach`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(START_DATE);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     const task = await createDailyTask(page, workViewPage, taskPage, taskTitle);

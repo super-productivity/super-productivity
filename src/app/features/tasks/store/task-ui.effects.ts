@@ -43,7 +43,6 @@ import { INBOX_PROJECT } from '../../project/project.const';
 import { Router } from '@angular/router';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
-import { LS } from '../../../core/persistence/storage-keys.const';
 import { skipWhileApplyingRemoteOps } from '../../../util/skip-during-sync.operator';
 import { DateService } from '../../../core/date/date.service';
 import { isBlankTask } from '../util/is-blank-task';
@@ -55,6 +54,8 @@ import {
   isRecentlyDeletedTrashable,
   RECENTLY_DELETED_RETENTION_DAYS,
 } from '../recently-deleted/recently-deleted.util';
+import { TranslateService } from '@ngx-translate/core';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Injectable()
 export class TaskUiEffects {
@@ -63,6 +64,7 @@ export class TaskUiEffects {
   private _notifyService = inject(NotifyService);
   private _taskService = inject(TaskService);
   private _router = inject(Router);
+  private _translateService = inject(TranslateService);
   private _bannerService = inject(BannerService);
   private _snackService = inject(SnackService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -78,7 +80,8 @@ export class TaskUiEffects {
       this._actions$.pipe(
         ofType(TaskSharedActions.addTask),
         // Skip the created snack for accidentally created tasks with no title
-        filter(({ task }) => !!task.title.trim()),
+        // and for the example tasks of a new install
+        filter(({ task, isExampleTask }) => !!task.title.trim() && !isExampleTask),
         withLatestFrom(this._workContextService.mainListTaskIds$),
         switchMap(([{ task }, activeContextTaskIds]) => {
           if (task.projectId) {
@@ -101,10 +104,7 @@ export class TaskUiEffects {
         tap(({ project, task, activeContextTaskIds }) => {
           const isTaskVisibleOnCurrentPage = activeContextTaskIds.includes(task.id);
 
-          if (
-            isTaskVisibleOnCurrentPage ||
-            !localStorage.getItem(LS.ONBOARDING_HINTS_DONE)
-          ) {
+          if (isTaskVisibleOnCurrentPage) {
             return;
           }
 
@@ -112,7 +112,9 @@ export class TaskUiEffects {
             type: 'SUCCESS',
             translateParams: {
               taskTitle: truncate(task.title),
-              projectTitle: project ? truncate(project.title) : '',
+              projectTitle: project
+                ? truncate(getProjectDisplayTitle(project, this._translateService))
+                : '',
             },
             msg: task.projectId
               ? T.F.TASK.S.CREATED_FOR_PROJECT
@@ -279,7 +281,9 @@ export class TaskUiEffects {
             type: 'SUCCESS',
             translateParams: {
               taskTitle: truncate(task.title),
-              projectTitle: truncate(project.title),
+              projectTitle: truncate(
+                getProjectDisplayTitle(project, this._translateService),
+              ),
             },
             msg: T.F.TASK.S.MOVED_TO_PROJECT,
             ico: 'add',

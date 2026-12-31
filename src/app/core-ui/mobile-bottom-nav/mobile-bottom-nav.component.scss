@@ -38,6 +38,8 @@
     justify-content: center;
     height: var(--bottom-nav-height);
     min-width: 0;
+    // No side padding: longer translations of a label need the full width.
+    padding: 0;
     border-radius: var(--radius-xl);
     transition: var(--transition-standard);
     // Lets the label cap itself at the button's content width (see

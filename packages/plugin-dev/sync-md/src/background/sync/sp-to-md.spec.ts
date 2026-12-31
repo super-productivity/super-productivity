@@ -8,7 +8,7 @@ describe('sp-to-md', () => {
         id: null,
         title: 'Simple task',
         isDone: false,
-      } as Task;
+      } as unknown as Task;
 
       const result = formatTask(task);
       expect(result).toBe('- [ ] Simple task');

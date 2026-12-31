@@ -290,16 +290,19 @@ export class WorkContextAppearanceComponent {
   }
 
   // One update per user intent = one synced op. The full theme is written, as
-  // the settings dialog does, so a theme-less item gets a complete one.
+  // the settings dialog does, so a theme-less item gets a complete one. No
+  // snack: the page previews each pick, and on mobile the snack would cover
+  // the picker's controls.
   private _write(theme: WorkContextThemeCfg, tagColor?: string | null): void {
     const id = this._data.contextId;
     if (this._data.isProject) {
       this._projectService.update(id, { theme }, true);
     } else {
-      this._tagService.updateTag(id, {
-        theme,
-        ...(tagColor !== undefined ? { color: tagColor } : {}),
-      });
+      this._tagService.updateTag(
+        id,
+        { theme, ...(tagColor !== undefined ? { color: tagColor } : {}) },
+        true,
+      );
     }
   }
 }
