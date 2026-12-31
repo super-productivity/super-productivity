@@ -62,6 +62,16 @@ export const TimeTrackingActions = createActionGroup({
        * stamp and no auto-plan for today. Local-only action, never persisted.
        */
       isBackfill?: boolean;
+      /**
+       * Credited by the live tracking tick (TaskService's tick subscription)
+       * and nothing else. Manual entries — the Local REST API, tracking
+       * reminders, idle-dialog assignment, Android native-time reconcile —
+       * go through addTimeSpentAndSync and leave this unset, even when they
+       * land on today during a focus session. The focus-mode session ledger
+       * (#13052) records only tick credits, so discarding a session can
+       * never delete time the user logged by hand.
+       */
+      isFromTrackingTick?: boolean;
     }>(),
     'Update whole State': props<{
       newState: TimeTrackingState;

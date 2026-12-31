@@ -13,7 +13,9 @@ import {
 } from '../focus-mode.model';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
 import { removeTimeSpent } from '../../tasks/store/task.actions';
-import { Task } from '../../tasks/task.model';
+import { initialTaskState, taskReducer } from '../../tasks/store/task.reducer';
+import { Task, TaskState } from '../../tasks/task.model';
+import { calcAppliedTimeRemoval } from '../../tasks/util/calc-applied-time-removal';
 
 describe('FocusModeReducer', () => {
   beforeEach(() => {
@@ -1008,13 +1010,17 @@ describe('FocusModeReducer', () => {
 
   // Discarding a work session must remove exactly the tracked time the
   // session credited, per task and day (#13052). These tests drive the
-  // real credit/removal actions the tracking tick and idle correction
-  // dispatch, then cancel and inspect what the cancel effect is handed.
+  // real actions the tracking tick and idle correction dispatch — tick
+  // credits carry isFromTrackingTick provenance, idle debits carry the
+  // amount actually applied that day — then cancel and inspect what the
+  // cancel effect is handed.
   describe('session time ledger (discard)', () => {
     const MIN = 60 * 1000;
     const DAY1 = '2026-01-01';
     const DAY2 = '2026-01-02';
 
+    // A live tracking-tick credit, as TaskService's tick subscription
+    // dispatches it.
     const credit = (
       state: FocusModeState,
       taskId: string,
@@ -1030,7 +1036,41 @@ describe('FocusModeReducer', () => {
           duration: durationMs,
           isFromTrackingReminder: false,
           isBackfill,
+          isFromTrackingTick: true,
         }),
+      );
+
+    // A manual same-day entry through addTimeSpentAndSync (Local REST API,
+    // tracking reminder, idle-dialog assignment): same action, no tick
+    // provenance.
+    const manualCredit = (
+      state: FocusModeState,
+      taskId: string,
+      date: string,
+      durationMs: number,
+    ): FocusModeState =>
+      focusModeReducer(
+        state,
+        TimeTrackingActions.addTimeSpent({
+          task: { id: taskId } as Task,
+          date,
+          duration: durationMs,
+          isFromTrackingReminder: false,
+          isBackfill: false,
+        }),
+      );
+
+    // The idle correction's debit, carrying the amount the task reducer
+    // actually applied on that day.
+    const idleDebit = (
+      state: FocusModeState,
+      taskId: string,
+      date: string,
+      appliedDurationMs: number,
+    ): FocusModeState =>
+      focusModeReducer(
+        state,
+        a.idleCorrectionRemovedTime({ taskId, date, appliedDurationMs }),
       );
 
     const startWork = (): FocusModeState =>
@@ -1119,51 +1159,79 @@ describe('FocusModeReducer', () => {
     it('subtracts an idle correction already removed, instead of removing it twice', () => {
       let state = startWork();
       state = credit(state, 'task-a', DAY1, 5 * MIN);
-      // Idle correction takes 2 minutes back off the task.
-      state = focusModeReducer(
-        state,
-        removeTimeSpent({ id: 'task-a', date: DAY1, duration: 2 * MIN }),
-      );
+      // Idle correction takes 2 minutes back off the task, same day.
+      state = idleDebit(state, 'task-a', DAY1, 2 * MIN);
 
       expect(discard(state).discardedSessionTimeEntries).toEqual([
         { taskId: 'task-a', date: DAY1, durationMs: 3 * MIN },
       ]);
     });
 
-    it('an idle correction after midnight does not double-subtract yesterday', () => {
+    it('idle at midnight applying nothing leaves yesterday whole for discard', () => {
+      // Session credited 5 minutes yesterday, today holds nothing. The idle
+      // removal is attributed to today and clamped to today's balance, so
+      // it applies 0 — the idle effect dispatches no debit at all, and
+      // discard must still remove yesterday's full 5 minutes. Debiting the
+      // requested 2 minutes from yesterday (the old cross-day debit) left
+      // 2 minutes of the discarded session behind.
       let state = startWork();
       state = credit(state, 'task-a', DAY1, 5 * MIN);
-      // The idle removal is attributed to today (DAY2) even though the
-      // session credited DAY1; discard must still only remove the rest.
-      state = focusModeReducer(
-        state,
-        removeTimeSpent({ id: 'task-a', date: DAY2, duration: 2 * MIN }),
-      );
+      state = idleDebit(state, 'task-a', DAY2, 0);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+      ]);
+    });
+
+    it('idle at midnight eating pre-existing today time leaves yesterday whole', () => {
+      // Today already holds 10 unrelated minutes, so the idle removal
+      // attributed to today applies its full 2 minutes — off today's
+      // pre-existing time, not off the session. Yesterday's entry must not
+      // be drained for it; discard removes the session's 5 minutes.
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 5 * MIN);
+      state = idleDebit(state, 'task-a', DAY2, 2 * MIN);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+      ]);
+    });
+
+    it('an idle debit larger than the same-day credit floors at zero, other days untouched', () => {
+      // Same-day balance included pre-existing time, so the applied idle
+      // removal (5) exceeds what the session credited today (2). The
+      // same-day entry floors at zero; yesterday's entry is not drained
+      // for the remainder.
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 3 * MIN);
+      state = credit(state, 'task-a', DAY2, 2 * MIN);
+      state = idleDebit(state, 'task-a', DAY2, 5 * MIN);
 
       expect(discard(state).discardedSessionTimeEntries).toEqual([
         { taskId: 'task-a', date: DAY1, durationMs: 3 * MIN },
       ]);
     });
 
-    it('a removal larger than the session credited leaves nothing to discard', () => {
-      let state = startWork();
-      state = credit(state, 'task-a', DAY1, 2 * MIN);
-      state = focusModeReducer(
-        state,
-        removeTimeSpent({ id: 'task-a', date: DAY1, duration: 5 * MIN }),
-      );
-
-      expect(discard(state).discardedSessionTimeEntries).toEqual([]);
-    });
-
-    it('a removal for another task leaves this session entries alone', () => {
+    it('an idle debit for another task leaves this session entries alone', () => {
       let state = startWork();
       state = credit(state, 'task-a', DAY1, 2 * MIN);
       state = credit(state, 'task-b', DAY1, 1 * MIN);
-      state = focusModeReducer(
-        state,
-        removeTimeSpent({ id: 'task-b', date: DAY1, duration: 1 * MIN }),
-      );
+      state = idleDebit(state, 'task-b', DAY1, 1 * MIN);
+
+      expect(discard(state).discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
+      ]);
+    });
+
+    it('does not capture a manual same-day entry while running or paused', () => {
+      // addTimeSpentAndSync entries (REST bridge, tracking reminder, idle
+      // assignment) share the credit action but carry no tick provenance.
+      // Capturing them would delete hand-logged time on discard.
+      let state = startWork();
+      state = credit(state, 'task-a', DAY1, 2 * MIN);
+      state = manualCredit(state, 'task-a', DAY1, 30 * MIN);
+      state = focusModeReducer(state, a.pauseFocusSession({ pausedTaskId: 'task-a' }));
+      state = manualCredit(state, 'task-a', DAY1, 15 * MIN);
 
       expect(discard(state).discardedSessionTimeEntries).toEqual([
         { taskId: 'task-a', date: DAY1, durationMs: 2 * MIN },
@@ -1214,6 +1282,141 @@ describe('FocusModeReducer', () => {
       );
 
       expect(restored.sessionTimeEntries).toEqual([]);
+    });
+
+    // Both reducers together, the way the store runs them: the task
+    // reducer owns the day balances and clamps removals, the focus reducer
+    // owns the ledger. Existing time, a manual entry and idle at midnight
+    // must all survive a discard of the session's own tracked time.
+    it('integration: existing time + manual entry + idle at midnight, then discard', () => {
+      const taskA = {
+        id: 'task-a',
+        parentId: undefined,
+        subTaskIds: [],
+        // 10 pre-existing minutes today, none yesterday.
+        timeSpentOnDay: { [DAY2]: 10 * MIN },
+        timeSpent: 10 * MIN,
+      } as unknown as Task;
+      let tasks: TaskState = {
+        ...initialTaskState,
+        ids: ['task-a'],
+        entities: { 'task-a': taskA },
+        currentTaskId: 'task-a',
+      };
+      let focus = startWork();
+      const both = (action: { type: string }): void => {
+        tasks = taskReducer(tasks, action);
+        focus = focusModeReducer(focus, action);
+      };
+
+      // Session tracks 5 minutes before midnight.
+      both(
+        TimeTrackingActions.addTimeSpent({
+          task: taskA,
+          date: DAY1,
+          duration: 5 * MIN,
+          isFromTrackingReminder: false,
+          isFromTrackingTick: true,
+        }),
+      );
+      // User hand-logs 30 minutes today mid-session (no tick provenance).
+      both(
+        TimeTrackingActions.addTimeSpent({
+          task: taskA,
+          date: DAY2,
+          duration: 30 * MIN,
+          isFromTrackingReminder: false,
+          isBackfill: false,
+        }),
+      );
+      expect(tasks.entities['task-a']!.timeSpentOnDay).toEqual({
+        [DAY1]: 5 * MIN,
+        [DAY2]: 40 * MIN,
+      });
+
+      // Idle correction after midnight: removal attributed to today,
+      // applied amount computed from today's balance exactly as
+      // TaskService.removeTimeSpent does, then reported to the ledger.
+      const appliedIdleMs = calcAppliedTimeRemoval(
+        tasks.entities['task-a']!.timeSpentOnDay,
+        DAY2,
+        2 * MIN,
+      );
+      expect(appliedIdleMs).toBe(2 * MIN);
+      both(removeTimeSpent({ id: 'task-a', date: DAY2, duration: 2 * MIN }));
+      focus = idleDebit(focus, 'task-a', DAY2, appliedIdleMs);
+      expect(tasks.entities['task-a']!.timeSpentOnDay[DAY2]).toBe(38 * MIN);
+
+      // Discard hands the cancel effect exactly yesterday's session credit:
+      // not the manual entry, not today's pre-existing time, and not
+      // reduced by the idle removal that landed on today.
+      focus = discard(focus);
+      expect(focus.discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+      ]);
+
+      // Applying that removal leaves today exactly as idle left it.
+      for (const entry of focus.discardedSessionTimeEntries ?? []) {
+        tasks = taskReducer(
+          tasks,
+          removeTimeSpent({
+            id: entry.taskId,
+            date: entry.date,
+            duration: entry.durationMs,
+          }),
+        );
+      }
+      expect(tasks.entities['task-a']!.timeSpentOnDay).toEqual({
+        [DAY1]: 0,
+        [DAY2]: 38 * MIN,
+      });
+    });
+
+    it('integration: idle at midnight with an empty today applies nothing', () => {
+      const taskA = {
+        id: 'task-a',
+        parentId: undefined,
+        subTaskIds: [],
+        timeSpentOnDay: {},
+        timeSpent: 0,
+      } as unknown as Task;
+      let tasks: TaskState = {
+        ...initialTaskState,
+        ids: ['task-a'],
+        entities: { 'task-a': taskA },
+        currentTaskId: 'task-a',
+      };
+      let focus = startWork();
+      const tickCredit = TimeTrackingActions.addTimeSpent({
+        task: taskA,
+        date: DAY1,
+        duration: 5 * MIN,
+        isFromTrackingReminder: false,
+        isFromTrackingTick: true,
+      });
+      tasks = taskReducer(tasks, tickCredit);
+      focus = focusModeReducer(focus, tickCredit);
+
+      // Idle removal of 2 minutes attributed to today: today is empty, so
+      // the task reducer applies 0 and the idle effect dispatches no debit.
+      const appliedIdleMs = calcAppliedTimeRemoval(
+        tasks.entities['task-a']!.timeSpentOnDay,
+        DAY2,
+        2 * MIN,
+      );
+      expect(appliedIdleMs).toBe(0);
+      tasks = taskReducer(
+        tasks,
+        removeTimeSpent({ id: 'task-a', date: DAY2, duration: 2 * MIN }),
+      );
+      expect(tasks.entities['task-a']!.timeSpentOnDay[DAY1]).toBe(5 * MIN);
+      expect(tasks.entities['task-a']!.timeSpentOnDay[DAY2]).toBe(0);
+
+      // Discard still removes the full session credit from yesterday.
+      focus = discard(focus);
+      expect(focus.discardedSessionTimeEntries).toEqual([
+        { taskId: 'task-a', date: DAY1, durationMs: 5 * MIN },
+      ]);
     });
   });
 });

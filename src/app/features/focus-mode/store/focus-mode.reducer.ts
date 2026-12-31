@@ -11,7 +11,6 @@ import {
 } from '../focus-mode.model';
 import { LS } from '../../../core/persistence/storage-keys.const';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
-import { removeTimeSpent } from '../../tasks/store/task.actions';
 
 export const FOCUS_MODE_FEATURE_KEY = 'focusMode';
 
@@ -91,37 +90,33 @@ const creditSessionTime = (
   );
 };
 
-// A removal during the session (the idle correction) has already taken time
-// back off the task, so the ledger shrinks by the same amount and a later
-// discard does not subtract it twice. The same task/day entry goes first;
-// any remainder comes off the task's other days, because the idle removal
-// is attributed to today even when the session credited yesterday, and
-// removing the full amount again at discard would erase unrelated time.
-// The ledger never goes below zero: a removal larger than the session
-// credited already ate into pre-session time, which discard must not touch.
+// The idle correction has already taken time back off the task, so the
+// ledger shrinks by the amount that actually came off, and a later discard
+// does not subtract it twice. Only the same task/day entry is debited, and
+// never below zero. The idle removal is attributed to today and clamped by
+// the task reducer to today's balance: if the session credited yesterday
+// and today holds nothing, the removal applies nothing and yesterday's
+// entry must stay whole for discard; if today holds unrelated pre-existing
+// time, the removal eats into that (existing idle behaviour, not this
+// ledger's to fix) and still must not drain yesterday's entry. A removal
+// larger than the same-day session credit ate into pre-session time, which
+// discard must not touch either.
 const debitSessionTime = (
   entries: SessionTimeEntry[],
   taskId: string,
   date: string,
-  durationMs: number,
-): SessionTimeEntry[] => {
-  let remaining = durationMs;
-  const debit = (entry: SessionTimeEntry): SessionTimeEntry => {
-    if (entry.taskId !== taskId || remaining <= 0) {
-      return entry;
-    }
-    const taken = Math.min(entry.durationMs, remaining);
-    remaining -= taken;
-    return { ...entry, durationMs: entry.durationMs - taken };
-  };
-  const sameDayFirst = entries
-    .filter((e) => e.taskId === taskId && e.date === date)
-    .map(debit);
-  const rest = entries
-    .filter((e) => !(e.taskId === taskId && e.date === date))
-    .map(debit);
-  return [...sameDayFirst, ...rest].filter((e) => e.durationMs > 0);
-};
+  appliedDurationMs: number,
+): SessionTimeEntry[] =>
+  entries
+    .map((entry) =>
+      entry.taskId === taskId && entry.date === date
+        ? {
+            ...entry,
+            durationMs: Math.max(entry.durationMs - appliedDurationMs, 0),
+          }
+        : entry,
+    )
+    .filter((e) => e.durationMs > 0);
 
 export const focusModeReducer = createReducer(
   initialState,
@@ -281,40 +276,49 @@ export const focusModeReducer = createReducer(
   })),
 
   // Tracked-time credits land on whichever task is current, on the day the
-  // tick is attributed to. Record the actual credit while a work session
-  // is active (running or paused); credits during a break or with no
-  // session are not the session's to discard. Back-filled time logged for
-  // another day is not session tracking either.
-  on(TimeTrackingActions.addTimeSpent, (state, { task, date, duration, isBackfill }) => {
-    if (
-      state.timer.purpose !== 'work' ||
-      isBackfill ||
-      !Number.isFinite(duration) ||
-      duration <= 0
-    ) {
-      return state;
-    }
-    return {
-      ...state,
-      sessionTimeEntries: creditSessionTime(
-        state.sessionTimeEntries ?? [],
-        task.id,
-        date,
-        duration,
-      ),
-    };
-  }),
+  // tick is attributed to. Record only credits with tracking-tick
+  // provenance while a work session is active (running or paused): manual
+  // entries through addTimeSpentAndSync (Local REST API, tracking
+  // reminders, idle-dialog assignment, Android reconcile) use the same
+  // action, including same-day entries while paused, and are never the
+  // session's to discard. Credits during a break or with no session are
+  // not recorded either.
+  on(
+    TimeTrackingActions.addTimeSpent,
+    (state, { task, date, duration, isBackfill, isFromTrackingTick }) => {
+      if (
+        state.timer.purpose !== 'work' ||
+        !isFromTrackingTick ||
+        isBackfill ||
+        !Number.isFinite(duration) ||
+        duration <= 0
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        sessionTimeEntries: creditSessionTime(
+          state.sessionTimeEntries ?? [],
+          task.id,
+          date,
+          duration,
+        ),
+      };
+    },
+  ),
 
-  // Removals during a work session (the idle correction) shrink the ledger
-  // so discard does not subtract the same time twice. The discard removals
-  // themselves run after cancel, when the timer purpose is null, so they
-  // never debit a later session's ledger.
-  on(removeTimeSpent, (state, { id, date, duration }) => {
+  // Only the idle correction debits the ledger, through its own local
+  // action carrying the amount actually applied on that day. Listening to
+  // the generic removeTimeSpent action instead would also catch manual
+  // removals and, worse, debit the requested amount even when the task
+  // reducer clamped the removal to a smaller same-day balance. The discard
+  // removals themselves dispatch no such action, so they never debit a
+  // later session's ledger.
+  on(a.idleCorrectionRemovedTime, (state, { taskId, date, appliedDurationMs }) => {
     if (
       state.timer.purpose !== 'work' ||
-      !Number.isFinite(duration) ||
-      duration <= 0 ||
-      !(state.sessionTimeEntries ?? []).some((e) => e.taskId === id)
+      !Number.isFinite(appliedDurationMs) ||
+      appliedDurationMs <= 0
     ) {
       return state;
     }
@@ -322,9 +326,9 @@ export const focusModeReducer = createReducer(
       ...state,
       sessionTimeEntries: debitSessionTime(
         state.sessionTimeEntries ?? [],
-        id,
+        taskId,
         date,
-        duration,
+        appliedDurationMs,
       ),
     };
   }),

@@ -47,6 +47,18 @@ export const clearDiscardedSessionTime = createAction(
   '[FocusMode] Clear Discarded Session Time',
 );
 
+// The idle correction removed tracked time from a task. Local-only, and
+// dispatched only by the idle effect, with the amount the task reducer
+// actually applied on that day (see TaskService.removeTimeSpent). The
+// session ledger debits exactly that amount from the same task/day entry
+// and nothing else (#13052): a removal attributed to today must not drain
+// yesterday's session credit, and a manual removal must not shrink the
+// ledger at all.
+export const idleCorrectionRemovedTime = createAction(
+  '[FocusMode] Idle Correction Removed Time',
+  props<{ taskId: string; date: string; appliedDurationMs: number }>(),
+);
+
 export const endFlowtimeSession = createAction(
   '[FocusMode] End Flowtime Session',
   props<{ pausedTaskId?: string | null }>(),
