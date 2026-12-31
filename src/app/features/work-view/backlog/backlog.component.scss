@@ -58,4 +58,5 @@ body.isDarkTheme :host {
   padding-top: var(--s5);
   overflow-x: hidden;
   @include scrollYImportant();
+  scrollbar-gutter: stable;
 }

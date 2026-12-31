@@ -259,6 +259,9 @@ finish-day-btn,
 .today {
   overflow-x: hidden;
   @include scrollYImportant();
+  // Reserve the scrollbar track, here and in the backlog, so dragging the split
+  // can't shift the centred lists sideways as a scrollbar appears or disappears.
+  scrollbar-gutter: stable;
   top: 0;
   bottom: 0;
   // make space for add task bar button not overlapping 'finish day' button
@@ -268,6 +271,7 @@ finish-day-btn,
   // bottom padding clips popup menus rendered inside it (slash menu, etc.).
   &:has(plugin-index) {
     padding-bottom: 0;
+    scrollbar-gutter: auto;
   }
 }
 
