@@ -75,7 +75,7 @@ export class FocusModeSessionDoneComponent implements AfterViewInit {
   cancelAndCloseFocusOverlay(): void {
     // Cancelling the session clears tracking and hides the overlay, returning
     // the user to wherever they were before focus mode (no forced navigation).
-    this._store.dispatch(cancelFocusSession());
+    this._store.dispatch(cancelFocusSession({}));
   }
 
   startNextFocusSession(): void {

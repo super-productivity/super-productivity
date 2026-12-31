@@ -110,7 +110,7 @@ describe('FocusModeSessionDoneComponent', () => {
     it('should dispatch cancelFocusSession (clears tracking + hides overlay)', () => {
       component.cancelAndCloseFocusOverlay();
 
-      expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession());
+      expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession({}));
     });
   });
 

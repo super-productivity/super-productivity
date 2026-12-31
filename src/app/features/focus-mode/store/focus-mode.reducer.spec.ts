@@ -392,7 +392,7 @@ describe('FocusModeReducer', () => {
         isOverlayShown: true,
       };
 
-      const action = a.cancelFocusSession();
+      const action = a.cancelFocusSession({});
       const result = focusModeReducer(runningState, action);
 
       expect(result.currentScreen).toBe(FocusScreen.Main);
@@ -785,7 +785,7 @@ describe('FocusModeReducer', () => {
 
     it('cancelFocusSession should reset _isOvertimeEnabled', () => {
       const state = { ...initialState, _isOvertimeEnabled: true };
-      const result = focusModeReducer(state, a.cancelFocusSession());
+      const result = focusModeReducer(state, a.cancelFocusSession({}));
 
       expect(result._isOvertimeEnabled).toBe(false);
     });

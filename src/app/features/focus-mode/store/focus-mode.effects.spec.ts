@@ -1090,7 +1090,7 @@ describe('FocusModeEffects', () => {
 
   describe('cancelSession$', () => {
     it('should dispatch unsetCurrentTask when session is cancelled', (done) => {
-      actions$ = of(actions.cancelFocusSession());
+      actions$ = of(actions.cancelFocusSession({}));
 
       effects.cancelSession$.subscribe((action) => {
         expect(action).toEqual(unsetCurrentTask());
@@ -3276,7 +3276,7 @@ describe('FocusModeEffects', () => {
       setProgressBarSpy.calls.reset();
 
       setTimer(createMockTimer({ isRunning: false, purpose: null }));
-      dispatch(actions.cancelFocusSession());
+      dispatch(actions.cancelFocusSession({}));
       // Anything after the release (e.g. a stray tick) must not re-clear.
       dispatch(actions.tick());
       sub.unsubscribe();

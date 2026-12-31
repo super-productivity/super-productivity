@@ -152,9 +152,9 @@ describe('FocusModeOverlayComponent', () => {
 
   describe('cancelFocusSession', () => {
     it('should dispatch cancelFocusSession action', () => {
-      component.cancelFocusSession();
+      component.cancelFocusSession({});
 
-      expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession());
+      expect(mockStore.dispatch).toHaveBeenCalledWith(cancelFocusSession({}));
     });
   });
 
@@ -202,7 +202,7 @@ describe('FocusModeOverlayComponent', () => {
       dispatchKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
 
       expect(mockStore.dispatch).toHaveBeenCalledWith(hideFocusOverlay());
-      expect(mockStore.dispatch).not.toHaveBeenCalledWith(cancelFocusSession());
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(cancelFocusSession({}));
     });
 
     it('should not handle non-Escape keys', () => {
