@@ -18,6 +18,7 @@ import { PluginService } from '../../plugin.service';
 import { PluginState } from '../../plugin-state.model';
 import {
   isPluginListed,
+  matchesPluginSearch,
   PLUGIN_TAB_INDEX,
   PluginManagementComponent,
 } from './plugin-management.component';
@@ -1334,6 +1335,160 @@ describe('PluginManagementComponent', () => {
         expect(component.uploadError()).toBeNull();
       });
     });
+  });
+
+  describe('plugin search', () => {
+    let pluginStates: WritableSignal<Map<string, PluginState>>;
+
+    const makeState = (
+      id: string,
+      name: string,
+      type: PluginState['type'],
+      opts: { description?: string; manifestType?: PluginManifest['type'] } = {},
+    ): PluginState => ({
+      manifest: {
+        ...baseManifest,
+        id,
+        name,
+        description: opts.description,
+        type: opts.manifestType,
+      },
+      status: 'not-loaded',
+      path: type === 'uploaded' ? `uploaded://${id}` : `assets/bundled-plugins/${id}`,
+      type,
+      isEnabled: false,
+    });
+
+    beforeEach(() => {
+      pluginStates = TestBed.inject(PluginService).pluginStates as WritableSignal<
+        Map<string, PluginState>
+      >;
+      pluginStates.set(
+        new Map([
+          [
+            'gantt-chart',
+            makeState('gantt-chart', 'Gantt Chart', 'built-in', {
+              description: 'Visualize project timelines',
+            }),
+          ],
+          [
+            'todoist-import',
+            makeState('todoist-import', 'Todoist Import', 'built-in', {
+              description: 'Import tasks from Todoist',
+              manifestType: 'issueProvider',
+            }),
+          ],
+          [
+            'my-custom-sync',
+            makeState('my-custom-sync', 'Custom Sync', 'uploaded', {
+              description: 'Syncs notes with Obsidian',
+            }),
+          ],
+        ]),
+      );
+      component.communityPlugins.set([
+        {
+          id: 'obsidian-bridge',
+          name: 'Obsidian Bridge',
+          shortDescription: 'Link tasks to markdown vaults',
+          url: 'https://example.com/obsidian',
+          author: 'Alice',
+        },
+        {
+          id: 'gamification-xp',
+          name: 'Gamification',
+          shortDescription: 'Earn XP for completed tasks',
+          url: 'https://example.com/xp',
+          author: 'Bob',
+        },
+      ]);
+    });
+
+    afterEach(() => {
+      pluginStates.set(new Map());
+    });
+
+    it('filters bundled, integration, uploaded, and community plugins by name, description, and id', () => {
+      component.searchQuery.set('gantt');
+      expect(component.isSearching()).toBe(true);
+      expect(component.featurePlugins().map((p) => p.manifest.id)).toEqual([
+        'gantt-chart',
+      ]);
+      expect(component.integrationPlugins()).toEqual([]);
+      expect(component.uploadedPlugins()).toEqual([]);
+      expect(component.communityPluginRows()).toEqual([]);
+
+      component.searchQuery.set('OBSIDIAN');
+      expect(component.featurePlugins()).toEqual([]);
+      expect(component.uploadedPlugins().map((p) => p.manifest.id)).toEqual([
+        'my-custom-sync',
+      ]);
+      expect(component.communityPluginRows().map((r) => r.plugin.id)).toEqual([
+        'obsidian-bridge',
+      ]);
+      expect(component.communityMatchCount()).toBe(2);
+
+      component.searchQuery.set('gamification-xp');
+      expect(component.communityPluginRows().map((r) => r.plugin.id)).toEqual([
+        'gamification-xp',
+      ]);
+
+      component.searchQuery.set('timelines');
+      expect(component.featurePlugins().map((p) => p.manifest.id)).toEqual([
+        'gantt-chart',
+      ]);
+
+      component.searchQuery.set('todoist');
+      expect(component.integrationPlugins().map((p) => p.manifest.id)).toEqual([
+        'todoist-import',
+      ]);
+    });
+
+    it('updates searchQuery via onSearchInput and resets via clearSearch', () => {
+      const input = document.createElement('input');
+      input.value = 'obsidian';
+      component.onSearchInput({ target: input } as unknown as Event);
+
+      expect(component.searchQuery()).toBe('obsidian');
+      expect(component.isSearching()).toBe(true);
+
+      component.clearSearch();
+      expect(component.searchQuery()).toBe('');
+      expect(component.isSearching()).toBe(false);
+    });
+
+    it('shows the no-results empty state when searching with no matches', async () => {
+      component.searchQuery.set('nonexistent-plugin-xyz');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.querySelector('.empty-state')?.textContent).toContain(
+        T.PLUGINS.SEARCH_NO_RESULTS,
+      );
+    });
+
+    it('clears the search query when a plugin is installed', async () => {
+      component.searchQuery.set('gantt');
+      loadPluginFromZipSpy.and.returnValue(
+        Promise.resolve({ manifest: { id: 'new-plugin', name: 'New Plugin' } }),
+      );
+
+      await component.onFileSelected(zipInputEvent());
+
+      expect(component.searchQuery()).toBe('');
+    });
+  });
+});
+
+describe('matchesPluginSearch', () => {
+  it('returns true when query is empty', () => {
+    expect(matchesPluginSearch(['Name', undefined], '')).toBe(true);
+  });
+
+  it('matches case-insensitively across defined fields', () => {
+    expect(matchesPluginSearch(['My Plugin', 'Some desc', 'my-id'], 'desc')).toBe(true);
+    expect(matchesPluginSearch(['My Plugin', undefined, 'my-id'], 'MY-ID')).toBe(true);
+    expect(matchesPluginSearch(['My Plugin', undefined, 'my-id'], 'other')).toBe(false);
   });
 });
 

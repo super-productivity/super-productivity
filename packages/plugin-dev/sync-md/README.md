@@ -66,22 +66,32 @@ that is renamed and has no ID becomes a new task. A comment with several words i
 not an ID and stays part of the title. A comment with one word counts as an ID and is
 replaced if no task has it; the row is then matched by its title.
 
-A change to a task in the app, or a new row in the file, rewrites the task list in
-the format above: headings between tasks become notes of the task above, and blank
-lines between tasks and tasks without a title are removed. Blank lines inside notes
-stay.
+A sync changes only the rows and notes of tasks that changed. Headings, paragraphs and
+blank lines above, between and below the tasks stay where they are and are not imported.
+A task added in the app is written directly below the task before it, or above the first
+task. All rows and notes are rewritten with the same indentation only if the file could
+not be read back correctly otherwise, for example because it mixes different ones.
 
 The plugin remembers the file and the tasks as they were at the last sync, to tell which
 side changed. This record stays on the device. Changes on both sides are merged:
 
 - If the same field of a task changed on both sides, the file wins.
 - A task is only deleted if its row was removed from the file and the task has not
-  changed in the app since.
+  changed in the app since. You can restore it from the app's History → Recently deleted
+  for 30 days, where a subtask becomes a task of its own. If only one task was deleted,
+  the app usually shows an Undo button as well.
+- With some providers (Google Calendar, CalDAV, Plainspace and any other from a plugin that
+  you added), the app may also delete the calendar event or issue of a deleted task. Such a
+  task can only be deleted in the app. If you remove its row, it is added again, along with
+  the rows of its subtasks. A subtask like this is still deleted together with its parent;
+  the event or issue stays.
 - The row of a task that was deleted, archived or moved to another project in the app is
   removed from the file, unless the row was edited since. This also applies to tasks that
   are missing after restoring an older backup.
 - If the whole app has no tasks when it starts, not even archived ones, the file is
   imported again instead of being emptied, as the app may have lost its data.
+- A file without any task row deletes nothing: the rows are added again below its text.
+  To delete the last task, delete it in the app.
 - A completely empty file is ignored, and filled again at the next change in the app.
 - Without a record (first start, after an update from an older version, or with another
   file or project), nothing is deleted: the tasks of both sides are kept. If the title,
@@ -96,22 +106,34 @@ Tasks in the project's backlog are not written to the file, and a sync does not 
 them. The row of a task moved to the backlog is removed by the next sync. A new row
 with the title of a backlog task creates a new task.
 
-Text before the first task (header) and unindented text after the last task
-(footer) stays in the file and is not imported. Indent text below a task to make
-it a note of that task.
+Indent text below a task to make it a note of that task. Between two tasks, plain text
+directly below a task, without a blank line, is a note as well. Headings, list items,
+quotes, code blocks, HTML and dividers (`---`) are not.
 
-Notes of a parent task are written directly below it, before its subtasks. Text
-below a subtask belongs to its parent if it is indented, but no deeper than the
-subtask's own row. All other text up to the next task belongs to the subtask.
+Older versions turned all text between tasks into notes. To move such text out of the
+notes again, remove its indentation in the file and leave a blank line above it. If it
+isn't indented there, delete it from the notes in the app; it stays in the file. If other
+devices use the same file, update the app on all of them: versions up to 20.4 still turn
+such text into notes, without its first characters.
 
-Checkboxes in notes are indented by four spaces or more. Indent new subtasks by two
-spaces: with four, a row below a task that has a checklist in its notes, or in a file
-that already has subtasks with two, is read as part of the notes.
+Notes of a parent task are written directly below it, before its subtasks. Indented text
+below a subtask belongs to the subtask if it is indented deeper than the subtask's own
+row, and to the parent otherwise.
 
-A checkbox row with a title always counts as a task, also in the footer: the text
-between it and the task above then becomes notes of that task. Add new tasks above
-the footer. If all tasks are removed, the footer can't be told apart from the
-header, so tasks added later appear below it.
+Checkboxes in notes are indented one level deeper than subtasks. Indent a new subtask like
+the others in the file, or by two spaces if there are none yet. A tab instead of the
+spaces works as well. If the row is deeper, it is read as part of the notes. So are new
+rows below a task if the whole list is indented: start top-level tasks at the beginning of
+the line.
+
+A checkbox row with a title also counts as a task in the middle of your own text. If it is
+indented there, for example below a list item, it becomes a subtask of the last task that
+is not indented, or a task of its own if there is none above. Only what is indented deeper
+than such a row belongs to its notes.
+
+A checkbox without a title is not imported. If no task row is left, rows added later appear
+below the text. If you give a task another kind of checkbox, such as `- [-]` or `- [/]`,
+the next sync changes it back and removes text that was added below it meanwhile.
 
 ## Testing
 

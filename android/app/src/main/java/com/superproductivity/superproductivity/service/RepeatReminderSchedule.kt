@@ -128,7 +128,7 @@ private fun repeatTaskId(cfgId: String, day: String): String = "rpt_${cfgId}_$da
 private fun dueOnDay(cfgs: List<RepeatCfg>, day: JsDate, zone: TimeZone): List<RepeatCfg> {
     val dateStr = getDbDateStr(day)
     return cfgs.filter { cfg ->
-        if (cfg.isPaused) return@filter false
+        if (cfg.isPausedOn(dateStr)) return@filter false
         val lastDay = effectiveLastDay(cfg, zone)
         if (lastDay != null && lastDay >= dateStr) return@filter false
         if (dateStr in cfg.deletedInstanceDates) return@filter false

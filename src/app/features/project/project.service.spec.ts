@@ -584,6 +584,22 @@ describe('ProjectService', () => {
       expect(addSubTaskCalls.length).toBe(1);
     }));
 
+    it('should not run short syntax on the titles of copied tasks', fakeAsync(() => {
+      const project = createProject({ id: 'project-1', taskIds: ['task-1'] });
+      spyOn(service, 'getByIdOnce$').and.returnValue(of(project));
+      const dispatch = spyOn(store, 'dispatch') as jasmine.Spy<(action: Action) => void>;
+      service.duplicateProject('project-1');
+      tick();
+      const flags = dispatch.calls
+        .allArgs()
+        .map(([action]) => action as Action & { isIgnoreShortSyntax?: boolean })
+        .filter(({ type }) =>
+          [TaskSharedActions.addTask.type, '[Task] Add SubTask'].includes(type),
+        )
+        .map((action) => action.isIgnoreShortSyntax);
+      expect(flags).toEqual([true, true]);
+    }));
+
     it('should not link copied tasks to the original repeat config', fakeAsync(() => {
       /* eslint-disable @typescript-eslint/naming-convention */
       store.overrideSelector(selectTaskFeatureState, {

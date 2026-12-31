@@ -420,6 +420,46 @@ describe('ShortSyntaxEffects', () => {
       });
     });
 
+    describe('reminder of a time typed into the title (#12434)', () => {
+      const typeIntoTitle = async (due: Date): Promise<any> => {
+        dateInputLocale = { language: 'en', isDayFirst: true };
+        const day = `${due.getDate()}.${due.getMonth() + 1}.${due.getFullYear()}`;
+        const time = `${due.getHours()}:${String(due.getMinutes()).padStart(2, '0')}`;
+        const title = `Call Anna @${day} ${time}`;
+        taskServiceMock.getByIdOnce$.and.returnValue(of(createTask('task-1', { title })));
+        const action = firstValueFrom(effects.shortSyntax$);
+        actions$.next(
+          TaskSharedActions.updateTask({ task: { id: 'task-1', changes: { title } } }),
+        );
+        return action;
+      };
+
+      it('is not set when the time has already passed', async () => {
+        const due = new Date(2025, 11, 1, 15, 0);
+        const { schedulingInfo } = await typeIntoTitle(due);
+
+        expect(schedulingInfo.dueWithTime).toBe(due.getTime());
+        expect(schedulingInfo.remindAt).toBeUndefined();
+      });
+
+      it('is set for an upcoming time', async () => {
+        const due = new Date(new Date().getFullYear() + 1, 11, 1, 15, 0);
+        const { schedulingInfo } = await typeIntoTitle(due);
+
+        expect(schedulingInfo.dueWithTime).toBe(due.getTime());
+        expect(schedulingInfo.remindAt).toBe(due.getTime());
+      });
+
+      it('is set for the minute that is running', async () => {
+        const due = new Date();
+        due.setSeconds(0, 0);
+        const { schedulingInfo } = await typeIntoTitle(due);
+
+        expect(schedulingInfo.dueWithTime).toBe(due.getTime());
+        expect(schedulingInfo.remindAt).toBe(due.getTime());
+      });
+    });
+
     // Pasted lists are added one by one, so the wrong position reverses them.
     describe('position of the task (#12809)', () => {
       const getAction = async (original: Action): Promise<any> => {

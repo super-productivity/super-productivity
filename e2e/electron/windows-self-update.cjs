@@ -5,8 +5,10 @@
  *
  * The app under test is this branch packaged as version 1.0.0, so the newest
  * published release is an update for it. `reject` serves bad downloads from this
- * machine in place of GitHub and expects the old version to stay. `update` goes
- * to the real GitHub: real file, real checksum, real signature.
+ * machine in place of GitHub and expects the old version to stay. `update` uses
+ * the real file, checksum and signature. Only the release record comes from this
+ * machine, as a copy of the real one: the app asks for it without an account, which
+ * GitHub limits per IP address, and build machines can share theirs.
  *
  * Changes the hosts file and the installed app, so run it only on a throwaway machine.
  */
@@ -20,12 +22,14 @@ const { chromium, expect } = require('@playwright/test');
 const PORT = 9333;
 const OLD_VERSION = '1.0.0';
 const HOSTS = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
-const HOSTS_ENTRIES = '\r\n127.0.0.1 api.github.com\r\n127.0.0.1 github.com\r\n';
+const HOSTS_API_ENTRY = '\r\n127.0.0.1 api.github.com\r\n';
+const HOSTS_ENTRIES = `${HOSTS_API_ENTRY}127.0.0.1 github.com\r\n`;
 const INSTALL_DIR = path.join(process.env.LOCALAPPDATA, 'Programs', 'superproductivity');
 const LOG_FILE = path.join(process.env.APPDATA, 'superProductivity/logs/main.log');
 const UPDATE_DIR = path.join(process.env.TEMP, 'super-productivity-update');
 
 let lastPage;
+const appConsole = [];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const powershell = (script) =>
@@ -91,6 +95,8 @@ const launch = async (exe) => {
     },
     30_000,
   );
+  // The only place where the app reports a failed update check.
+  page.on('console', (message) => appConsole.push(message.text()));
   await page.locator('.route-wrapper').first().waitFor({ timeout: 60_000 });
   lastPage = page;
   return { browser, page };
@@ -122,18 +128,24 @@ const startFakeGithub = (fixture) =>
       (req, res) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
         if (req.headers.host === 'api.github.com') {
+          // GitHub refuses requests without it, and the app rewrites its headers.
+          if (!req.headers['user-agent']) {
+            res.writeHead(403).end();
+            return;
+          }
           res.setHeader('Content-Type', 'application/json');
           res.end(
-            JSON.stringify({
-              tag_name: `v${fixture.version}`,
-              assets: [
-                {
-                  name: 'Super-Productivity-Setup.exe',
-                  size: fixture.body.length,
-                  digest: `sha256:${createHash('sha256').update(fixture.body).digest('hex')}`,
-                },
-              ],
-            }),
+            fixture.release ??
+              JSON.stringify({
+                tag_name: `v${fixture.version}`,
+                assets: [
+                  {
+                    name: 'Super-Productivity-Setup.exe',
+                    size: fixture.body.length,
+                    digest: `sha256:${createHash('sha256').update(fixture.body).digest('hex')}`,
+                  },
+                ],
+              }),
           );
           return;
         }
@@ -222,6 +234,10 @@ while ($true) { foreach ($x in 1, -1) { [Test.Mouse]::mouse_event(1, $x, 0, 0, [
 const update = async () => {
   const mouse = keepAwake();
   process.once('exit', () => mouse.kill());
+  const hosts = fs.readFileSync(HOSTS, 'utf8');
+  process.once('exit', () => fs.writeFileSync(HOSTS, hosts));
+  await startFakeGithub({ release: fs.readFileSync(process.env.RELEASE_RECORD) });
+  fs.writeFileSync(HOSTS, hosts + HOSTS_API_ENTRY);
   const exe = findExe();
   expect(installedVersion(exe)).toBe(OLD_VERSION);
   const { browser, page } = await launch(exe);
@@ -326,6 +342,7 @@ $i.Save((Join-Path (Get-Location) '.tmp\\windows-self-update.png'))`);
         (text) => console.error(`Shown in the app:\n${text}`),
         () => console.error('The app window is gone'),
       );
+    console.error(`Console of the app:\n${appConsole.join('\n')}`);
     try {
       screenshotDesktop();
       console.error(fs.readFileSync(LOG_FILE, 'utf8').slice(-6000));

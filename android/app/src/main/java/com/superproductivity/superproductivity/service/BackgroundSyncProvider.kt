@@ -2,6 +2,8 @@ package com.superproductivity.superproductivity.service
 
 import android.content.Context
 import android.util.Log
+import com.superproductivity.superproductivity.widget.RemoteTaskChange
+import com.superproductivity.superproductivity.widget.RemoteTaskChanges
 import java.util.TimeZone
 
 private const val TAG = "ReminderSyncHelper"
@@ -171,6 +173,8 @@ data class ReminderChangeResult(
     val nextRepeatState: RepeatCfgSyncState = RepeatCfgSyncState.EMPTY,
     /** Configs explicitly deleted on this page, as they were when their tasks were detached. */
     val detachedSeries: RepeatCfgSyncState = RepeatCfgSyncState.EMPTY,
+    /** For the widget: folds this page's task ops onto the changes it already has. */
+    val foldTaskChanges: (RemoteTaskChanges) -> Map<String, RemoteTaskChange> = { it.byTaskId },
 ) {
     /**
      * Reminders to arm alarms for: those of [remindersToSchedule] still ahead.
@@ -214,8 +218,11 @@ data class ReminderChangeResult(
         // (always "TASK"). An instance the config already created keeps its own
         // reminder and deadline under the same occurrence id.
         if (reminderType != "TASK") return FiredAlarmCheck.Ring
-        val repeatCfgId = parseRepeatOccurrenceId(taskId)?.cfgId ?: return FiredAlarmCheck.Ring
+        val occurrence = parseRepeatOccurrenceId(taskId) ?: return FiredAlarmCheck.Ring
+        val repeatCfgId = occurrence.cfgId
         if (repeatCfgId !in repeatCfgIdsRemoved) return FiredAlarmCheck.Ring
+        // A pause until a day removes only the occurrences before that day.
+        if (nextRepeatState.isArmedOn(repeatCfgId, occurrence.day)) return FiredAlarmCheck.Ring
         // A deleted config detaches its instances; judge them by its last known state.
         val state = if (nextRepeatState.byId(repeatCfgId) == null) detachedSeries else nextRepeatState
         return if (isLiveRepeatInstance(taskId, state, TimeZone.getDefault())) FiredAlarmCheck.Ring else FiredAlarmCheck.Drop

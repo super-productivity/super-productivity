@@ -98,6 +98,52 @@ describe('ConflictLocalWinOpsService', () => {
       { id: 'r-title', vectorClock: { clientA: 2 }, timestamp: 3000 },
     );
 
+    it('keeps independent edits in a promotion that replaces an older appointment', async () => {
+      const task = { id: 'task-1', parentId: 'parent', tagIds: [], title: 'Old' };
+      const promotion = taskOp({
+        ...renameOnB,
+        id: 'l-promote',
+        actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+        timestamp: 5000,
+        payload: { task, parentTagIds: [], isPlanForToday: true, today: '2026-12-29' },
+      });
+      const schedule = taskOp({
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        timestamp: 4000,
+        payload: { task, dueWithTime: 9000, remindAt: 8500 },
+      });
+      mockStore.select.and.returnValue(
+        of({ ...task, title: 'B title', dueDay: '2026-12-29' }),
+      );
+      const notes = edit({ notes: 'B notes' }, { clientId: 'clientB', timestamp: 6000 });
+      // A's last rename wins the entity, but B chose the later plan.
+      const lastRename = edit(
+        { title: 'Newest title' },
+        { id: 'r-new', timestamp: 7000 },
+      );
+      const plans = plansOf(
+        [renameOnB, promotion, notes],
+        [doneOnA, renameOnA, schedule, lastRename],
+      );
+      const resolved = await service._tryCreateFieldPatch(plans, []);
+      expect(resolved?.kind).toBe('field-patch');
+      if (resolved?.kind !== 'field-patch') return;
+      const [row] = resolved.merged.mergedOps;
+      expect(row.timestamp).toBe(6000);
+      expect((row.payload as LwwUpdatePayload).lwwUpdateMode).toBe('replace');
+      expect(extractActionPayload(row.payload)).toEqual({
+        id: 'task-1',
+        tagIds: [],
+        title: 'Newest title',
+        notes: 'B notes',
+        isDone: true,
+        doneOn: 1000,
+        dueDay: '2026-12-29',
+      });
+      const delta = taskOp({ actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT });
+      expect(await service._tryCreateFieldPatch(plans, [delta])).toBeUndefined();
+    });
+
     it('resolves the entity by one plan when no local field won, though its conflicts disagree (#12367)', async () => {
       mockStore.select.and.returnValue(of({ id: 'task-1', title: 'B title' }));
       const plans = plansOf([renameOnB], [doneOnA, renameOnA]);

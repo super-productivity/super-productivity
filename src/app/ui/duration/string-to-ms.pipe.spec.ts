@@ -191,6 +191,8 @@ describe('stringToMs', () => {
 
     it('should still reject unknown words', () => {
       expect(stringToMs('2 days')).toBe(0);
+      expect(stringToMs('2days')).toBe(0);
+      expect(stringToMs('30ms')).toBe(0);
       expect(stringToMs('5 meters')).toBe(0);
       expect(stringToMs('abc')).toBe(0);
     });

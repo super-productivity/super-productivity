@@ -256,6 +256,11 @@ const handleConvertToMainTask = (
         ...(isPlanForToday && !task.dueWithTime
           ? {
               dueDay: todayStr,
+              // A remote day-only promotion can replay over an appointment.
+              // Leave untimed reminders and the separate DONE rule alone.
+              ...(storedTask?.dueWithTime && !isDone
+                ? { dueWithTime: undefined, remindAt: undefined }
+                : {}),
             }
           : {}),
         // Dragging a subtask onto the work-view DONE list converts it to a

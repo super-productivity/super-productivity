@@ -42,8 +42,7 @@ const PRODUCT_NAME = 'Super Productivity';
 export const NSIS_INSTALL_KEY = 'Software\\50dcac04-ae56-5b20-97aa-2c97dcd03d4b';
 
 const STALL_TIMEOUT_MS = 60_000;
-// The quit can wait for the finish-day question and the last sync. When it is
-// canceled there, a much later quit must not install and reopen the app.
+// Bound the request even if the renderer never answers the close prompt.
 const RESTART_REQUEST_TTL_MS = 10 * 60_000;
 
 interface SetupAsset {
@@ -306,6 +305,9 @@ export const initSelfUpdate = (): void => {
 
   if (isWindowsInstallerBuild()) {
     cleanup = removeOldDownloads();
+    ipcMain.on(IPC.BEFORE_CLOSE_CANCELLED, () => {
+      restartRequestedAt = -Infinity;
+    });
     app.on('quit', (_event, exitCode) => startInstallerOnQuit(exitCode));
   }
 };

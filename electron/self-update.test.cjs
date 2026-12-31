@@ -23,6 +23,7 @@ const GENUINE = {
 let tmp;
 let handlers;
 let appEvents;
+let ipcMain;
 let state;
 
 const originalLoad = Module._load;
@@ -52,6 +53,8 @@ test.beforeEach(() => {
   fs.mkdirSync(path.join(tmp, 'install'));
   handlers = new Map();
   appEvents = new EventEmitter();
+  ipcMain = new EventEmitter();
+  ipcMain.handle = (channel, handler) => handlers.set(channel, handler);
   state = {
     channel: 'win-nsis',
     registered: 'True',
@@ -73,7 +76,7 @@ test.beforeEach(() => {
             ? path.join(tmp, 'install', 'Super Productivity.exe')
             : path.join(tmp, name),
       }),
-      ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+      ipcMain,
       net: {
         fetch: async (url, init) => {
           state.requests.push({ url, init });
@@ -179,6 +182,27 @@ test('does not install on a quit without a click on restart', async () => {
   await download();
   appEvents.emit('quit', {}, 0);
   assert.equal(state.spawned.length, 0);
+});
+
+test('canceling Restart leaves the next ordinary quit alone', async () => {
+  load();
+  await download();
+  assert.equal(install(), true);
+  ipcMain.emit(IPC.BEFORE_CLOSE_CANCELLED);
+
+  appEvents.emit('quit', {}, 0);
+  assert.equal(state.spawned.length, 0);
+});
+
+test('Restart can be requested again after canceling', async () => {
+  load();
+  await download();
+  install();
+  ipcMain.emit(IPC.BEFORE_CLOSE_CANCELLED);
+
+  assert.equal(install(), true);
+  appEvents.emit('quit', {}, 0);
+  assert.equal(state.spawned.length, 1);
 });
 
 test('does not install when the restart was canceled long ago or the app crashed', async (t) => {

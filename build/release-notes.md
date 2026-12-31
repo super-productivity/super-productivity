@@ -1,36 +1,35 @@
 For all current downloads, package links, and platform-specific notes: [see the docs](https://super-productivity.com/docs/how-to/downloads-and-install/).
 
-## Super Productivity 20.4.0
+### Highlights
 
-### Tasks and time tracking
+- Nest subtasks up to three levels deep.
+- Switch to a calendar-style week view in Schedule. Drag to set the length of a new time block.
+- If a timer is running on another device, choose **Continue here** to pick it up on this one.
+- Log tracked work sessions to Google Calendar. You can also add tasks with a planned date but no time as all-day events.
 
-- Pause recurring tasks until a date you choose. Recurring tasks also have their own context menu. (#12394, #12566)
-- Search opens in a panel over your current view. (#12393)
-- Task details now show the parent task directly below the title.
-- Track streaks for habits you want to avoid. (#12078)
-- The app asks before you take over a timer running on another device. (#12323)
-- History now uses a single column. Your daily summary links to the week in History. (#12463, #12458)
+### Tasks and planning
 
-### Mobile
+- See the next date for each recurring task in its project. Complete the next occurrence early or apply notes from one occurrence to the whole series.
+- Duplicate selected tasks in place and filter tasks by project folder.
+- Set a task’s planned date or deadline to a date in the past.
+- On boards, choose **Today, overdue, or unscheduled** under **Planned Date**.
 
-- On Android, alarm-style reminders keep ringing until you respond. The widget can show overdue tasks or tasks with a specific tag. (#12547, #12443)
-- On iOS, tap the status bar to scroll to the top. The widget and launch screen now support dark mode. (#12345)
-- On phones, Search, Help and Settings stay pinned in the navigation drawer. (#12456)
+### Mobile and desktop
 
-### Languages and integrations
+- The Android widget now shows changes from other devices even when the app is closed. Recurring reminders work without sync.
+- Add tasks from the iOS Home Screen widget.
+- The Windows app can now update itself.
 
-- Use Super Productivity in Hebrew with a right-to-left layout. (#11087)
-- Microsoft To Do imports now include upcoming reminders. GitLab issue descriptions appear in task notes. (#12386, #12397)
-- Find Daily Report and Vikunja in the community plugin catalog. (#12331, #10583)
+### Imports and plugins
 
-### Self-hosting
+- Import all Microsoft To Do lists, including completed tasks and their dates, on Android and iOS.
+- Search the plugin manager and try the optional Obsidian plugin for tasks in vault notes.
+- Import up to 1,000 GitHub issues. The GitLab integration now supports time estimates.
+- CalDAV imports preserve three levels of nested tasks. You can also choose to send planned dates and deadlines to CalDAV.
 
-- Set up SuperSync with one Compose file and automatically generated secrets. SMTP is optional. (#12466, #12467)
-- You can use your own reverse proxy, serve the web app at `/app/` and host Plainspace alongside SuperSync. (#12473, #12470, #12567)
+### Fixes
 
-### Fixes and performance
-
-- Fixed sync issues that could undo task completion or overwrite tracked time and note edits. (#12372, #12309)
-- Overnight calendar events now show the correct duration on each day. (#12388)
-- Fixed ISO 8601 formatting for compact task dates and device last-seen timestamps. (#11448, #11543)
-- The app starts faster. (#12334)
+- Archiving completed tasks no longer stops the active timer.
+- Calendar events now move when you change a task’s time. Removing the time also removes the calendar block.
+- Sync now adds up habit counts from two devices and keeps tracked time when you rename a task on another device.
+- Fixed cases where Markdown sync could lose tasks or notes.

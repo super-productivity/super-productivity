@@ -124,7 +124,7 @@ const addIds = ({
   tasks,
   lastRows,
   lastTasks,
-}: MergeInput): { file: Rows; last: Rows } => {
+}: MergeInput): { file: Rows; last: Rows; fileMatches: Map<ParsedTask, TaskState> } => {
   const file = { rows: fileRows, parents: findParentRows(fileRows) };
   const last = { rows: lastRows, parents: findParentRows(lastRows) };
   const appIds = new Set<string | null>(tasks.map((task) => task.id));
@@ -134,6 +134,7 @@ const addIds = ({
     [...lastMatches].filter(([row, { id }]) => row.id !== id).map(([, { id }]) => id),
   );
   return {
+    fileMatches,
     last: replaceRows(last, (row) => ({
       ...row,
       id: lastMatches.get(row)?.id ?? row.id,
@@ -154,12 +155,42 @@ interface MergeContext {
   rowByTaskId: Map<string, ParsedTask>;
   last: Rows;
   lastRowById: Map<string | null, ParsedTask>;
+  hasKeptLinked: boolean;
 }
+
+/**
+ * When a task is deleted, these providers delete its calendar event or issue as well, for
+ * everyone. Any plugin could.
+ */
+const deletesIssue = (task: Task): boolean =>
+  /^(CALDAV$|PLAINSPACE$|plugin:)/.test(task.issueType ?? '');
+
+/** Tasks without a row are new in the app, or were deleted in the file. */
+const checkTasksWithoutRow = (
+  tasks: Task[],
+  lastTaskById: Map<string, TaskState>,
+): { tasksToAdd: Task[]; hasKeptLinked: boolean } => {
+  const removed = new Map(
+    tasks
+      .filter((task) => {
+        const lastTask = lastTaskById.get(task.id);
+        return !!lastTask && isSameTask(task, lastTask);
+      })
+      .map((task) => [task.id, task]),
+  );
+  // The issues of subtasks stay if they are deleted with their parent
+  const isKept = (task: Task): boolean =>
+    deletesIssue(removed.get(task.parentId ?? '') ?? task);
+  return {
+    tasksToAdd: tasks.filter((task) => !removed.has(task.id) || isKept(task)),
+    hasKeptLinked: [...removed.values()].some(isKept),
+  };
+};
 
 /** Merge the fields, drop the rows of removed tasks and add rows for new ones. */
 const mergeRows = (input: MergeInput): MergeContext => {
   const { tasks, lastTasks } = input;
-  const { file, last } = addIds(input);
+  const { file, last, fileMatches } = addIds(input);
   const taskById = new Map(tasks.map((task) => [task.id, task]));
   const lastTaskById = new Map(lastTasks.map((task) => [task.id, task]));
   const lastRowById = new Map(
@@ -170,7 +201,16 @@ const mergeRows = (input: MergeInput): MergeContext => {
   const isRemoved = (row: ParsedTask): boolean => {
     const lastRow = lastRowById.get(row.id);
     const isGone = !!row.id && !taskById.has(row.id) && lastTaskById.has(row.id);
-    return isGone && !!lastRow && isSameRow(row, lastRow);
+    if (!isGone || !lastRow || !isSameRow(row, lastRow)) return false;
+    const parent = file.parents.get(row);
+    const lastParent = last.parents.get(lastRow);
+    if (!parent || !lastParent) return parent === lastParent;
+    // Missing or foreign ID comments leave the parent linked by title.
+    const parentId =
+      parent.id && taskById.has(parent.id)
+        ? parent.id
+        : (fileMatches.get(parent)?.id ?? parent.id);
+    return parentId === lastParent.id;
   };
   const keptRows = file.rows.filter((row) => !isRemoved(row));
   const matches = matchRowsToTasks(keptRows, file.parents, tasks);
@@ -184,15 +224,13 @@ const mergeRows = (input: MergeInput): MergeContext => {
     }
   });
 
-  // Tasks without a row: new in the app, or deleted in the file
   const matchedIds = new Set([...matches.values()].map((task) => task.id));
-  const appRows = tasks
-    .filter((task) => {
-      const lastTask = lastTaskById.get(task.id);
-      return !matchedIds.has(task.id) && !(lastTask && isSameTask(task, lastTask));
-    })
-    // Negative, as no row of the file has such a line
-    .map((task, index) => toRow(task, -1 - index));
+  const { tasksToAdd, hasKeptLinked } = checkTasksWithoutRow(
+    tasks.filter((task) => !matchedIds.has(task.id)),
+    lastTaskById,
+  );
+  // Negative, as no row of the file has such a line
+  const appRows = tasksToAdd.map((task, index) => toRow(task, -1 - index));
 
   const taskOf = new Map(appRows.map((row) => [row, taskById.get(row.id!)!]));
   const kept = new Set(keptRows);
@@ -219,6 +257,7 @@ const mergeRows = (input: MergeInput): MergeContext => {
     rowByTaskId: new Map([...taskOf].map(([row, task]) => [task.id, row])),
     last,
     lastRowById,
+    hasKeptLinked,
   };
 };
 
@@ -285,6 +324,8 @@ const orderRows = (context: MergeContext, parents: Parents, tasks: Task[]): Rows
     );
     const inApp = group
       .filter((row) => taskOf.has(row) && getAppParent(context, row) === parent)
+      // Without a row for its parent, a subtask has no place among the top-level tasks
+      .filter((row) => parent || !taskOf.get(row)!.parentId)
       .sort((a, b) => getRank(a) - getRank(b));
     const appRows = new Set(inApp);
     const isFileOrderUnedited = inFile
@@ -343,15 +384,17 @@ const groupByParent = (rows: ParsedTask[]): Rows => {
  * Bring the changes made in the app since the last sync into the rows of the file, so
  * that importing the rows doesn't undo them. The file wins where both sides changed the
  * same thing, except that a changed task is not deleted.
- * `isChanged` tells whether the result differs from the file.
+ * `isChanged` tells whether the result differs from the file, `hasKeptLinked` whether a
+ * task was only kept because it is linked to an issue or calendar event.
  */
 export const mergeAppChanges = (
   input: MergeInput,
-): { rows: ParsedTask[]; isChanged: boolean } => {
+): { rows: ParsedTask[]; isChanged: boolean; hasKeptLinked: boolean } => {
   const context = mergeRows(input);
   const merged = orderRows(context, mergeParents(context), input.tasks);
   return {
     rows: linkRows(merged, context.taskOf),
     isChanged: describe(merged) !== describe(groupByParent(input.rows)),
+    hasKeptLinked: context.hasKeptLinked,
   };
 };

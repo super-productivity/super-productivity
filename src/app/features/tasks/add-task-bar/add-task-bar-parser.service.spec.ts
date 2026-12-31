@@ -988,6 +988,22 @@ describe('AddTaskBarParserService', () => {
         await service.parseAndUpdateText(text, cfg, [], [], defaultProject);
       };
 
+      it('keeps a leading issue number when clearing a tag with the same digits', async () => {
+        const input = '#123 Fix #123 #other';
+        await parse(input);
+        expect(service.removeShortSyntaxFromInput(input, 'tags', '123')).toBe(
+          '#123 Fix #other',
+        );
+      });
+
+      it('removes all parsed occurrences of the chosen tag regardless of case', async () => {
+        const input = 'Fix ref#work #Work #other #WORK';
+        await parse(input);
+        expect(service.removeShortSyntaxFromInput(input, 'tags', 'work')).toBe(
+          'Fix ref#work #other',
+        );
+      });
+
       // A whitespace-delimited fallback truncates these, leaving the tail words
       // behind in the task title
       it('should remove a multi-word due token whole', async () => {
@@ -2323,6 +2339,73 @@ describe('AddTaskBarParserService', () => {
       expect(realState.state().projectId).toBe('Work');
     });
 
+    // The space is what separates the next typed word, so losing it glues the
+    // two together ("Buy milkand eggs")
+    const PICKS: {
+      field: string;
+      pick: () => void;
+      picked: () => unknown;
+      expected: unknown;
+    }[] = [
+      {
+        field: 'project',
+        pick: () => service.applyUserProjectPick('Work'),
+        picked: () => realState.state().projectId,
+        expected: 'Work',
+      },
+      {
+        field: 'date',
+        pick: () => service.applyUserDatePick('2027-03-29', null, null),
+        picked: () => realState.state().date,
+        expected: '2027-03-29',
+      },
+      {
+        field: 'deadline',
+        pick: () => service.applyUserDeadlinePick('2027-05-01', null, null),
+        picked: () => realState.state().deadlineDate,
+        expected: '2027-05-01',
+      },
+      {
+        field: 'repeat',
+        pick: () =>
+          service.applyUserRepeatPick({ type: 'PRESET', quickSetting: 'DAILY' }),
+        picked: () => realState.state().repeat,
+        expected: { type: 'PRESET', quickSetting: 'DAILY' },
+      },
+      {
+        field: 'estimate',
+        pick: () => service.applyUserEstimatePick(60000),
+        picked: () => realState.state().estimate,
+        expected: 60000,
+      },
+      {
+        field: 'priority',
+        pick: () => service.applyUserPriorityPick(3),
+        picked: () => realState.state().priority,
+        expected: 3,
+      },
+    ];
+
+    PICKS.forEach(({ field, pick, picked, expected }) => {
+      it(`should keep the space at the end of the text on a ${field} pick`, async () => {
+        realState.updateInputTxt('Buy milk ');
+        await parse('Buy milk ');
+
+        // Nothing is stripped, so this parse still lands and must keep the pick
+        const inFlight = parse('Buy milk ');
+        pick();
+        await inFlight;
+
+        expect(realState.inputTxt()).toBe('Buy milk ');
+        expect(picked()).toEqual(expected);
+
+        realState.updateInputTxt('Buy milk and eggs');
+        await parse('Buy milk and eggs');
+
+        expect(picked()).toEqual(expected);
+      });
+    });
+
     // Without the ranges, only "@next" could be taken out afterwards
     it('should still know the rest of the syntax after a part of the text is deleted', async () => {
       realState.updateInputTxt('Call #mom @next friday');
@@ -2336,6 +2419,39 @@ describe('AddTaskBarParserService', () => {
       );
       // The state still holds the values of the longer text
       expect(service.isParsed(realState.inputTxt())).toBe(false);
+    });
+
+    it('should tidy the gap a deleted part of the text leaves on the pick after it', async () => {
+      realState.updateInputTxt('Call @tom Anna');
+      await parse('Call @tom Anna');
+
+      service.removeFromInput('Call '.length, 'Call @tom'.length);
+      service.applyUserDatePick('2027-03-29', null, null);
+
+      expect(realState.inputTxt()).toBe('Call Anna');
+    });
+
+    // e.g. a tag picked for a half-typed "#ca", then a project
+    it('should keep the space at the end on a later pick', async () => {
+      realState.updateInputTxt('Anna #ca');
+      await parse('Anna #ca');
+      service.removeFromInput('Anna '.length, 'Anna #ca'.length);
+      await parse('Anna ');
+
+      service.applyUserProjectPick('Work');
+
+      expect(realState.inputTxt()).toBe('Anna ');
+    });
+
+    it('should not let a parse in flight bring back a date whose text was deleted', async () => {
+      realState.updateInputTxt('Anna @2027-04-04');
+      const inFlight = parse('Anna @2027-04-04');
+      service.removeFromInput('Anna '.length, 'Anna @2027-04-04'.length);
+      service.applyUserDatePick('2027-03-29', null, null);
+      await inFlight;
+      await parse(realState.inputTxt());
+
+      expect(realState.state().date).toBe('2027-03-29');
     });
 
     it('should replace a typed priority token with a menu-picked priority', async () => {
@@ -2396,6 +2512,26 @@ describe('AddTaskBarParserService', () => {
       await parse('Other');
 
       expect(realState.state().priority).toBeNull();
+    });
+
+    it('should drop a typed estimate once the text is emptied and retyped', async () => {
+      await parse('Buy milk 30m');
+      expect(realState.state().estimate).toBe(30 * 60 * 1000);
+
+      await parse('');
+      expect(realState.state().estimate).toBeNull();
+
+      await parse('Other');
+      expect(realState.state().estimate).toBeNull();
+    });
+
+    it('should keep a picked estimate when the text is emptied', async () => {
+      await parse('Buy milk');
+      service.applyUserEstimatePick(30 * 60 * 1000);
+
+      await parse('');
+
+      expect(realState.state().estimate).toBe(30 * 60 * 1000);
     });
 
     // With the day starting at 04:00, "@2am" typed at 22:00 means tonight, the
@@ -2469,11 +2605,20 @@ describe('AddTaskBarParserService', () => {
         });
       });
 
-      // 00:00 reads as "no time", but the day must still be the future one
-      it('should put "@midnight" on the future day', async () => {
+      it('keeps midnight on the future day', async () => {
         await parseAtWedAfternoon('Call @midnight', '2026-06-14');
 
         expect(realState.state().date).toBe('2026-06-14');
+        expect(realState.state().time).toBe('00:00');
+      });
+
+      it('distinguishes a selected midnight from a day without a time', async () => {
+        await parseAtWedAfternoon('Call @tomorrow 00:00', '2026-06-14');
+        expect(realState.state().date).toBe('2026-06-11');
+        expect(realState.state().time).toBe('00:00');
+
+        await parseAtWedAfternoon('Call @tomorrow', '2026-06-14');
+        expect(realState.state().date).toBe('2026-06-11');
         expect(realState.state().time).toBeNull();
       });
 
@@ -2502,6 +2647,19 @@ describe('AddTaskBarParserService', () => {
       ];
       const parseWithTags = (text: string): Promise<void> =>
         service.parseAndUpdateText(text, cfg, [], tags, defaultProject);
+
+      it('clears typed tags when the field is emptied and keeps picked tags', async () => {
+        realState.updateTagIds(['home-id']);
+        await parseWithTags('#shop #groceries');
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id']);
+        expect(realState.state().newTagTitles).toEqual(['groceries']);
+
+        await parseWithTags('');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+        expect(realState.state().newTagTitles).toEqual([]);
+        expect(realState.state().tagIds).toEqual(['home-id']);
+      });
 
       it('should clear the tag when its #word is deleted at once', async () => {
         await parseWithTags('Buy milk #shop');

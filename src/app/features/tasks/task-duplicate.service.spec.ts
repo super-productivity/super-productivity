@@ -124,7 +124,12 @@ describe('TaskDuplicateService', () => {
       }),
     );
     expect(store.dispatch).toHaveBeenCalledWith(
-      addSubTask({ isIgnoreParentTimes: true, task: copy, parentId: 'parent' }),
+      addSubTask({
+        isIgnoreParentTimes: true,
+        isIgnoreShortSyntax: true,
+        task: copy,
+        parentId: 'parent',
+      }),
     );
     expect(store.dispatch).toHaveBeenCalledWith(
       jasmine.objectContaining({
@@ -245,6 +250,7 @@ describe('TaskDuplicateService', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       addSubTask({
         isIgnoreParentTimes: true,
+        isIgnoreShortSyntax: true,
         task: newSubTask,
         parentId: 'new-parent-task',
       }),
@@ -252,6 +258,7 @@ describe('TaskDuplicateService', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       addSubTask({
         isIgnoreParentTimes: true,
+        isIgnoreShortSyntax: true,
         task: newTimedSubTask,
         parentId: 'new-parent-task',
       }),
@@ -296,6 +303,7 @@ describe('TaskDuplicateService', () => {
       [
         addSubTask({
           isIgnoreParentTimes: true,
+          isIgnoreShortSyntax: true,
           task: newSubTask,
           parentId: 'new-parent-task',
         }),

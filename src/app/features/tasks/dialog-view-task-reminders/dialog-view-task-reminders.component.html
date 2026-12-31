@@ -85,7 +85,7 @@
           >
             <mat-icon>alarm_off</mat-icon>
             {{
-              (tasks.length > 1
+              (isMultiple
                 ? T.F.TASK.D_REMINDER_VIEW.DISMISS_ALL_REMINDERS
                 : T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER
               ) | translate
@@ -167,7 +167,7 @@
         {{ T.F.TASK.D_REMINDER_VIEW.COMPLETE | translate }}
       </button>
     }
-    @if ((!isMultiple && isAllDeadline) || (allEarly && tasks.length === 1)) {
+    @if ((!isMultiple && isAllDeadline) || (allEarly && !isMultiple)) {
       <button
         (click)="play()"
         [disabled]="isDisableControls"
@@ -178,7 +178,7 @@
       </button>
     }
     @if (
-      (allEarly && tasks.length > 1) ||
+      (allEarly && isMultiple) ||
       (!isMultiple && !isAllDeadline && !(isSingleOnToday$ | async))
     ) {
       <button

@@ -297,6 +297,32 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
+  for (const [label, id] of [
+    ['is empty', ''],
+    ['has other characters', 'rule/1'],
+    ['is longer than 100 characters', 'a'.repeat(101)],
+  ]) {
+    it(`rejects a given id that ${label}`, async () => {
+      const { service, store, taskService } = setup(true);
+
+      await expectAsync(service.addTask({ id, title: 'main' })).toBeRejectedWithError(
+        /\$input\.id/,
+      );
+
+      expect(taskService.add).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+  }
+
+  it('accepts a given id of 100 letters, digits, dashes and underscores', async () => {
+    const { service, taskService } = setup(true);
+    const id = 'aZ09-_'.repeat(16) + 'auto';
+
+    await service.addTask({ id, title: 'main' });
+
+    expect(taskService.add.calls.mostRecent().args[2]?.id).toBe(id);
+  });
+
   // PluginCreateTaskData advertises dueDay, and TaskService.addSubTaskTo (used by
   // the local REST API) honours it — the plugin path used to drop it silently.
   it('passes dueDay through for subtasks', async () => {

@@ -25,6 +25,7 @@ import {
   moveProjectTaskToBacklogListAuto,
 } from '../../project/store/project.actions';
 import { DateService } from '../../../core/date/date.service';
+import { markAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { filterOutTodayTag } from '../../../root-store/meta/task-shared-meta-reducers/task-shared-helpers';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
 import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
@@ -87,18 +88,21 @@ export class TaskInternalEffects {
           (action.task.parentId || (action.type === addSubTask.type && action.parentId)
             ? cfg.timeTracking.defaultEstimateSubTasks
             : cfg.timeTracking.defaultEstimate) || 0,
-        task: action.task,
+        action,
       })),
       filter(({ timeEstimate }) => timeEstimate > 0),
-      map(({ task, timeEstimate }) =>
-        TaskSharedActions.updateTask({
-          task: {
-            id: task.id,
-            changes: {
-              timeEstimate,
+      map(({ action, timeEstimate }) =>
+        // Time blocking decides on creation whether a new task gets an event.
+        markAutomaticAction(
+          TaskSharedActions.updateTask({
+            task: {
+              id: action.task.id,
+              changes: {
+                timeEstimate,
+              },
             },
-          },
-        }),
+          }),
+        ),
       ),
     ),
   );
@@ -320,12 +324,15 @@ export class TaskInternalEffects {
             nextId = state.currentTaskId;
             break;
           }
+
+          // the reducer already unsets the current task when it is archived
+          case TaskSharedActions.moveToArchive.type: {
+            nextId = currentId ? 'NO_UPDATE' : null;
+            break;
+          }
+
           default:
             nextId = null;
-
-          // NOTE: currently no solution for this, but we're probably fine, as the current task
-          // gets unset every time we go to the finish day view
-          // case TaskSharedActions.moveToArchive: {}
         }
 
         if (nextId === 'NO_UPDATE') {

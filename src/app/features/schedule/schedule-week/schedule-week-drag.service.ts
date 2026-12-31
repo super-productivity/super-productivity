@@ -9,14 +9,11 @@ import {
   SVEType,
   T_ID_PREFIX,
 } from '../schedule.const';
-import {
-  millisecondsDiffToRemindOption,
-  remindOptionToMilliseconds,
-} from '../../tasks/util/remind-option-to-milliseconds';
+import { getRemindAtForDroppedTime } from '../../tasks/util/remind-option-to-milliseconds';
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { calculateTimeFromYPosition } from '../schedule-utils';
+import { getScheduleGridPosition } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
@@ -664,12 +661,7 @@ export class ScheduleWeekDragService {
 
       // Cache adjusted timestamp for drop operations
       this._lastCalculatedTimestamp = adjustedTimestamp;
-
-      if (adjustedTimestamp) {
-        this._dragPreviewContext.set({ kind: 'time', timestamp: adjustedTimestamp });
-      } else {
-        this._dragPreviewContext.set(null);
-      }
+      this._dragPreviewContext.set({ kind: 'time', timestamp: adjustedTimestamp });
     } else {
       if (this._pluckMovableCalendarEvent(this._currentDragEvent())) {
         this._dragPreviewContext.set(null);
@@ -693,38 +685,39 @@ export class ScheduleWeekDragService {
     );
   }
 
+  private _getDragPosition(
+    targetDay: string,
+    pointerY: number,
+    gridRect: DOMRect,
+  ): { row: number; rowSpan: number; timestamp: number } {
+    const rowSpan = this._calculateRowSpan(this._currentDragEvent());
+    // Keep a block at its grab point and centre other items on the pointer.
+    const offsetRows = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
+    const { row, timestamp } = getScheduleGridPosition(
+      pointerY,
+      gridRect,
+      targetDay,
+      offsetRows,
+    );
+    return { row, rowSpan, timestamp };
+  }
+
   private _createDragPreview(
     targetDay: string,
     pointerY: number,
     gridRect: DOMRect,
-  ): number | null {
-    const relativeY = pointerY - gridRect.top;
-    const totalRows = 24 * FH;
-    const rowHeight = gridRect.height / totalRows;
-    const rowSpan = this._calculateRowSpan(this._currentDragEvent());
-
-    // A block keeps the point it was grabbed at under the cursor; anything
-    // else is centred on it rather than hanging from its top edge.
-    const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
-    const pointerRows = relativeY / rowHeight;
-    const row = Math.max(1, Math.round(pointerRows - rowOffset) + 1);
-
+  ): number {
+    const { row, rowSpan, timestamp } = this._getDragPosition(
+      targetDay,
+      pointerY,
+      gridRect,
+    );
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
-
-    const gridStyle = [
-      `grid-row: ${row} / span ${rowSpan}`,
-      `grid-column: ${col} / span 1`,
-    ].join('; ');
-
-    this._dragPreviewStyle.set(gridStyle);
-
-    // Calculate the adjusted timestamp based on where the preview's top edge is positioned,
-    // not where the cursor is. This ensures the time badge and drop time match the visual.
-    const offsetRows = row - 1;
-    const offsetY = offsetRows * rowHeight;
-    const adjustedY = gridRect.top + offsetY;
-    return calculateTimeFromYPosition(adjustedY, gridRect, targetDay);
+    this._dragPreviewStyle.set(
+      `grid-row: ${row} / span ${rowSpan}; grid-column: ${col} / span 1`,
+    );
+    return timestamp;
   }
 
   // Calculate preview height based on task duration so users can see
@@ -808,27 +801,10 @@ export class ScheduleWeekDragService {
     dropPoint: PointerPosition,
     targetDay: string,
   ): number | null {
-    const gridContainer = this._gridContainer();
-    if (!gridContainer) {
-      return null;
-    }
-    const gridRect = gridContainer.getBoundingClientRect();
-
-    // Apply the same offset adjustment as in _createDragPreview to ensure
-    // the drop time matches where the preview was visually positioned.
-    const relativeY = dropPoint.y - gridRect.top;
-    const totalRows = 24 * FH;
-    const rowHeight = gridRect.height / totalRows;
-    const rowSpan = this._calculateRowSpan(this._currentDragEvent());
-    const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
-    const pointerRows = relativeY / rowHeight;
-    const row = Math.max(1, Math.round(pointerRows - rowOffset) + 1);
-
-    const offsetRows = row - 1;
-    const offsetY = offsetRows * rowHeight;
-    const adjustedY = gridRect.top + offsetY;
-
-    return calculateTimeFromYPosition(adjustedY, gridRect, targetDay);
+    const gridRect = this._gridContainer()?.getBoundingClientRect();
+    return gridRect
+      ? this._getDragPosition(targetDay, dropPoint.y, gridRect).timestamp
+      : null;
   }
 
   private _isOutsideGrid(dropPoint: PointerPosition): boolean {
@@ -847,22 +823,11 @@ export class ScheduleWeekDragService {
 
   private _scheduleTask(task: TaskCopy, scheduleTime: number): void {
     const hasExistingSchedule = !!task?.dueWithTime;
-    const hasReminder = !!(task?.remindAt ?? task?.reminderId);
-    const defaultReminderOption = this._getDefaultReminderOption();
-    // Smart reminder logic: if task is brand new to scheduling, add a reminder based on user's default setting.
-    // If it already has a reminder, move it along, keeping its option (e.g. 30 minutes before) like the planner.
-    // Otherwise, leave reminders unchanged.
-    const remindAt =
-      !hasExistingSchedule && !hasReminder
-        ? remindOptionToMilliseconds(scheduleTime, defaultReminderOption)
-        : hasReminder
-          ? task.dueWithTime && typeof task.remindAt === 'number'
-            ? remindOptionToMilliseconds(
-                scheduleTime,
-                millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt),
-              )
-            : scheduleTime
-          : undefined;
+    const remindAt = getRemindAtForDroppedTime(
+      task,
+      scheduleTime,
+      this._getDefaultReminderOption(),
+    );
 
     const payload = {
       task,

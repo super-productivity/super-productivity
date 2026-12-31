@@ -187,10 +187,9 @@ describe('mdToSp with identified Markdown rows', () => {
 
     await importContent(parent, projectId);
 
-    expect(batchUpdateForProject).toHaveBeenCalledWith({
-      projectId,
-      operations: expect.arrayContaining([{ type: 'delete', taskId: 'c' }]),
-    });
+    // Not with a `delete` operation, which the user could not take back
+    expect(jest.mocked(PluginAPI.deleteTask).mock.calls).toEqual([['c']]);
+    expect(batchUpdateForProject).not.toHaveBeenCalled();
   });
 
   it('does not wipe two-space-indented parent notes after a blank-title subtask', async () => {

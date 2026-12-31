@@ -537,6 +537,21 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    it('stays at 23:55 when dragged by the top edge to the bottom of the grid', () => {
+      const height = 24 * FH * 9;
+      grid.style.height = `${height}px`;
+      block.style.top = '1080px';
+      block.style.height = '54px';
+      grabAndDropAt(height - 3, 1081);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: new Date(2026, 0, 5, 23, 55).getTime(),
+        }),
+      );
+    });
+
     it('snaps its top to a row, not the point it was grabbed at', () => {
       // rows of 9px, so y = 1080 is 10:00
       grid.style.height = `${24 * FH * 9}px`;
@@ -969,6 +984,36 @@ describe('ScheduleWeekDragService', () => {
 
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
       // Task had schedule but no reminder, so remindAt should be undefined
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
+    it('should not set a reminder when dropping an unscheduled task on a passed time', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const scheduleTime = Date.now() - ONE_HOUR_MS;
+
+      (service as any)._scheduleTask({ ...baseTask }, scheduleTime);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.scheduleTaskWithTime.type);
+      expect(dispatchedAction.dueWithTime).toBe(scheduleTime);
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
+    it('should drop an existing reminder when moving a scheduled task to a passed time', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const dueWithTime = Date.now() + TWO_HOURS_MS;
+      const task = {
+        ...baseTask,
+        dueWithTime,
+        remindAt: dueWithTime - THIRTY_MINUTES_MS,
+      };
+      const scheduleTime = Date.now() - ONE_HOUR_MS;
+
+      (service as any)._scheduleTask(task, scheduleTime);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.reScheduleTaskWithTime.type);
+      expect(dispatchedAction.dueWithTime).toBe(scheduleTime);
       expect(dispatchedAction.remindAt).toBeUndefined();
     });
   });

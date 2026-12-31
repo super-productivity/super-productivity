@@ -4,8 +4,9 @@
 > Push-on-pause shipped in v20.0.0 (#11330), widget ack-after-persist shipped
 > (#12069), background reminder reliability fixes landed (#11858, `d65f06ff33`,
 > #12362, #12365), and widget feature updates shipped (#12055, #12443).
-> Inbound widget overlay (A.1), outbound sealed done-intents (A.2), and iOS
-> background fetch remain unbuilt.
+> The inbound widget overlay (A.1) is built without its "as of" stamp, see
+> [Android home-screen widget](../android-home-screen-widget.md#changes-from-other-devices).
+> Outbound sealed done-intents (A.2) and iOS background fetch remain unbuilt.
 >
 > **Owner / tracking:** Unassigned; #11365.
 >

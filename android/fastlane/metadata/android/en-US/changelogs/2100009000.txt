@@ -1,0 +1,5 @@
+The Android widget now shows changes from other devices even when the app is closed. Recurring reminders work without sync, and the focus alarm now rings when your phone is asleep.
+
+Switch to week view in Schedule, nest subtasks up to three levels deep, or complete the next occurrence of a recurring task early. Choose Continue here to pick up a timer running on another device.
+
+Archiving completed tasks no longer stops your timer.
