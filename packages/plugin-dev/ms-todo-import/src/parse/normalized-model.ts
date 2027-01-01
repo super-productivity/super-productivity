@@ -30,6 +30,7 @@ export interface MsTodoTask {
   doneOn?: number;
   /** when the task or step was created in To Do (ms) */
   createdOn?: number;
+  /** To Do categories plus the hashtags of the title: both become tags */
   categories: string[];
   /** importance `high` (the star) */
   isImportant: boolean;

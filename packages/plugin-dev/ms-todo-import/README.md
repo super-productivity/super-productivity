@@ -45,7 +45,8 @@ live Microsoft To Do integration.
 Each list becomes a project (the default list is renamed
 "`<name>` (Microsoft To Do)", duplicate names get a ` (2)` suffix). Open tasks
 become tasks; steps become sub-tasks, checked steps done. Notes (HTML reduced
-to text), due days, categories (as tags) and, on opt-in, an `important` tag for
+to text), due days, categories and title hashtags (as tags; the hashtags leave
+the title, as in the app's short syntax) and, on opt-in, an `important` tag for
 starred tasks carry over. The flagged-email list is unselected by default.
 
 Repeats (`src/parse/map-recurrence.ts`) map to repeat configs when Super

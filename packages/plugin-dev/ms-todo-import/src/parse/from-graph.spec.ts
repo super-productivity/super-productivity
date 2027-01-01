@@ -67,6 +67,28 @@ describe('parseGraphData', () => {
     });
   });
 
+  it.each([
+    ['Buy milk #groceries', 'Buy milk', ['Errand', 'groceries']],
+    ['Call #mum about #trip', 'Call about', ['Errand', 'mum', 'trip']],
+    ['#work #büro Send report', 'Send report', ['Errand', 'work', 'büro']],
+    ['#groceries', '#groceries', ['Errand', 'groceries']],
+    ['Review #123 in C# and a#b', 'Review #123 in C# and a#b', ['Errand']],
+  ])('turns the hashtags of "%s" into tags', (title, expectedTitle, tags) => {
+    const [t] = parseTasks([{ id: 'T1', title, categories: ['Errand'] }]);
+    expect([t.title, t.categories]).toEqual([expectedTitle, tags]);
+  });
+
+  it('leaves hashtags in steps, which cannot hold tags', () => {
+    const [, step] = parseTasks([
+      {
+        id: 'T1',
+        title: 'Trip',
+        checklistItems: [{ id: 'S1', displayName: 'Pack #bag' }],
+      },
+    ]);
+    expect([step.title, step.categories]).toEqual(['Pack #bag', []]);
+  });
+
   it('keeps the attachment names that could be read', () => {
     const [named, unread] = parseTasks([
       {

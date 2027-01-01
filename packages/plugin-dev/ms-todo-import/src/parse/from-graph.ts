@@ -214,6 +214,20 @@ const optionalTs = <K extends string>(
   ts: number | null,
 ): Partial<Record<K, number>> => (ts ? ({ [key]: ts } as Record<K, number>) : {});
 
+// The same words the app reads as tags in a typed title (SHORT_SYNTAX_TAGS_REG_EX
+// in the host), except pure numbers: "#5" is rather an issue or a house number.
+const HASHTAG_REG_EX = /(?<!\S)#(?!\d+(?!\S))([^()+|#@!\\\s]+)\s*/g;
+
+/**
+ * To Do keeps hashtags as plain words in the title. They become tags and leave
+ * the title, as when typing a task in the app. A title of only hashtags stays.
+ */
+const splitHashtags = (rawTitle: string): { title: string; hashtags: string[] } => {
+  const hashtags = [...rawTitle.matchAll(HASHTAG_REG_EX)].map((match) => match[1]);
+  const title = rawTitle.replace(HASHTAG_REG_EX, '').trim();
+  return { title: title || rawTitle, hashtags };
+};
+
 const parseList = (raw: RawList, strings: ParseStrings): MsTodoList => {
   const title = clamp(
     asStr(raw.displayName).trim() || strings.untitledList,
@@ -262,7 +276,8 @@ const parseTask = (
     ? { ...rawTask, recurrence: null, isReminderOn: false }
     : rawTask;
   const doneOn = isCompleted ? parseDoneOn(raw) : null;
-  const title = clamp(asStr(raw.title).trim() || strings.untitledTask, MAX_TITLE_LEN);
+  const { title: titleText, hashtags } = splitHashtags(asStr(raw.title).trim());
+  const title = clamp(titleText || strings.untitledTask, MAX_TITLE_LEN);
   const dueDay = parseDueDay(raw.dueDateTime);
   const description = bodyToText(raw.body);
   const { repeat, ruleNote } = parseRepeat(raw, dueDay, description, strings);
@@ -270,8 +285,7 @@ const parseTask = (
     [description, ruleNote].filter(Boolean).join('\n\n'),
     MAX_NOTES_LEN,
   );
-  const categories = (raw.categories ?? [])
-    .map((c) => asStr(c).trim())
+  const categories = [...(raw.categories ?? []).map((c) => asStr(c).trim()), ...hashtags]
     .filter(Boolean)
     .map((c) => clamp(c, MAX_CATEGORY_LEN));
   const truncated =
