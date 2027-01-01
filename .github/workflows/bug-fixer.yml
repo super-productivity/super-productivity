@@ -1,0 +1,84 @@
+name: Bug Fixer
+
+# A maintainer sets the label `auto fix` on a bug report; Claude writes a failing test
+# and a fix of at most 60 lines, and this opens a pull request. Meant for clear bugs that
+# no contributor has picked up. The label is the human gate: somebody has read the report
+# before a model acts on it.
+#
+# If master does not say itself that today's behavior is wrong, nothing is fixed and a
+# comment says why. The pull request then goes through contributor-fixes.yml like any
+# other fix, with the same rules for merging on its own.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: bug-fixer-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  first:
+    if: github.event.label.name == 'auto fix'
+    uses: ./.github/workflows/bug-fixer-attempt.yml
+    permissions:
+      contents: read
+      issues: read
+    with:
+      attempt: 1
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  second:
+    needs: first
+    if: needs.first.outputs.state == 'failed'
+    uses: ./.github/workflows/bug-fixer-attempt.yml
+    permissions:
+      contents: read
+      issues: read
+    with:
+      attempt: 2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # Runs no model and nothing that a model wrote.
+  publish:
+    needs: [first, second]
+    if: ${{ !cancelled() && github.event.label.name == 'auto fix' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      LAST: ${{ needs.second.result == 'skipped' && '1' || '2' }}
+      STATE: ${{ needs.second.result == 'skipped' && needs.first.outputs.state || needs.second.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v4
+        continue-on-error: true # an attempt that broke down leaves none
+        with:
+          pattern: bug-fix-*-${{ env.LAST }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/bug
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GIT_TOKEN: ${{ github.token }}
+        with:
+          script: |
+            const { publishFix } = require('./.github/scripts/bug-fixer.js');
+            await publishFix(
+              { github, context, core },
+              {
+                number: context.issue.number,
+                dir: `${process.env.RUNNER_TEMP}/bug`,
+                isPatchProven: process.env.STATE === 'proven',
+              },
+            );
