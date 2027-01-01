@@ -293,6 +293,16 @@ export class OperationLogSyncService {
     };
 
     if (result.piggybackedOps.length > 0) {
+      // No further work this cycle: a dialog settled it, or the batch is retried.
+      const settledOutcome: UploadOutcome = {
+        kind: 'completed',
+        uploadedCount: result.uploadedCount,
+        piggybackedOpsCount: result.piggybackedOps.length,
+        localWinOpsCreated: 0,
+        permanentRejectionCount: 0,
+        hasMorePiggyback: false,
+        rejectedOps: [],
+      };
       let startupOpIdsToDiscard: string[] = [];
       let startupCleanupFullStateOpId: string | undefined;
       // Check for piggybacked SYNC_IMPORT — mirrors the download path check (lines 552-604).
@@ -334,15 +344,7 @@ export class OperationLogSyncService {
           // USE_LOCAL or USE_REMOTE was handled — report as completed with no further work.
           // Validation failure (if any during USE_REMOTE force-download) is on the
           // session-validation latch already; the wrapper reads it. (#7330)
-          return {
-            kind: 'completed',
-            uploadedCount: result.uploadedCount,
-            piggybackedOpsCount: result.piggybackedOps.length,
-            localWinOpsCreated: 0,
-            permanentRejectionCount: 0,
-            hasMorePiggyback: false,
-            rejectedOps: [],
-          };
+          return settledOutcome;
         } else if (deferredRepairOpId) {
           OpLog.normal(
             `OperationLogSyncService: Deferring piggybacked REPAIR from client ` +
@@ -402,15 +404,7 @@ export class OperationLogSyncService {
         if (conflictResult === 'CANCEL') {
           return { kind: 'cancelled' };
         }
-        return {
-          kind: 'completed',
-          uploadedCount: result.uploadedCount,
-          piggybackedOpsCount: result.piggybackedOps.length,
-          localWinOpsCreated: 0,
-          permanentRejectionCount: 0,
-          hasMorePiggyback: false,
-          rejectedOps: [],
-        };
+        return settledOutcome;
       }
 
       if (processResult.preApplyRepairDeferred) {
@@ -420,15 +414,10 @@ export class OperationLogSyncService {
           'OperationLogSyncService: Pending work appeared before the piggybacked REPAIR apply; ' +
             'retrying the batch next cycle.',
         );
-        return {
-          kind: 'completed',
-          uploadedCount: result.uploadedCount,
-          piggybackedOpsCount: result.piggybackedOps.length,
-          localWinOpsCreated: 0,
-          permanentRejectionCount: 0,
-          hasMorePiggyback: false,
-          rejectedOps: [],
-        };
+        if (result.errorAfterUploadedBatches !== undefined) {
+          throw result.errorAfterUploadedBatches;
+        }
+        return settledOutcome;
       }
 
       if (processResult.blockedByIncompatibleOp) {
@@ -524,6 +513,15 @@ export class OperationLogSyncService {
       syncProvider,
       result.piggybackHasOnlyUnencryptedData,
     );
+
+    // #13077: everything the server took is committed; report the failed batch
+    // now. A permanent rejection outranks it: it is only reported this once.
+    if (
+      result.errorAfterUploadedBatches !== undefined &&
+      rejectionResult.permanentRejectionCount === 0
+    ) {
+      throw result.errorAfterUploadedBatches;
+    }
 
     return {
       kind: 'completed',

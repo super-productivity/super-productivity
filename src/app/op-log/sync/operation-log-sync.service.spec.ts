@@ -554,6 +554,97 @@ describe('OperationLogSyncService', () => {
         }
       });
 
+      describe('a batch that failed after others reached the server (#13077)', () => {
+        const rateLimitError = new Error('429 Too Many Requests');
+        const provider = {
+          isReady: () => Promise.resolve(true),
+        } as unknown as OperationSyncCapable;
+        const rejectedOps = [{ opId: 'op-3', error: 'rejected' }];
+
+        beforeEach(() => {
+          opLogStoreSpy.getUnsynced.and.resolveTo([]);
+          uploadServiceSpy.uploadPendingOps.and.resolveTo({
+            uploadedCount: 2,
+            piggybackedOps: [],
+            rejectedCount: 1,
+            rejectedOps,
+            pendingAcknowledgementSeqs: [1, 2],
+            errorAfterUploadedBatches: rateLimitError,
+          });
+        });
+
+        it('keeps what the server took, then reports the failure', async () => {
+          await expectAsync(service.uploadPendingOps(provider)).toBeRejectedWith(
+            rateLimitError,
+          );
+
+          expect(opLogStoreSpy.markSynced).toHaveBeenCalledOnceWith([1, 2], undefined);
+          expect(
+            rejectedOpsHandlerServiceSpy.handleRejectedOps.calls.mostRecent().args[0],
+          ).toBe(rejectedOps);
+        });
+
+        it('reports a permanent rejection instead, which no later sync repeats', async () => {
+          rejectedOpsHandlerServiceSpy.handleRejectedOps.and.resolveTo({
+            kind: 'completed',
+            mergedOpsCreated: 0,
+            permanentRejectionCount: 1,
+          });
+
+          expect(await service.uploadPendingOps(provider)).toEqual(
+            jasmine.objectContaining({ kind: 'completed', permanentRejectionCount: 1 }),
+          );
+        });
+
+        it('reports the failure when a piggybacked REPAIR has to wait for the next sync', async () => {
+          const repair = {
+            id: 'repair-1',
+            clientId: 'client-B',
+            opType: OpType.Repair,
+          } as Operation;
+          uploadServiceSpy.uploadPendingOps.and.resolveTo({
+            uploadedCount: 2,
+            piggybackedOps: [repair],
+            rejectedCount: 0,
+            rejectedOps: [],
+            pendingAcknowledgementSeqs: [1, 2],
+            errorAfterUploadedBatches: rateLimitError,
+          });
+          const accepted = {
+            fullStateOp: repair,
+            pendingOps: [],
+            hasMeaningfulPending: false,
+            discardablePendingOpIds: [],
+          };
+          // The edit that defers the REPAIR appears between the two gate checks.
+          spyOn(
+            TestBed.inject(SyncImportConflictGateService),
+            'checkIncomingFullStateConflict',
+          ).and.returnValues(
+            Promise.resolve(accepted),
+            Promise.resolve({ ...accepted, deferredRepairOpId: repair.id }),
+          );
+          remoteOpsProcessingServiceSpy.processRemoteOps.and.callFake(
+            async (ops, options) => {
+              await options?.beforeFullStateApply?.(ops);
+              return {
+                localWinOpsCreated: 0,
+                allOpsFilteredBySyncImport: false,
+                filteredOpCount: 0,
+                isLocalUnsyncedImport: false,
+                blockedByIncompatibleOp: false,
+                fullStateApplyBlockedByLocalConflict: true,
+              };
+            },
+          );
+
+          await expectAsync(service.uploadPendingOps(provider)).toBeRejectedWith(
+            rateLimitError,
+          );
+          expect(opLogStoreSpy.markSynced).not.toHaveBeenCalled();
+        });
+      });
+
       for (const providerMode of ['superSyncOps', 'fileSnapshotOps'] as const) {
         it(`should return localWinOpsCreated count from piggybacked ops processing (${providerMode})`, async () => {
           opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
