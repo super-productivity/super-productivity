@@ -9,7 +9,6 @@
         "apiKey": "{env:NVIDIA_API_KEY}"
       },
       "models": {
-        "qwen/qwen3-coder-480b-a35b-instruct": { "name": "Qwen 3 Coder (NIM)" },
         "deepseek-ai/deepseek-v3.2": { "name": "DeepSeek V3.2 (NIM)" }
       }
     },
