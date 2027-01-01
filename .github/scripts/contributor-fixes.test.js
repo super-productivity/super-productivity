@@ -149,7 +149,7 @@ test('mergeCleared hands over what it may not merge', async () => {
   ]) {
     assert.deepEqual((await merge(over)).writes, HANDED_OVER);
   }
-  assert.deepEqual((await merge({}, 'bug-fixer')).writes, HANDED_OVER);
+  assert.deepEqual((await merge({}, '[bug-fixer]')).writes, HANDED_OVER);
   // After a push nothing is ready, so only the old label goes.
   const pushed = { [`/commits/${SHA}/statuses`]: [] };
   assert.deepEqual((await merge(pushed)).writes, HANDED_OVER.slice(1));
@@ -161,10 +161,11 @@ test('mergeCleared stops after a revert or when CI on master is not green', asyn
     state: 'closed',
     pull_request: { merged_at: hoursAgo(48) },
   };
-  const after = (message, run) =>
+  const ours = 'fix: a (#9)\n\nMerged on its own by contributor-fixes.yml.';
+  const after = (message, run, first = ours) =>
     merge({
       '/issues': [merged, { number: 12, state: 'open', pull_request: {} }],
-      '/commits': [{ commit: { message } }],
+      '/commits': [message, first].map((m) => ({ commit: { message: m } })),
       '/actions/workflows/ci.yml/runs': { workflow_runs: run ? [run] : [] },
     });
   const green = { conclusion: 'success', created_at: hoursAgo(47) };
@@ -183,6 +184,11 @@ test('mergeCleared stops after a revert or when CI on master is not green', asyn
     assert.deepEqual(stopped.writes, []);
     assert.match(stopped.failures[0], /CI on master is not green since #9/);
   }
+  // A person merged it before its turn.
+  assert.deepEqual(
+    (await after('fix: b (#10)', undefined, 'fix: a (#9)')).writes,
+    MERGED,
+  );
 });
 
 const WORKFLOWS = ['ci', 'codeql-analysis', 'pr-preview-build', 'electron-smoke'];
@@ -274,17 +280,39 @@ test('publishReviews posts the review, marks the commit and swaps the label', as
   ]);
 });
 
-test('publishReviews marks a review without an answer as failed', async () => {
-  for (const results of [[], [{ number: 12, sha: SHA, review: 'ready' }]]) {
-    assert.deepEqual((await publish({}, results)).writes, [
+const OTHER = { number: 13, sha: SHA, review: READY };
+
+test('publishReviews tries a broken review again, then asks a person', async () => {
+  const own = `/commits/${SHA}/statuses`;
+  for (const results of [[OTHER], [OTHER, { number: 12, sha: SHA, review: 'ready' }]]) {
+    assert.deepEqual((await publish({ [own]: [] }, results)).writes, [
       `POST /statuses/${SHA} failed`,
     ]);
   }
+  const failed = Array(3).fill(status('failed'));
+  assert.deepEqual((await publish({ [own]: failed }, [OTHER])).writes, [
+    `POST /statuses/${SHA} failed`,
+    'POST /issues/12/comments',
+    HANDED_OVER[0],
+  ]);
+});
+
+test('publishReviews blames no fix when every review broke down', async () => {
+  const tools = await publish({}, [{ number: 12, sha: SHA, review: '' }]);
+  assert.deepEqual(tools.writes, []);
+  assert.match(tools.failures[0], /No review gave/);
+});
+
+test('publishReviews posts nothing twice when a run is repeated', async () => {
+  const target_url = 'https://github.com/o/r/actions/runs/1';
+  const over = { [`/commits/${SHA}/statuses`]: [{ ...status('author'), target_url }] };
+  const results = [{ number: 12, sha: SHA, review: READY }];
+  assert.deepEqual((await publish(over, results)).writes, []);
 });
 
 test('publishReviews drops a review of an older commit', async () => {
   const pushed = { ...PR, head: { ...PR.head, sha: 'b'.repeat(40) } };
-  assert.deepEqual((await publish({ '/pulls/12': pushed }, [])).writes, []);
+  assert.deepEqual((await publish({ '/pulls/12': pushed }, [OTHER])).writes, []);
 });
 
 test('publishReviews goes on after one pull request that breaks', async () => {
@@ -293,7 +321,7 @@ test('publishReviews goes on after one pull request that breaks', async () => {
     { number: 11, sha: SHA },
     { number: 12, sha: SHA },
   ];
-  await publishReviews(tools, fixes, [], '');
+  await publishReviews(tools, fixes, [OTHER], '');
   assert.deepEqual(tools.writes, [`POST /statuses/${SHA} failed`]);
   assert.match(tools.failures[0], /Not finished: #11/);
 });

@@ -18,8 +18,9 @@ const LABEL = {
 };
 const BOT = 'github-actions[bot]';
 const FIXER_BRANCH = /^autofix\/issue-\d+$/;
-// On the list, this name stands for the pull requests of bug-fixer.yml.
-const FIXER_NAME = 'bug-fixer';
+// On the list, this stands for the pull requests of bug-fixer.yml. The brackets keep a
+// GitHub user of that name from counting as it.
+const FIXER_NAME = '[bug-fixer]';
 const MAX_REVIEWS_PER_RUN = 12;
 const MAX_FAILED_REVIEWS = 4;
 // From one weekday run to the next, so a maintainer has a day to object.
@@ -33,6 +34,7 @@ const VERDICTS = ['ready', 'needs-changes', 'question'];
 const visible = (text) =>
   String(text ?? '')
     .replace(/<!--[\s\S]*?(-->|$)/g, '')
+    .replace(/^ {0,3}\[[^\]]*\]:.*$/gm, '')
     .replace(/[^\P{C}\n\t]/gu, '');
 
 /** @returns {string[]} who may merge unattended, from the variable FIX_AUTO_MERGE */

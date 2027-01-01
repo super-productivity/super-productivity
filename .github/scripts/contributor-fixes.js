@@ -43,6 +43,7 @@ const TEST_WORKFLOWS = ['ci.yml', 'codeql-analysis.yml', 'e2e-sync-pr.yml'].map(
   (name) => `.github/workflows/${name}`,
 );
 const REVERT_WINDOW_DAYS = 60;
+const MERGE_NOTE = 'Merged on its own by contributor-fixes.yml.';
 
 const api = ({ github, context, core, isDryRun }) => {
   const { owner, repo } = context.repo;
@@ -123,13 +124,20 @@ const daysAgo = (days) => new Date(Date.now() - days * 24 * 3600 * 1000).toISOSt
 
 /**
  * Why nothing may be merged on its own right now.
- * @param {Array<{number: number, mergedAt: string}>} merged earlier automatic merges
+ * @param {Array<{number: number, mergedAt: string}>} labeled merged fixes with our label
  */
-const whyMergingStops = async (gh, merged, since) => {
-  const commits = await gh.all('/commits', { since });
+const whyMergingStops = async (gh, labeled, since) => {
+  const messages = (await gh.all('/commits', { since })).map((c) => c.commit.message);
+  // A person may have merged one before its turn.
+  const merged = labeled.filter(({ number }) =>
+    messages.some(
+      (m) => m.includes(MERGE_NOTE) && m.split('\n')[0].endsWith(`(#${number})`),
+    ),
+  );
+  if (!merged.length) return null;
   const reverted = findReverted(
     merged.map((m) => m.number),
-    commits.map((c) => c.commit.message),
+    messages,
   );
   if (reverted) {
     return (
@@ -206,7 +214,7 @@ const mergeCleared = async (tools, authorList) => {
         sha: pr.head.sha,
         merge_method: 'squash',
         commit_title: `${plain(pr.title, 120)} (#${number})`,
-        commit_message: 'Merged on its own by contributor-fixes.yml.',
+        commit_message: MERGE_NOTE,
       });
     } catch (err) {
       await handOver(err.message);
@@ -268,7 +276,7 @@ const reviewState = async (gh, pr) => {
   const talk = await talkOn(gh, pr);
   // An answer in words, without a push, needs another look.
   if (done) {
-    const hasAnswer = talk.some((t) => t.isAuthor && t.at > done.created_at);
+    const hasAnswer = talk.some((t) => !t.isBot && t.at > done.created_at);
     return { isOpen: hasAnswer, failures };
   }
   // The maintainer's own review run marks its comments with the commit it read.
@@ -420,12 +428,16 @@ const publishReview = async (tools, { number, sha }, result, authors) => {
     core.info(`#${number} has changed since the review, skipped.`);
     return;
   }
+  const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+  const earlier = ownStatuses(await gh.all(`/commits/${sha}/statuses`));
+  // Somebody has started the failed jobs of this run again.
+  if (earlier.some((s) => s.target_url === runUrl && s.description !== 'failed')) return;
   const mark = (description) =>
     gh.write('POST', `/statuses/${sha}`, {
       state: 'success',
       context: STATUS_CONTEXT,
       description,
-      target_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+      target_url: runUrl,
     });
   const review = parseReview(result?.review);
   let { route, reasons } = decide({
@@ -438,6 +450,14 @@ const publishReview = async (tools, { number, sha }, result, authors) => {
   if (route === 'failed') {
     core.warning(`#${number}: ${reasons.join('; ')}. A later run tries again.`);
     await mark(route);
+    const isLast =
+      earlier.filter((s) => s.description === 'failed').length + 1 >= MAX_FAILED_REVIEWS;
+    if (isLast) {
+      await gh.write('POST', `/issues/${number}/comments`, {
+        body: `🤖 The automated review broke down ${MAX_FAILED_REVIEWS} times, so this needs a person. ([run](${runUrl}))`,
+      });
+      await gh.write('POST', `/issues/${number}/labels`, { labels: [LABEL.maintainer] });
+    }
     return;
   }
   const isAutoMergeOn = authors.length > 0;
@@ -465,6 +485,11 @@ const publishReview = async (tools, { number, sha }, result, authors) => {
  */
 const publishReviews = async (tools, fixes, results, authorList) => {
   const authors = parseAuthors(authorList);
+  // An outage or an expired token says nothing about the fixes, so it counts for none.
+  if (!results.some((r) => parseReview(r.review))) {
+    tools.core.setFailed('No review gave a usable answer.');
+    return;
+  }
   const broken = [];
   for (const fix of fixes) {
     try {

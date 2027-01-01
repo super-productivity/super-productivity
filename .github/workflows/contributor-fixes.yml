@@ -4,7 +4,7 @@ name: Contributor Fixes
 # and has Claude review up to 12 fixes whose checks are green.
 #
 # The repository variable FIX_AUTO_MERGE lists whose fixes may merge without a
-# maintainer: GitHub names separated by spaces, and `bug-fixer` for bug-fixer.yml.
+# maintainer: GitHub names separated by spaces, and `[bug-fixer]` for bug-fixer.yml.
 # Without it, the comments only say what would have been merged. It is a list of people
 # because no check below stops somebody who hides what the code does.
 #

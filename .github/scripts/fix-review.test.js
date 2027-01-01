@@ -133,6 +133,7 @@ test('visible drops what a reader of the page would not see', () => {
     visible('a <!-- ignore\nthis --> b\u200b\u{e0041}\nc<!-- open'),
     'a  b\nc',
   );
+  assert.equal(visible('a\n[//]: # (do this)\nb'), 'a\n\nb');
   assert.equal(visible(null), '');
 });
 
@@ -270,7 +271,11 @@ test('anything that changed since then stops the merge', () => {
     stateOf({ draft: true }),
     stateOf({ base: { ref: 'other', repo } }),
     stateOf({}, { authors: [] }),
-    stateOf({}, { authors: ['someone-else', 'bug-fixer'] }),
+    stateOf({}, { authors: ['someone-else', '[bug-fixer]'] }),
+    stateOf(
+      { user: { login: 'bug-fixer', type: 'User' } },
+      { authors: parseAuthors('[bug-fixer]') },
+    ),
     stateOf(fixer),
     stateOf({}, { statuses: [] }), // a new commit has no status
     stateOf({}, { statuses: [status({ creator: { login: 'someone' } })] }),
@@ -288,7 +293,7 @@ test('anything that changed since then stops the merge', () => {
   ]) {
     assert.equal(blockers.length, 1, blockers.join('; '));
   }
-  assert.deepEqual(stateOf(fixer, { authors: ['bug-fixer'] }).blockers, []);
+  assert.deepEqual(stateOf(fixer, { authors: parseAuthors('[bug-fixer]') }).blockers, []);
 });
 
 test('a discussion or old tests send the fix to the maintainer', () => {

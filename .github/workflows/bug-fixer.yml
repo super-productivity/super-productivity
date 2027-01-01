@@ -7,7 +7,7 @@ name: Bug Fixer
 #
 # If master does not say itself that today's behavior is wrong, nothing is fixed and a
 # comment says why. The pull request then goes through contributor-fixes.yml like any
-# other fix. It merges on its own only if `bug-fixer` is on the list in FIX_AUTO_MERGE.
+# other fix. It merges on its own only if `[bug-fixer]` is on the list in FIX_AUTO_MERGE.
 #
 # GitHub may hold back the tests of this pull request until somebody with write access
 # clicks "Approve workflows to run", because the job token opened it.
