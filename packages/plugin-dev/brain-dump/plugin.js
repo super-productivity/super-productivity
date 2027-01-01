@@ -236,7 +236,8 @@ async function openBrainDump() {
     return p.id === 'INBOX_PROJECT';
   });
   var savedProjectId = draft.projectId || (inboxProject ? inboxProject.id : '');
-  var savedDueDay = draft.dueDay !== undefined ? draft.dueDay : todayStr();
+  // The date belongs to the draft text, so without text start from today again.
+  var savedDueDay = savedText && draft.dueDay !== undefined ? draft.dueDay : todayStr();
 
   var activeProjects = projects.filter(function (p) {
     return !p.isArchived;
