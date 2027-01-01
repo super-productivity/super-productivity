@@ -1,6 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ComponentRef, NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, NEVER, of } from 'rxjs';
 import { TaskDetailPanelComponent } from './task-detail-panel.component';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
@@ -27,6 +27,10 @@ import { GlobalTrackingIntervalService } from '../../../core/global-tracking-int
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { ProjectService } from '../../project/project.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
+import { provideEmptyNestedTaskService } from '../nested-task.test-helper';
+import { NestedTaskService } from '../nested-task.service';
+import { TaskFocusService } from '../task-focus.service';
+import { TaskComponent } from '../task/task.component';
 
 // The project row's services pull in the whole store; no spec here moves a task.
 const PROJECT_ROW_PROVIDERS = [
@@ -76,7 +80,14 @@ describe('TaskDetailPanelComponent', () => {
     ]);
     mockTaskService = jasmine.createSpyObj(
       'TaskService',
-      ['update', 'setSelectedId', 'focusTaskIfPossible', 'addSubTaskTo'],
+      [
+        'update',
+        'setSelectedId',
+        'focusTaskIfPossible',
+        'addSubTaskTo',
+        'getByIdWithSubTaskData$',
+        'setSelectedIdToParentAndSwitchContextIfNecessary',
+      ],
       {
         taskDetailPanelTargetPanel$: of(null),
         selectedTaskId: jasmine.createSpy().and.returnValue(null),
@@ -128,6 +139,7 @@ describe('TaskDetailPanelComponent', () => {
       imports: [TaskDetailPanelComponent, NoopAnimationsModule, MarkdownModule.forRoot()],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideEmptyNestedTaskService(),
         provideTranslateService(),
         { provide: ClipboardImageService, useValue: mockClipboardImageService },
         { provide: TaskAttachmentService, useValue: mockAttachmentService },
@@ -319,9 +331,80 @@ describe('TaskDetailPanelComponent', () => {
       expect(fixture.nativeElement.querySelector('.task-detail-more-btn')).toBeNull();
     });
 
-    it('uses the responsive layout signal for mobile panel defaults', () => {
-      expect(component.isExpandedIssuePanel()).toBeFalse();
+    it('opens linked tasks with a collapsed issue before notes on mobile and desktop', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        issueType: 'GITHUB',
+        issueId: '42',
+        title: '#42 Fix sync',
+      });
+      for (const mobile of [true, false]) {
+        isXs.set(mobile);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        expect(host.querySelector('task-detail-item issue-header')).not.toBeNull();
+        expect(
+          host.querySelector('mat-expansion-panel-header')?.getAttribute('aria-expanded'),
+        ).toBe('false');
+        expect(host.querySelector('task-title')?.textContent?.trim()).toBe('Fix sync');
+        expect(host.querySelector('issue-header')?.textContent).toContain('#42');
+        expect(component.noteWrapperElRef()).toBe(component.itemEls()[1]);
+      }
     });
+  });
+
+  it('clears the previous preview and closes the issue when switching providers with the same issue number', () => {
+    const service = TestBed.inject(IssueService) as jasmine.SpyObj<IssueService>;
+    service.getById$.and.returnValues(
+      of({ id: '42', title: 'First issue', body: 'First description' }),
+      NEVER,
+    );
+    const task = {
+      ...MOCK_TASK,
+      issueType: 'GITHUB',
+      issueId: '42',
+      issueProviderId: 'a',
+    };
+    componentRef.setInput('task', task);
+    fixture.detectChanges();
+    const header = fixture.nativeElement.querySelector(
+      'mat-expansion-panel-header',
+    ) as HTMLElement;
+    expect(header.textContent).toContain('First description');
+    header.click();
+    fixture.detectChanges();
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+
+    componentRef.setInput('task', { ...task, id: 'next', issueProviderId: 'b' });
+    fixture.detectChanges();
+    expect(component.issueData()).toBeNull();
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps subtasks open through updates and folds them on task change', () => {
+    component.subtasksExpanded.set(true);
+    componentRef.setInput('task', { ...MOCK_TASK, title: 'Edited' });
+    fixture.detectChanges();
+    expect(component.subtasksExpanded()).toBeTrue();
+
+    componentRef.setInput('task', { ...MOCK_TASK, id: 'next' });
+    fixture.detectChanges();
+    expect(component.subtasksExpanded()).toBeFalse();
+  });
+
+  it('unfolds the subtask list when adding a subtask', () => {
+    // No change detection: rendering the subtask list needs the store.
+    const subTask = { ...MOCK_TASK, id: 'sub', parentId: MOCK_TASK.id };
+    componentRef.setInput('task', {
+      ...MOCK_TASK,
+      subTaskIds: ['sub'],
+      subTasks: [subTask],
+    });
+    expect(component.isSubtaskListCollapsed()).toBeTrue();
+
+    component.addSubTask();
+
+    expect(component.isSubtaskListCollapsed()).toBeFalse();
   });
 
   describe('addAttachment()', () => {
@@ -605,6 +688,70 @@ describe('TaskDetailPanelComponent', () => {
     });
   });
 
+  describe('project row', () => {
+    const projects = (): WritableSignal<unknown[]> =>
+      (TestBed.inject(ProjectService) as unknown as { list: WritableSignal<unknown[]> })
+        .list;
+    const icon = (): HTMLElement =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '.input-item__title[title="F.TASK.ADDITIONAL_INFO.PROJECT"] mat-icon',
+      ) as HTMLElement;
+    const showProject = (project: object): void => {
+      projects().set([{ id: 'p1', title: 'Desk App', ...project }]);
+      componentRef.setInput('task', { ...MOCK_TASK, projectId: 'p1' });
+      fixture.detectChanges();
+    };
+
+    afterEach(() => projects().set([]));
+
+    it("shows the project's emoji icon in the emoji font", () => {
+      showProject({ icon: '🚀', theme: { primary: '#e0603a' } });
+
+      expect(icon().textContent?.trim()).toBe('🚀');
+      expect(icon().classList).toContain('project-icon-emoji');
+    });
+
+    it('shows the default project icon in the project color when none is set', () => {
+      showProject({ icon: null, theme: { primary: 'rgb(224, 96, 58)' } });
+
+      expect(icon().textContent?.trim()).toBe('list_alt');
+      expect(icon().style.color).toBe('rgb(224, 96, 58)');
+      expect(icon().classList).not.toContain('project-icon-emoji');
+    });
+  });
+
+  describe('priority row icon', () => {
+    const title = (): HTMLElement =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '.input-item__title[title="F.TASK.CMP.PRIORITY"]',
+      ) as HTMLElement;
+
+    it('shows the coloured priority icon instead of a generic one', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, priority: 3 });
+      fixture.detectChanges();
+
+      expect(
+        title().querySelector('task-priority-indicator')?.getAttribute('data-priority'),
+      ).toBe('3');
+      expect(
+        fixture.nativeElement.querySelector(
+          '.input-item__title[title="F.TASK.CMP.PRIORITY"] + .input-item__value task-priority-indicator',
+        ),
+      ).toBeNull();
+    });
+
+    // The chevrons preset's "High" glyph would read as a set priority.
+    it('shows the generic priority icon while none is set', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, priority: undefined });
+      fixture.detectChanges();
+
+      expect(title().querySelector('task-priority-indicator')).toBeNull();
+      expect(title().querySelector('mat-icon')?.textContent?.trim()).toBe(
+        'priority_high',
+      );
+    });
+  });
+
   describe('priority and repeat rows', () => {
     it('sets the chosen priority and skips an unchanged one', () => {
       component.setPriority(2);
@@ -623,6 +770,44 @@ describe('TaskDetailPanelComponent', () => {
       expect(component.canRepeat()).toBeFalse();
       componentRef.setInput('task', { ...MOCK_TASK, issueId: 'I-1' });
       expect(component.canRepeat()).toBeFalse();
+    });
+  });
+
+  describe('parent row of a sub-subtask', () => {
+    beforeEach(() => {
+      const nested = TestBed.inject(NestedTaskService);
+      (nested.targetById as WritableSignal<Record<string, string | undefined>>).set({
+        G: 'M',
+      });
+      mockTaskService.getByIdWithSubTaskData$.and.callFake((id: string) =>
+        of({ ...MOCK_TASK, id, title: id === 'M' ? 'Middle' : 'Root' }),
+      );
+      mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary.and.resolveTo();
+    });
+
+    it('names the middle task as parent', async () => {
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'G', parentId: 'R' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).toContain('Middle');
+      expect(fixture.nativeElement.textContent).not.toContain('Root');
+    });
+
+    it('opens the middle task, and the stored parent for a plain subtask', async () => {
+      for (const [id, shownParentId] of [
+        ['G', 'M'],
+        ['S', 'R'],
+      ]) {
+        componentRef.setInput('task', { ...MOCK_TASK, id, parentId: 'R' });
+
+        await component.openParent();
+
+        expect(
+          mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
+        ).toHaveBeenCalledWith(jasmine.objectContaining({ id }), shownParentId);
+      }
     });
   });
 
@@ -724,6 +909,7 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
     await TestBed.configureTestingModule({
       imports: [TaskDetailPanelComponent],
       providers: [
+        provideEmptyNestedTaskService(),
         {
           provide: TaskService,
           useValue: {
@@ -995,6 +1181,7 @@ describe('TaskDetailPanelComponent notes target does not auto-edit', () => {
     await TestBed.configureTestingModule({
       imports: [TaskDetailPanelComponent],
       providers: [
+        provideEmptyNestedTaskService(),
         {
           provide: TaskService,
           useValue: {
@@ -1081,11 +1268,16 @@ describe('TaskDetailPanelComponent add sub-task', () => {
   let component: TaskDetailPanelComponent;
   let addSubTaskToSpy: jasmine.Spy;
 
-  const keydown = (key: string, target: HTMLElement): KeyboardEvent => {
+  const keydown = (
+    key: string,
+    target: HTMLElement,
+    init: KeyboardEventInit = {},
+  ): KeyboardEvent => {
     const ev = new KeyboardEvent('keydown', {
       key,
       code: `Key${key.toUpperCase()}`,
       bubbles: true,
+      ...init,
     });
     Object.defineProperty(ev, 'target', { value: target, configurable: true });
     return ev;
@@ -1097,6 +1289,7 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     await TestBed.configureTestingModule({
       imports: [TaskDetailPanelComponent],
       providers: [
+        provideEmptyNestedTaskService(),
         {
           provide: TaskService,
           useValue: {
@@ -1117,7 +1310,9 @@ describe('TaskDetailPanelComponent add sub-task', () => {
         {
           provide: GlobalConfigService,
           useValue: {
-            cfg: () => ({ keyboard: { taskAddSubTask: 'a' } }),
+            cfg: () => ({
+              keyboard: { taskAddSubTask: 'a', taskAddSubTaskUnder: 'Alt+A' },
+            }),
             misc: () => ({}),
             tasks: () => ({ isMarkdownFormattingInNotesEnabled: false }),
           },
@@ -1196,8 +1391,75 @@ describe('TaskDetailPanelComponent add sub-task', () => {
 
     subComponent.addSubTask();
 
-    expect(addSubTaskToSpy).toHaveBeenCalledWith('P');
+    expect(addSubTaskToSpy).toHaveBeenCalledWith('P', {});
     expect(subComponent.isAddSubtaskInputVisible()).toBe(false);
+  });
+
+  it('keeps the shortcut sibling in the nested group of a sub-subtask panel', () => {
+    (
+      TestBed.inject(NestedTaskService).targetById as WritableSignal<
+        Record<string, string | undefined>
+      >
+    ).set({ G: 'M' });
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    subFixture.componentRef.setInput('task', {
+      id: 'G',
+      parentId: 'R',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    subFixture.componentInstance.addSubTask();
+
+    expect(addSubTaskToSpy).toHaveBeenCalledWith('R', { nestedUnderId: 'M' });
+  });
+
+  it('opens the draft for a sub-subtask from a subtask panel section', () => {
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    const subComponent = subFixture.componentInstance;
+    subFixture.componentRef.setInput('task', {
+      id: 'SUB',
+      parentId: 'P',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    expect(subComponent.isShowSubTasksPanel()).toBeTruthy();
+    subComponent.openSubtaskInput();
+
+    expect(subComponent.isAddSubtaskInputVisible()).toBe(true);
+    expect(addSubTaskToSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows no subtask section on a sub-subtask panel', () => {
+    (
+      TestBed.inject(NestedTaskService).targetById as WritableSignal<
+        Record<string, string | undefined>
+      >
+    ).set({ G: 'M' });
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    subFixture.componentRef.setInput('task', {
+      id: 'G',
+      parentId: 'R',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
+  });
+
+  it('shows no subtask section where a link cycle makes nesting impossible', () => {
+    // Such a task shows flat, so it has no target, but can't hold a subtask.
+    spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    subFixture.componentRef.setInput('task', {
+      id: 'G',
+      parentId: 'R',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
   });
 
   it('hides the input again when it is closed', () => {
@@ -1284,6 +1546,67 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(component.addSubTask).toHaveBeenCalled();
     expect(preventSpy).toHaveBeenCalled();
     expect(stopSpy).toHaveBeenCalled();
+  });
+
+  it('leaves the add-subtask shortcut on a nested row to the group it sits in', () => {
+    let isInGroup = true;
+    TestBed.inject(TaskFocusService).lastFocusedTaskComponent.set({
+      openNestedGroupDraft: () => isInGroup,
+    } as TaskComponent);
+
+    component.onKeydown(keydown('a', document.createElement('task')));
+    expect(component.isAddSubtaskInputVisible()).toBe(false);
+
+    // Any other row is next to the ones the section adds.
+    isInGroup = false;
+    component.onKeydown(keydown('a', document.createElement('task')));
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+    expect(addSubTaskToSpy).not.toHaveBeenCalled();
+  });
+
+  describe('the shortcut that adds under the task', () => {
+    const openSubtaskPanel = (): TaskDetailPanelComponent => {
+      const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+      subFixture.componentRef.setInput('task', {
+        id: 'SUB',
+        parentId: 'P',
+        subTasks: [],
+        tagIds: [],
+      } as unknown as TaskWithSubTasks);
+      return subFixture.componentInstance;
+    };
+
+    it('opens the draft in the panel of a subtask', () => {
+      const panel = openSubtaskPanel();
+      const ev = keydown('a', document.createElement('div'), { altKey: true });
+      const stopSpy = spyOn(ev, 'stopPropagation');
+
+      panel.onKeydown(ev);
+
+      expect(panel.isAddSubtaskInputVisible()).toBe(true);
+      expect(stopSpy).toHaveBeenCalled();
+      expect(addSubTaskToSpy).not.toHaveBeenCalled();
+    });
+
+    it('opens nothing where a subtask cannot hold another', () => {
+      spyOn(TestBed.inject(NestedTaskService), 'checkCanAddUnder').and.returnValue(false);
+      const panel = openSubtaskPanel();
+
+      panel.onKeydown(keydown('a', document.createElement('div'), { altKey: true }));
+
+      expect(panel.isAddSubtaskInputVisible()).toBe(false);
+    });
+
+    it('leaves it to a focused task row in the panel', () => {
+      const panel = openSubtaskPanel();
+      const ev = keydown('a', document.createElement('task'), { altKey: true });
+      const stopSpy = spyOn(ev, 'stopPropagation');
+
+      panel.onKeydown(ev);
+
+      expect(panel.isAddSubtaskInputVisible()).toBe(false);
+      expect(stopSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('does not route the shortcut while typing in an input', () => {

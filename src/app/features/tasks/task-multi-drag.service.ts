@@ -171,7 +171,7 @@ export class TaskMultiDragService {
           !task ||
           task.isDone ||
           (!undone.has(id) && !overdue.has(id)) ||
-          // Sections hold parents only; a single subtask drag is refused too.
+          // Sections hold parents only; a single drag of such a row is refused too.
           (isSectionTarget && !!task.parentId)
         );
       })

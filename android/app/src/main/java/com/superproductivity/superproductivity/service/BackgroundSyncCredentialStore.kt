@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.superproductivity.superproductivity.widget.RemoteTaskChangeStore
 
 /**
  * EncryptedSharedPreferences-backed store for background sync credentials.
@@ -138,6 +139,8 @@ object BackgroundSyncCredentialStore {
         // the next op page can update it. Clear after the commit so a failed
         // write does not drop the cache while the old token is still current.
         if (previousToken != null && loginChanged) RepeatReminderCache.clear(context)
+        // The new login's cursor starts over and finds the widget's changes again.
+        if (loginChanged) RemoteTaskChangeStore.clear(context)
     }
 
     @Synchronized
@@ -151,13 +154,15 @@ object BackgroundSyncCredentialStore {
 
     @Synchronized
     fun clear(context: Context) {
+        val hadCredentials = hasAnyCredentials(context)
         getPrefs(context).edit()
             .remove(KEY_BASE_URL)
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_ENCRYPTION_PASSWORD)
             .remove(KEY_DERIVED_KEY_CACHE)
             .commit()
-        if (!hasAnyCredentials(context)) RepeatReminderCache.clear(context)
+        dropRepeatCacheAfterLogout(context, hadCredentials)
+        RemoteTaskChangeStore.clear(context)
     }
 
     /**
@@ -182,6 +187,7 @@ object BackgroundSyncCredentialStore {
         }
         editor.commit()
         if (urlChanged) RepeatReminderCache.clear(context)
+        RemoteTaskChangeStore.clear(context)
     }
 
     @Synchronized
@@ -196,10 +202,19 @@ object BackgroundSyncCredentialStore {
 
     @Synchronized
     fun clearFileSync(context: Context) {
+        val hadCredentials = hasAnyCredentials(context)
         val editor = getPrefs(context).edit()
         FILE_KEYS.forEach { editor.remove(it) }
         editor.commit()
-        if (!hasAnyCredentials(context)) RepeatReminderCache.clear(context)
+        dropRepeatCacheAfterLogout(context, hadCredentials)
+    }
+
+    /**
+     * Only a real logout: with sync off the app clears the (absent) credentials
+     * on every start, and the cache then belongs to [LocalRepeatReminderRefill].
+     */
+    private fun dropRepeatCacheAfterLogout(context: Context, hadCredentials: Boolean) {
+        if (hadCredentials && !hasAnyCredentials(context)) RepeatReminderCache.clear(context)
     }
 
     /** True when either provider kind is configured, i.e. the worker has work to do. */

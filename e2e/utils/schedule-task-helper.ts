@@ -160,3 +160,32 @@ export const addTaskWithReminder = async (
   // Schedule it
   await scheduleTaskViaDetailPanel(page, task, scheduleTime);
 };
+
+/**
+ * Schedules `task` for today, at `time` when given, via the dialog ('s').
+ * `reminder` is the option's label; the dialog offers it only with a time.
+ */
+export const scheduleToday = async (
+  page: Page,
+  task: Locator,
+  time?: string,
+  reminder?: string,
+): Promise<void> => {
+  await task.focus();
+  await page.keyboard.press('s');
+  const dialog = page.locator('dialog-schedule-task');
+  await expect(dialog).toBeVisible({ timeout: 10000 });
+  await dialog.locator('.mat-calendar-body-today').first().click();
+  if (time) {
+    const timeInput = dialog.locator('input[type="time"]');
+    await timeInput.waitFor({ state: 'visible', timeout: 10000 });
+    await timeInput.fill(time);
+  }
+  if (reminder) {
+    await dialog.locator('mat-select[name="type"]').click();
+    await page.getByRole('option', { name: reminder, exact: true }).click();
+    await expect(page.locator('mat-option')).toHaveCount(0);
+  }
+  await dialog.locator('[data-test-id="schedule-submit-btn"]').click();
+  await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+};

@@ -92,7 +92,8 @@ export class PluginUserPersistenceService {
    * periodic save.
    *
    * Returns a Promise that resolves once the data has been compressed and
-   * dispatched (or queued for a future commit). The size-cap check is
+   * dispatched (or queued for a future commit, or skipped because the store
+   * already holds the same data). The size-cap check is
    * synchronous: callers that hit the limit get a thrown Error, not a
    * rejected Promise, so the existing `try { persist(...) } catch` pattern
    * keeps working.
@@ -197,6 +198,9 @@ export class PluginUserPersistenceService {
     data: string,
     generation: number,
   ): Promise<void> {
+    if (await this._isAlreadyStored(entityId, data)) {
+      return;
+    }
     const encoded = await encodeForPersist(data);
     if ((this._commitGeneration.get(entityId) ?? 0) !== generation) {
       // A removePluginUserData / clearAllPluginUserData ran between
@@ -205,6 +209,36 @@ export class PluginUserPersistenceService {
     }
     const pluginUserData: PluginUserData = { id: entityId, data: encoded };
     this._store.dispatch(upsertPluginUserData({ pluginUserData }));
+  }
+
+  /**
+   * Every upsert syncs a full copy of the entry, so unchanged saves are skipped.
+   * Compares with the current store value, not this device's last write (another
+   * device may have changed it), and decoded, as gzip bytes vary by platform.
+   */
+  private async _isAlreadyStored(entityId: string, data: string): Promise<boolean> {
+    const stored = await this._getStoredRaw(entityId);
+    if (stored === undefined) {
+      return false;
+    }
+    try {
+      if ((await decodeFromPersist(stored)) !== data) {
+        return false;
+      }
+    } catch {
+      // Undecodable: saving replaces the broken value with a readable one.
+      return false;
+    }
+    // Decoding is async: a synced change or a delete may have landed meanwhile.
+    return (await this._getStoredRaw(entityId)) === stored;
+  }
+
+  /** The entry as stored, i.e. possibly compressed; undefined if there is none. */
+  private async _getStoredRaw(entityId: string): Promise<string | undefined> {
+    const currentState = await firstValueFrom(
+      this._store.select(selectPluginUserDataFeatureState),
+    );
+    return currentState.find((item) => item.id === entityId)?.data;
   }
 
   /**
@@ -227,15 +261,12 @@ export class PluginUserPersistenceService {
     if (committing !== undefined) {
       return committing;
     }
-    const currentState = await firstValueFrom(
-      this._store.select(selectPluginUserDataFeatureState),
-    );
-    const pluginData = currentState.find((item) => item.id === entityId);
-    if (!pluginData?.data) {
+    const stored = await this._getStoredRaw(entityId);
+    if (!stored) {
       return null;
     }
     try {
-      return await decodeFromPersist(pluginData.data);
+      return await decodeFromPersist(stored);
     } catch (err) {
       // Don't log `err` directly — gzip/atob messages can contain partial
       // payload bytes from user content. Surface only the error class.

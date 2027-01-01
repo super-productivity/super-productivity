@@ -25,8 +25,9 @@ import { MatButton } from '@angular/material/button';
 import { DateService } from '../../core/date/date.service';
 import { isRepeatCfgPaused } from '../../features/task-repeat-cfg/is-repeat-cfg-paused.util';
 import { DialogPauseAllRepeatCfgsComponent } from '../../features/task-repeat-cfg/dialog-pause-all-repeat-cfgs/dialog-pause-all-repeat-cfgs.component';
-import { formatMonthDay } from '../../util/format-month-day.util';
+import { formatMonthDayWithYearIfNeeded } from '../../util/format-month-day.util';
 import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
+import { RepeatCfgContextMenuComponent } from '../../features/task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
   selector: 'scheduled-list-page',
@@ -46,6 +47,7 @@ import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
     TagListComponent,
     MatTooltip,
     MatButton,
+    RepeatCfgContextMenuComponent,
   ],
 })
 export class ScheduledListPageComponent {
@@ -133,18 +135,24 @@ export class ScheduledListPageComponent {
   getTooltipText(repeatCfg: TaskRepeatCfg): string {
     if (repeatCfg.resumeOnDay && this.isPausedToday(repeatCfg)) {
       return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
-        date: formatMonthDay(
-          dateStrToUtcDate(repeatCfg.resumeOnDay),
-          this._dateTimeFormatService.currentLocale(),
-        ),
+        date: this._formatMonthDay(dateStrToUtcDate(repeatCfg.resumeOnDay)),
       });
     }
     return getRepeatCfgTooltipText(
       this.getNextOccurrence(repeatCfg),
       getEffectiveLastTaskCreationDay(repeatCfg),
-      this._dateTimeFormatService.currentLocale(),
+      (date) => this._formatMonthDay(date),
       this._translateService.instant(T.SCHEDULE.NEXT),
       this._translateService.instant(T.SCHEDULE.LAST),
+    );
+  }
+
+  private _formatMonthDay(date: Date): string {
+    return formatMonthDayWithYearIfNeeded(
+      date,
+      this._dateTimeFormatService.currentLocale(),
+      this._dateService.getLogicalTodayDate(),
+      this._dateTimeFormatService.monthDayLocale(),
     );
   }
 }

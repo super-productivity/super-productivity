@@ -185,6 +185,13 @@ export interface UploadResult {
    * Distinct from `blockedByRejectedFullState`, which is a permanent rejection.
    */
   fullStateUploadDeferred?: boolean;
+  /**
+   * #13077: set when a later batch failed after earlier ones reached the server
+   * (only with `deferAcknowledgement`). The rest of the result covers those
+   * earlier batches; the caller commits them and then throws this error, so the
+   * same sync cycle still reports the failure.
+   */
+  errorAfterUploadedBatches?: unknown;
 }
 
 /**
@@ -298,7 +305,8 @@ export type DownloadOutcome =
        * failure to ship existing state does (validation failed, no client id).
        * A server that is no longer empty means someone seeded it, so a base
        * state exists and the ordinary upload proceeds; blocking it there would
-       * strand the cycle with the client's ops still pending (#9932).
+       * strand the cycle with the client's ops still pending (#9932). A sync file
+       * that is back again does reach here, so the next cycle reads it (#12876).
        */
       kind: 'server_migration_skipped';
     }

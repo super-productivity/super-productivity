@@ -100,8 +100,10 @@ test.describe('View rules', () => {
     await page.getByRole('menuitem', { name: /Filter By/ }).click();
     // Let each parent menu settle before clicking a submenu trigger, or the
     // moving items can leave the pointer over Project and replace Planned Date.
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
     await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Planned Date', exact: true }).click();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(3);
     await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Not specified', exact: true }).click();
     await page.keyboard.press('Escape');
@@ -139,6 +141,7 @@ test.describe('View rules', () => {
     await waitForMenuSettled(page);
     await expect(page.getByRole('menuitem', { name: 'Save as view…' })).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
     await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Name', exact: true }).click();
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
@@ -172,6 +175,7 @@ test.describe('View rules', () => {
     // Views off, as on a new install: "Save as view…" is still offered.
     await workViewPage.waitForTaskList();
     await page.locator('nav-view-group nav-item').first().click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Disable feature' }).click();
     await expect(page.locator('nav-view-group')).toHaveCount(0);
 
@@ -186,7 +190,10 @@ test.describe('View rules', () => {
 
     // Today filtered to the Inbox project.
     await page.locator('.task-filter-btn').click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: /Filter By/ }).click();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
     await page.getByPlaceholder('Filter Projects').fill('Inbox');
     // Back to the top menu: the input takes one Escape, each submenu one.
@@ -195,6 +202,7 @@ test.describe('View rules', () => {
       if ((await menus.count()) > 1) await page.keyboard.press('Escape');
       expect(await menus.count()).toBe(1);
     }).toPass();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Save as view…' }).click();
     const dialog = page.locator('dialog-board-edit');
     await expect(dialog).toBeVisible();
@@ -262,12 +270,14 @@ test.describe('View rules', () => {
       .locator('page-title .page-title-actions')
       .getByRole('button', { name: 'More actions' });
     await titleMenu.click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Duplicate' }).click();
     await expect(page).not.toHaveURL(new RegExp(`#/boards/${originalId}$`));
     const copyId = viewIdFromUrl(page);
     await expect(sideNavViewRow(page, copyId)).toContainText(`${title} (copy)`);
 
     await titleMenu.click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page
       .locator('dialog-confirm')
@@ -351,11 +361,15 @@ test.describe('View rules', () => {
     await workViewPage.addTask(untagged);
 
     await page.locator('.task-filter-btn').click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: /Group By/ }).click();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Tag', exact: true }).click();
     await expect(page.locator('work-view collapsible.is-group')).toHaveCount(3);
 
     await page.locator('.task-filter-btn').click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Save as view…' }).click();
     const dialog = page.locator('dialog-board-edit');
     await expect(dialog).toBeVisible();

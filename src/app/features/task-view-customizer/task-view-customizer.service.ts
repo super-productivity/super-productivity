@@ -24,7 +24,11 @@ import {
   createTaskCriteriaCtx,
   matchesTaskCriteria,
 } from '../tasks/task-criteria/task-criteria';
-import { filterToCriteria, SORT_OPTION_TO_KEY } from './filter-to-criteria';
+import {
+  filterToCriteria,
+  ProjectFolderFilter,
+  SORT_OPTION_TO_KEY,
+} from './filter-to-criteria';
 import { TaskCriteria } from '../tasks/task-criteria/task-criteria.model';
 import { buildViewFromList, getFilterTitle, ViewSourceList } from './save-as-view';
 import { BoardCfg } from '../boards/boards.model';
@@ -32,6 +36,7 @@ import { WorkContextService } from '../work-context/work-context.service';
 import { WorkContextType } from '../work-context/work-context.model';
 import { ProjectService } from '../project/project.service';
 import { TagService } from '../tag/tag.service';
+import { MenuTreeKind, MenuTreeTreeNode } from '../menu-tree/store/menu-tree.model';
 import { MenuTreeService } from '../menu-tree/menu-tree.service';
 import {
   SortOption,
@@ -53,6 +58,7 @@ import { LS } from '../../core/persistence/storage-keys.const';
 import { LanguageService } from 'src/app/core/language/language.service';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../t.const';
+import { getProjectDisplayTitle } from '../../util/get-project-display-title.util';
 
 const GROUP_OPTIONS_NO_PROJECT = OPTIONS.group.list.filter(
   (opt) => opt.type !== GROUP_OPTION_TYPE.project,
@@ -62,10 +68,14 @@ const GROUP_OPTIONS_NO_PROJECT = OPTIONS.group.list.filter(
 // grouping and the drag-to-retag id-map agree on the exact strings).
 const NO_TAG_GROUP_KEY = 'No tag';
 const UNKNOWN_TAG_GROUP_KEY = 'Unknown tag';
+const NO_PROJECT_GROUP_KEY = 'No project';
+const NO_DATE_GROUP_KEY = 'No date';
 
 /** One group header of a grouped work view, in display order. */
 export interface CustomizedTaskGroup {
   key: string;
+  /** What the header shows: `key`, translated where the app and not the user named it. */
+  title: string;
   tasks: TaskWithSubTasks[];
   /**
    * Drag-to-retag target for tag groups, see `groupTagIdByKey`. `null` for every
@@ -157,6 +167,32 @@ export class TaskViewCustomizerService {
   availableGroupOptions = computed(() =>
     this._isInProject() ? GROUP_OPTIONS_NO_PROJECT : OPTIONS.group.list,
   );
+
+  readonly projectFolders = computed(() => {
+    const folders: ProjectFolderFilter[] = [];
+    const walk = (nodes: MenuTreeTreeNode[], parent?: ProjectFolderFilter): void => {
+      for (const node of nodes) {
+        if (node.k === MenuTreeKind.FOLDER) {
+          const folder: ProjectFolderFilter = {
+            id: node.id,
+            path: parent ? `${parent.path} › ${node.name}` : node.name,
+            projectIds: [],
+          };
+          folders.push(folder);
+          walk(node.children, folder);
+          parent?.projectIds.push(...folder.projectIds);
+        } else if (node.k === MenuTreeKind.PROJECT) {
+          parent?.projectIds.push(node.id);
+        }
+      }
+    };
+    walk(this._menuTreeService.projectTree());
+    return folders;
+  });
+
+  private _foldersFor(filter: FilterOption): ProjectFolderFilter[] | undefined {
+    return filter.type === FILTER_OPTION_TYPE.folder ? this.projectFolders() : undefined;
+  }
 
   private _stateByContext: Record<string, CustomizerContextState> = lsGetJSON<
     Record<string, CustomizerContextState>
@@ -299,6 +335,7 @@ export class TaskViewCustomizerService {
     const grouped = this.applyGrouping(tasks, group.type);
     return this._orderGroupKeys(grouped, group.type).map((key) => ({
       key,
+      title: this._getGroupTitle(group.type, key),
       tasks: grouped[key],
       tagId: null,
       newTaskPrefill: null,
@@ -319,6 +356,7 @@ export class TaskViewCustomizerService {
       // Date filters use the logical day: re-run at day rollover and when the
       // start of day or the first day of the week changes.
       toObservable(this._criteriaCtx),
+      toObservable(computed(() => this._foldersFor(this.selectedFilter()))),
     ]).pipe(
       map(([tasks, sort, group, filter, , ctx]) => {
         const criteria = this._toCriteria(filter);
@@ -346,6 +384,7 @@ export class TaskViewCustomizerService {
         const groups = grouped
           ? this._orderGroupKeys(grouped, group.type).map((key) => ({
               key,
+              title: this._getGroupTitle(group.type, key),
               tasks: grouped[key],
               tagId: groupTagIdByKey?.[key] ?? null,
               newTaskPrefill: this._newTaskPrefillForGroup(
@@ -390,6 +429,7 @@ export class TaskViewCustomizerService {
   private _toCriteria(filter: FilterOption): TaskCriteria | null {
     return filterToCriteria(filter, {
       tags: this._allTags().filter((tag) => tag.id !== TODAY_TAG.id),
+      folders: this._foldersFor(filter),
       projects: this._allProjects,
     });
   }
@@ -406,6 +446,11 @@ export class TaskViewCustomizerService {
     const filter = this.selectedFilter();
     const criteria = this._toCriteria(filter);
     const ctx = this._criteriaCtx();
+    const lookups = {
+      tags: this._tagsInSidebarOrder(),
+      projects: this._allProjects,
+      folders: this._foldersFor(filter),
+    };
     return buildViewFromList({
       list: {
         ...list,
@@ -416,13 +461,10 @@ export class TaskViewCustomizerService {
       filter,
       sort: this.selectedSort(),
       groupType: this.selectedGroup().type,
-      tags: this._tagsInSidebarOrder(),
-      projects: this._allProjects,
+      ...lookups,
       otherSectionTitle: this._translateService.instant(T.F.BOARDS.V.SECTION_OTHER),
-      filterTitle: getFilterTitle(
-        filter,
-        { tags: this._tagsInSidebarOrder(), projects: this._allProjects },
-        (key) => this._translateService.instant(key),
+      filterTitle: getFilterTitle(filter, lookups, (key) =>
+        this._translateService.instant(key),
       ),
     });
   }
@@ -499,13 +541,13 @@ export class TaskViewCustomizerService {
       (acc, task) => {
         if (groupType === GROUP_OPTION_TYPE.project) {
           const project = this._allProjects.find((p) => p.id === task.projectId);
-          const key = project ? project.title : 'No project';
+          const key = project ? project.title : NO_PROJECT_GROUP_KEY;
           acc[key] = acc[key] || [];
           acc[key].push(task);
         } else if (groupType === GROUP_OPTION_TYPE.scheduledDate) {
           const key =
             task.dueDay ||
-            (task.dueWithTime ? getDbDateStr(task.dueWithTime) : 'No date');
+            (task.dueWithTime ? getDbDateStr(task.dueWithTime) : NO_DATE_GROUP_KEY);
           acc[key] = acc[key] || [];
           acc[key].push(task);
         } else if (groupType === GROUP_OPTION_TYPE.deadline) {
@@ -532,6 +574,26 @@ export class TaskViewCustomizerService {
       },
       {} as Record<string, TaskWithSubTasks[]>,
     );
+  }
+
+  private _getGroupTitle(groupType: GroupOption['type'], key: string): string {
+    const translate = (translationKey: string): string =>
+      this._translateService.instant(translationKey);
+    if (groupType === GROUP_OPTION_TYPE.tag && !this._tagMetaByTitle().has(key)) {
+      if (key === NO_TAG_GROUP_KEY)
+        return translate(T.F.TASK_VIEW.CUSTOMIZER.GROUP_TAG_NONE);
+      if (key === UNKNOWN_TAG_GROUP_KEY)
+        return translate(T.F.TASK_VIEW.CUSTOMIZER.GROUP_TAG_UNKNOWN);
+    }
+    if (groupType === GROUP_OPTION_TYPE.scheduledDate && key === NO_DATE_GROUP_KEY) {
+      return translate(T.F.BOARDS.EDITOR.PLANNED_NO_DATE);
+    }
+    if (groupType === GROUP_OPTION_TYPE.project) {
+      const project = this._allProjects.find((p) => p.title === key);
+      if (project) return getProjectDisplayTitle(project, this._translateService);
+      if (key === NO_PROJECT_GROUP_KEY) return translate(T.G.WITHOUT_PROJECT);
+    }
+    return key;
   }
 
   /**

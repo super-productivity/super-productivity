@@ -1,0 +1,124 @@
+name: Comment on Released Issues
+
+# Tells the people who reported an issue which version contains the fix.
+
+on:
+  release:
+    types: [published]
+  # Dry run by default: lists the issues without commenting.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v21.0.0'
+        required: true
+      post:
+        description: 'Post the comments'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  comment:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Comment on the issues this release closes
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          IS_POST: ${{ github.event_name == 'release' || inputs.post }}
+        with:
+          script: |
+            const {
+              buildComment,
+              buildMarker,
+              parseCommits,
+              pickPreviousTag,
+              shouldNotify,
+            } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/released-comment.js`);
+            const { owner, repo } = context.repo;
+            const tag = process.env.TAG;
+            const isPost = process.env.IS_POST === 'true';
+
+            const { data: releases } = await github.rest.repos.listReleases({
+              owner, repo, per_page: 100,
+            });
+            const release = releases.find((r) => r.tag_name === tag);
+            const previousTag = pickPreviousTag(releases, tag);
+            if (!release || !previousTag) {
+              core.setFailed(`No release or no previous stable release for ${tag}`);
+              return;
+            }
+
+            const commits = await github.paginate(
+              github.rest.repos.compareCommitsWithBasehead,
+              { owner, repo, basehead: `${previousTag}...${tag}`, per_page: 100 },
+              (response) => response.data.commits,
+            );
+            const { prs, issues } = parseCommits(commits.map((c) => c.commit.message));
+
+            // Squash commits rarely repeat the PR's "Fixes #1", so ask the PRs.
+            const numbers = new Set(issues);
+            for (let i = 0; i < prs.length; i += 50) {
+              const fields = prs.slice(i, i + 50).map((number) =>
+                `pr${number}: pullRequest(number: ${number}) {
+                  closingIssuesReferences(first: 20) {
+                    nodes { number repository { nameWithOwner } }
+                  }
+                }`);
+              const { repository } = await github.graphql(
+                `query($owner: String!, $repo: String!) {
+                  repository(owner: $owner, name: $repo) { ${fields.join('\n')} }
+                }`,
+                { owner, repo },
+              );
+              for (const pr of Object.values(repository)) {
+                for (const node of pr?.closingIssuesReferences.nodes ?? []) {
+                  if (node.repository.nameWithOwner === `${owner}/${repo}`) {
+                    numbers.add(node.number);
+                  }
+                }
+              }
+            }
+
+            const body = buildComment({ tag, url: release.html_url });
+            let count = 0;
+            for (const issue_number of [...numbers].sort((a, b) => a - b)) {
+              try {
+                const { data: issue } = await github.rest.issues.get({
+                  owner, repo, issue_number,
+                });
+                if (!shouldNotify(issue)) {
+                  continue;
+                }
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  owner, repo, issue_number, per_page: 100,
+                });
+                if (comments.some((c) => c.body?.includes(buildMarker(tag)))) {
+                  continue;
+                }
+                core.info(`#${issue_number} ${issue.html_url}`);
+                count++;
+                if (isPost) {
+                  await github.rest.issues.createComment({ owner, repo, issue_number, body });
+                  // GitHub asks for a pause between writes.
+                  await new Promise((resolve) => setTimeout(resolve, 2000));
+                }
+              } catch (err) {
+                // One deleted or transferred issue must not stop the others.
+                core.warning(`#${issue_number}: ${err.message}`);
+              }
+            }
+            core.info(`${isPost ? 'Commented on' : 'Would comment on'} ${count} issues (${previousTag}...${tag})`);

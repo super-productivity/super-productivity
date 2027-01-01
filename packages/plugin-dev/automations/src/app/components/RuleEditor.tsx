@@ -171,9 +171,7 @@ export function RuleEditor(props: RuleEditorProps) {
                 })
               }
             >
-              {triggerTypes.map((t) => (
-                <option value={t}>{t}</option>
-              ))}
+              <For each={triggerTypes}>{(t) => <option value={t}>{t}</option>}</For>
             </select>
           </label>
 
@@ -194,6 +192,9 @@ export function RuleEditor(props: RuleEditorProps) {
                 <small>
                   <strong>Warning:</strong> Time-based triggers only work if the app is running.
                   They might not work reliably if the app is in the background.
+                  <br />
+                  On synced devices, the rule runs on every device that is open at that time. A task
+                  it creates is added only once, to your default project or the Inbox.
                   <br />
                   <em>Note: Conditions and some actions are restricted for time-based triggers.</em>
                 </small>

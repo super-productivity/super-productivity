@@ -21,8 +21,9 @@ const dispatch = (page: Page, action: Record<string, unknown>): Promise<void> =>
     ).__e2eTestHelpers.store.dispatch(a as { type: string });
   }, action);
 test.beforeEach(async ({ page, workViewPage }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2030-06-16T12:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
 });
 

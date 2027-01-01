@@ -35,6 +35,7 @@ const openSharedProject = async (page: Page, token: string): Promise<void> => {
   await project.navigateToProjectByName(PROJECT);
 
   await page.locator('page-title .project-settings-btn').click();
+  await waitForMenuSettled(page);
   await page
     .locator('.work-context-menu-panel')
     .getByRole('menuitem', { name: 'Settings', exact: true })
@@ -160,7 +161,7 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   const localId = await myTask.getAttribute('data-task-id');
   const detailPanel = page.locator('task-detail-panel');
   const closeDetailPanel = page.getByRole('button', {
-    name: 'Close right panel or drag to resize',
+    name: 'Close panel or drag to resize',
   });
   const notes = detailPanel.locator('inline-markdown');
   // The time row shows "spent / estimate" with no dedicated class any more.
@@ -171,6 +172,11 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   const noteText = 'Personal research for the onboarding checklist';
   await myTask.press('t');
   const timeDialog = page.locator('dialog-time-estimate');
+  // The dialog moves the focus to this field once it is open. Text filled in
+  // before that lands here instead of in "Time Spent".
+  await expect(
+    timeDialog.getByRole('textbox', { name: 'Estimate', exact: true }),
+  ).toBeFocused();
   await timeDialog.getByRole('textbox', { name: 'Time Spent', exact: true }).fill('1h');
   await timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(timeDialog).toBeHidden();
@@ -187,7 +193,10 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await closeDetailPanel.press('Enter');
 
   await myTask.locator('task-title').click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Assign to…', exact: true }).click();
+  await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Maya Chen', exact: true }).click();
 
   const handedOff = previewRow(page, myTitle);
@@ -342,9 +351,11 @@ test('assigns an unclaimed task directly to a teammate from the row menu', async
   await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toHaveCount(
     0,
   );
+  await waitForMenuSettled(page);
   await assign.click();
   await expect(page.getByRole('menuitem', { name: 'Bob', exact: true })).toBeVisible();
   const assigned = waitForAssignment(page);
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Maya', exact: true }).click();
 
   const response = await assigned;
@@ -473,6 +484,7 @@ test('Everyone can add and rename Plainspace tasks without importing or assignin
   await previewRow(page, TITLE).getByRole('link').click({ button: 'right' });
   await expect(page.getByRole('menu')).toHaveCount(0);
   await previewRow(page, TITLE).click({ button: 'right' });
+  await waitForMenuSettled(page);
   await addTask.click();
   await expect(input).toHaveValue('');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -494,6 +506,7 @@ test('Everyone can add and rename Plainspace tasks without importing or assignin
     const oldTitle = task.title.trim();
     const title = `${oldTitle} before launch`;
     await previewRow(page, oldTitle).click({ button: 'right' });
+    await waitForMenuSettled(page);
     await rename.click();
     await expect(input).toHaveValue(task.title);
     await input.fill(title);
@@ -565,6 +578,7 @@ test('Everyone can schedule shared tasks without assigning or importing them', a
   await expect(assigned.locator('time')).toHaveAttribute('datetime', initialTime);
   await expect(unassigned.locator('time')).toHaveCount(0);
   await unassigned.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await schedule.click();
   await date.fill('17/07/2032');
   const scheduled = waitForScheduleWrite(TASK_ID);
@@ -577,6 +591,7 @@ test('Everyone can schedule shared tasks without assigning or importing them', a
   await page.reload();
   await expect(unassigned.locator('time')).toHaveAttribute('datetime', scheduledAt);
   await unassigned.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await reschedule.click();
   await expect(date).toHaveValue('17/07/2032');
   await time.fill('14:30');
@@ -587,6 +602,7 @@ test('Everyone can schedule shared tasks without assigning or importing them', a
 
   await assigned.click({ button: 'right' });
   await expect(unschedule).toHaveCount(0);
+  await waitForMenuSettled(page);
   await reschedule.click();
   await expect(date).toHaveValue('16/07/2032');
   await expect(time).toHaveValue('10:00');
@@ -599,6 +615,7 @@ test('Everyone can schedule shared tasks without assigning or importing them', a
 
   await unassigned.click({ button: 'right' });
   const cleared = waitForScheduleWrite(TASK_ID);
+  await waitForMenuSettled(page);
   await unschedule.click();
   expect((await cleared).status()).toBe(200);
   await expect(unassigned.locator('time')).toHaveCount(0);

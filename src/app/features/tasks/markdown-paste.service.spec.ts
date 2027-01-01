@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
@@ -6,6 +7,7 @@ import { MarkdownPasteService } from './markdown-paste.service';
 import { TaskService } from './task.service';
 import { GlobalConfigService } from '../config/global-config.service';
 import { DEFAULT_TASK, Task } from './task.model';
+import { DateService } from '../../core/date/date.service';
 import { getDbDateStr } from '../../util/get-db-date-str';
 
 describe('MarkdownPasteService', () => {
@@ -38,7 +40,10 @@ describe('MarkdownPasteService', () => {
       projectId: 'project-1',
     }));
 
-    store = jasmine.createSpyObj<Store>('Store', ['dispatch']);
+    store = jasmine.createSpyObj<Store>('Store', ['dispatch', 'selectSignal']);
+    store.selectSignal.and.returnValue(
+      signal({ ['parent-1']: { subTaskIds: ['existing'] } }),
+    );
 
     TestBed.configureTestingModule({
       providers: [
@@ -88,9 +93,24 @@ describe('MarkdownPasteService', () => {
   it('sets total time spent on a pasted subtask that has a time spent', async () => {
     await service.handleMarkdownPaste('- Child 10m/1h', 'parent-1', 'Parent');
 
-    const action = store.dispatch.calls.mostRecent().args[0] as unknown as { task: Task };
+    const action = store.dispatch.calls.mostRecent().args[0] as unknown as {
+      task: Task;
+      isIgnoreParentTimes?: boolean;
+    };
     expect(action.task.title).toBe('Child');
     expect(action.task.timeSpentOnDay).toEqual({ [getDbDateStr()]: 600000 });
     expect(action.task.timeSpent).toBe(600000);
+    expect(action.isIgnoreParentTimes).toBe(true);
+  });
+
+  it('books pasted time on the logical day, not on the calendar day', async () => {
+    spyOn(TestBed.inject(DateService), 'todayStr').and.returnValue('2026-03-14');
+
+    await service.handleMarkdownPaste('- Child 10m/1h', 'parent-1', 'Parent');
+
+    const { task } = store.dispatch.calls.mostRecent().args[0] as unknown as {
+      task: Task;
+    };
+    expect(task.timeSpentOnDay).toEqual({ ['2026-03-14']: 600000 });
   });
 });

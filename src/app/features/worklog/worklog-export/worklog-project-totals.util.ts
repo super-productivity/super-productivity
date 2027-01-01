@@ -1,4 +1,6 @@
 import { WorklogTask } from '../../tasks/task.model';
+import { calcTotalTimeSpent } from '../../tasks/util/calc-total-time-spent';
+import { getTimeWithoutSubtasks } from '../util/get-time-without-subtasks';
 
 export interface WorklogProjectTotal {
   // null: tasks without a project (an unknown project id is counted here too)
@@ -12,9 +14,8 @@ export interface WorklogProjectTotal {
 /**
  * Sums tracked time per project for a worklog task list. The caller limits
  * `timeSpentOnDay` to the wanted range (`getTaskListForRange$` with
- * `isFilterOutTimeSpentOnOtherDays`). Like the export's date grouping, a parent
- * with subtasks is skipped: its time is the sum of its subtasks. A subtask
- * counts for its parent's project when the parent is in the list.
+ * `isFilterOutTimeSpentOnOtherDays`). A subtask counts for its parent's
+ * project when the parent is in the list.
  */
 export const getProjectTotals = (
   tasks: WorklogTask[],
@@ -26,10 +27,12 @@ export const getProjectTotals = (
   let total = 0;
 
   for (const task of tasks) {
-    if (task.subTaskIds?.length || !task.timeSpentOnDay) {
+    if (!task.timeSpentOnDay) {
       continue;
     }
-    const timeSpent = Object.values(task.timeSpentOnDay).reduce((a, b) => a + b, 0);
+    const timeSpent = calcTotalTimeSpent(
+      getTimeWithoutSubtasks(task, (id) => taskById.get(id)),
+    );
     if (!(timeSpent > 0)) {
       continue;
     }

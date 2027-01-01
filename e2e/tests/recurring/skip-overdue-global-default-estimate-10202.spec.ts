@@ -125,8 +125,9 @@ test.describe('Recurring task - skipOverdue with a global default estimate (#102
   }) => {
     const taskTitle = `${testPrefix}-SkipOverdueGlobalEst`;
     await workViewPage.waitForTaskList();
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date(DAY_X));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     await workViewPage.addTask(taskTitle);

@@ -1,5 +1,4 @@
 import { Task, TaskCopy, TaskPriority } from './task.model';
-import { getDbDateStr } from '../../util/get-db-date-str';
 import { stringToMs } from '../../ui/duration/string-to-ms.pipe';
 import { Tag } from '../tag/tag.model';
 import { Project } from '../project/project.model';
@@ -80,7 +79,7 @@ const ALL_SPECIAL = `(\\${CH_PRO}|\\${CH_TAG}|\\${CH_DUE}|\\${CH_DEADLINE})`;
 // previous version by not immediately terminating upon encountering a short
 // syntax delimiting character and looks ahead to consider usage context
 const SHORT_SYNTAX_PROJECT_REG_EX = new RegExp(
-  `\\${CH_PRO}(?!\\s)((?:(?!\\s+(?:\\${CH_TAG}|\\${CH_DUE}|t?\\d+[mh]\\b)).)+)`,
+  `(?<!\\S)\\${CH_PRO}(?!\\s)((?:(?!\\s+(?:\\${CH_TAG}|\\${CH_DUE}|t?\\d+[mh]\\b)).)+)`,
 );
 const SHORT_SYNTAX_TAGS_REG_EX = new RegExp(`\\${CH_TAG}[^${ALL_SPECIAL}|\\s]+`, 'gi');
 
@@ -444,8 +443,8 @@ interface ShortSyntaxMarkers {
 export const shortSyntax = async (
   task: Task | Partial<Task>,
   config: ShortSyntaxConfig,
-  allTags?: Tag[],
-  allProjects?: Project[],
+  allTags: Tag[] | undefined,
+  allProjects: Project[] | undefined,
   now = new Date(),
   mode: 'combine' | 'replace' = 'combine',
   // Recurrence syntax ("@every friday") is only meaningful where a repeat cfg
@@ -456,6 +455,9 @@ export const shortSyntax = async (
   // (DateTimeFormatService.dateInputLocale). English-only, month-first when
   // left out.
   dateLocale: DateInputLocale = DEFAULT_DATE_INPUT_LOCALE,
+  // The day typed time spent ("30m/1h") is booked on: DateService.todayStr(), as
+  // for tracked time. Required, so that no caller falls back to the calendar day.
+  todayStr: string,
 ): Promise<
   | {
       taskChanges: Partial<Task> & ShortSyntaxMarkers;
@@ -505,7 +507,7 @@ export const shortSyntax = async (
   }
 
   if (config.isEnableDue) {
-    const timeResult = parseTimeSpentTracked(task, tracked);
+    const timeResult = parseTimeSpentTracked(task, tracked, todayStr);
     if (timeResult) {
       taskChanges = { ...taskChanges, ...timeResult.changes };
       pushRanges('estimate', timeResult.ranges);
@@ -656,25 +658,13 @@ const parseProjectTracked = (
     return null;
   }
 
-  const rr = tracked.text.match(SHORT_SYNTAX_PROJECT_REG_EX);
+  const projectMatch = SHORT_SYNTAX_PROJECT_REG_EX.exec(tracked.text);
 
-  if (rr && rr[0]) {
-    const projectTitle: string = rr[0].trim().replace(CH_PRO, '');
-    const projectTitleToMatch = projectTitle.replaceAll(' ', '').toLowerCase();
-    const indexBeforePlus =
-      tracked.text.toLowerCase().lastIndexOf(CH_PRO + projectTitleToMatch) - 1;
-    const charBeforePlus = tracked.text.charAt(indexBeforePlus);
-
-    // don't parse Fun title+blu as project
-    if (charBeforePlus && charBeforePlus !== ' ') {
-      return null;
-    }
+  if (projectMatch) {
+    const projectTitle = projectMatch[1].trimEnd();
 
     const consume = (matchedText: string): TextRange[] => {
-      const start = tracked.text.indexOf(matchedText);
-      if (start === -1) {
-        return [];
-      }
+      const start = projectMatch.index;
       const ranges = tracked.rawRanges(start, start + matchedText.length);
       tracked.remove(start, start + matchedText.length);
       tracked.trim();
@@ -802,52 +792,38 @@ const parseTagChanges = (
   if (Array.isArray(task.tagIds) && Array.isArray(allTags)) {
     const multiWordTagIds = consumeMultiWordTags(tracked, allTags, ranges);
     const initialTitle = tracked.text;
-    const regexTagTitles = initialTitle.match(SHORT_SYNTAX_TAGS_REG_EX) || [];
+    const titleStart = initialTitle.search(/\S/);
+    const tagMatches = [...initialTitle.matchAll(SHORT_SYNTAX_TAGS_REG_EX)].filter(
+      (match) =>
+        isTokenBoundary(initialTitle.charAt(match.index - 1)) &&
+        // A leading issue number or a number on an issue task stays in the title.
+        (!/^#\d+$/.test(match[0]) || (match.index > titleStart && !task.issueId)),
+    );
 
-    if (regexTagTitles.length || multiWordTagIds.length) {
-      const regexTagTitlesTrimmedAndFiltered: string[] = regexTagTitles
-        .map((title) => title.trim().replace(CH_TAG, ''))
-        .filter((newTagTitle) => {
-          const charBeforeTag = initialTitle.charAt(
-            initialTitle.lastIndexOf(CH_TAG + newTagTitle) - 1,
-          );
-          // don't parse Fun title#blu as tag
-          if (charBeforeTag && charBeforeTag !== ' ') {
-            return false;
-          }
-
-          const trimmedTitle = initialTitle.trim();
-          const tagStartIndex = trimmedTitle.lastIndexOf(`${CH_TAG}${newTagTitle}`);
-          const isNumericOnly = /^[0-9]+$/.test(newTagTitle);
-
-          return (
-            newTagTitle.length >= 1 &&
-            tagStartIndex !== -1 &&
-            // NOTE: block numeric tags at the start, and any numeric tag on issue tasks
-            (!isNumericOnly || (tagStartIndex > 0 && !task.issueId))
-          );
-        });
-
+    if (tagMatches.length || multiWordTagIds.length) {
       const matchingTagIds: string[] = [...multiWordTagIds];
-      regexTagTitlesTrimmedAndFiltered.forEach((newTagTitle) => {
+      tagMatches.forEach((match) => {
+        const newTagTitle = match[0].slice(1);
         const existingTag = allTags.find(
           (tag) => newTagTitle.toLowerCase() === tag.title.toLowerCase(),
         );
         if (existingTag) {
-          matchingTagIds.push(existingTag.id);
-        } else {
+          if (!matchingTagIds.includes(existingTag.id)) {
+            matchingTagIds.push(existingTag.id);
+          }
+        } else if (
+          !newTagTitlesToCreate.some(
+            (title) => title.toLowerCase() === newTagTitle.toLowerCase(),
+          )
+        ) {
           newTagTitlesToCreate.push(newTagTitle);
         }
       });
-
-      const hasTagTokens =
-        regexTagTitlesTrimmedAndFiltered.length > 0 || multiWordTagIds.length > 0;
 
       if (mode === 'replace') {
         // Only #words parsed as tags replace the tags: a title whose #words are
         // all skipped (e.g. a leading "#5401") keeps them (#12126)
         if (
-          hasTagTokens &&
           !(
             task.tagIds.length === matchingTagIds.length &&
             task.tagIds.every((val, i) => val === matchingTagIds[i])
@@ -867,18 +843,15 @@ const parseTagChanges = (
         }
       }
 
-      if (hasTagTokens) {
-        regexTagTitlesTrimmedAndFiltered.forEach((tagTitle) => {
-          const matchedText = `${CH_TAG}${tagTitle}`;
-          const start = tracked.text.indexOf(matchedText);
-          if (start !== -1) {
-            ranges.push(...tracked.rawRanges(start, start + matchedText.length));
-            tracked.remove(start, start + matchedText.length);
-          }
-        });
-        tracked.trim();
-        isTitleChanged = true;
+      // Remove from the end so each match still points to its original occurrence.
+      for (const match of tagMatches.reverse()) {
+        const start = match.index;
+        const end = start + match[0].length;
+        ranges.push(...tracked.rawRanges(start, end));
+        tracked.remove(start, end);
       }
+      tracked.trim();
+      isTitleChanged = true;
     }
   }
 
@@ -1503,6 +1476,7 @@ const parsePriorityTracked = (
 const parseTimeSpentTracked = (
   task: Partial<TaskCopy>,
   tracked: TrackedTitle,
+  todayStr: string,
 ): { changes: Partial<Task>; ranges: TextRange[] } | null => {
   if (!tracked.text) {
     return null;
@@ -1526,9 +1500,7 @@ const parseTimeSpentTracked = (
       ...(typeof timeSpent === 'string' && {
         timeSpentOnDay: {
           ...task.timeSpentOnDay,
-          [getDbDateStr()]: timeSpent
-            .split(/\s+/g)
-            .reduce((ms, s) => ms + stringToMs(s), 0),
+          [todayStr]: timeSpent.split(/\s+/g).reduce((ms, s) => ms + stringToMs(s), 0),
         },
       }),
       ...(typeof timeEstimate === 'string' && {
@@ -1539,12 +1511,15 @@ const parseTimeSpentTracked = (
   };
 };
 
-export const parseTimeSpentChanges = (task: Partial<TaskCopy>): Partial<Task> => {
+export const parseTimeSpentChanges = (
+  task: Partial<TaskCopy>,
+  todayStr: string,
+): Partial<Task> => {
   if (!task.title) {
     return {};
   }
   const tracked = new TrackedTitle(task.title);
-  const result = parseTimeSpentTracked(task, tracked);
+  const result = parseTimeSpentTracked(task, tracked, todayStr);
   if (!result) {
     return {};
   }

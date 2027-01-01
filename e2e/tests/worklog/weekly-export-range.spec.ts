@@ -11,8 +11,9 @@ for (const scenario of [
     workViewPage,
     testPrefix,
   }) => {
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date(`${scenario.date}T12:00:00`));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await page.evaluate((firstDayOfWeek) => {
       const store = (window as Window & { __e2eTestHelpers: { store: Store<RootState> } })

@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { cssSelectors } from '../../constants/selectors';
 import { openNotesEditor } from '../../utils/markdown-editor';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const { DETAIL_PANEL, DETAIL_PANEL_BTN } = cssSelectors;
 
@@ -299,6 +300,7 @@ test.describe('Live markdown editor (#9910)', () => {
     await expect(actionsBtn).toBeVisible();
 
     await actionsBtn.click();
+    await waitForMenuSettled(page);
     await page
       .locator('.mat-mdc-menu-panel button')
       .filter({ has: page.locator('mat-icon', { hasText: 'done_all' }) })

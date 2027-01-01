@@ -15,7 +15,7 @@
       "recipient": "CalDAV",
       "userServer": true,
       "data": ["credentials", "userText"],
-      "optionalData": ["taskTitles", "taskNotes", "taskStatus", "ids"]
+      "optionalData": ["taskTitles", "taskNotes", "taskSchedule", "taskStatus", "ids"]
     }
   ],
   "hooks": [],

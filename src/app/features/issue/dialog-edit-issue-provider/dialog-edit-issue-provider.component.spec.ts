@@ -105,6 +105,15 @@ describe('DialogEditIssueProviderComponent', () => {
             toIssueValue: (v: unknown) => v,
             toTaskValue: (v: unknown) => v,
           },
+          {
+            taskField: 'deadlineDay',
+            issueField: 'due',
+            defaultDirection: 'pullOnly',
+            isPullOnly: true,
+            isDirectEditPush: true,
+            toIssueValue: (v: unknown) => v,
+            toTaskValue: (v: unknown) => v,
+          },
         ],
       },
       name: 'CalDAV Todo',
@@ -373,21 +382,26 @@ describe('DialogEditIssueProviderComponent', () => {
         'pluginConfig'
       ] as Record<string, unknown>;
       // a push default of a pull-only mapping is normalized
-      expect(pluginConfig['twoWaySync']).toEqual({ title: 'both', dueDay: 'pullOnly' });
+      expect(pluginConfig['twoWaySync']).toEqual({
+        title: 'both',
+        dueDay: 'pullOnly',
+        deadlineDay: 'pullOnly',
+      });
       const twoWaySection = (component.fields as { fieldGroup?: unknown[] }[]).find(
         (f) =>
           (f as { props?: { label?: string } }).props?.label ===
           T.F.ISSUE.TWO_WAY_SYNC.SECTION,
       )!;
-      const options = (key: string): string[] =>
+      const props = (
+        key: string,
+      ): { options: { value: string }[]; description?: string } =>
         (
           twoWaySection.fieldGroup as {
             key: string;
-            props: { options: { value: string }[] };
+            props: { options: { value: string }[]; description?: string };
           }[]
-        )
-          .find((f) => f.key === key)!
-          .props.options.map((o) => o.value);
+        ).find((f) => f.key === key)!.props;
+      const options = (key: string): string[] => props(key).options.map((o) => o.value);
       expect(options('pluginConfig.twoWaySync.title')).toEqual([
         'off',
         'pullOnly',
@@ -395,6 +409,40 @@ describe('DialogEditIssueProviderComponent', () => {
         'both',
       ]);
       expect(options('pluginConfig.twoWaySync.dueDay')).toEqual(['off', 'pullOnly']);
+      expect(props('pluginConfig.twoWaySync.dueDay').description).toBeUndefined();
+      // Off by default, but the user can turn on pushing their own edits.
+      expect(options('pluginConfig.twoWaySync.deadlineDay')).toEqual([
+        'off',
+        'pullOnly',
+        'pushOnly',
+        'both',
+      ]);
+      expect(props('pluginConfig.twoWaySync.deadlineDay').description).toBe(
+        T.F.ISSUE.TWO_WAY_SYNC.DIRECT_EDIT_PUSH_DESCRIPTION,
+      );
+    });
+
+    it('keeps a stored push direction of a field pushed for direct edits', async () => {
+      await setup({
+        data: {
+          issueProvider: {
+            id: 'cd1',
+            isEnabled: true,
+            issueProviderKey: 'CALDAV',
+            pluginId: 'caldav-issue-provider',
+            pluginConfig: { twoWaySync: { dueDay: 'both', deadlineDay: 'both' } },
+          } as unknown as IssueProvider,
+        },
+        pluginProvider: createCaldavProvider(),
+      });
+      const pluginConfig = (component.model as Record<string, unknown>)[
+        'pluginConfig'
+      ] as Record<string, unknown>;
+      expect(pluginConfig['twoWaySync']).toEqual({
+        title: 'both',
+        dueDay: 'pullOnly',
+        deadlineDay: 'both',
+      });
     });
 
     it('adds no legacy fields to other plugin providers', async () => {

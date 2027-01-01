@@ -123,7 +123,7 @@ export class DialogWorkContextSettingsComponent {
   }
 
   cancelEdit(): void {
-    this._applyChanges(this._originalEntityData, true);
+    this._applyChanges(this._originalEntityData);
     this._snackService.open({
       type: 'CUSTOM',
       msg: T.F.PROJECT.S.DISCARDED,
@@ -132,7 +132,9 @@ export class DialogWorkContextSettingsComponent {
     this._matDialogRef.close();
   }
 
-  private _applyChanges(data: Project | Tag, isSkipSnack?: boolean): void {
+  // Edits save live, so no "updated" snack: on mobile it would cover the
+  // dialog's controls on every change. Cancel shows its own snack.
+  private _applyChanges(data: Project | Tag): void {
     const theme: WorkContextThemeCfg = { ...data.theme };
     if (this.isProject) {
       const p = data as Project;
@@ -144,11 +146,11 @@ export class DialogWorkContextSettingsComponent {
           isEnableBacklog: p.isEnableBacklog,
           theme,
         },
-        isSkipSnack,
+        true,
       );
     } else {
       const t = data as Tag;
-      this._tagService.updateTag(t.id, { title: t.title, icon: t.icon, theme });
+      this._tagService.updateTag(t.id, { title: t.title, icon: t.icon, theme }, true);
     }
   }
 }

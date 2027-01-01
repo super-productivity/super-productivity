@@ -1,6 +1,7 @@
+import { INBOX_PROJECT } from '../project/project.const';
 import { Project } from '../project/project.model';
 import { Tag } from '../tag/tag.model';
-import { Task } from '../tasks/task.model';
+import { DEFAULT_TASK, Task } from '../tasks/task.model';
 import { Note } from '../note/note.model';
 import { DEFAULT_TAG, TODAY_TAG } from '../tag/tag.const';
 import { resolveDisplayTagIds } from '../tasks/util/resolve-display-tag-ids.util';
@@ -8,9 +9,12 @@ import {
   getRestoreTaskPayload,
   RecentlyDeletedEntry,
 } from '../tasks/recently-deleted/recently-deleted.util';
+import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
+import { getNextCopyDay } from '../task-repeat-cfg/get-repeat-cfg-rows.util';
 import { Log } from '../../core/log';
-import { normalizeSearchText } from './search-match.util';
+import { normalizeSearchText, stripMarkdownLineMarks } from './search-match.util';
 import { SearchItem } from './search.model';
+import { getNestTarget } from '../../util/nested-task';
 
 /**
  * Maps app data to `SearchItem`s. Pure: the panel combines the streams, these
@@ -70,6 +74,19 @@ export const mapTasksToSearchItems = (
   const taskMap = new Map(tasks.map((t) => [t.id, t]));
   const projectMap = new Map(projects.map((p) => [p.id, p]));
   const tagMap = new Map(tags.map((t) => [t.id, t]));
+  // A sub-subtask names its middle task as parent, as task lists do. Tags and
+  // navigation keep the stored parent. Archived links aren't honored.
+  let entities: Record<string, Task> | undefined;
+  const getDisplayParentTitle = (task: Task, parent?: Task): string | null => {
+    if (!isArchiveTask && task.nestedUnderId) {
+      entities ??= Object.fromEntries(taskMap);
+      const middleId = getNestTarget(task, entities);
+      if (middleId) {
+        return taskMap.get(middleId)?.title ?? null;
+      }
+    }
+    return parent?.title ?? null;
+  };
 
   return tasks.map((task) => {
     const parent = task.parentId ? taskMap.get(task.parentId) : undefined;
@@ -97,7 +114,7 @@ export const mapTasksToSearchItems = (
       body: task.notes || '',
       projectId: task.projectId || null,
       parentId: task.parentId || null,
-      parentTitle: parent?.title ?? null,
+      parentTitle: getDisplayParentTitle(task, parent),
       tagId,
       scopeTagIds: [...(task.tagIds || []), ...(parent?.tagIds || [])],
       isArchiveTask,
@@ -151,6 +168,59 @@ export const mapDeletedEntriesToSearchItems = (
   });
 };
 
+const getNextCopyDayOrNull = (cfg: TaskRepeatCfg, todayStr: string): string | null => {
+  try {
+    return getNextCopyDay(cfg, todayStr, false);
+  } catch (e) {
+    // One broken series must not empty the whole search.
+    Log.warn('Failed to compute next repeat occurrence', e);
+    return null;
+  }
+};
+
+/**
+ * Recurring tasks without an open copy, which search would otherwise only find
+ * as an old, finished one. With an open copy, that copy is the result.
+ */
+export const mapRepeatCfgsToSearchItems = (
+  repeatCfgs: TaskRepeatCfg[],
+  repeatCfgIdsWithOpenCopy: readonly string[],
+  todayStr: string,
+  getRepeatRule: (cfg: TaskRepeatCfg) => string,
+  projects: Project[],
+  tags: Tag[],
+  projectFolderMap: Map<string, string>,
+  tagFolderMap: Map<string, string>,
+): SearchItem[] => {
+  const openIds = new Set(repeatCfgIdsWithOpenCopy);
+  const shown = repeatCfgs.filter((cfg) => !openIds.has(cfg.id));
+  const items = mapTasksToSearchItems(
+    false,
+    shown.map(
+      (cfg): Task => ({
+        ...DEFAULT_TASK,
+        id: cfg.id,
+        title: cfg.title || '',
+        notes: cfg.notes,
+        // A series without a project or tag adds its copies to the Inbox.
+        projectId: cfg.projectId || (cfg.tagIds.length ? '' : INBOX_PROJECT.id),
+        tagIds: cfg.tagIds,
+        created: cfg.lastTaskCreation ?? 0,
+      }),
+    ),
+    projects,
+    tags,
+    projectFolderMap,
+    tagFolderMap,
+  );
+  return items.map((item, i) => ({
+    ...item,
+    dueDay: getNextCopyDayOrNull(shown[i], todayStr),
+    repeatCfg: shown[i],
+    repeatRule: getRepeatRule(shown[i]),
+  }));
+};
+
 export const mapNotesToSearchItems = (
   notes: Note[],
   projects: Project[],
@@ -160,7 +230,7 @@ export const mapNotesToSearchItems = (
 
   return notes.map((note) => {
     const content = note.content || '';
-    const title = content.split('\n')[0] || 'Note';
+    const title = stripMarkdownLineMarks(content.split('\n')[0]).trim() || 'Note';
     const project = note.projectId ? projectMap.get(note.projectId) : undefined;
     const ctx: Tag | Project = note.projectId ? project || FALLBACK_CTX : TODAY_TAG;
     return {

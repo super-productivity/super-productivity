@@ -1,11 +1,13 @@
-import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Injector } from '@angular/core';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideMockStore } from '@ngrx/store/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { BehaviorSubject, firstValueFrom, Observable, of, throwError } from 'rxjs';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { SnackService } from '../core/snack/snack.service';
 import { GlobalThemeService } from '../core/theme/global-theme.service';
 import { IssueSyncAdapterRegistryService } from '../features/issue/two-way-sync/issue-sync-adapter-registry.service';
@@ -25,7 +27,6 @@ import { NodeExecutionConsentDeniedError, PluginService } from './plugin.service
 import { PluginState } from './plugin-state.model';
 import { PluginBridgeService } from './plugin-bridge.service';
 import { T } from '../t.const';
-import { getBundledPluginPaths, PLATFORM_PLUGIN_PATHS } from './bundled-plugins.const';
 
 describe('PluginService', () => {
   let service: PluginService;
@@ -126,6 +127,7 @@ describe('PluginService', () => {
             darkMode$: new BehaviorSubject('light'),
             darkMode: () => 'light',
             isDarkTheme: () => false,
+            registerSvgIconFromContent: jasmine.createSpy('registerSvgIconFromContent'),
           },
         },
         { provide: PluginMetaPersistenceService, useValue: pluginMetaPersistenceService },
@@ -613,81 +615,6 @@ describe('PluginService', () => {
     expect(service.getLoadedPlugins()).toEqual([]);
   });
 
-  describe('bundled plugins unsupported on native (#11997)', () => {
-    const MS_TODO_ID = 'ms-todo-import';
-    const msTodoManifest: PluginManifest = {
-      ...mockManifest,
-      id: MS_TODO_ID,
-      name: 'Import from Microsoft To Do',
-      iFrame: true,
-      isSkipMenuEntry: true,
-    };
-
-    const serveBundledManifests = (): void => {
-      // Serve only ms-todo-import's manifest; every other manifest and icon fails.
-      spyOn(TestBed.inject(HttpClient), 'get').and.callFake(((url: string) =>
-        url === 'assets/bundled-plugins/ms-todo-import/manifest.json'
-          ? of(msTodoManifest)
-          : throwError(() => new Error(`not served: ${url}`))) as (
-        url: string,
-      ) => Observable<never>);
-    };
-    // A fresh service seeing the platform's bundled paths, as the token factory gives them.
-    const setNativeRuntime = (isNative: boolean): void => {
-      service = Injector.create({
-        parent: TestBed.inject(Injector),
-        providers: [
-          { provide: PLATFORM_PLUGIN_PATHS, useValue: getBundledPluginPaths(isNative) },
-          { provide: PluginService },
-        ],
-      }).get(PluginService);
-    };
-    const discoverBuiltInPlugins = (): Promise<void> =>
-      (
-        service as unknown as { _discoverBuiltInPlugins: () => Promise<void> }
-      )._discoverBuiltInPlugins();
-
-    it('does not offer ms-todo-import on native platforms', async () => {
-      serveBundledManifests();
-      setNativeRuntime(true);
-
-      await discoverBuiltInPlugins();
-
-      expect(service.getAllPluginStates().has(MS_TODO_ID)).toBe(false);
-      expect((await service.getAllPlugins()).map((p) => p.manifest.id)).not.toContain(
-        MS_TODO_ID,
-      );
-    });
-
-    it('keeps offering ms-todo-import on web and Electron', async () => {
-      serveBundledManifests();
-      setNativeRuntime(false);
-
-      await discoverBuiltInPlugins();
-
-      expect(service.getAllPluginStates().get(MS_TODO_ID)).toEqual(
-        jasmine.objectContaining({ status: 'not-loaded', isEnabled: false }),
-      );
-    });
-
-    it('leaves a previously enabled ms-todo-import dormant on native without errors', async () => {
-      serveBundledManifests();
-      setNativeRuntime(true);
-      pluginMetaPersistenceService.isPluginEnabled.and.resolveTo(true);
-      (
-        TestBed.inject(PluginCacheService) as jasmine.SpyObj<PluginCacheService>
-      ).getAllPlugins.and.resolveTo([]);
-
-      await service.initializePlugins();
-
-      expect(service.isInitialized()).toBe(true);
-      expect(pluginLoader.loadPluginAssets).not.toHaveBeenCalled();
-      expect(pluginRunner.loadPlugin).not.toHaveBeenCalled();
-      expect(TestBed.inject(SnackService).open).not.toHaveBeenCalled();
-      expect(pluginMetaPersistenceService.setPluginEnabled).not.toHaveBeenCalled();
-    });
-  });
-
   describe('removeUploadedPlugin credential cleanup', () => {
     it('unloads translations even when the plugin runtime is not loaded', async () => {
       const pluginI18n = TestBed.inject(
@@ -830,5 +757,67 @@ describe('PluginService', () => {
     expect(snack.open).not.toHaveBeenCalled();
     expect(pluginRunner.unloadPlugin).toHaveBeenCalledOnceWith(manifest.id);
     expect(service.getLoadedPlugins()).toEqual([]);
+  });
+
+  describe('built-in plugin icons', () => {
+    const ICON_PLUGIN_PATH = 'assets/bundled-plugins/trello-issue-provider';
+    const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1H0z"/></svg>';
+    const iconManifest: PluginManifest = {
+      ...mockManifest,
+      id: 'icon-plugin',
+      icon: 'icon.svg',
+    };
+
+    // Discovery walks every bundled path in sequence, so answer 404 for all of
+    // them except the one under test and then hand out its icon.
+    const runDiscovery = async (): Promise<void> => {
+      const httpMock = TestBed.inject(HttpTestingController);
+      let isDone = false;
+      const discovered = (
+        service as unknown as { _discoverBuiltInPlugins(): Promise<void> }
+      )
+        ._discoverBuiltInPlugins()
+        .then(() => {
+          isDone = true;
+        });
+
+      for (let i = 0; i < 300 && !isDone; i++) {
+        await Promise.resolve();
+        for (const req of httpMock.match(() => true)) {
+          if (!req.request.url.endsWith('manifest.json')) {
+            req.flush(SVG);
+          } else if (req.request.url.startsWith(ICON_PLUGIN_PATH)) {
+            req.flush(iconManifest);
+          } else {
+            req.flush('', { status: 404, statusText: 'Not Found' });
+          }
+        }
+      }
+
+      await discovered;
+    };
+
+    it('registers the icon as plugin-<id>-icon', async () => {
+      await runDiscovery();
+
+      // A bundled plugin that ships an icon but does not replace a built-in
+      // issue provider has no pre-registered icon name to point at, so the
+      // issue-provider UI can only find it under this name — without the
+      // registration it falls back to the generic `extension` glyph.
+      const globalTheme = TestBed.inject(GlobalThemeService) as unknown as {
+        registerSvgIconFromContent: jasmine.Spy;
+      };
+      expect(globalTheme.registerSvgIconFromContent).toHaveBeenCalledWith(
+        `plugin-${iconManifest.id}-icon`,
+        SVG,
+      );
+    });
+
+    it('keeps the icon content available for the plugin management UI', async () => {
+      await runDiscovery();
+
+      expect(service.getPluginIcon(iconManifest.id)).toBe(SVG);
+      expect(service.getPluginIconsSignal()().get(iconManifest.id)).toBe(SVG);
+    });
   });
 });

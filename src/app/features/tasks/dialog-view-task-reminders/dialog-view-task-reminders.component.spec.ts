@@ -727,6 +727,37 @@ describe('DialogViewTaskRemindersComponent destroy clears unhandled deadline rem
     expect(dispatchedClearIds()).toEqual([]);
   });
 
+  it('marks a snooze as a date change the user did not pick', () => {
+    const deadline = buildReminder('task-1', {
+      isDeadline: true,
+      deadlineDay: '2026-04-25',
+    });
+    const plan = buildReminder('task-2', { isDeadline: false });
+    const component = createComponent(
+      [deadline, plan],
+      [buildTask('task-1', { deadlineDay: '2026-04-25' }), buildTask('task-2')],
+    );
+    dispatchSpy.calls.reset();
+
+    component.snooze(deadline, 10);
+    component.snooze(plan, 10);
+
+    expect(dispatchSpy.calls.allArgs()).toEqual([
+      [
+        jasmine.objectContaining({
+          type: TaskSharedActions.setDeadline.type,
+          isIndirectDateChange: true,
+        }),
+      ],
+      [
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          isIndirectDateChange: true,
+        }),
+      ],
+    ]);
+  });
+
   it('does NOT dispatch clearDeadlineReminder for schedule-only reminders on destroy', () => {
     const reminder = buildReminder('task-1', { isDeadline: false });
     const component = createComponent([reminder], [buildTask('task-1')]);
@@ -987,6 +1018,21 @@ describe('DialogViewTaskRemindersComponent rendered actions', () => {
     expect(document.querySelector('[role="menu"]')?.textContent).toContain(
       'D_REMINDER_VIEW.ADD_TO_TODAY',
     );
+  });
+
+  it('keeps the group actions after one of two early reminders is handled', async () => {
+    const dialog = render({ dueDay: '2026-06-07' }, { dueDay: '2026-06-08' });
+    fixture.componentInstance.taskIds$.next(['t2']);
+    fixture.detectChanges();
+    expect(primaryButton(dialog).textContent).toContain(
+      'D_REMINDER_VIEW.DISMISS_ALL_REMINDERS',
+    );
+    dialog.querySelector<HTMLButtonElement>('.wrap-buttons .split-btn-trigger')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const menu = document.querySelector('[role="menu"]')!.textContent;
+    expect(menu).toContain('D_REMINDER_VIEW.ADD_TO_TODAY');
+    expect(menu).not.toContain('D_REMINDER_VIEW.START');
   });
 
   it('keeps the regular bulk action when a reminder is for today', () => {

@@ -22,7 +22,10 @@ const dispatch = (page: Page, action: Record<string, unknown>): Promise<void> =>
   }, action);
 
 test.beforeEach(async ({ page, workViewPage }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2030-06-16T12:00:00'));
+  await page.goto('/');
+  await workViewPage.waitForTaskList();
   await dispatch(page, {
     type: '[Global Config] Update Global Config Section',
     sectionKey: 'shortSyntax',

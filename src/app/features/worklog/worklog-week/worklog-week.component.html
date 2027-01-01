@@ -28,7 +28,7 @@
                       [@expandFade]
                       class="icon-indicator-bar"
                     >
-                      <strong>∑ {{ day.value.timeSpent | msToClockString }}</strong>
+                      <strong>∑ {{ day.value.timeSpent | msToString }}</strong>
                       &nbsp;
                       <mat-icon>list</mat-icon>
                       <strong>{{ day.value.logEntries.length }}</strong>
@@ -100,7 +100,6 @@
                     "
                     [dateStr]="day.value.dateStr"
                     [entry]="logEntry"
-                    [hasActionsColumn]="false"
                     [showRepeatIcon]="false"
                     worklogTaskRow
                   ></tr>

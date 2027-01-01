@@ -136,7 +136,8 @@
         [placeholderTxt]="T.PDS.END_OF_DAYS_RITUALS_PLACEHOLDER | translate"
       >
         <button
-          [matTooltip]="'Remove daily summary note'"
+          [attr.aria-label]="T.PDS.REMOVE_NOTE | translate"
+          [matTooltip]="T.PDS.REMOVE_NOTE | translate"
           (click)="updateDailySummaryTxt(undefined)"
           mat-icon-button
         >
@@ -148,7 +149,8 @@
         mat-icon-button
         style="opacity: 0.4"
         (click)="updateDailySummaryTxt('', true)"
-        matTooltip="Click to add a custom text block to describe your day end routine."
+        [attr.aria-label]="T.PDS.ADD_NOTE | translate"
+        [matTooltip]="T.PDS.ADD_NOTE | translate"
       >
         <mat-icon>note_alt</mat-icon>
       </button>

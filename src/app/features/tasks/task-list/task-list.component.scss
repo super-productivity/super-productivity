@@ -77,10 +77,45 @@
 }
 
 // The global placeholder opacity (0.1) is too faint between hairline rows;
-// a stronger ghost plus an accent top line marks the drop slot.
+// a stronger ghost plus an accent top line marks the drop slot. The line is
+// drawn over the row, not as a border: a border makes the slot 2px taller than
+// the row, so the rows below shift when the row lands.
 .cdk-drag-placeholder {
   opacity: 0.3;
-  border-top: 2px solid var(--c-accent);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 2px;
+    background: var(--c-accent);
+  }
+}
+
+// CDK measures the placeholder as it enters a list. Hide children that stay
+// behind before that measurement, including in the floating clone on body.
+// Moving between top-level groups on Today keeps the same parent.
+// The class on the body comes first: in any other drag, `:has()` would search
+// the whole page on every pointer move (a fifth of a drag's cost at 600 rows).
+// It can't replace .dragging-middle-task, which appears together with
+// .drag-parent, after CDK has measured the row at the start of the drag.
+::ng-deep
+  body.isDraggingMiddleTask:has(.dragging-middle-task):has(
+    [data-list-id='SUB']:not(.drag-parent) > .cdk-drag-placeholder
+  ),
+::ng-deep
+  body.isDraggingMiddleTask:has(.dragging-middle-task[data-list-id='SUB']):has(
+    [data-list-id='PARENT'] > .cdk-drag-placeholder
+  ) {
+  task.cdk-drag-preview {
+    height: auto !important;
+  }
+
+  task.cdk-drag-placeholder .sub-tasks,
+  task.cdk-drag-preview .sub-tasks {
+    display: none;
+  }
 }
 
 .cdk-drag-placeholder,

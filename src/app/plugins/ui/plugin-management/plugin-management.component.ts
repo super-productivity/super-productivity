@@ -26,7 +26,13 @@ import { MatChip, MatChipSet } from '@angular/material/chips';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatTab, MatTabGroup } from '@angular/material/tabs';
-import { MatError } from '@angular/material/form-field';
+import {
+  MatError,
+  MatFormField,
+  MatPrefix,
+  MatSuffix,
+} from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { openBuildPluginDialog } from '../dialog-build-plugin/open-build-plugin-dialog';
 import { confirmPluginInstall } from '../confirm-plugin-install';
@@ -137,6 +143,10 @@ const INSTALLED_PLUGIN_HIGHLIGHT_MS = 3000;
     MatChip,
     MatChipSet,
     MatError,
+    MatFormField,
+    MatInput,
+    MatPrefix,
+    MatSuffix,
     MatTooltip,
     MatMenu,
     MatMenuItem,
@@ -197,7 +207,13 @@ export class PluginManagementComponent {
     return versions;
   });
 
-  readonly communityPluginRows = computed(() => {
+  readonly searchQuery = signal<string>('');
+  private readonly _normalizedSearchQuery = computed(() =>
+    this.searchQuery().trim().toLowerCase(),
+  );
+  readonly isSearching = computed(() => this._normalizedSearchQuery().length > 0);
+
+  private readonly _allCommunityPluginRows = computed(() => {
     const versions = this._uploadedPluginVersions();
     return this.communityPlugins().map((plugin) => {
       const status: CommunityPluginStatus = plugin.id
@@ -207,13 +223,24 @@ export class PluginManagementComponent {
     });
   });
 
+  readonly communityPluginRows = computed(() => {
+    const query = this._normalizedSearchQuery();
+    const rows = this._allCommunityPluginRows();
+    if (!query) {
+      return rows;
+    }
+    return rows.filter(({ plugin }) =>
+      matchesPluginSearch([plugin.name, plugin.shortDescription, plugin.id], query),
+    );
+  });
+
   /** Listed entries with a newer release than the installed plugin, by plugin id. */
   readonly communityUpdates = computed(() => {
     const updates = new Map<
       string,
       { plugin: CommunityPlugin; release: CommunityPluginRelease }
     >();
-    for (const { plugin, status } of this.communityPluginRows()) {
+    for (const { plugin, status } of this._allCommunityPluginRows()) {
       if (status === 'updateAvailable' && plugin.id && plugin.release) {
         updates.set(plugin.id, { plugin, release: plugin.release });
       }
@@ -272,8 +299,22 @@ export class PluginManagementComponent {
       .sort((a, b) => collator.compare(a.manifest.name, b.manifest.name));
   });
 
+  private readonly _filteredListedPluginsByName = computed(() => {
+    const query = this._normalizedSearchQuery();
+    const plugins = this._listedPluginsByName();
+    if (!query) {
+      return plugins;
+    }
+    return plugins.filter((p) =>
+      matchesPluginSearch(
+        [p.manifest.name, p.manifest.description, p.manifest.id],
+        query,
+      ),
+    );
+  });
+
   private readonly _builtInPlugins = computed(() =>
-    this._listedPluginsByName().filter((p) => !this._isUploadedState(p)),
+    this._filteredListedPluginsByName().filter((p) => !this._isUploadedState(p)),
   );
 
   // The "Features" tab: built-in plugins that are not integrations.
@@ -289,7 +330,11 @@ export class PluginManagementComponent {
 
   // The "Community" tab lists these between its install row and the community catalog.
   readonly uploadedPlugins = computed(() =>
-    this._listedPluginsByName().filter((p) => this._isUploadedState(p)),
+    this._filteredListedPluginsByName().filter((p) => this._isUploadedState(p)),
+  );
+
+  readonly communityMatchCount = computed(
+    () => this.uploadedPlugins().length + this.communityPluginRows().length,
   );
 
   readonly selectedTabIndex = signal<number>(PLUGIN_TAB_INDEX.FEATURES);
@@ -309,6 +354,14 @@ export class PluginManagementComponent {
   // Upload state
   readonly isUploading = signal<boolean>(false);
   readonly uploadError = signal<string | null>(null);
+
+  onSearchInput(event: Event): void {
+    this.searchQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  clearSearch(): void {
+    this.searchQuery.set('');
+  }
 
   onPluginToggle(plugin: PluginInstance, event: MatSlideToggleChange): void {
     if (event.checked) {
@@ -598,6 +651,7 @@ export class PluginManagementComponent {
    * highlighted for a moment, so an upload never looks like nothing happened (#10477).
    */
   private _revealInstalledPlugin(pluginId: string): void {
+    this.searchQuery.set('');
     this.selectedTabIndex.set(PLUGIN_TAB_INDEX.COMMUNITY);
     this.highlightedPluginId.set(pluginId);
     window.clearTimeout(this._highlightTimeout);
@@ -859,4 +913,15 @@ export const isPluginListed = (
     shownDevPluginIds.add(id);
   }
   return shownDevPluginIds.has(id);
+};
+
+export const matchesPluginSearch = (
+  fields: (string | undefined)[],
+  query: string,
+): boolean => {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) {
+    return true;
+  }
+  return fields.some((field) => field?.toLowerCase().includes(normalizedQuery) ?? false);
 };

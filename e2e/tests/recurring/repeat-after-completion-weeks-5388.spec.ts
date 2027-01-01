@@ -109,8 +109,9 @@ test.describe('Recurring task - After I complete it (#5388)', () => {
 
     // 1. Day 0 (Mon 2026-06-15): create the task and make it repeat
     //    "every 2 weeks after I complete it", without touching any weekday.
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T09:00:00'));
-    await page.reload();
+    await page.goto('/');
     await waitForTaskList();
     await workViewPage.addTask(taskTitle);
     const task = taskPage.getTaskByText(taskTitle).first();

@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { provideTranslateService } from '@ngx-translate/core';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { DateService } from 'src/app/core/date/date.service';
@@ -21,6 +22,7 @@ describe('DialogSimpleCounterEditComponent', () => {
   ): DialogSimpleCounterEditComponent => {
     TestBed.configureTestingModule({
       providers: [
+        provideTranslateService(),
         { provide: MAT_DIALOG_DATA, useValue: { simpleCounter, selectedDate } },
         { provide: MatDialogRef, useValue: {} },
         { provide: MatDialog, useValue: {} },

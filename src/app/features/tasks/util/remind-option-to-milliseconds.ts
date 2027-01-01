@@ -1,4 +1,4 @@
-import { TaskReminderOptionId } from '../task.model';
+import { Task, TaskReminderOptionId } from '../task.model';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * DAY_MS;
@@ -77,4 +77,48 @@ export const millisecondsDiffToRemindOption = (
     // Also handles diff <= 0
     return TaskReminderOptionId.AtStart;
   }
+};
+
+// The time picker has no seconds, and saving takes a moment: picking the minute
+// that is running still means "now" and must remind.
+const PICKED_NOW_TOLERANCE_MS = 2 * 60 * 1000;
+
+/**
+ * `remindAt` for a time the user just picked or typed. Reminders fire as soon as
+ * `remindAt` is in the past, so a time that has already passed gets none (#12434).
+ * An upcoming time keeps its reminder even if the lead has already started.
+ * Pass `pickedAt` when the time was picked earlier than now.
+ */
+export const getRemindAtForPickedTime = (
+  due: number,
+  remindOptId: TaskReminderOptionId,
+  pickedAt: number = Date.now(),
+): number | undefined =>
+  due < pickedAt - PICKED_NOW_TOLERANCE_MS
+    ? undefined
+    : remindOptionToMilliseconds(due, remindOptId);
+
+/**
+ * `remindAt` for a task dropped on a time in the schedule. An existing reminder
+ * moves along, keeping its option (e.g. 30 minutes before) like the planner; a
+ * task scheduled without a reminder stays without one; a task new to scheduling
+ * gets the default. A time that has already passed gets none.
+ */
+export const getRemindAtForDroppedTime = (
+  task: Pick<Task, 'dueWithTime' | 'remindAt' | 'reminderId'>,
+  due: number,
+  defaultRemindOptId: TaskReminderOptionId,
+): number | undefined => {
+  const hasReminder = !!(task.remindAt ?? task.reminderId);
+  if (!hasReminder) {
+    return task.dueWithTime
+      ? undefined
+      : getRemindAtForPickedTime(due, defaultRemindOptId);
+  }
+  // Without a usable time there is no option to keep: remind at the dropped time.
+  const remindOptId =
+    task.dueWithTime && typeof task.remindAt === 'number'
+      ? millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt)
+      : TaskReminderOptionId.AtStart;
+  return getRemindAtForPickedTime(due, remindOptId);
 };

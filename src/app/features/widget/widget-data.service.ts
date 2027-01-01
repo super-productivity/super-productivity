@@ -9,6 +9,9 @@ import { resolveRemoteCurrentTask, selectWidgetData } from './store/widget.selec
 import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
 import { Log } from '../../core/log';
+import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { SuperSyncProvider } from '@sp/sync-providers/super-sync';
 
 export class WidgetPushQueue {
   private _pending: Promise<void> = Promise.resolve();
@@ -22,6 +25,37 @@ export class WidgetPushQueue {
     return result;
   }
 }
+
+/**
+ * The server sequence number up to which this device has applied SuperSync
+ * changes, or null with another or no provider. The widget works without it, so a
+ * failed read must not cost the push. Waits for the provider to load: the first
+ * push after a start would otherwise lack the number.
+ */
+export const getSuperSyncSeq = async (
+  providerManager: Pick<
+    SyncProviderManager,
+    'activeProviderId$' | 'getProviderById' | 'isLocalDataFromOtherTarget'
+  >,
+): Promise<number | null> => {
+  try {
+    if (
+      (await firstValueFrom(providerManager.activeProviderId$)) !==
+      SyncProviderId.SuperSync
+    ) {
+      return null;
+    }
+    const provider = await providerManager.getProviderById(SyncProviderId.SuperSync);
+    // Right after a switch the tasks here are still those of the other account
+    if (!provider || (await providerManager.isLocalDataFromOtherTarget(provider))) {
+      return null;
+    }
+    return await (provider as SuperSyncProvider).getLastServerSeq();
+  } catch (e) {
+    Log.err('Failed to read the sync position for the widget', e);
+    return null;
+  }
+};
 
 export interface WidgetDoneQueueLease {
   queueJson: string;
@@ -40,6 +74,7 @@ export interface WidgetDoneQueueLease {
 export class WidgetDataService {
   private _store = inject(Store);
   private _trackingPresence = inject(TrackingPresenceService);
+  private _providerManager = inject(SyncProviderManager);
   private _lastPushedJson: string | null = null;
   private _pushQueue = new WidgetPushQueue();
 
@@ -49,6 +84,11 @@ export class WidgetDataService {
 
   private async _pushCurrentNow(): Promise<boolean> {
     try {
+      // Before the state: sync stores this position only after applying the changes
+      // up to it, so the state read next contains at least those.
+      const syncedSeq = IS_ANDROID_WEB_VIEW
+        ? await getSuperSyncSeq(this._providerManager)
+        : null;
       // Read inside the serialized section so a later trigger always writes a
       // state at least as fresh as the push before it.
       const data = await firstValueFrom(this._store.select(selectWidgetData));
@@ -63,7 +103,11 @@ export class WidgetDataService {
           taskEntities,
         );
       }
-      const payload: WidgetData = { ...data, currentTask };
+      const payload: WidgetData = {
+        ...data,
+        currentTask,
+        ...(syncedSeq !== null && { syncedSeq }),
+      };
       const json = JSON.stringify(payload);
       if (json === this._lastPushedJson) {
         return true;

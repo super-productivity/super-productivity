@@ -13,7 +13,9 @@ import {
   ActionType,
   EntityConflict,
   extractActionPayload,
+  LwwUpdatePayload,
   Operation,
+  OperationLogEntry,
   OpType,
 } from '../core/operation.types';
 import { LWW_PLANNING_OPTIONS } from './conflict-resolution.util';
@@ -21,6 +23,7 @@ import { LWW_PLANNING_OPTIONS } from './conflict-resolution.util';
 describe('ConflictLocalWinOpsService', () => {
   let service: ConflictLocalWinOpsService;
   let mockStore: jasmine.SpyObj<Store>;
+  let mockOpLogStore: jasmine.SpyObj<OperationLogStoreService>;
 
   const taskOp = (over: Partial<Operation>): Operation => ({
     id: `op-${Math.random().toString(36).slice(2)}`,
@@ -58,9 +61,7 @@ describe('ConflictLocalWinOpsService', () => {
   beforeEach(() => {
     mockStore = jasmine.createSpyObj('Store', ['select']);
     mockStore.select.and.returnValue(of(undefined));
-    const mockOpLogStore = jasmine.createSpyObj('OperationLogStoreService', [
-      'getOpById',
-    ]);
+    mockOpLogStore = jasmine.createSpyObj('OperationLogStoreService', ['getOpById']);
     mockOpLogStore.getOpById.and.resolveTo(undefined);
 
     TestBed.configureTestingModule({
@@ -96,6 +97,52 @@ describe('ConflictLocalWinOpsService', () => {
       { title: 'A title' },
       { id: 'r-title', vectorClock: { clientA: 2 }, timestamp: 3000 },
     );
+
+    it('keeps independent edits in a promotion that replaces an older appointment', async () => {
+      const task = { id: 'task-1', parentId: 'parent', tagIds: [], title: 'Old' };
+      const promotion = taskOp({
+        ...renameOnB,
+        id: 'l-promote',
+        actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+        timestamp: 5000,
+        payload: { task, parentTagIds: [], isPlanForToday: true, today: '2026-12-29' },
+      });
+      const schedule = taskOp({
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        timestamp: 4000,
+        payload: { task, dueWithTime: 9000, remindAt: 8500 },
+      });
+      mockStore.select.and.returnValue(
+        of({ ...task, title: 'B title', dueDay: '2026-12-29' }),
+      );
+      const notes = edit({ notes: 'B notes' }, { clientId: 'clientB', timestamp: 6000 });
+      // A's last rename wins the entity, but B chose the later plan.
+      const lastRename = edit(
+        { title: 'Newest title' },
+        { id: 'r-new', timestamp: 7000 },
+      );
+      const plans = plansOf(
+        [renameOnB, promotion, notes],
+        [doneOnA, renameOnA, schedule, lastRename],
+      );
+      const resolved = await service._tryCreateFieldPatch(plans, []);
+      expect(resolved?.kind).toBe('field-patch');
+      if (resolved?.kind !== 'field-patch') return;
+      const [row] = resolved.merged.mergedOps;
+      expect(row.timestamp).toBe(6000);
+      expect((row.payload as LwwUpdatePayload).lwwUpdateMode).toBe('replace');
+      expect(extractActionPayload(row.payload)).toEqual({
+        id: 'task-1',
+        tagIds: [],
+        title: 'Newest title',
+        notes: 'B notes',
+        isDone: true,
+        doneOn: 1000,
+        dueDay: '2026-12-29',
+      });
+      const delta = taskOp({ actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT });
+      expect(await service._tryCreateFieldPatch(plans, [delta])).toBeUndefined();
+    });
 
     it('resolves the entity by one plan when no local field won, though its conflicts disagree (#12367)', async () => {
       mockStore.select.and.returnValue(of({ id: 'task-1', title: 'B title' }));
@@ -215,6 +262,81 @@ describe('ConflictLocalWinOpsService', () => {
       );
 
       expect(together).toBeUndefined();
+    });
+
+    describe('a counter that both devices created', () => {
+      const counterOp = (
+        over: Partial<Operation>,
+        actionPayload: Record<string, unknown>,
+      ): Operation =>
+        taskOp({
+          actionType: ActionType.COUNTER_ADD,
+          opType: OpType.Create,
+          entityType: 'SIMPLE_COUNTER',
+          entityId: 'commits',
+          payload: { actionPayload, entityChanges: [] },
+          ...over,
+        });
+      const local = { id: 'commits', title: 'commits', countOnDay: { day1: 1, day2: 2 } };
+      const createOnB = counterOp(
+        { id: 'l-create', clientId: 'clientB', vectorClock: { clientB: 1 } },
+        { simpleCounter: local },
+      );
+      const createOnA = counterOp(
+        { id: 'r-create', vectorClock: { clientA: 3 }, timestamp: 3000 },
+        { simpleCounter: { ...local, countOnDay: { day1: 4 } } },
+      );
+      const orderOnC = counterOp(
+        {
+          id: 'r-order',
+          clientId: 'clientC',
+          actionType: ActionType.COUNTER_UPDATE_ORDER,
+          opType: OpType.Move,
+          entityId: 'other',
+          entityIds: ['other', 'commits'],
+          vectorClock: { clientC: 7 },
+        },
+        { ids: ['other', 'commits'] },
+      );
+      const resolve = (): ReturnType<typeof service._tryCreateFieldPatch> =>
+        service._tryCreateFieldPatch(
+          planLwwConflictResolutions<Operation, EntityConflict>(
+            [
+              {
+                entityType: 'SIMPLE_COUNTER',
+                entityId: 'commits',
+                localOps: [createOnB],
+                remoteOps: [createOnA],
+              },
+            ],
+            LWW_PLANNING_OPTIONS,
+          ),
+          [orderOnC],
+        );
+
+      beforeEach(() => mockStore.select.and.returnValue(of(local)));
+
+      it('re-sends one patch that dominates both sides and an order beside them', async () => {
+        const together = await resolve();
+
+        expect(together?.kind).toBe('field-patch');
+        if (together?.kind !== 'field-patch') return;
+        const [row, ...others] = together.merged.mergedOps;
+        expect(others).toEqual([]);
+        expect(extractActionPayload(row.payload)['countOnDay']).toEqual({
+          day1: 4,
+          day2: 2,
+        });
+        expect((row.payload as LwwUpdatePayload).lwwUpdateMode).toBe('patch');
+        expect(row.vectorClock).toEqual({ clientA: 3, clientB: 2, clientC: 7 });
+        expect(row.timestamp).toBe(3000);
+      });
+
+      it('sends nothing when the local side is already synced', async () => {
+        mockOpLogStore.getOpById.and.resolveTo({ syncedAt: 1 } as OperationLogEntry);
+
+        expect(await resolve()).toBeUndefined();
+      });
     });
   });
 });

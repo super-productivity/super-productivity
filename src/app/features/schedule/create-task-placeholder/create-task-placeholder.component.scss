@@ -6,7 +6,6 @@
   position: relative;
   pointer-events: none;
   z-index: 33;
-  opacity: 0.2;
   margin-bottom: 6px;
   display: block;
   // Size, not inline-size: the hint below the input needs height, too. The
@@ -16,14 +15,8 @@
   color: var(--text-color);
   background: var(--bg-lightest);
 
-  &:hover:not(.edit-mode) {
-    opacity: 0.6;
-    cursor: pointer;
-  }
-
   &.edit-mode {
     pointer-events: auto;
-    opacity: 1;
     box-shadow: var(--whiteframe-shadow-4dp);
   }
 
@@ -77,7 +70,8 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    overflow: hidden;
+    // No overflow: hidden. It would clip the #tag/+project suggestion list,
+    // which is positioned inside this container.
 
     @include mq(xs, max) {
       padding: var(--s-half);

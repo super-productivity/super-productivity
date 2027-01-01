@@ -72,6 +72,15 @@ describe('GitLab Plugin - manifest-facing config', () => {
     expect(field('isSubmitWorklogOnFinishDay').type).toBe('checkbox');
   });
 
+  // The host keeps "Save" and "Test Connection" disabled while a required field is
+  // empty, and advanced fields start hidden in a collapsed section.
+  it('needs no advanced field for a new setup', () => {
+    const requiredAdvanced = definition.configFields.filter(
+      (f) => f.required && f.advanced,
+    );
+    expect(requiredAdvanced.map((f) => f.key)).toEqual([]);
+  });
+
   it('sends the token as PRIVATE-TOKEN and nothing without a token', () => {
     expect(definition.getHeaders({ token: 'abc' })).toEqual({ 'PRIVATE-TOKEN': 'abc' });
     expect(definition.getHeaders({})).toEqual({});
@@ -283,6 +292,51 @@ describe('GitLab Plugin - getById', () => {
     await expect(definition.getById('44', cfg, http)).rejects.toThrow(
       'Cannot parse GitLab project and issueId',
     );
+  });
+});
+
+describe('GitLab Plugin - time estimate (#8263)', () => {
+  const mapping = () =>
+    definition.fieldMappings!.find((m) => m.taskField === 'timeEstimate')!;
+  const ctx = { issueId: 'group/sub/proj#1' };
+
+  it('maps time_stats.time_estimate seconds to a two-way, default-off ms estimate', async () => {
+    const h = createHttp((url) =>
+      url.endsWith('/notes') ? [] : apiIssue(1, { time_stats: { time_estimate: 5400 } }),
+    );
+    const issue = await definition.getById('group/sub/proj#1', cfg, h);
+
+    expect(mapping().defaultDirection).toBe('off');
+    expect(mapping().isPullOnly).toBeUndefined();
+    expect(mapping().toTaskValue(issue[mapping().issueField], ctx)).toBe(5400000);
+  });
+
+  it('keeps the task estimate when GitLab has none', () => {
+    expect(mapping().toTaskValue(0, ctx)).toBeUndefined();
+    expect(mapping().toTaskValue(undefined, ctx)).toBeUndefined();
+  });
+
+  it('pushes whole minutes as seconds, so the next pull sees no change', () => {
+    expect(mapping().toIssueValue(5400000 + 20000, ctx)).toBe(5400);
+    expect(mapping().toIssueValue(0, ctx)).toBe(0);
+  });
+
+  it('keeps notes pull-only: updateIssue writes the estimate only', () => {
+    const notes = definition.fieldMappings!.find((m) => m.taskField === 'notes')!;
+    expect(notes.isPullOnly).toBe(true);
+  });
+
+  it('sets the estimate via REST and resets it for 0', async () => {
+    const h = createHttp(() => ({}));
+    await definition.updateIssue!('other/repo#44', { time_estimate: 5400 }, cfg, h);
+    await definition.updateIssue!('other/repo#44', { time_estimate: 0 }, cfg, h);
+    await definition.updateIssue!('other/repo#44', { body: 'x' }, cfg, h);
+
+    const issueUrl = 'https://gitlab.com/api/v4/projects/other%2Frepo/issues/44';
+    expect(h.post.mock.calls).toEqual([
+      [`${issueUrl}/time_estimate`, { duration: '1h30m' }],
+      [`${issueUrl}/reset_time_estimate`, {}],
+    ]);
   });
 });
 

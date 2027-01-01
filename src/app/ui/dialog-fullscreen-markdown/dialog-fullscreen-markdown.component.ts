@@ -68,6 +68,7 @@ import {
   shortcutLabels,
   ShortcutNames,
 } from './markdown-shortcuts.const';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 type ViewMode = 'SPLIT' | 'PARSED' | 'TEXT_ONLY';
 const ALL_VIEW_MODES: ['SPLIT', 'PARSED', 'TEXT_ONLY'] = ['SPLIT', 'PARSED', 'TEXT_ONLY'];
@@ -304,7 +305,7 @@ export class DialogFullscreenMarkdownComponent implements OnInit, AfterViewInit 
 
   keydownHandler(ev: KeyboardEvent): void {
     // Leave a key that confirms or cancels an IME candidate to the IME.
-    if (ev.isComposing || ev.keyCode === 229) return;
+    if (isImeKeyEvent(ev)) return;
     if (ev.key === 'Enter' && ev.ctrlKey) {
       this.close();
       return;

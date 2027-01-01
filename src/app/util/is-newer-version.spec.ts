@@ -1,4 +1,4 @@
-import { isNewerVersion } from './is-newer-version';
+import { isNewerVersion } from '../../../electron/shared-with-frontend/is-newer-version';
 
 describe('isNewerVersion()', () => {
   it('should return true for a newer patch/minor/major version', () => {

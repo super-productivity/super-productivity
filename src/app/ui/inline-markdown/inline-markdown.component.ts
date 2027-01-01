@@ -48,6 +48,7 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { Log } from '../../core/log';
 import { handleListKeydown, applyTaskList } from './markdown-toolbar.util';
 import { DateService } from '../../core/date/date.service';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 const HIDE_OVERFLOW_TIMEOUT_DURATION = 300;
 
@@ -350,7 +351,7 @@ export class InlineMarkdownComponent implements OnChanges, OnInit, OnDestroy {
 
   keypressHandler(ev: KeyboardEvent): void {
     // Leave a key that confirms or cancels an IME candidate to the IME.
-    if (ev.isComposing || ev.keyCode === 229) return;
+    if (isImeKeyEvent(ev)) return;
     this.resizeTextareaToFit();
 
     if ((ev.key === 'Enter' && ev.ctrlKey) || ev.code === 'Escape') {

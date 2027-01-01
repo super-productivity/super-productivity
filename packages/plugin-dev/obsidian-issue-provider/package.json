@@ -1,0 +1,21 @@
+{
+  "name": "obsidian-issue-provider",
+  "version": "0.1.0",
+  "description": "Brings tasks from the notes of an Obsidian vault into Super Productivity",
+  "private": true,
+  "scripts": {
+    "build": "node ../scripts/build-with-esbuild.js",
+    "package": "npm run build && cd dist && zip -qr ../plugin.zip .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.33",
+    "esbuild": "^0.28.1",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "@super-productivity/plugin-api": "file:../../plugin-api"
+  }
+}

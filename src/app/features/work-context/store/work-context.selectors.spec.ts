@@ -8,10 +8,11 @@ import {
   selectTodayTagRepair,
   selectTrackableTasksActiveContextFirst,
   selectTrackableTasksForActiveContext,
+  selectUndoneTaskIdsForActiveContext,
   selectUndoneTodayTaskIds,
 } from './work-context.selectors';
 import { WorkContext, WorkContextType } from '../work-context.model';
-import { TaskCopy } from '../../tasks/task.model';
+import { DEFAULT_TASK, TaskCopy } from '../../tasks/task.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 /**
  * Tests for work-context selectors.
@@ -23,6 +24,29 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 describe('workContext selectors', () => {
   // Get today's date string for tests
   const todayStr = getDbDateStr();
+
+  describe('selectUndoneTaskIdsForActiveContext', () => {
+    const idsFor = (isMiddleDone: boolean): string[] => {
+      const tasks = [
+        { ...DEFAULT_TASK, id: 'R', projectId: 'P', subTaskIds: ['M', 'G'] },
+        { ...DEFAULT_TASK, id: 'M', projectId: 'P', parentId: 'R', isDone: isMiddleDone },
+        { ...DEFAULT_TASK, id: 'G', projectId: 'P', parentId: 'R', nestedUnderId: 'M' },
+        { ...DEFAULT_TASK, id: 'S', projectId: 'P' },
+      ];
+      return selectUndoneTaskIdsForActiveContext.projector(
+        { taskIds: ['M', 'G', 'S'] } as WorkContext,
+        fakeEntityStateFromArray(tasks).entities,
+      );
+    };
+
+    it('leaves out a nested subtask shown under a listed one, so a move passes a visible row', () => {
+      expect(idsFor(false)).toEqual(['M', 'S']);
+    });
+
+    it('keeps a nested subtask whose middle task is done, since it has its own row', () => {
+      expect(idsFor(true)).toEqual(['G', 'S']);
+    });
+  });
 
   describe('selectActiveWorkContext', () => {
     it('should select today tag', () => {

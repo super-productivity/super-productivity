@@ -1721,6 +1721,122 @@ describe('OperationLogUploadService', () => {
         expect(callArgs[7]).toBe(true);
       });
 
+      describe('a clean-slate op queued behind an older full-state op', () => {
+        const pendingRepairThenForceUpload = (): OperationLogEntry[] => {
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const forceUpload = createFullStateEntry(
+            2,
+            'force-import',
+            'client-1',
+            OpType.SyncImport,
+          );
+          forceUpload.op.syncImportReason = 'FORCE_UPLOAD';
+          return [repair, forceUpload];
+        };
+
+        it('uploads only the clean-slate op and marks both synced', async () => {
+          mockOpLogStore.getUnsynced.and.resolveTo(pendingRepairThenForceUpload());
+
+          const result = await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockApiProvider.uploadSnapshot).toHaveBeenCalledTimes(1);
+          const callArgs = mockApiProvider.uploadSnapshot.calls.mostRecent().args;
+          expect(callArgs[6]).toBe('force-import');
+          expect(callArgs[7]).toBe(true);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+          expect(result.uploadedCount).toBe(1);
+        });
+
+        it('lets a BACKUP_IMPORT supersede an older pending REPAIR', async () => {
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const restore = createFullStateEntry(
+            2,
+            'restore',
+            'client-1',
+            OpType.BackupImport,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([repair, restore]);
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['restore']);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+        });
+
+        it('lets a SYNC_IMPORT uploaded as clean slate supersede an older pending REPAIR', async () => {
+          // Encryption password change: a plain SYNC_IMPORT with isCleanSlate.
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const reencrypted = createFullStateEntry(
+            2,
+            'reencrypted',
+            'client-1',
+            OpType.SyncImport,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([repair, reencrypted]);
+
+          await service.uploadPendingOps(mockApiProvider, { isCleanSlate: true });
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['reencrypted']);
+          expect(mockApiProvider.uploadSnapshot.calls.mostRecent().args[7]).toBe(true);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+        });
+
+        it('keeps the older op pending when the clean-slate op is refused', async () => {
+          mockOpLogStore.getUnsynced.and.resolveTo(pendingRepairThenForceUpload());
+          mockApiProvider.uploadSnapshot.and.resolveTo({
+            accepted: false,
+            error: 'Invalid payload structure',
+          });
+
+          const result = await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockApiProvider.uploadSnapshot).toHaveBeenCalledTimes(1);
+          expect(mockOpLogStore.markSynced).not.toHaveBeenCalled();
+          expect(result.rejectedOps.map(({ opId }) => opId)).toEqual(['force-import']);
+        });
+
+        it('still uploads a full-state op queued after the clean-slate op', async () => {
+          const pending = pendingRepairThenForceUpload();
+          const laterRepair = createFullStateEntry(
+            3,
+            'later-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([...pending, laterRepair]);
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['force-import', 'later-repair']);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([3]);
+        });
+      });
+
       it('should block dependent regular ops when a full-state op is rejected', async () => {
         const fullStateEntry = createFullStateEntry(
           1,
@@ -2560,22 +2676,22 @@ describe('OperationLogUploadService', () => {
             expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
           });
 
-          it('reports a thrown SuperSync storage quota error with its errorCode', async () => {
+          // A full account says nothing about the op. Reported as a rejection,
+          // the sync ended "in sync" with nothing uploaded.
+          it('re-throws a SuperSync storage quota error, keeping the snapshot pending', async () => {
             mockOpLogStore.getUnsynced.and.resolveTo(pendingImport());
-            mockApiProvider.uploadSnapshot.and.rejectWith(
-              Object.assign(new Error('HTTP 413 — Storage quota exceeded'), {
-                code: 'STORAGE_QUOTA_EXCEEDED',
-              }),
+            const error = Object.assign(new Error('HTTP 413 — Storage quota exceeded'), {
+              code: 'STORAGE_QUOTA_EXCEEDED',
+            });
+            mockApiProvider.uploadSnapshot.and.rejectWith(error);
+
+            await expectAsync(service.uploadPendingOps(mockApiProvider)).toBeRejectedWith(
+              error,
             );
 
-            const result = await service.uploadPendingOps(mockApiProvider);
-
-            expect(result.rejectedOps).toEqual([
-              jasmine.objectContaining({
-                opId: 'my-import',
-                errorCode: 'STORAGE_QUOTA_EXCEEDED',
-              }),
-            ]);
+            expect(mockOpLogStore.markRejected).not.toHaveBeenCalled();
+            expect(mockOpLogStore.markSynced).not.toHaveBeenCalled();
+            expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
             expect(TestBed.inject(SnackService).open).toHaveBeenCalledWith(
               jasmine.objectContaining({ msg: 'F.SYNC.S.SERVER_STORAGE_FULL' }),
             );
@@ -2686,6 +2802,85 @@ describe('OperationLogUploadService', () => {
 
         // First batch should have been marked synced
         expect(mockOpLogStore.markSynced).toHaveBeenCalled();
+      });
+
+      it('returns the batches before a failed one when acknowledgements are deferred (#13077)', async () => {
+        const pendingOps = Array.from({ length: 60 }, (_, i) =>
+          createMockEntry(i + 1, `op-${i}`, 'client-1'),
+        );
+        mockOpLogStore.getUnsynced.and.resolveTo(pendingOps);
+        const rateLimitError = new Error('429 Too Many Requests');
+        mockApiProvider.uploadOps.and.callFake(async (ops) => {
+          if (ops[0].id !== 'op-0') {
+            throw rateLimitError;
+          }
+          return {
+            results: ops.map(({ id }, i) =>
+              i === 0
+                ? { opId: id, accepted: false, errorCode: 'DUPLICATE_OPERATION' }
+                : { opId: id, accepted: true },
+            ),
+            latestSeq: 25,
+            newOps: [],
+          };
+        });
+
+        const result = await service.uploadPendingOps(mockApiProvider, {
+          deferAcknowledgement: true,
+        });
+
+        expect(result.errorAfterUploadedBatches).toBe(rateLimitError);
+        expect(result.pendingAcknowledgementSeqs).toEqual(
+          Array.from({ length: 24 }, (_, i) => i + 2),
+        );
+        expect(result.rejectedOps.map(({ opId }) => opId)).toEqual(['op-0']);
+        // The third batch waits for the next sync.
+        expect(mockApiProvider.uploadOps).toHaveBeenCalledTimes(2);
+      });
+
+      it('returns no earlier batches when the sync target changed meanwhile (#13077)', async () => {
+        mockOpLogStore.getUnsynced.and.resolveTo(
+          Array.from({ length: 30 }, (_, i) =>
+            createMockEntry(i + 1, `op-${i}`, 'client-1'),
+          ),
+        );
+        mockApiProvider.uploadOps.and.callFake(async (ops) => {
+          if (ops[0].id !== 'op-0') {
+            throw new Error('429 Too Many Requests');
+          }
+          return {
+            results: ops.map(({ id }) => ({ opId: id, accepted: true })),
+            latestSeq: 25,
+            newOps: [],
+          };
+        });
+        const assertEpoch = spyOn(
+          TestBed.inject(SyncProviderManager),
+          'assertSyncEpochUnchanged',
+        ).and.callFake((_epoch: number | undefined, context: string) => {
+          if (context === 'interrupted upload') {
+            throw new Error('sync target changed');
+          }
+        });
+
+        await expectAsync(
+          service.uploadPendingOps(mockApiProvider, {
+            deferAcknowledgement: true,
+            fenceEpoch: 7,
+          }),
+        ).toBeRejectedWithError('sync target changed');
+        expect(assertEpoch).toHaveBeenCalledWith(7, 'interrupted upload');
+      });
+
+      it('throws when the first batch fails, also with deferred acknowledgements', async () => {
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          createMockEntry(1, 'op-1', 'client-1'),
+        ]);
+        mockApiProvider.uploadOps.and.rejectWith(new Error('429 Too Many Requests'));
+
+        await expectAsync(
+          service.uploadPendingOps(mockApiProvider, { deferAcknowledgement: true }),
+        ).toBeRejectedWithError('429 Too Many Requests');
       });
 
       it('should handle mixed accept/reject responses', async () => {

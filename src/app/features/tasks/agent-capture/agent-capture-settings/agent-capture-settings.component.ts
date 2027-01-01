@@ -27,6 +27,7 @@ import { T } from '../../../../t.const';
 import { DialogConfirmComponent } from '../../../../ui/dialog-confirm/dialog-confirm.component';
 import { LocaleDatePipe } from '../../../../ui/pipes/locale-date.pipe';
 import { AgentCaptureService } from '../agent-capture.service';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 /**
  * SuperSync settings block for agent task capture: switch, MCP URL, tokens
@@ -114,6 +115,12 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
     return this._run(() => this._load());
   }
 
+  onClientNameKeydown(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || isImeKeyEvent(ev)) return;
+    ev.preventDefault();
+    void this.createToken();
+  }
+
   createToken(): Promise<void> {
     const clientName = this.clientName().trim();
     if (!clientName) return Promise.resolve();
@@ -137,8 +144,8 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
     });
   }
 
-  async copy(text: string, label: string): Promise<void> {
-    const result = await this._shareService.copyToClipboard(text, label);
+  async copy(text: string): Promise<void> {
+    const result = await this._shareService.copyToClipboard(text);
     if (!result.success) {
       this._snackService.open(T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_S_COPY_FAILED);
     }

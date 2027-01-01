@@ -54,11 +54,41 @@
   }
 }
 
+// Panel headers (issue, plugin blocks) line up with the input rows below:
+// same height, inset, icon size and icon-to-value gap.
 .mat-expansion-panel::ng-deep .mat-expansion-panel-header {
+  --mat-expansion-header-collapsed-state-height: var(--detail-header-height, 44px);
+  --mat-expansion-header-expanded-state-height: var(--detail-header-height, 44px);
+  // No end padding: `hideToggle` already leaves an 8px end margin on the
+  // content, so the chevron lines up with the subtasks toggle's.
+  padding-inline: var(--s) 0;
   font-size: var(--font-size-md);
 
   &-title mat-icon:first-of-type {
-    margin-right: var(--s);
+    margin-inline-end: calc(var(--s) * 1.5);
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+
+    // muted like row icons, except a signal the user should notice
+    &:not(.is-signal) {
+      color: var(--text-color-muted);
+    }
+  }
+}
+
+// Centered on the first 44px line, like the row icons, so it stays next to
+// the identity line of a tall header.
+.chevron {
+  flex: none;
+  align-self: flex-start;
+  margin-block: 10px;
+  margin-inline-start: var(--s-half);
+  color: var(--text-color-muted);
+  transition: transform var(--transition-duration-m);
+
+  &.is-expanded {
+    transform: rotate(180deg);
   }
 }
 
@@ -121,6 +151,21 @@
 // Notes: flat like the other rows at rest; lifted onto a surface while editing
 // so the edit state stays visible.
 .input-item__value::ng-deep inline-markdown {
+  // The editor's inner padding is the lifted surface's margin; pull it out so
+  // the text lines up with the other rows' values. 8px, not the default 16px:
+  // the 12px gap to the icon column has to hold the surface's edge.
+  --inline-markdown-padding-inline: var(--s);
+  // Centers the first line (line-height 1.5) on the 44px icon line; em resolves
+  // where the editor uses it, so the larger touch font stays centered too.
+  --inline-markdown-padding-block: calc((44px - 1.5em) / 2);
+  margin-inline-start: calc(var(--s) * -1);
+
+  // the plain-text note (formatting off) gets .mat-body-2's 20px line; match the
+  // 1.5 the padding above assumes
+  .markdown-unparsed {
+    line-height: var(--line-height-normal);
+  }
+
   .markdown-wrapper {
     border-radius: var(--card-border-radius);
     // the lifted shadow would be clipped otherwise
@@ -137,13 +182,6 @@
   .markdown-parsed {
     color: inherit;
   }
-}
-
-:host::ng-deep issue-header > * {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  white-space: nowrap;
 }
 
 .ripple {
@@ -201,7 +239,12 @@
     }
   }
 
+  // A value shorter than a row (a lone project name) centers on the icon;
+  // taller ones start at the top.
   .full-size & {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     min-height: 44px;
   }
 }

@@ -554,6 +554,97 @@ describe('OperationLogSyncService', () => {
         }
       });
 
+      describe('a batch that failed after others reached the server (#13077)', () => {
+        const rateLimitError = new Error('429 Too Many Requests');
+        const provider = {
+          isReady: () => Promise.resolve(true),
+        } as unknown as OperationSyncCapable;
+        const rejectedOps = [{ opId: 'op-3', error: 'rejected' }];
+
+        beforeEach(() => {
+          opLogStoreSpy.getUnsynced.and.resolveTo([]);
+          uploadServiceSpy.uploadPendingOps.and.resolveTo({
+            uploadedCount: 2,
+            piggybackedOps: [],
+            rejectedCount: 1,
+            rejectedOps,
+            pendingAcknowledgementSeqs: [1, 2],
+            errorAfterUploadedBatches: rateLimitError,
+          });
+        });
+
+        it('keeps what the server took, then reports the failure', async () => {
+          await expectAsync(service.uploadPendingOps(provider)).toBeRejectedWith(
+            rateLimitError,
+          );
+
+          expect(opLogStoreSpy.markSynced).toHaveBeenCalledOnceWith([1, 2], undefined);
+          expect(
+            rejectedOpsHandlerServiceSpy.handleRejectedOps.calls.mostRecent().args[0],
+          ).toBe(rejectedOps);
+        });
+
+        it('reports a permanent rejection instead, which no later sync repeats', async () => {
+          rejectedOpsHandlerServiceSpy.handleRejectedOps.and.resolveTo({
+            kind: 'completed',
+            mergedOpsCreated: 0,
+            permanentRejectionCount: 1,
+          });
+
+          expect(await service.uploadPendingOps(provider)).toEqual(
+            jasmine.objectContaining({ kind: 'completed', permanentRejectionCount: 1 }),
+          );
+        });
+
+        it('reports the failure when a piggybacked REPAIR has to wait for the next sync', async () => {
+          const repair = {
+            id: 'repair-1',
+            clientId: 'client-B',
+            opType: OpType.Repair,
+          } as Operation;
+          uploadServiceSpy.uploadPendingOps.and.resolveTo({
+            uploadedCount: 2,
+            piggybackedOps: [repair],
+            rejectedCount: 0,
+            rejectedOps: [],
+            pendingAcknowledgementSeqs: [1, 2],
+            errorAfterUploadedBatches: rateLimitError,
+          });
+          const accepted = {
+            fullStateOp: repair,
+            pendingOps: [],
+            hasMeaningfulPending: false,
+            discardablePendingOpIds: [],
+          };
+          // The edit that defers the REPAIR appears between the two gate checks.
+          spyOn(
+            TestBed.inject(SyncImportConflictGateService),
+            'checkIncomingFullStateConflict',
+          ).and.returnValues(
+            Promise.resolve(accepted),
+            Promise.resolve({ ...accepted, deferredRepairOpId: repair.id }),
+          );
+          remoteOpsProcessingServiceSpy.processRemoteOps.and.callFake(
+            async (ops, options) => {
+              await options?.beforeFullStateApply?.(ops);
+              return {
+                localWinOpsCreated: 0,
+                allOpsFilteredBySyncImport: false,
+                filteredOpCount: 0,
+                isLocalUnsyncedImport: false,
+                blockedByIncompatibleOp: false,
+                fullStateApplyBlockedByLocalConflict: true,
+              };
+            },
+          );
+
+          await expectAsync(service.uploadPendingOps(provider)).toBeRejectedWith(
+            rateLimitError,
+          );
+          expect(opLogStoreSpy.markSynced).not.toHaveBeenCalled();
+        });
+      });
+
       for (const providerMode of ['superSyncOps', 'fileSnapshotOps'] as const) {
         it(`should return localWinOpsCreated count from piggybacked ops processing (${providerMode})`, async () => {
           opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
@@ -1430,6 +1521,30 @@ describe('OperationLogSyncService', () => {
         expect(downloadServiceSpy.downloadRemoteOps).toHaveBeenCalled();
       });
 
+      it('should ask on a return to a known account even without new remote ops (#12690)', async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [],
+          needsFullStateUpload: false,
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 5,
+        });
+        const provider = {
+          providerMode: 'superSyncOps',
+          getLastServerSeq: () => Promise.resolve(5),
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        };
+
+        await expectAsync(
+          service.downloadRemoteOps(provider as unknown as OperationSyncCapable, {
+            forceFromSeq0: true,
+          }),
+        ).toBeRejectedWithError(LocalDataConflictError);
+
+        expect(provider.setLastServerSeq).not.toHaveBeenCalled();
+      });
+
       it('should redo the raw rebuild when a prior USE_REMOTE replay was interrupted', async () => {
         // The normal download path excludes this client's own ops server-side,
         // so resuming an interrupted rebuild through it would silently lose them.
@@ -2177,13 +2292,15 @@ describe('OperationLogSyncService', () => {
       });
 
       describe('server-reset seeding outcome (#9932)', () => {
-        const serverResetDownload = (): void => {
+        const serverResetDownload = (
+          providerMode: 'superSyncOps' | 'fileSnapshotOps' = 'superSyncOps',
+        ): void => {
           downloadServiceSpy.downloadRemoteOps.and.resolveTo({
             newOps: [],
             latestServerSeq: 0,
             needsFullStateUpload: true,
             success: true,
-            providerMode: 'superSyncOps',
+            providerMode,
             failedFileCount: 0,
           });
         };
@@ -2250,6 +2367,22 @@ describe('OperationLogSyncService', () => {
           expect(result.kind).not.toBe('server_migration_skipped');
           expect(result.kind).toBe('no_new_ops');
           expect(provider.setLastServerSeq).toHaveBeenCalledWith(0);
+        });
+
+        // The WebDAV server came back during this sync. Going on from cursor 0
+        // asked the user whether to replace the data on the server.
+        it('leaves a sync file that is back again to the next sync (#12876)', async () => {
+          serverResetDownload('fileSnapshotOps');
+          serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
+            kind: 'skipped',
+            reason: 'server_not_empty',
+          });
+          const provider = providerWithSeq();
+
+          const result = await service.downloadRemoteOps(provider);
+
+          expect(result.kind).toBe('server_migration_skipped');
+          expect(provider.setLastServerSeq).not.toHaveBeenCalled();
         });
 
         it('lets the ordinary upload proceed when there is no local state to seed', async () => {
@@ -4484,11 +4617,11 @@ describe('OperationLogSyncService', () => {
         });
 
         it('keeps the snapshot-clock baseline when synced rows are gone but the provider cursor is set', async () => {
-          // Established client whose synced rows disappeared: a snapshot-only
-          // first sync commits zero synced rows, and compaction can prune them
-          // all later. The persisted per-provider cursor still proves the
-          // completed sync, so the measured-change threshold must keep working
-          // instead of forcing the count-free first-sync warning.
+          // Established client that hasSyncedOps() misses: a snapshot-only first
+          // sync that an older version made left no synced row. The persisted
+          // per-provider cursor still proves the completed sync, so the
+          // measured-change threshold must keep working instead of forcing the
+          // count-free first-sync warning.
           const unsyncedEntries: OperationLogEntry[] = [
             {
               seq: 1,
@@ -7624,6 +7757,57 @@ describe('OperationLogSyncService', () => {
           isNeverSynced: true,
         }),
       );
+    });
+
+    // A switch from WebDAV to SuperSync: synced ops exist, but none of them went to
+    // this account, so all data on the device is at stake, not only pending ops.
+    [
+      { mode: 'superSyncOps', seq: 0, isNewToAccount: true },
+      { mode: 'superSyncOps', seq: 7, isNewToAccount: undefined },
+      { mode: 'fileSnapshotOps', seq: 0, isNewToAccount: undefined },
+    ].forEach(({ mode, seq, isNewToAccount }) => {
+      it(`passes isNewToAccount=${isNewToAccount} for a synced client at position ${seq} (${mode}) (#12900)`, async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [createIncomingSyncImport()],
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 42,
+        });
+        opLogStoreSpy.hasSyncedOps.and.resolveTo(true);
+        opLogStoreSpy.getUnsynced.and.resolveTo([
+          {
+            seq: 1,
+            op: {
+              id: 'provider-switch',
+              clientId: 'client-A',
+              actionType: ActionType.GLOBAL_CONFIG_UPDATE_SECTION,
+              opType: OpType.Update,
+              entityType: 'GLOBAL_CONFIG',
+              entityId: 'sync',
+              payload: {},
+              vectorClock: { clientA: 1 },
+              timestamp: Date.now(),
+              schemaVersion: 1,
+            },
+            appliedAt: Date.now(),
+            source: 'local',
+          },
+        ]);
+        syncImportConflictDialogServiceSpy.showConflictDialog.and.resolveTo('CANCEL');
+
+        await service.downloadRemoteOps({
+          supportsOperationSync: true,
+          providerMode: mode,
+          getLastServerSeq: async () => seq,
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        } as unknown as OperationSyncCapable);
+
+        const [data] =
+          syncImportConflictDialogServiceSpy.showConflictDialog.calls.mostRecent().args;
+        expect(data.isNeverSynced).toBe(false);
+        expect(data.isNewToAccount).toBe(isNewToAccount);
+      });
     });
 
     it('should flush pending writes before checking incoming SYNC_IMPORT conflicts', async () => {

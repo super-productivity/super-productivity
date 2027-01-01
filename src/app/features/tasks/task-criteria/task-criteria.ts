@@ -13,6 +13,7 @@ import {
   TaskCriteriaCtx,
   TaskDateRule,
   TaskMatchChanges,
+  TaskPlannedDateRule,
 } from './task-criteria.model';
 
 /** Adds days on the local calendar, so DST changes don't shift the result. */
@@ -69,11 +70,14 @@ const getLogicalDay = (
 const matchesDateRule = (
   day: string | null | undefined,
   withTime: number | null | undefined,
-  rule: TaskDateRule,
+  rule: TaskPlannedDateRule,
   ctx: TaskCriteriaCtx,
 ): boolean => {
   if (rule === 'none') {
     return !day && !withTime;
+  }
+  if (rule === 'todayOrOverdueOrUnscheduled' && !day && !withTime) {
+    return true;
   }
   // Same threshold as the overdue section and the red date colour.
   const isBeforeToday = isTaskOverdueByThreshold(
@@ -85,7 +89,7 @@ const matchesDateRule = (
     return isBeforeToday;
   }
   const logicalDay = getLogicalDay(day, withTime, ctx);
-  if (rule === 'todayOrOverdue') {
+  if (rule === 'todayOrOverdue' || rule === 'todayOrOverdueOrUnscheduled') {
     return isBeforeToday || logicalDay === ctx.todayStr;
   }
   if (!logicalDay) {
@@ -248,7 +252,10 @@ export const getTagIdsToMatch = (
 };
 
 /** The day a date rule asks a task to be planned for (planned date). */
-const getPlannedDayForRule = (rule: TaskDateRule, ctx: TaskCriteriaCtx): string => {
+const getPlannedDayForRule = (
+  rule: TaskPlannedDateRule,
+  ctx: TaskCriteriaCtx,
+): string => {
   switch (rule) {
     case 'tomorrow':
       return ctx.tomorrowStr;
@@ -257,7 +264,7 @@ const getPlannedDayForRule = (rule: TaskDateRule, ctx: TaskCriteriaCtx): string 
     case 'nextMonth':
       return ctx.nextMonthStartStr;
     default:
-      // today, todayOrOverdue, next7Days, thisWeek, thisMonth all include today
+      // The remaining rules that schedule a task all include today.
       return ctx.todayStr;
   }
 };
