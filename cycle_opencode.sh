@@ -17,9 +17,10 @@ for MODEL in "${MODELS[@]}"; do
   echo ">>> Cloud Worker trying: $MODEL"
   BEFORE_HASH=$(git rev-parse HEAD)
 
-  opencode run --standalone --auto --model "$MODEL" "$PROMPT"
+  opencode run --auto --model "$MODEL" "$PROMPT"
 
-  if [[ -n $(git status --porcelain) ]] && npm run typecheck; then
+  # Check if actual file contents changed (ignoring chmod permission changes) AND typecheck passes
+  if [[ -n $(git diff --name-only) || -n $(git ls-files --others --exclude-standard) ]] && npm run typecheck; then
     echo ">>> Passed typecheck with $MODEL! Committing..."
     git add -A
     git commit -m "feat(cloud-ai): completed blueprint task via $MODEL"
