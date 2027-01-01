@@ -140,7 +140,7 @@ const decide = ({ review, objections, guardReasons, isKnownAuthor, readMaster })
 const needsSecondReading = (input) =>
   decide({ ...input, isKnownAuthor: true, objections: [] }).route === 'auto';
 
-const cell = (text) => text.replace(/\|/g, '\\|');
+const cell = (text) => text.replace(/[\\|]/g, '\\$&');
 
 const proofText = ({ path, quote }) =>
   path && quote ? `${plain(path, 160)}: “${plain(quote, 200)}”` : 'no source found';

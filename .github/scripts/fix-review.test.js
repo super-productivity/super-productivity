@@ -121,7 +121,11 @@ test('model text cannot post links, HTML or mentions', () => {
       summary: nasty,
       findings: [{ where: '`a.ts`', text: nasty, isBlocking: false }],
       changes: [
-        { ...change, before: `a | b ${nasty}`, proof: { path: nasty, quote: nasty } },
+        {
+          ...change,
+          before: `a | b \\| c ${nasty}`,
+          proof: { path: nasty, quote: nasty },
+        },
       ],
     }),
   );
@@ -137,7 +141,8 @@ test('model text cannot post links, HTML or mentions', () => {
       body.replaceAll('<sub>', '').replaceAll('</sub>', ''),
       /evil|<|@someone/,
     );
-    assert.match(body, /a \\\| b/);
+    // A backslash in front of a pipe must not turn the pipe into a new column.
+    assert.ok(body.includes('| a \\| b \\\\\\| c '));
   }
 });
 
