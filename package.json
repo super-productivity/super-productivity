@@ -294,7 +294,7 @@
     "detect-it": "^4.0.1",
     "dotenv": "^18.0.10",
     "electron": "44.10.0",
-    "electron-builder": "26.16.1",
+    "electron-builder": "26.18.0",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import": "^2.32.0",
@@ -305,7 +305,7 @@
     "fflate": "^0.8.2",
     "file-saver": "^2.0.5",
     "fs-extra": "^11.3.4",
-    "glob": "^14.0.7",
+    "glob": "^15.0.21",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
     "ical.js": "^2.2.1",
@@ -344,7 +344,7 @@
   },
   "overrides": {
     "app-builder-lib": {
-      "minimatch": "11.0.12",
+      "minimatch": "11.0.30",
       "dir-compare": {
         "minimatch": "3.1.5"
       },
@@ -358,8 +358,11 @@
       },
       "semver": "7.8.6"
     },
-    "nodemon@>=3.1.14": {
-      "minimatch": "11.0.12"
+    "nodemon@>=3.1.15": {
+      "minimatch": "^11.0.25"
+    },
+    "@fastify/static": {
+      "glob": "15.0.21"
     },
     "@capacitor/cli": {
       "rimraf": "6.1.6"
@@ -368,7 +371,7 @@
       "minimatch": "3.1.5"
     },
     "@electron/universal": {
-      "minimatch": "11.0.12"
+      "minimatch": "11.0.30"
     },
     "@angular/build": {
       "undici": "7.29.1"
@@ -380,9 +383,9 @@
     "sockjs": {
       "uuid": "11.1.1"
     },
-    "ws": "8.23.1",
+    "ws": "8.23.4",
     "esbuild": "0.28.2",
-    "tar": "8.1.12",
+    "tar": "8.2.4",
     "terser": "5.51.3",
     "karma": {
       "qs": "6.16.2"
