@@ -1,0 +1,33 @@
+{
+  "$schema": "https://opencode.ai",
+  "permissions": [
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "rm -rf /*", "effect": "deny" }
+  ],
+  "provider": {
+    "nvidia": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://nvidia.com",
+        "apiKey": "{env:NVIDIA_API_KEY}"
+      },
+      "models": {
+        "qwen/qwen3-coder-480b-a35b-instruct": { "name": "Qwen 3 Coder (NIM)" },
+        "deepseek-ai/deepseek-v3.2": { "name": "DeepSeek V3.2 (NIM)" }
+      }
+    },
+    "github-models": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://github.ai",
+        "apiKey": "{env:GITHUB_TOKEN}"
+      },
+      "models": {
+        "openai/gpt-4.1": { "name": "GPT-4.1 (GitHub Models)" },
+        "deepseek/DeepSeek-R1": { "name": "DeepSeek R1 (GitHub Models)" }
+      }
+    }
+  }
+}
