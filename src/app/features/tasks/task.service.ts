@@ -541,7 +541,8 @@ export class TaskService {
   /**
    * A user's tag edit; the one place that offers it to a repeating series, so
    * every tag UI gets the offer. Tag writes that only track this copy's state
-   * (series sync, move to the current list, board columns) bypass it.
+   * (series sync, move to the current list, board columns) bypass it. A board
+   * move offers urgent/important itself (`PanelTaskChangesService`).
    */
   updateTags(task: Task, newTagIds: string[]): void {
     this._repeatSeriesOffer.offerTagChange(task, newTagIds);

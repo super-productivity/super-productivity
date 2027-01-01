@@ -25,6 +25,7 @@ export class SnackService {
 
   private _ref?: MatSnackBarRef<SnackCustomComponent | SimpleSnackBar>;
   private _hasPendingPersistentAction = false;
+  private _lastMsg?: string;
 
   constructor() {
     const _onWorkContextChange$: Observable<unknown> = this._actions$.pipe(
@@ -53,11 +54,19 @@ export class SnackService {
     // value matches the snack it will actually render — including the case
     // where a non-persistent snack supersedes a persistent one.
     this._hasPendingPersistentAction = isPersistentAction;
+    this._lastMsg = params.msg;
     this._openSnack(params);
   }
 
   hasPendingPersistentAction(): boolean {
     return this._hasPendingPersistentAction;
+  }
+
+  /** Closes the snack opened with this `msg`, unless another one replaced it. */
+  closeIfShowing(msg: string): void {
+    if (this._lastMsg === msg) {
+      this.close();
+    }
   }
 
   close(): void {
