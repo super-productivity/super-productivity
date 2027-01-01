@@ -1,0 +1,35 @@
+#!/bin/bash
+
+MODELS=(
+  "google/gemini-2.5-flash"
+  "nvidia/qwen/qwen3-coder-480b-a35b-instruct"
+  "mistral/codestral-latest"
+  "github-models/openai/gpt-4.1"
+  "groq/llama-3.3-70b-versatile"
+  "openrouter/qwen/qwen3-coder:free"
+  "nvidia/deepseek-ai/deepseek-v3.2"
+  "openrouter/deepseek/deepseek-r1:free"
+)
+
+PROMPT="Read MASTER_BLUEPRINT.md and PROGRESS_LOG.md. Pick ONLY the next uncompleted Item in order. Follow the Global Engineering Rules strictly: inspect AGENTS.md first, make minimal clean edits, run 'npm run typecheck' until exit code 0, and update PROGRESS_LOG.md with [DONE] Item #X. Do not ask questions."
+
+for MODEL in "${MODELS[@]}"; do
+  echo ">>> Cloud Worker trying: $MODEL"
+  BEFORE_HASH=$(git rev-parse HEAD)
+
+  opencode run --standalone --auto --model "$MODEL" "$PROMPT"
+
+  if [[ -n $(git status --porcelain) ]] && npm run typecheck; then
+    echo ">>> Passed typecheck with $MODEL! Committing..."
+    git add -A
+    git commit -m "feat(cloud-ai): completed blueprint task via $MODEL"
+    exit 0
+  else
+    echo ">>> $MODEL rate-limited or failed typecheck. Rolling back..."
+    git reset --hard "$BEFORE_HASH"
+    git clean -fd
+  fi
+done
+
+echo "All free models exhausted for this cycle."
+exit 1
