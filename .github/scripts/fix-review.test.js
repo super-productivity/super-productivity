@@ -1,0 +1,241 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  LABEL,
+  buildComment,
+  decide,
+  findReverted,
+  isCandidate,
+  isProven,
+  leaks,
+  mergeBlockers,
+  needsSecondReading,
+  parseObjections,
+  parseReview,
+} = require('./fix-review.js');
+
+const DOCS = 'docs/wiki/3.04-Short-Syntax.md';
+const QUOTE = 'An email address stays in the title.';
+const readMaster = (path) =>
+  path === DOCS ? `# Short syntax\n\nAn email\naddress stays in the title.` : null;
+
+const change = {
+  before: 'An email address is read as a date',
+  after: 'The address stays in the title',
+  isReportedBug: true,
+  proof: { path: DOCS, quote: QUOTE },
+};
+const answer = (over = {}) =>
+  JSON.stringify({
+    verdict: 'ready',
+    summary: 'Good.',
+    findings: [],
+    changes: [change],
+    ...over,
+  });
+const input = (over = {}, answerOver = {}) => ({
+  review: parseReview(answer(answerOver)),
+  objections: [],
+  guardReasons: [],
+  isKnownAuthor: true,
+  readMaster,
+  ...over,
+});
+
+test('a proven bug without objections merges on its own', () => {
+  assert.deepEqual(decide(input()), { route: 'auto', reasons: [] });
+});
+
+test('each single doubt sends the fix to the maintainer', () => {
+  const cases = [
+    input({ guardReasons: ['changes what the docs say'] }),
+    input({ isKnownAuthor: false }),
+    input({ objections: ['Keyboard users lose Enter'] }),
+    input({ objections: null }),
+    input({ objections: undefined }),
+    input({}, { changes: [] }),
+    input({}, { changes: [change, { ...change, isReportedBug: false }] }),
+    input({}, { changes: [{ ...change, proof: { path: DOCS, quote: '' } }] }),
+    input(
+      {},
+      {
+        changes: [
+          { ...change, proof: { path: DOCS, quote: 'This is not in the docs.' } },
+        ],
+      },
+    ),
+    input({}, { changes: Array(13).fill(change) }),
+  ];
+  for (const [i, c] of cases.entries()) {
+    const { route, reasons } = decide(c);
+    assert.equal(route, 'maintainer', `case ${i}`);
+    assert.equal(reasons.length, 1, `case ${i}: ${reasons.join('; ')}`);
+  }
+});
+
+test('an open question or a blocking finding goes back to the author', () => {
+  const blocking = { where: 'a.ts:1', text: 'Loses the time.', isBlocking: true };
+  assert.equal(decide(input({}, { verdict: 'question' })).route, 'author');
+  assert.equal(decide(input({}, { verdict: 'needs-changes' })).route, 'author');
+  assert.equal(decide(input({}, { findings: [blocking] })).route, 'author');
+});
+
+test('an unusable answer never counts as ready', () => {
+  for (const raw of ['', undefined, 'ready', '{"verdict":"merge"}', '[]']) {
+    assert.equal(decide(input({ review: parseReview(raw) })).route, 'none');
+  }
+  assert.equal(parseObjections('looks fine'), null);
+});
+
+test('the second reading is only asked when it can decide', () => {
+  assert.equal(needsSecondReading(input({ objections: undefined })), true);
+  assert.equal(needsSecondReading(input({ guardReasons: ['a'] })), false);
+  assert.equal(needsSecondReading(input({}, { verdict: 'question' })), false);
+  assert.equal(needsSecondReading(input({ review: null })), false);
+});
+
+test('only an exact quote from a file on master is proof', () => {
+  assert.equal(isProven({ path: DOCS, quote: QUOTE }, readMaster), true);
+  assert.equal(isProven({ path: DOCS, quote: 'An email' }, readMaster), false); // too short
+  assert.equal(
+    isProven({ path: '../secret', quote: QUOTE }, () => QUOTE),
+    false,
+  );
+  assert.equal(
+    isProven({ path: 'docs/../secret', quote: QUOTE }, () => QUOTE),
+    false,
+  );
+  assert.equal(
+    isProven({ path: '/proc/self/environ', quote: QUOTE }, () => QUOTE),
+    false,
+  );
+  assert.equal(isProven(undefined, readMaster), false);
+});
+
+test('model text cannot post links, HTML or mentions', () => {
+  const nasty =
+    '<img src=x> @someone see [this](https://evil.example) or https://evil.example/?a=1 <!-- x -->';
+  const review = parseReview(
+    answer({
+      summary: nasty,
+      findings: [{ where: '`a.ts`', text: nasty, isBlocking: false }],
+      changes: [
+        { ...change, before: `a | b ${nasty}`, proof: { path: nasty, quote: nasty } },
+      ],
+    }),
+  );
+  for (const route of ['auto', 'maintainer', 'author']) {
+    const body = buildComment({
+      review,
+      route,
+      reasons: ['x'],
+      sha: 'a'.repeat(40),
+      isAutoMergeOn: true,
+    });
+    assert.doesNotMatch(
+      body.replaceAll('<sub>', '').replaceAll('</sub>', ''),
+      /evil|<|@someone/,
+    );
+    assert.match(body, /a \\\| b/);
+  }
+});
+
+test('the comment says whether the fix merges on its own', () => {
+  const body = (isAutoMergeOn) =>
+    buildComment({
+      review: parseReview(answer()),
+      route: 'auto',
+      reasons: [],
+      sha: 'abcdef123',
+      isAutoMergeOn,
+    });
+  assert.match(body(true), /Merges on its own in the next weekday run.*`hold`/);
+  assert.match(body(false), /switched off/);
+});
+
+test('leaks finds any piece of the secret', () => {
+  const secret = 'sk-ant-oat01-abcdefghijklmnopqrstuvwxyz';
+  assert.equal(leaks('see ghijklmnopqrstuv', secret), true);
+  assert.equal(leaks('a normal review', secret), false);
+  assert.equal(leaks('a normal review', ''), false);
+});
+
+const repo = { full_name: 'o/r' };
+const pr = (over = {}) => ({
+  title: 'fix(tasks): keep the title',
+  state: 'open',
+  draft: false,
+  base: { ref: 'master', repo },
+  head: { ref: 'patch-1', repo: { full_name: 'someone/r' } },
+  user: { login: 'someone', type: 'User' },
+  author_association: 'CONTRIBUTOR',
+  labels: [{ name: LABEL.auto }],
+  mergeable_state: 'clean',
+  ...over,
+});
+const fixer = {
+  user: { login: 'github-actions[bot]', type: 'Bot' },
+  head: { ref: 'autofix/issue-7', repo },
+};
+
+test('isCandidate takes fixes by contributors and by the fixer', () => {
+  assert.equal(isCandidate(pr()), true);
+  assert.equal(isCandidate(pr(fixer)), true);
+  assert.equal(
+    isCandidate(
+      pr({ ...fixer, head: { ref: 'autofix/issue-7', repo: { full_name: 'x/r' } } }),
+    ),
+    false,
+  );
+  assert.equal(
+    isCandidate(pr({ user: { login: 'dependabot[bot]', type: 'Bot' } })),
+    false,
+  );
+  assert.equal(isCandidate(pr({ author_association: 'MEMBER' })), false);
+  assert.equal(isCandidate(pr({ title: 'feat: add a view' })), false);
+  assert.equal(isCandidate(pr({ draft: true })), false);
+});
+
+const NOW = Date.parse('2027-01-05T04:30:00Z');
+const status = (over = {}) => ({
+  context: 'fix-review',
+  description: 'auto',
+  creator: { login: 'github-actions[bot]' },
+  created_at: '2027-01-04T04:50:00Z',
+  ...over,
+});
+const blockers = (over = {}, statuses = [status()], guardReasons = []) =>
+  mergeBlockers({ pr: pr(over), statuses, guardReasons, now: NOW });
+
+test('a cleared fix merges a day later', () => {
+  assert.deepEqual(blockers(), []);
+});
+
+test('anything that changed since then stops the merge', () => {
+  const held = [{ name: LABEL.auto }, { name: LABEL.hold }];
+  for (const found of [
+    blockers({ labels: held }),
+    blockers({ labels: [] }),
+    blockers({ mergeable_state: 'unstable' }),
+    blockers({ mergeable_state: 'blocked' }),
+    blockers({ state: 'closed' }),
+    blockers({ draft: true }),
+    blockers({}, []), // a new commit has no status
+    blockers({}, [status({ created_at: '2027-01-05T01:00:00Z' })]),
+    blockers({}, [status({ creator: { login: 'someone' } })]),
+    blockers({}, [
+      status(),
+      status({ description: 'maintainer', created_at: '2027-01-04T09:00:00Z' }),
+    ]),
+    blockers({}, [status()], ['changes what the docs say']),
+  ]) {
+    assert.equal(found.length, 1, found.join('; '));
+  }
+});
+
+test('findReverted notices a revert of an automatic merge', () => {
+  const messages = ['Revert "fix: a (#12)" (#15)\n\nReverts o/r#12', 'fix: b (#13)'];
+  assert.equal(findReverted([12, 13], messages), 12);
+  assert.equal(findReverted([1, 13], messages), undefined);
+});
