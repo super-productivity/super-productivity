@@ -15,10 +15,10 @@ import { TaskService } from '../../tasks/task.service';
 import { MatDialog } from '@angular/material/dialog';
 import { BehaviorSubject, of, ReplaySubject } from 'rxjs';
 import {
-  TranslateLoader,
-  TranslateModule,
   TranslateNoOpLoader,
   TranslateService,
+  provideTranslateService,
+  provideTranslateLoader,
 } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
@@ -36,7 +36,8 @@ import { TaskListComponent } from '../../tasks/task-list/task-list.component';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import type { Signal, WritableSignal } from '@angular/core';
 import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
-import { TODAY_TAG } from '../../tag/tag.const';
+import { IMPORTANT_TAG, TODAY_TAG, URGENT_TAG } from '../../tag/tag.const';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DateService } from '../../../core/date/date.service';
 import { DateAdapter } from '@angular/material/core';
@@ -192,14 +193,9 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => actions$),
@@ -433,14 +429,9 @@ describe('BoardPanelComponent - Hidden Project Backlog', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => actions$),
@@ -525,14 +516,9 @@ describe('BoardPanelComponent - Tag match mode, sort, inline-create computeds', 
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => actions$),
@@ -905,6 +891,8 @@ describe('BoardPanelComponent - drop()', () => {
   let dispatchSpy: jasmine.Spy;
   let scheduleForSpy: jasmine.Spy;
   let snackOpenSpy: jasmine.Spy;
+  let updateTagsSpy: jasmine.Spy;
+  let offerTagChangeSpy: jasmine.Spy;
   // The ids of the tags that exist; a test may remove one before `setup`.
   let existingTagIds: WritableSignal<string[]>;
 
@@ -967,6 +955,8 @@ describe('BoardPanelComponent - drop()', () => {
     dispatchSpy = jasmine.createSpy('dispatch');
     scheduleForSpy = jasmine.createSpy('scheduleFor').and.resolveTo();
     snackOpenSpy = jasmine.createSpy('open');
+    updateTagsSpy = jasmine.createSpy('updateTags');
+    offerTagChangeSpy = jasmine.createSpy('offerTagChange');
 
     const storeMock = {
       // The list layout builds rows from the task entities.
@@ -987,14 +977,9 @@ describe('BoardPanelComponent - drop()', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         // The done group's collapsible animates.
         provideNoopAnimations(),
@@ -1005,6 +990,7 @@ describe('BoardPanelComponent - drop()', () => {
           provide: TaskService,
           useValue: {
             currentTaskId: signal(null),
+            updateTags: updateTagsSpy,
           },
         },
         { provide: MatDialog, useValue: {} },
@@ -1012,6 +998,10 @@ describe('BoardPanelComponent - drop()', () => {
         { provide: ProjectService, useValue: { getProjectsWithoutId$: () => of([]) } },
         { provide: TaskBulkActionService, useValue: { scheduleFor: scheduleForSpy } },
         { provide: SnackService, useValue: { open: snackOpenSpy } },
+        {
+          provide: RepeatSeriesOfferService,
+          useValue: { offerTagChange: offerTagChangeSpy },
+        },
       ],
     })
       // The list layout's rows are covered by the task-list and task specs,
@@ -1066,6 +1056,26 @@ describe('BoardPanelComponent - drop()', () => {
     // Assert
     expect(dispatchSpy).not.toHaveBeenCalled();
     expect(dispatchedTagIds()).toEqual([]);
+  });
+
+  it('leaves the card where it was when the system takes the touch over', async () => {
+    const task = mkTask({ id: 'a' });
+    await setup([task, mkTask({ id: 'b' })]);
+    const panelCfg = { ...DEFAULT_PANEL_CFG, id: 'p' };
+    fixture.componentRef.setInput('panelCfg', panelCfg);
+    fixture.detectChanges();
+    const ev = mkDropEvent({
+      panelCfg,
+      task,
+      previousContainerId: 'same',
+      containerId: 'same',
+      currentIndex: 1,
+    });
+
+    await component.drop({ ...ev, event: new Event('touchcancel') });
+    expect(dispatchSpy).not.toHaveBeenCalled();
+    await component.drop({ ...ev, event: new Event('touchend') });
+    expect(dispatchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('reorders selected rows in this panel using one order action', async () => {
@@ -1270,6 +1280,77 @@ describe('BoardPanelComponent - drop()', () => {
     expect(dispatchSpy.calls.mostRecent().args[0]).toEqual(
       BoardsActions.updatePanelCfgTaskIds({ panelId: 'p', taskIds: ['a', 'b'] }),
     );
+  });
+
+  // A column is the state of this copy (e.g. "In Progress"), not something
+  // every new copy should start with, so the move makes no series offer.
+  it('moves a repeating task into a tag panel without the series offer', async () => {
+    const task = mkTask({ id: 'a', repeatCfgId: 'cfg1' });
+    await setup([task]);
+    fixture.componentRef.setInput('panelCfg', {
+      ...DEFAULT_PANEL_CFG,
+      id: 'p',
+      includedTagIds: ['in-progress'],
+    });
+    fixture.detectChanges();
+    await component.moveTasks(['a']);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      TaskSharedActions.updateTask({
+        task: { id: 'a', changes: { tagIds: ['in-progress'] } },
+      }),
+    );
+    // updateTags is the user tag edit that offers the change to the series
+    expect(updateTagsSpy).not.toHaveBeenCalled();
+    expect(offerTagChangeSpy).not.toHaveBeenCalled();
+  });
+
+  describe('series offer for urgent and important', () => {
+    const setupQuadrant = async (
+      tasks: TaskCopy[],
+      includedTagIds: string[],
+    ): Promise<void> => {
+      await setup(tasks);
+      existingTagIds.set([...existingTagIds(), URGENT_TAG.id, IMPORTANT_TAG.id]);
+      fixture.componentRef.setInput('panelCfg', {
+        ...DEFAULT_PANEL_CFG,
+        id: 'p',
+        includedTagIds,
+      });
+      fixture.detectChanges();
+    };
+
+    it('offers the change after a single move, once bulk feedback is back on', async () => {
+      const task = mkTask({ id: 'a', repeatCfgId: 'cfg1', tagIds: ['keep'] });
+      await setupQuadrant([task], [URGENT_TAG.id, IMPORTANT_TAG.id]);
+      offerTagChangeSpy.and.callFake(() =>
+        // the real service stays silent while this is on
+        expect(component.multiSelect.isBulkFeedbackSuppressed()).toBe(false),
+      );
+      await component.moveTasks(['a']);
+      expect(offerTagChangeSpy).toHaveBeenCalledOnceWith(task, [
+        'keep',
+        URGENT_TAG.id,
+        IMPORTANT_TAG.id,
+      ]);
+    });
+
+    it('stays silent when the move also changes another tag', async () => {
+      await setupQuadrant(
+        [mkTask({ id: 'a', repeatCfgId: 'cfg1' })],
+        [URGENT_TAG.id, 'in-progress'],
+      );
+      await component.moveTasks(['a']);
+      expect(offerTagChangeSpy).not.toHaveBeenCalled();
+    });
+
+    it('stays silent when several tasks move', async () => {
+      await setupQuadrant(
+        ['a', 'b'].map((id) => mkTask({ id, repeatCfgId: 'cfg1' })),
+        [URGENT_TAG.id],
+      );
+      await component.moveTasks(['a', 'b']);
+      expect(offerTagChangeSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('asks for one schedule before mutations and cancels the whole placement', async () => {
@@ -2054,6 +2135,26 @@ describe('BoardPanelComponent - drop()', () => {
       expect(scheduleForSpy).toHaveBeenCalledOnceWith(
         { date: dateStrToUtcDate('2026-09-13'), time: null, remindOption: null },
         tasks,
+        true,
+      );
+    });
+
+    it('marks the date an "unscheduled" panel clears as not picked by the user', async () => {
+      await setup([mkTask({ id: 'a', dueDay: '2026-09-15' })]);
+      fixture.componentRef.setInput('panelCfg', {
+        ...DEFAULT_PANEL_CFG,
+        id: 'p',
+        scheduledState: 3,
+      });
+      fixture.detectChanges();
+
+      expect(await component.moveTasks(['a'])).toBeTrue();
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.unscheduleTask({
+          id: 'a',
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
     });
 
@@ -2117,7 +2218,7 @@ describe('BoardPanelComponent - drop()', () => {
         time: null,
         remindOption: null,
       };
-      expect(scheduleForSpy.calls.allArgs()).toEqual([[today, [tasks[1]]]]);
+      expect(scheduleForSpy.calls.allArgs()).toEqual([[today, [tasks[1]], true]]);
     });
 
     it('prefills the panel day and tags as chips, and tells when a change hides the task', async () => {
@@ -2180,6 +2281,7 @@ describe('BoardPanelComponent - drop()', () => {
           taskId: 'a',
           deadlineDay: '2026-09-13',
           isSkipSnack: true,
+          isIndirectDateChange: true,
         }),
       );
       // New tasks get the priority on creation.
@@ -2214,7 +2316,11 @@ describe('BoardPanelComponent - drop()', () => {
         }),
       );
       expect(dispatchSpy).toHaveBeenCalledWith(
-        TaskSharedActions.removeDeadline({ taskId: 'a', isSkipSnack: true }),
+        TaskSharedActions.removeDeadline({
+          taskId: 'a',
+          isSkipSnack: true,
+          isIndirectDateChange: true,
+        }),
       );
     });
 
@@ -2406,14 +2512,9 @@ describe('BoardPanelComponent - add button lookup', () => {
     panel: Partial<BoardPanelCfg> = {},
   ): Promise<ComponentFixture<BoardPanelComponent>> => {
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => new ReplaySubject(1)),

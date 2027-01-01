@@ -1,4 +1,5 @@
 import { WorkStartEnd } from 'src/app/features/work-context/work-context.model';
+import { WORKLOG_EXPORT_DEFAULTS } from '../../work-context/work-context.const';
 import { WorklogGrouping } from '../worklog.model';
 import {
   createRows,
@@ -164,6 +165,43 @@ describe('createRows', () => {
   });
 
   describe('time', () => {
+    it('includes only the extra parent time on each day across groupings', () => {
+      const parent = createTask({
+        id: 'parent',
+        timeSpentOnDay: { [dateKey1]: twoHours, [dateKey2]: oneHour },
+        timeEstimate: oneHour,
+      });
+      const child = createSubTask(
+        {
+          id: 'child',
+          timeSpentOnDay: { [dateKey1]: oneHour, [dateKey2]: oneHour },
+          timeEstimate: oneHour,
+        },
+        parent,
+      );
+      const data = createWorklogData({ tasks: [parent, child] });
+
+      for (const grouping of Object.values(WorklogGrouping)) {
+        const rows = createRows(data, grouping);
+        expect(rows.reduce((sum, row) => sum + row.timeSpent, 0))
+          .withContext(grouping)
+          .toBe(3 * oneHour);
+        const estimates = formatRows(rows, {
+          ...WORKLOG_EXPORT_DEFAULTS,
+          cols: ['ESTIMATE_MS'],
+          groupBy: grouping,
+        });
+        expect(estimates.reduce((sum, row) => sum + Number(row[0]), 0))
+          .withContext(grouping)
+          .toBe(oneHour);
+      }
+      const byTask = createRows(data, WorklogGrouping.TASK);
+      expect(byTask.find((row) => row.tasks[0].id === parent.id)?.dates).toEqual([
+        dateKey1,
+      ]);
+      expect(parent.timeSpentOnDay[dateKey1]).toBe(twoHours);
+    });
+
     it('should have correct time fields', () => {
       const tasks = [
         createTask({
@@ -248,6 +286,17 @@ describe('createRows', () => {
       expect(rows[1].titles).toEqual([otherTaskId]);
       expect(rows[0].titlesWithSub).toEqual([parentTaskId]);
       expect(rows[1].titlesWithSub).toEqual([otherTaskId]);
+    });
+
+    it('keeps an independently tagged subtask when its parent is outside the export', () => {
+      // An untracked sibling has a History placeholder but no day to export.
+      const untracked = { ...task3, timeSpentOnDay: {} };
+      const filtered = createWorklogData({ tasks: [task2, untracked] });
+      for (const grouping of [WorklogGrouping.PARENT, WorklogGrouping.TASK]) {
+        const rows = createRows(filtered, grouping);
+        expect(rows.map((row) => row.titles)).toEqual([[subTaskId1]]);
+        expect(rows.map((row) => row.timeSpent)).toEqual([oneHour]);
+      }
     });
 
     it('should have correct titles when grouping by task', () => {
@@ -464,6 +513,48 @@ describe('createRows', () => {
       expect(rows[1].dates).toEqual([dateKey1]);
       expect(rows[2].titlesWithSub).toEqual([taskId2]);
       expect(rows[2].dates).toEqual([dateKey2]);
+    });
+
+    it('should export a zero estimate share when all tracked time was discarded', () => {
+      const task = createTask({
+        id: 'discarded',
+        timeSpentOnDay: { [dateKey1]: 0 },
+        timeEstimate: twoHours,
+      });
+      const rows = createRows(
+        createWorklogData({ tasks: [task] }),
+        WorklogGrouping.WORKLOG,
+      );
+
+      expect(
+        formatRows(rows, {
+          roundWorkTimeTo: null,
+          roundStartTimeTo: null,
+          roundEndTimeTo: null,
+          separateTasksBy: ' | ',
+          cols: ['ESTIMATE_MS', 'ESTIMATE_STR', 'ESTIMATE_CLOCK'],
+          groupBy: WorklogGrouping.WORKLOG,
+        }),
+      ).toEqual([[0, msToString(0), msToClockString(0)]]);
+    });
+
+    it('should prorate estimates across days with tracked time', () => {
+      const task = { ...task2, timeEstimate: twoHours };
+      const rows = createRows(
+        createWorklogData({ tasks: [task] }),
+        WorklogGrouping.WORKLOG,
+      );
+
+      expect(
+        formatRows(rows, {
+          roundWorkTimeTo: null,
+          roundStartTimeTo: null,
+          roundEndTimeTo: null,
+          separateTasksBy: ' | ',
+          cols: ['ESTIMATE_MS'],
+          groupBy: WorklogGrouping.WORKLOG,
+        }),
+      ).toEqual([[oneHour], [oneHour]]);
     });
 
     it('should only show day-level start and end times on the first task row for a day', () => {

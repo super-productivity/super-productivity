@@ -1,0 +1,51 @@
+@let m = metrics();
+@if (m.timeSpent >= ONE_MINUTE_MS) {
+  <p
+    class="summary-lead"
+    [innerHTML]="
+      T.F.METRIC.CMP.SUMMARY_LEAD
+        | translate
+          : {
+              timePerDay: (m.avgTimeSpentOnDay | msToString),
+              done: m.nrOfCompletedTasks,
+              total: m.nrOfAllTasks,
+            }
+    "
+  ></p>
+  <p class="summary-detail">
+    {{
+      trackedKey()
+        | translate
+          : {
+              time: (m.timeSpent | msToString),
+              count: m.daysWorked,
+              date: (m.start | localeDate: 'shortDate' : undefined : locale()),
+            }
+    }}
+    @if (m.avgTimeSpentOnTask >= ONE_MINUTE_MS) {
+      ·
+      {{
+        T.F.METRIC.CMP.SUMMARY_PER_TASK
+          | translate: { time: (m.avgTimeSpentOnTask | msToString) }
+      }}
+    }
+    @if (m.avgBreakTime >= ONE_MINUTE_MS) {
+      ·
+      {{
+        T.F.METRIC.CMP.SUMMARY_BREAKS_PER_DAY
+          | translate: { time: (m.avgBreakTime | msToString) }
+      }}
+    }
+  </p>
+} @else {
+  <p>{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
+  <!-- tasks without tracked time still give meaningful counts -->
+  @if (m.nrOfAllTasks) {
+    <p class="summary-detail">
+      {{
+        T.F.METRIC.CMP.SUMMARY_TASKS_DONE
+          | translate: { done: m.nrOfCompletedTasks, total: m.nrOfAllTasks }
+      }}
+    </p>
+  }
+}

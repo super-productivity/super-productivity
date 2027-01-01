@@ -73,4 +73,16 @@ describe('SnackService', () => {
     expect(openSnackSpy).toHaveBeenCalledTimes(2);
     expect(service.hasPendingPersistentAction()).toBeFalse();
   });
+
+  it('closes a snack by its message only while no other one replaced it', () => {
+    const closeSpy = spyOn(service, 'close');
+    service.open({ msg: 'Offer' });
+    service.open({ msg: 'Task deleted' });
+    service.closeIfShowing('Offer');
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    service.open({ msg: 'Offer' });
+    service.closeIfShowing('Offer');
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
 });

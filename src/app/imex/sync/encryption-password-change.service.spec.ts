@@ -3,12 +3,17 @@ import { EncryptionPasswordChangeService } from './encryption-password-change.se
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { CleanSlateService } from '../../op-log/clean-slate/clean-slate.service';
 import { OperationLogUploadService } from '../../op-log/sync/operation-log-upload.service';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { SyncProviderId, SyncStatus } from '../../op-log/sync-providers/provider.const';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
 import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
-import { OpType } from '../../op-log/core/operation.types';
+import { OperationLogEntry, OpType } from '../../op-log/core/operation.types';
+import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
+import {
+  EMPTY_SESSION_KEY_CACHE,
+  seedSessionKeyCacheForOldPassword,
+} from './testing/session-key-cache';
 
 describe('EncryptionPasswordChangeService', () => {
   let service: EncryptionPasswordChangeService;
@@ -66,32 +71,34 @@ describe('EncryptionPasswordChangeService', () => {
     );
 
     // Mock SyncWrapperService - runWithSyncBlocked should just execute the callback
-    mockSyncWrapper = jasmine.createSpyObj('SyncWrapperService', ['runWithSyncBlocked']);
+    mockSyncWrapper = jasmine.createSpyObj('SyncWrapperService', [
+      'sync',
+      'runWithSyncBlocked',
+    ]);
+    mockSyncWrapper.sync.and.resolveTo(SyncStatus.InSync);
     mockSyncWrapper.runWithSyncBlocked.and.callFake(
       async <T>(operation: () => Promise<T>): Promise<T> => {
         return operation();
       },
     );
 
-    // Mock OperationLogStoreService
-    // First call: check for unsynced user ops (should return empty)
-    // Second call: verify SYNC_IMPORT was stored after clean slate
+    // Nothing is pending until the clean slate stores its SYNC_IMPORT.
     mockOpLogStore = jasmine.createSpyObj('OperationLogStoreService', ['getUnsynced']);
-    let getUnsyncedCallCount = 0;
-    mockOpLogStore.getUnsynced.and.callFake((): any => {
-      getUnsyncedCallCount++;
-      if (getUnsyncedCallCount === 1) {
-        // First call: no unsynced user operations
-        return Promise.resolve([]);
-      } else {
-        // Second call: SYNC_IMPORT was created by clean slate
-        return Promise.resolve([{ seq: 1, op: { opType: OpType.SyncImport } }]);
-      }
-    });
+    mockOpLogStore.getUnsynced.and.callFake((): any =>
+      Promise.resolve(
+        mockCleanSlateService.createCleanSlate.calls.any()
+          ? [{ seq: 1, op: { opType: OpType.SyncImport } }]
+          : [],
+      ),
+    );
 
     mockDownloadService = jasmine.createSpyObj('OperationLogDownloadService', [
       'clearUndecryptableRemoteOps',
+      'getUndecryptableRemoteOps',
+      'hasUnseenRemoteOps',
     ]);
+    mockDownloadService.getUndecryptableRemoteOps.and.returnValue(null);
+    mockDownloadService.hasUnseenRemoteOps.and.returnValue(false);
 
     TestBed.configureTestingModule({
       providers: [
@@ -115,8 +122,13 @@ describe('EncryptionPasswordChangeService', () => {
     service = TestBed.inject(EncryptionPasswordChangeService);
   });
 
+  // Tests that seed the derived-key cache must not leak keys into other specs.
+  afterEach(() => clearSessionKeyCache());
+
   describe('changePassword', () => {
     it('should successfully change the encryption password', async () => {
+      await seedSessionKeyCacheForOldPassword();
+
       await service.changePassword(TEST_PASSWORD);
 
       // Should create clean slate
@@ -134,7 +146,8 @@ describe('EncryptionPasswordChangeService', () => {
         }),
       );
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
+      // Should drop keys derived from the old password
+      expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
 
       // Should upload with isCleanSlate flag
       expect(mockUploadService.uploadPendingOps).toHaveBeenCalledWith(
@@ -234,15 +247,15 @@ describe('EncryptionPasswordChangeService', () => {
       let callCount = 0;
       mockOpLogStore.getUnsynced.and.callFake((): any => {
         callCount++;
-        if (callCount === 1) {
-          // First call: only full-state ops (should be ignored)
+        if (callCount <= 2) {
+          // Before the clean slate: only full-state ops (should be ignored)
           return Promise.resolve([
             { seq: 1, op: { opType: OpType.SyncImport } } as any,
             { seq: 2, op: { opType: OpType.BackupImport } } as any,
             { seq: 3, op: { opType: OpType.Repair } } as any,
           ]);
         } else {
-          // Second call: fresh SYNC_IMPORT from clean slate
+          // Fresh SYNC_IMPORT from clean slate
           return Promise.resolve([{ seq: 4, op: { opType: OpType.SyncImport } }]);
         }
       });
@@ -270,6 +283,7 @@ describe('EncryptionPasswordChangeService', () => {
     });
 
     it('should keep new password config if upload fails (for retry)', async () => {
+      await seedSessionKeyCacheForOldPassword();
       const originalConfig = {
         encryptKey: 'old-password',
         isEncryptionEnabled: true,
@@ -306,7 +320,8 @@ describe('EncryptionPasswordChangeService', () => {
       // Should NOT revert - only one call to setPrivateCfg
       expect(mockProviderManager.setProviderConfig).toHaveBeenCalledTimes(1);
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
+      // The retry must derive keys from the new password, not reuse old ones
+      expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
     });
 
     it('should throw error if no operations are uploaded', async () => {
@@ -370,14 +385,24 @@ describe('EncryptionPasswordChangeService', () => {
     });
 
     it('should execute steps in correct order', async () => {
+      await seedSessionKeyCacheForOldPassword();
       const callOrder: string[] = [];
 
-      // Setup two-call mock for getUnsynced
+      mockSyncWrapper.sync.and.callFake(async () => {
+        callOrder.push('sync');
+        return SyncStatus.UpdateLocal;
+      });
+
+      mockSyncWrapper.runWithSyncBlocked.and.callFake(<T>(op: () => Promise<T>) => {
+        callOrder.push('runWithSyncBlocked');
+        return op();
+      });
+
       let getUnsyncedCount = 0;
       mockOpLogStore.getUnsynced.and.callFake((): any => {
         getUnsyncedCount++;
         callOrder.push(`getUnsynced(${getUnsyncedCount})`);
-        if (getUnsyncedCount === 1) {
+        if (getUnsyncedCount <= 2) {
           return Promise.resolve([]);
         } else {
           return Promise.resolve([{ seq: 1, op: { opType: OpType.SyncImport } }]);
@@ -392,11 +417,11 @@ describe('EncryptionPasswordChangeService', () => {
         callOrder.push('setProviderConfig');
       });
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // so we can't track its order, but it runs between setProviderConfig and uploadPendingOps
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
 
       mockUploadService.uploadPendingOps.and.callFake(async () => {
+        // The upload must encrypt with keys derived from the new password
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
         callOrder.push('uploadPendingOps');
         return {
           uploadedCount: 1,
@@ -409,14 +434,54 @@ describe('EncryptionPasswordChangeService', () => {
       await service.changePassword(TEST_PASSWORD);
 
       expect(callOrder).toEqual([
-        'getUnsynced(1)', // Check for unsynced user ops
+        'getUnsynced(1)', // Check for an interrupted password change
+        'sync',
+        'runWithSyncBlocked',
+        'getUnsynced(2)', // Check for unsynced user ops
         'createCleanSlate',
-        'getUnsynced(2)', // Verify SYNC_IMPORT was stored
+        'getUnsynced(3)', // Verify SYNC_IMPORT was stored
         'setProviderConfig',
-        // clearSessionKeyCache() runs here (not trackable - module-level function)
         // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
         'uploadPendingOps',
       ]);
+    });
+
+    it('should change nothing when the sync before it does not complete', async () => {
+      mockSyncWrapper.sync.and.resolveTo('HANDLED_ERROR');
+
+      await expectAsync(service.changePassword(TEST_PASSWORD)).toBeRejectedWithError(
+        /Sync did not complete/,
+      );
+
+      expect(mockCleanSlateService.createCleanSlate).not.toHaveBeenCalled();
+      expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
+      expect(mockUploadService.uploadPendingOps).not.toHaveBeenCalled();
+    });
+
+    describe('without a sync before it', () => {
+      afterEach(() => {
+        expect(mockSyncWrapper.sync).not.toHaveBeenCalled();
+        expect(mockCleanSlateService.createCleanSlate).toHaveBeenCalledTimes(1);
+      });
+
+      it('should replace the server data on purpose', async () => {
+        await service.changePassword(TEST_PASSWORD, { skipSync: true });
+      });
+
+      it('should replace ops that this device cannot decrypt', async () => {
+        mockDownloadService.getUndecryptableRemoteOps.and.returnValue({ opCount: 1 });
+
+        await service.changePassword(TEST_PASSWORD);
+      });
+
+      it('should retry an interrupted change', async () => {
+        // The server may still have the old password, but this device has lost it.
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          { op: { opType: OpType.SyncImport, syncImportReason: 'PASSWORD_CHANGED' } },
+        ] as OperationLogEntry[]);
+
+        await service.changePassword(TEST_PASSWORD);
+      });
     });
 
     it('should run password change with sync blocked to prevent race conditions', async () => {
@@ -504,6 +569,7 @@ describe('EncryptionPasswordChangeService', () => {
     });
 
     it('should not revert config on upload failure', async () => {
+      await seedSessionKeyCacheForOldPassword();
       // When upload fails, we keep the new password config for retry.
       // User must retry with the SAME password to complete the upload.
       // This prevents inconsistent state where SYNC_IMPORT would be
@@ -532,7 +598,8 @@ describe('EncryptionPasswordChangeService', () => {
 
       await expectAsync(service.changePassword(TEST_PASSWORD)).toBeRejected();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
+      // Old-password keys stay dropped even though the upload failed
+      expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
       // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
       // Config should only be set once (no revert)
       expect(mockProviderManager.setProviderConfig).toHaveBeenCalledTimes(1);

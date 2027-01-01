@@ -185,6 +185,7 @@ nothing); the app shows it to users. See
 - `getAllProjects` - Read projects
 - `addProject` - Create projects
 - `deleteProject` - Delete a project and everything it contains (irreversible)
+- `getProjectTree` / `moveProjectsToFolders` - Read the sidebar's project folders, move projects into them
 - `getAllTags` - Read tags
 - `addTag` - Create tags
 - `addTaskRepeatCfg` / `updateTaskRepeatCfg` - Make a task repeat, change its schedule

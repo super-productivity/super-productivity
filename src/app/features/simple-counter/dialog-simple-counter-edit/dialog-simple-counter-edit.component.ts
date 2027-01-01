@@ -28,10 +28,13 @@ import { MatInputModule } from '@angular/material/input';
 import { InputDurationDirective } from '../../../ui/duration/input-duration.directive';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ChartConfiguration } from 'chart.js';
 import { LineChartData } from '../../metric/metric.model';
-import { getSimpleCounterStreakDuration } from '../get-simple-counter-streak-duration';
+import {
+  getSimpleCounterStreakDuration,
+  getAvoidDayCleanCheck,
+} from '../get-simple-counter-streak-duration';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { LazyChartComponent } from '../../metric/lazy-chart/lazy-chart.component';
 import { MatDialog } from '@angular/material/dialog';
@@ -76,6 +79,7 @@ export class DialogSimpleCounterEditComponent {
     selectedDate?: string;
   }>(MAT_DIALOG_DATA);
   readonly T = T;
+  private readonly _translateService = inject(TranslateService);
   readonly SimpleCounterType = SimpleCounterType;
   readonly todayStr = this._dateService.todayStr();
   private readonly _settingsKeys: (keyof SimpleCounterCfgFields)[] = [
@@ -129,7 +133,13 @@ export class DialogSimpleCounterEditComponent {
         : rawValue;
     });
 
-    const labels = dates.map((date) => this._formatChartLabel(date, counter));
+    const isAvoidDayClean =
+      counter.streakDirection === 'avoid'
+        ? getAvoidDayCleanCheck(counter, this.todayStr)
+        : undefined;
+    const labels = dates.map((date) =>
+      this._formatChartLabel(date, counter, isAvoidDayClean),
+    );
     const goalValueRaw = counter.streakMinValue;
     const goalValue =
       goalValueRaw == null
@@ -141,7 +151,11 @@ export class DialogSimpleCounterEditComponent {
     const datasets: LineChartData['datasets'] = [
       {
         data: values,
-        label: counter.type === SimpleCounterType.StopWatch ? 'Duration' : 'Count',
+        label: this._translateService.instant(
+          counter.type === SimpleCounterType.StopWatch
+            ? T.F.TASK.D_TIME.TITLE
+            : T.F.SIMPLE_COUNTER.D_EDIT.L_COUNTER,
+        ),
         fill: false,
         borderColor: CHART_COLOR,
       },
@@ -150,7 +164,7 @@ export class DialogSimpleCounterEditComponent {
     if (goalValue != null) {
       datasets.push({
         data: dates.map(() => goalValue),
-        label: 'Daily goal',
+        label: this._translateService.instant(T.F.SIMPLE_COUNTER.D_EDIT.DAILY_GOAL),
         fill: false,
         borderColor: GOAL_LINE_COLOR,
         borderDash: [6, 6],
@@ -291,7 +305,11 @@ export class DialogSimpleCounterEditComponent {
     return dates.slice(-CHART_DAYS);
   }
 
-  private _formatChartLabel(dateStr: string, counter: SimpleCounterCopy): string {
+  private _formatChartLabel(
+    dateStr: string,
+    counter: SimpleCounterCopy,
+    isAvoidDayClean?: (dateStr: string) => boolean,
+  ): string {
     const date = dateStrToUtcDate(dateStr);
     const dayOfWeek = date.getDay();
 
@@ -308,7 +326,9 @@ export class DialogSimpleCounterEditComponent {
     }
 
     const value = counter.countOnDay?.[dateStr] || 0;
-    const streakMet = value >= (counter.streakMinValue || 0);
+    const streakMet = isAvoidDayClean
+      ? isAvoidDayClean(dateStr)
+      : value >= (counter.streakMinValue || 0);
     return `${baseLabel}${streakMet ? '🔥' : '❌'}`;
   }
 

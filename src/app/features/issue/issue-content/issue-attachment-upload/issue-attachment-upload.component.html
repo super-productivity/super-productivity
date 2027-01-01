@@ -1,0 +1,18 @@
+<button
+  (click)="fileInput.click()"
+  [disabled]="isUploading()"
+  mat-stroked-button
+  type="button"
+>
+  <mat-icon>cloud_upload</mat-icon>
+  {{ T.F.ISSUE.ISSUE_CONTENT.UPLOAD_ATTACHMENT | translate }}
+</button>
+@if (isUploading()) {
+  <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+}
+<input
+  #fileInput
+  (change)="onFileSelected($event)"
+  hidden
+  type="file"
+/>

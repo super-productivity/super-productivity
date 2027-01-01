@@ -121,6 +121,24 @@ describe('HttpNotOkAPIError', () => {
     );
     expect(err.detail).not.toMatch(/alert/);
   });
+
+  // CodeQL js/polynomial-redos: unbounded bodies made the regexes quadratic
+  // (measured: 250k '{' took ~11s before the scan cap).
+  it.each([
+    ['unclosed JSON braces', '{'.repeat(250_000)],
+    ['unclosed <s:message> tags', '<s:message>'.repeat(30_000)],
+    ['unclosed tags', '<'.repeat(250_000)],
+  ])('parses a huge crafted body (%s) quickly', (_label, body) => {
+    const start = performance.now();
+    new HttpNotOkAPIError(new Response(null, { status: 500 }), body);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('still extracts a message from the start of a huge body', () => {
+    const body = `<s:message>Quota exceeded</s:message>${'x'.repeat(250_000)}`;
+    const err = new HttpNotOkAPIError(new Response(null, { status: 507 }), body);
+    expect(err.detail).toBe('Quota exceeded');
+  });
 });
 
 describe('TooManyRequestsAPIError', () => {

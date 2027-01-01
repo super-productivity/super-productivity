@@ -23,9 +23,13 @@ import com.superproductivity.superproductivity.service.BackgroundReminderSetting
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
 import com.superproductivity.superproductivity.service.FocusModeForegroundService
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
+import com.superproductivity.superproductivity.service.LocalRepeatReminderRefill
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
+import com.superproductivity.superproductivity.service.ReminderNotificationTextsStore
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
+import com.superproductivity.superproductivity.service.RepeatReminderCache
 import com.superproductivity.superproductivity.service.SyncReminderScheduler
+import com.superproductivity.superproductivity.service.TimeEstimate
 import com.superproductivity.superproductivity.service.TrackingForegroundService
 import com.superproductivity.superproductivity.share.CaptureKeyStore
 import com.superproductivity.superproductivity.share.ShareUploadWorker
@@ -271,6 +275,22 @@ class JavaScriptInterface(
         }
     }
 
+    /**
+     * The estimate of the tracked task, so native can notify when it is
+     * exceeded while the WebView is paused (#11896). [timeEstimateMs] <= 0
+     * clears it. Title and body come translated from the web app.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setTrackingTimeEstimate(taskId: String, timeEstimateMs: Long, title: String, body: String) {
+        safeCall("Failed to set tracking time estimate") {
+            TrackingForegroundService.setTimeEstimate(
+                activity,
+                if (timeEstimateMs > 0) TimeEstimate(taskId, timeEstimateMs, title, body) else null
+            )
+        }
+    }
+
     @Suppress("unused")
     @JavascriptInterface
     fun getTrackingElapsed(): String {
@@ -454,6 +474,18 @@ class JavaScriptInterface(
         }
     }
 
+    /**
+     * Texts of reminder notifications in the app's language, as JSON (keys:
+     * ReminderNotificationTexts). Optional on the JS side: older APKs lack it.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setReminderNotificationTexts(json: String) {
+        safeCall("Failed to store reminder notification texts") {
+            ReminderNotificationTextsStore.save(activity, json)
+        }
+    }
+
     @Suppress("unused")
     @JavascriptInterface
     fun scheduleNativeReminder(
@@ -568,11 +600,34 @@ class JavaScriptInterface(
     /**
      * Get pending done-state changes from the home screen widget and clear the
      * queue. Returns a JSON object string `{taskId: targetIsDone}` or null if empty.
+     * Only for legacy online-mode installs whose remote web app predates
+     * peekWidgetDoneQueue()/ackWidgetDoneQueue().
      */
     @Suppress("unused")
     @JavascriptInterface
     fun getWidgetDoneQueue(): String? {
         return WidgetDoneQueue.getAndClear(activity)
+    }
+
+    /** Like getWidgetDoneQueue(), but the entries stay until ackWidgetDoneQueue(). */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun peekWidgetDoneQueue(): String? {
+        return WidgetDoneQueue.peekJson(activity)
+    }
+
+    /** Remove the entries of a peekWidgetDoneQueue() read once their ops are written. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun ackWidgetDoneQueue(ackedJson: String) {
+        WidgetDoneQueue.acknowledge(activity, ackedJson)
+    }
+
+    /** Get the project selected by the most recent widget row tap and clear it. */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun getWidgetProjectToOpen(): String? {
+        return TaskListWidgetProvider.getAndClearProjectToOpen(activity)
     }
 
     /**
@@ -687,6 +742,47 @@ class JavaScriptInterface(
     fun setBackgroundReminderSettings(isDisabled: Boolean, useAlarmStyle: Boolean) {
         safeCall("Failed to set background reminder settings") {
             BackgroundReminderSettingsStore.save(activity, isDisabled, useAlarmStyle)
+        }
+    }
+
+    /**
+     * Mirrors the start-of-next-day offset used when a repeat clock falls
+     * before that boundary (#3378). A separate method so an old WebView that
+     * only calls [setBackgroundReminderSettings] keeps working, and so that
+     * call does not reset an offset already stored.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setStartOfNextDayDiffMs(diffMs: Int) {
+        safeCall("Failed to set start-of-next-day offset") {
+            BackgroundReminderSettingsStore.saveStartOfNextDayDiffMs(activity, diffMs.toLong())
+        }
+    }
+
+    /**
+     * Mirrors the open app's repeat configs to the background repeat-reminder
+     * cache (RepeatReminderCache.replaceFromApp). Optional on the JS side so
+     * an old bundle paired with this APK keeps working. With sync off, also
+     * keeps the alarms coming from it while the app is closed.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setRepeatCfgSnapshot(json: String) {
+        safeCall("Failed to store repeat configs") {
+            if (RepeatReminderCache.replaceFromApp(activity, json)) {
+                val appContext = activity.applicationContext
+                // Off the bridge thread: JS waits for this call, and the first
+                // run registers up to REPEAT_MAX_SCHEDULED alarms.
+                Thread({
+                    try {
+                        if (LocalRepeatReminderRefill.run(appContext)) {
+                            LocalRepeatReminderRefill.ensureScheduled(appContext)
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Repeat reminder refill failed", e)
+                    }
+                }, "local-repeat-refill").start()
+            }
         }
     }
 

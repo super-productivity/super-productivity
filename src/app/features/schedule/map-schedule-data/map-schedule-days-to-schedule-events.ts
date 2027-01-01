@@ -2,7 +2,6 @@ import { ScheduleDay, ScheduleEvent } from '../schedule.model';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { SVEType } from '../schedule.const';
 import { TaskWithPlannedForDayIndication } from '../../tasks/task.model';
-import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 
 export const mapScheduleDaysToScheduleEvents = (
   days: ScheduleDay[],
@@ -24,7 +23,6 @@ export const mapScheduleDaysToScheduleEvents = (
         day.dayDate;
       return {
         id: taskPlannedForDay.id,
-        dayOfMonth: getDayOfMonth(plannedForDay),
         data: taskPlannedForDay,
         type: SVEType.TaskPlannedForDay,
         style: '',
@@ -54,13 +52,18 @@ export const mapScheduleDaysToScheduleEvents = (
 
         // NOTE since we only use getMinutes we also need to floor the minutes for timeLeftInHours
         const timeLeftInHours = Math.floor(timeLeft / 1000 / 60) / 60;
-        const rowSpan = Math.max(1, Math.round(timeLeftInHours * FH));
+
+        // Round the end, not the length: the next event starts there, and rounding
+        // both on their own can put its first row on top of this event.
+        const msIntoMinute = entry.start % 60000;
+        const minutesUntilEnd = Math.floor((msIntoMinute + timeLeft) / 60000);
+        // eslint-disable-next-line no-mixed-operators
+        const endHours = hoursToday + minutesUntilEnd / 60;
+        const endRow = Math.round(endHours * FH) + 1;
+        const rowSpan = Math.max(1, endRow - startRow);
 
         const eventIndex = eventsFlat.length;
         eventsFlat.push({
-          dayOfMonth: getDayOfMonth(
-            (entry.data as TaskWithPlannedForDayIndication)?.plannedForDay,
-          ),
           id: entry.id,
           type: entry.type as SVEType,
           startHours: hoursToday,
@@ -130,6 +133,3 @@ export const mapScheduleDaysToScheduleEvents = (
 
   return { eventsFlat, beyondBudgetDays };
 };
-
-const getDayOfMonth = (dayDate: string | undefined): number | undefined =>
-  dayDate ? dateStrToUtcDate(dayDate).getDate() : undefined;

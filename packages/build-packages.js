@@ -91,10 +91,12 @@ async function getPlugins() {
         await fs.access(packageJsonPath);
         const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8'));
 
-        // Skip boilerplate and the issue-provider helper (bundled into plugins)
+        // Skip boilerplate, the issue-provider helper (bundled into plugins) and the
+        // plugins that are a separate download
         if (
           entry.name === 'boilerplate-solid-js' ||
-          entry.name === 'issue-provider-kit'
+          entry.name === 'issue-provider-kit' ||
+          entry.name === 'obsidian-issue-provider'
         ) {
           continue;
         }

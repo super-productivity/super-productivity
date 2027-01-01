@@ -24,6 +24,7 @@ import {
   OperationLogEntry,
   OpType,
 } from '../core/operation.types';
+import { NetworkUnavailableSPError } from '../core/errors/sync-errors';
 import { SYSTEM_TAG_IDS } from '../../features/tag/tag.const';
 import { INBOX_PROJECT } from '../../features/project/project.const';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
@@ -40,6 +41,7 @@ import {
 import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import { initialSimpleCounterState } from '../../features/simple-counter/store/simple-counter.reducer';
 import { deepEqual } from '@sp/sync-core';
+import { LS } from '../../core/persistence/storage-keys.const';
 
 describe('ServerMigrationService', () => {
   let service: ServerMigrationService;
@@ -244,14 +246,67 @@ describe('ServerMigrationService', () => {
       expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
     });
 
-    it('should block after a rejected server-migration snapshot instead of appending another', async () => {
-      const provider = createMockSyncProvider();
-      opLogStoreSpy.getOpsAfterSeq.and.resolveTo([createMigrationEntry(Date.now())]);
+    describe('SuperSync with a rejected server-migration snapshot (#11671)', () => {
+      const HEALED_KEY = LS.SUPER_SYNC_HEALED_REJECTED_FULL_STATE_OP_ID;
+      beforeEach(() => localStorage.removeItem(HEALED_KEY));
+      afterEach(() => localStorage.removeItem(HEALED_KEY));
 
-      await expectAsync(service.checkAndHandleMigration(provider)).toBeRejected();
+      it('seeds again once, since the rejection may predate v20.1.0', async () => {
+        const provider = createMockSyncProvider();
+        const rejected = createMigrationEntry(Date.now());
+        opLogStoreSpy.getOpsAfterSeq.and.resolveTo([rejected]);
 
-      expect(provider.downloadOps).not.toHaveBeenCalled();
-      expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
+        await service.checkAndHandleMigration(provider);
+
+        expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(lastAppendedOp().syncImportReason).toBe('SERVER_MIGRATION');
+        expect(lastAppendedOp().id).not.toBe(rejected.op.id);
+        expect(localStorage.getItem(HEALED_KEY)).toBe(rejected.op.id);
+      });
+
+      it('keeps the heal for the same snapshot when the user declines to overwrite', async () => {
+        // The heal is recorded before the dialog; declining must not spend it,
+        // so a later sync can still seed.
+        const provider = createMockSyncProvider();
+        (provider.downloadOps as jasmine.Spy).and.resolveTo({
+          ops: [],
+          latestSeq: 3,
+          hasMore: false,
+        });
+        const rejected = createMigrationEntry(Date.now());
+        opLogStoreSpy.getOpsAfterSeq.and.resolveTo([rejected]);
+        matDialogSpy.open.and.returnValue({
+          afterClosed: () => of(false),
+        } as MatDialogRef<unknown>);
+
+        await service.checkAndHandleMigration(provider);
+        expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
+
+        matDialogSpy.open.and.returnValue({
+          afterClosed: () => of(true),
+        } as MatDialogRef<unknown>);
+        await service.checkAndHandleMigration(provider);
+
+        expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(lastAppendedOp().syncImportReason).toBe('SERVER_MIGRATION');
+        expect(localStorage.getItem(HEALED_KEY)).toBe(rejected.op.id);
+      });
+
+      it('blocks instead of appending another once this device used its heal', async () => {
+        // A server that keeps rejecting must not get a new snapshot every sync.
+        localStorage.setItem(HEALED_KEY, 'earlier-rejected-op');
+        const provider = createMockSyncProvider();
+        opLogStoreSpy.getOpsAfterSeq.and.resolveTo([createMigrationEntry(Date.now())]);
+
+        await expectAsync(service.checkAndHandleMigration(provider)).toBeRejected();
+
+        expect(provider.downloadOps).not.toHaveBeenCalled();
+        expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
+      });
     });
 
     describe('file-based provider with a rejected server-migration snapshot (#11344)', () => {
@@ -1039,6 +1094,52 @@ describe('ServerMigrationService', () => {
       await service.handleServerMigration(defaultProvider);
 
       expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).toHaveBeenCalled();
+    });
+
+    // A server that is down can look empty: a proxy in front of it answers 404.
+    describe('remote that looks empty because its server is down (#12876)', () => {
+      it('stops without a SYNC_IMPORT when the storage does not answer', async () => {
+        const error = new NetworkUnavailableSPError('down');
+        defaultProvider.assertStorageAnswers = () => Promise.reject(error);
+
+        await expectAsync(
+          service.handleServerMigration(defaultProvider),
+        ).toBeRejectedWith(error);
+
+        expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
+      });
+
+      it('reads the remote again after the storage answered, not before', async () => {
+        let isUp = false;
+        defaultProvider.assertStorageAnswers = async () => {
+          isUp = true;
+        };
+        // The remote was never empty, so it must win once the server is back.
+        (defaultProvider.downloadOps as jasmine.Spy).and.callFake(async () => ({
+          ops: [],
+          latestSeq: isUp ? 5 : 0,
+          hasMore: false,
+        }));
+
+        const outcome = await service.handleServerMigration(defaultProvider);
+
+        expect(outcome).toEqual({ kind: 'skipped', reason: 'server_not_empty' });
+      });
+
+      it('does not ask when the user overwrites the remote on purpose', async () => {
+        const assertStorageAnswers = jasmine
+          .createSpy()
+          .and.rejectWith(new Error('down'));
+        defaultProvider.assertStorageAnswers = assertStorageAnswers;
+
+        const outcome = await service.handleServerMigration(defaultProvider, {
+          skipServerEmptyCheck: true,
+          syncImportReason: 'FORCE_UPLOAD',
+        });
+
+        expect(outcome.kind).toBe('created');
+        expect(assertStorageAnswers).not.toHaveBeenCalled();
+      });
     });
 
     it('should merge all local op clocks into SYNC_IMPORT vector clock', async () => {

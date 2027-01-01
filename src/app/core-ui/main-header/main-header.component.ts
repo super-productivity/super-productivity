@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Router } from '@angular/router';
 import { ProjectService } from '../../features/project/project.service';
 import { LayoutService } from '../layout/layout.service';
 import { TaskService } from '../../features/tasks/task.service';
@@ -32,7 +33,8 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { SimpleCounterButtonComponent } from '../../features/simple-counter/simple-counter-button/simple-counter-button.component';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { LongPressDirective } from '../../ui/longpress/longpress.directive';
-import { isOnline$ } from '../../util/is-online';
+import { performHapticFeedback } from '../../util/haptic-feedback';
+import { IS_ONLINE$ } from '../../util/is-online.token';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SyncStatus } from '../../op-log/sync-exports';
 import { PluginHeaderBtnsComponent } from '../../plugins/ui/plugin-header-btns.component';
@@ -87,6 +89,7 @@ const ACTION_ROW_REVEAL_PIN_MS = 400;
 export class MainHeaderComponent implements OnDestroy {
   private readonly _elRef = inject(ElementRef<HTMLElement>);
   private readonly _destroyRef = inject(DestroyRef);
+  private readonly _router = inject(Router);
   private _teleportedNav: HTMLElement | null = null;
   private _teleportObserver: MutationObserver | null = null;
   readonly projectService = inject(ProjectService);
@@ -184,7 +187,7 @@ export class MainHeaderComponent implements OnDestroy {
     this.syncWrapperService.superSyncIsConfirmedInSync$,
     { initialValue: false },
   );
-  isOnline = toSignal(isOnline$);
+  isOnline = toSignal(inject(IS_ONLINE$));
   // State-aware tooltip for the sync button: the icon alone (sync_error /
   // wifi_off) signals a problem but never explains it. Surfacing the state in
   // the tooltip is the ambient counterpart to suppressing the transient
@@ -214,8 +217,7 @@ export class MainHeaderComponent implements OnDestroy {
   });
   // One icon per state, nothing drawn over it (#10427). All but `wifi_off` are
   // the SVG icons in `BUILT_IN_SVG_ICONS`: one sync ring at the header's icon
-  // size, with a check, "!" or slash inside, so the arrows stay identical
-  // across states and in-sync differs from pending only by the check.
+  // size, with dots, a check, "!" or slash to distinguish states without motion.
   // Same precedence as `syncTooltip`.
   syncIcon = computed(() => {
     if (!this.syncIsEnabledAndReady()) {
@@ -228,13 +230,11 @@ export class MainHeaderComponent implements OnDestroy {
       return 'sync_error';
     }
     if (this.isSyncInProgress()) {
-      return 'sync_ring';
+      return 'sync_in_progress';
     }
     return this.hasNoPendingOps() ? 'sync_done' : 'sync_ring';
   });
-  isSyncIconSpinning = computed(
-    () => this.syncIcon() === 'sync_ring' && !!this.isSyncInProgress(),
-  );
+  isSyncIconSpinning = computed(() => this.syncIcon() === 'sync_in_progress');
   // Test hook for the E2E sync helpers, which wait on these states. 'local':
   // every local change is uploaded. 'remote': the remote was also checked
   // within the last minute. Deliberately independent of the spinner and
@@ -298,6 +298,7 @@ export class MainHeaderComponent implements OnDestroy {
    * in the constructor, which is what enforces that.
    */
   readonly isShowSimpleCounterBtnsDropdown = signal(false);
+  private _isCounterLongPress = false;
 
   /**
    * Accent the trigger while a collapsed counter is still running.
@@ -486,6 +487,7 @@ export class MainHeaderComponent implements OnDestroy {
      */
     effect(() => {
       if (!this.hasCounterDropdown()) {
+        this.resetCounterPress();
         this.isShowSimpleCounterBtnsDropdown.set(false);
       }
     });
@@ -639,6 +641,34 @@ export class MainHeaderComponent implements OnDestroy {
 
   trackById(i: number, item: SimpleCounter): string {
     return item.id;
+  }
+
+  resetCounterPress(): void {
+    this._isCounterLongPress = false;
+  }
+
+  openHabits(contextMenu?: MouseEvent): void {
+    if (!this.globalConfigService.appFeatures().isHabitsEnabled) {
+      return;
+    }
+    contextMenu?.preventDefault();
+
+    // Android can fire both contextmenu and longPress for the same hold.
+    if (this._isCounterLongPress) {
+      return;
+    }
+    this._isCounterLongPress = true;
+    performHapticFeedback('longPress');
+    this.isShowSimpleCounterBtnsDropdown.set(false);
+    this._router.navigateByUrl('/habits');
+  }
+
+  onCounterTriggerClick(): void {
+    if (this._isCounterLongPress) {
+      this.resetCounterPress();
+      return;
+    }
+    this.isShowSimpleCounterBtnsDropdown.update((isOpen) => !isOpen);
   }
 
   sync(): void {

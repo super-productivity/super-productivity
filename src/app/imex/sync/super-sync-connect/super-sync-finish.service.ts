@@ -6,6 +6,7 @@ import { concatMap, filter, first, skip } from 'rxjs/operators';
 import { selectAllTasks } from '../../../features/tasks/store/task.selectors';
 import { SyncProviderManager } from '../../../op-log/sync-providers/provider-manager.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
+import { SYNC_CATCH_UP_DIALOG_ID } from '../../../op-log/sync/sync-catch-up-progress.service';
 import { DialogSyncFinishedComponent } from '../dialog-sync-finished/dialog-sync-finished.component';
 import { SyncWrapperService } from '../sync-wrapper.service';
 
@@ -50,7 +51,12 @@ export class SuperSyncFinishService {
   private async _isReady(): Promise<boolean> {
     // An open dialog comes first: the setup password, the unlock step or the
     // local-data choice. Closing it syncs again, which re-runs this check.
-    if (this._matDialog.openDialogs.length > 0) {
+    // The download progress dialog is not a step: it closes on its own once
+    // sync goes idle, which can be just after this check.
+    const isStepOpen = this._matDialog.openDialogs.some(
+      (ref) => ref.id !== SYNC_CATCH_UP_DIALOG_ID,
+    );
+    if (isStepOpen) {
       return false;
     }
     const provider = this._providerManager.getActiveProvider();

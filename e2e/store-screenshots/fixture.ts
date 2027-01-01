@@ -633,6 +633,14 @@ export const test = base.extend<ScreenshotFixtures>({
     await page.clock.install({ time: SCREENSHOT_BASE_DATE });
 
     await page.addInitScript(ONBOARDING_INIT);
+    // Headless Chromium denies navigator.storage.persist(), which makes the web
+    // build show a "browser may clear this app's data" warning. Store builds
+    // (native, Electron) never show it, so report persistence as granted.
+    await page.addInitScript(() => {
+      if (navigator.storage) {
+        navigator.storage.persisted = () => Promise.resolve(true);
+      }
+    });
     if (isMobileProject) {
       await page.addInitScript(() => {
         localStorage.setItem('SUP_NAV_SIDEBAR_EXPANDED', 'false');

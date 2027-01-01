@@ -13,6 +13,7 @@ import { APP_WEB_FETCH } from '../platform/app-web-fetch';
 import { APP_NATIVE_HTTP_EXECUTOR } from '../platform/capacitor-http-options';
 import { SyncProviderId } from '../provider.const';
 import { getAppSemver } from '../../../util/get-app-version-str';
+import { BUNDLED_SYNC_SERVER_BASE_URL } from '../../../features/config/bundled-sync-server.util';
 import {
   validateCaptureClaimResponse,
   validateCaptureGrantsResponse,
@@ -53,6 +54,8 @@ const _importReasonParity: MutuallyAssignable<SyncImportReason, SuperSyncImportR
   true;
 void _importReasonParity;
 
+const LAST_SYNCED_ACCOUNT_KEY = 'super_sync_last_synced_account';
+
 export type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
 /**
  * App-side factory wiring concrete adapters into the package's SuperSync
@@ -74,6 +77,15 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     },
     setLastServerSeq: (key, value) => localStorage.setItem(key, String(value)),
     removeLastServerSeq: (key) => localStorage.removeItem(key),
+    getLastSyncedAccount: () => {
+      // Without a token id if stored by an unreleased build after v20.4.
+      const [account, tokenId = ''] = (
+        localStorage.getItem(LAST_SYNCED_ACCOUNT_KEY) ?? ''
+      ).split('|');
+      return account ? { account, tokenId } : null;
+    },
+    setLastSyncedAccount: ({ account, tokenId }) =>
+      localStorage.setItem(LAST_SYNCED_ACCOUNT_KEY, `${account}|${tokenId}`),
   };
 
   const responseValidators: SuperSyncDeps['responseValidators'] = {
@@ -103,8 +115,9 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     responseValidators,
     // Host owns the SP-specific fallback. The package itself is
     // framework-agnostic and never implicitly assumes the SP-hosted
-    // server URL.
-    defaultBaseUrl: SUPER_SYNC_DEFAULT_BASE_URL,
+    // server URL. The web app bundled into a SuperSync server falls back to
+    // that server instead (#9400).
+    defaultBaseUrl: BUNDLED_SYNC_SERVER_BASE_URL ?? SUPER_SYNC_DEFAULT_BASE_URL,
     appVersion: getAppSemver(),
   };
   return new PackageSuperSyncProvider(deps);

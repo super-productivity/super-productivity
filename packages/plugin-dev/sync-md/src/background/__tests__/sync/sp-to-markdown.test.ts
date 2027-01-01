@@ -70,7 +70,12 @@ describe('convertTasksToMarkdown', () => {
 
   it('should handle tasks without IDs', () => {
     const tasks: Task[] = [
-      { id: undefined, title: 'Task without ID', isDone: false, parentId: null } as Task,
+      {
+        id: undefined,
+        title: 'Task without ID',
+        isDone: false,
+        parentId: null,
+      } as unknown as Task,
     ];
 
     const markdown = convertTasksToMarkdown(tasks);
@@ -212,7 +217,7 @@ describe('formatTask', () => {
       title: 'Test Task',
       isDone: false,
       parentId: null,
-    } as Task;
+    } as unknown as Task;
     const result = formatTask(task);
     expect(result).toBe('- [ ] Test Task');
   });

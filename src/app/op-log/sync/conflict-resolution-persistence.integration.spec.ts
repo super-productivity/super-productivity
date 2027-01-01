@@ -125,14 +125,12 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
           entityId: ENTITY_ID,
           localOps: [localOp],
           remoteOps: [remoteLoser],
-          suggestedResolution: 'manual',
         },
         {
           entityType: 'TIME_TRACKING',
           entityId: ENTITY_ID,
           localOps: [localOp],
           remoteOps: [remoteWinner],
-          suggestedResolution: 'manual',
         },
       ],
     };
@@ -364,7 +362,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: ENTITY_ID,
         localOps: [localOp],
         remoteOps: [remoteLoser],
-        suggestedResolution: 'manual',
       },
     ];
     // A local-only win dispatches nothing, so the apply window that used to
@@ -549,7 +546,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
           entityId: parentId,
           localOps: [localParentEdit],
           remoteOps: [remoteBulkDelete],
-          suggestedResolution: 'manual',
         },
       ]),
     ).toBeRejectedWithError('simulated crash before reducer checkpoint');
@@ -698,7 +694,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: parentId,
         localOps: [localParentEdit],
         remoteOps: [remoteDelete],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -864,7 +859,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: 'project1',
         localOps: [localProjectEdit],
         remoteOps: [remoteProjectDelete],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -1056,7 +1050,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: regularTaskId,
         localOps: [parentRecreation],
         remoteOps: [remoteMove],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -1258,7 +1251,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: 'project1',
         localOps: [localProjectEdit],
         remoteOps: [remoteProjectDelete],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -1496,7 +1488,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
           entityId: 'project1',
           localOps: [localProjectEdit],
           remoteOps: [remoteProjectDelete],
-          suggestedResolution: 'manual',
         },
       ],
       [remoteBulkDelete],
@@ -1641,14 +1632,12 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: 'project1',
         localOps: [localProjectEdit],
         remoteOps: [remoteProjectDelete],
-        suggestedResolution: 'manual',
       },
       {
         entityType: 'TASK',
         entityId: contestedId,
         localOps: [localTaskEdit],
         remoteOps: [remoteTaskDelete],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -1726,7 +1715,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
         entityId: taskId,
         localOps: [localDelete],
         remoteOps: [remoteArchive],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -1823,7 +1811,6 @@ describe('ConflictResolutionService persistence (integration, real store)', () =
       entityId: 't1',
       localOps: [localTitle],
       remoteOps: [remoteNotes],
-      suggestedResolution: 'manual',
     };
     const fieldShape = (state: RootState): unknown =>
       Object.fromEntries(

@@ -11,7 +11,6 @@ import { TourId } from '../../features/shepherd/shepherd-steps.const';
 import { QuickTourService } from '../../features/onboarding/quick-tour.service';
 import { T } from '../../t.const';
 import { LS } from '../../core/persistence/storage-keys.const';
-import { getGithubErrorUrl } from '../../core/error-handler/global-error-handler.util';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import {
   DialogCreateTagComponent,
@@ -38,7 +37,8 @@ import {
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { AppFeaturesConfig } from '../../features/config/global-config.model';
 import { SnackService } from '../../core/snack/snack.service';
-import { IS_DONATION_UI_RESTRICTED } from '../../app.constants';
+import { DOCS_URL, IS_DONATION_UI_RESTRICTED } from '../../app.constants';
+import { getGithubBugReportUrl } from '../../core/error-handler/global-error-handler.util';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 import { openBuildPluginDialog } from '../../plugins/ui/dialog-build-plugin/open-build-plugin-dialog';
 
@@ -120,6 +120,9 @@ export class MagicNavConfigService {
   );
   private readonly isSearchEnabled = computed(
     () => this._configService.appFeatures().isSearchEnabled,
+  );
+  readonly isHideNavTaskCount = computed(
+    () => this._configService.misc()?.isHideNavTaskCount ?? false,
   );
   readonly areInitialTreesReady = computed(() => {
     const visibleProjects = this._visibleProjects();
@@ -237,7 +240,8 @@ export class MagicNavConfigService {
         ],
       },
 
-      // Separator
+      // Separator. On phones the items below it form the drawer's pinned footer,
+      // which renders route and menu items only.
       { type: 'separator', id: 'sep-3', mtAuto: true },
 
       // App Section
@@ -255,8 +259,8 @@ export class MagicNavConfigService {
         : []),
 
       // Help Menu (rendered as mat-menu)
-      // Donation links are disabled on native iOS and every macOS desktop build
-      // to keep App Store review behavior deterministic (Guideline 3.1.1).
+      // Donation links are disabled where a store forbids them: on native iOS, in
+      // every macOS desktop build and in the Google Play build of Android.
       ...(this.isDonatePageEnabled() && !IS_DONATION_UI_RESTRICTED
         ? [
             {
@@ -276,11 +280,18 @@ export class MagicNavConfigService {
         icon: 'help_center',
         children: [
           {
+            type: 'action',
+            id: 'help-quick-tour',
+            label: T.MH.HM.QUICK_TOUR,
+            icon: 'explore',
+            action: () => this._startQuickTour(),
+          },
+          {
             type: 'href',
             id: 'help-online',
             label: T.MH.HM.GET_HELP_ONLINE,
             icon: 'help_center',
-            href: 'https://github.com/super-productivity/super-productivity/blob/master/README.md#question-how-to-use-it',
+            href: DOCS_URL,
           },
           {
             type: 'action',
@@ -296,8 +307,8 @@ export class MagicNavConfigService {
             icon: 'feedback',
             href: 'https://github.com/super-productivity/super-productivity/discussions',
           },
-          // Donation links are disabled on native iOS and every macOS desktop
-          // build to keep App Store review behavior deterministic.
+          // CONTRIBUTING.md links to GitHub Sponsors, so this link follows the
+          // same store rules as the donate page above.
           ...(!IS_DONATION_UI_RESTRICTED
             ? [
                 {
@@ -322,13 +333,6 @@ export class MagicNavConfigService {
             label: T.MH.HM.BUILD_PLUGIN,
             icon: 'extension',
             action: () => openBuildPluginDialog(this._matDialog),
-          },
-          {
-            type: 'action',
-            id: 'help-quick-tour',
-            label: T.MH.HM.QUICK_TOUR,
-            icon: 'explore',
-            action: () => this._startQuickTour(),
           },
           {
             type: 'action',
@@ -617,7 +621,7 @@ export class MagicNavConfigService {
   }
 
   private _openBugReport(): void {
-    window.open(getGithubErrorUrl('', undefined, true), '_blank');
+    window.open(getGithubBugReportUrl(), '_blank');
   }
 
   private _startQuickTour(): void {

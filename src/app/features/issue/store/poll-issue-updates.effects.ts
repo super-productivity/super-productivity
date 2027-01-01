@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
-import { combineLatest, EMPTY, from, merge, Observable, timer } from 'rxjs';
+import { combineLatest, EMPTY, from, merge, Observable, of, timer } from 'rxjs';
 import { catchError, first, map, switchMap } from 'rxjs/operators';
 import { IssueService } from '../issue.service';
 import { Task, TaskWithSubTasks } from '../../tasks/task.model';
@@ -22,8 +22,15 @@ import { IssueLog } from '../../../core/log';
 import { getRefreshOnLook$ } from './refresh-on-look';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { IS_ONLINE$ } from '../../../util/is-online.token';
+import { isLocalProvider } from './is-local-provider';
 import { pollWhileOnline } from '../../../util/poll-while-online';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+
+// A calendar refresh covers its tasks in every project and downloads and
+// parses the whole feed, so restarting it on each context switch only
+// repeats that work.
+const isPolledAlways = (provider: IssueProvider): boolean =>
+  provider.pollingMode === 'always' || provider.issueProviderKey === ICAL_TYPE;
 
 @Injectable()
 export class PollIssueUpdatesEffects {
@@ -41,7 +48,8 @@ export class PollIssueUpdatesEffects {
 
   /**
    * Polls issue updates for providers scoped to the current work context.
-   * Restarts on every context switch or data load.
+   * Restarts on context, data load or provider configuration changes.
+   * Calendars are polled by pollIssueChangesAlways$.
    */
   pollIssueChangesForCurrentContext$: Observable<unknown> = createEffect(
     () =>
@@ -50,7 +58,7 @@ export class PollIssueUpdatesEffects {
           // Plugin providers report a poll interval of 0 until they register,
           // so re-evaluate on registration changes too (#10112).
           combineLatest([
-            this._store.select(selectEnabledIssueProviders).pipe(first()),
+            this._store.select(selectEnabledIssueProviders),
             this._pluginRegistry.registrationChanges$,
           ]),
         ),
@@ -58,10 +66,8 @@ export class PollIssueUpdatesEffects {
           const providers = enabledProviders.filter(
             (provider) =>
               provider.isAutoPoll &&
-              // Exclude 'always' providers (handled by pollIssueChangesAlways$), keep ICAL
-              (provider.pollingMode !== 'always' ||
-                provider.issueProviderKey === ICAL_TYPE) &&
-              this._issueService.getPollInterval(provider.issueProviderKey) > 0,
+              !isPolledAlways(provider) &&
+              this._issueService.getPollInterval(provider.issueProviderKey, provider) > 0,
           );
 
           if (providers.length === 0) {
@@ -77,7 +83,8 @@ export class PollIssueUpdatesEffects {
   );
 
   /**
-   * Polls issue updates for providers with pollingMode 'always'.
+   * Polls issue updates for providers with pollingMode 'always', and for
+   * calendars.
    * Starts once, after the initial sync and the initial data load, and runs
    * continuously, reacting only to provider configuration and registration
    * changes -- not to context switches. A session may never switch context or
@@ -96,9 +103,11 @@ export class PollIssueUpdatesEffects {
               const alwaysProviders = enabledProviders.filter(
                 (provider) =>
                   provider.isAutoPoll &&
-                  provider.pollingMode === 'always' &&
-                  provider.issueProviderKey !== ICAL_TYPE &&
-                  this._issueService.getPollInterval(provider.issueProviderKey) > 0,
+                  isPolledAlways(provider) &&
+                  this._issueService.getPollInterval(
+                    provider.issueProviderKey,
+                    provider,
+                  ) > 0,
               );
 
               if (alwaysProviders.length === 0) {
@@ -119,11 +128,11 @@ export class PollIssueUpdatesEffects {
 
   private _createUpdatePollTimer(provider: IssueProvider): Observable<unknown> {
     return pollWhileOnline(
-      this._isOnline$,
+      isLocalProvider(provider) ? of(true) : this._isOnline$,
       [
         timer(
           DELAY_BEFORE_ISSUE_POLLING,
-          this._issueService.getPollInterval(provider.issueProviderKey),
+          this._issueService.getPollInterval(provider.issueProviderKey, provider),
         ),
         getRefreshOnLook$(provider),
       ],

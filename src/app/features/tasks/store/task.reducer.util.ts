@@ -79,6 +79,35 @@ export const reCalcTimeSpentForParentIfParent = (
   }
 };
 
+const getSubTaskTimeOnDay = (parentId: string, state: TaskState): TimeSpentOnDay =>
+  reCalcTimeSpentForParentIfParent(parentId, state).entities[parentId]?.timeSpentOnDay ??
+  {};
+
+/**
+ * Moves a parent's time from the subtask sum in `before` to the sum in `after`.
+ * A stored total above the old sum is never lowered: it holds time tracked on
+ * the parent itself or left there by its last subtask, or the parent's own LWW
+ * row arrived first and already counts this one. Adding the difference on top
+ * would count that time twice.
+ */
+export const moveParentTimeWithSubTasks = (
+  parentId: string,
+  before: TaskState,
+  after: TaskState,
+): TaskState => {
+  const stored = after.entities[parentId]?.timeSpentOnDay ?? {};
+  const oldSum = getSubTaskTimeOnDay(parentId, before);
+  const newSum = getSubTaskTimeOnDay(parentId, after);
+  const timeSpentOnDay: Record<string, number> = {};
+  for (const day of new Set([...Object.keys(stored), ...Object.keys(newSum)])) {
+    const isAbove = (stored[day] ?? 0) > (oldSum[day] ?? 0);
+    const total = Math.max(newSum[day] ?? 0, isAbove ? stored[day] : 0);
+    if (total > 0) timeSpentOnDay[day] = total;
+  }
+  const changes = { timeSpentOnDay, timeSpent: calcTotalTimeSpent(timeSpentOnDay) };
+  return taskAdapter.updateOne({ id: parentId, changes }, after);
+};
+
 export const reCalcTimeEstimateForParentIfParent = (
   parentId: string,
   state: TaskState,
@@ -290,6 +319,7 @@ export const updateTimeEstimateForTask = (
 export const deleteTaskHelper = (
   state: TaskState,
   taskToDelete: TaskWithSubTasks | Task,
+  isCopyTimesAfterLast = true,
 ): TaskState => {
   // #9946: without this, an id-less task makes the `parentId === taskToDelete.id`
   // subtask lookup below match every top-level task (whose parentId is also
@@ -307,7 +337,11 @@ export const deleteTaskHelper = (
   // PARENT TASK side effects
   // also delete from parent task if any
   if (taskToDelete.parentId) {
-    stateCopy = removeTaskFromParentSideEffects(stateCopy, taskToDelete, true);
+    stateCopy = removeTaskFromParentSideEffects(
+      stateCopy,
+      taskToDelete,
+      isCopyTimesAfterLast,
+    );
   }
 
   // SUB TASK side effects

@@ -54,6 +54,10 @@ mat-dialog-actions {
   padding-top: var(--s);
 }
 
+.project-field {
+  width: 100%;
+}
+
 :host ::ng-deep .collapsible-title {
   flex-grow: 0 !important;
   font-weight: bold;
@@ -165,4 +169,12 @@ mat-dialog-actions {
   &:has(.rule-summary div) .next-occurrence {
     margin-top: var(--s-half);
   }
+}
+
+// Finish, skip or separate one date, right below the line that names the next.
+.instance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s);
+  margin-bottom: var(--s2);
 }

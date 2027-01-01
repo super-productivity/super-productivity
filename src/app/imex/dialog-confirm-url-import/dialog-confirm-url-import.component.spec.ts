@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 
 import {
@@ -24,13 +24,9 @@ describe('ConfirmUrlImportDialogComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        ConfirmUrlImportDialogComponent,
-        MatDialogModule,
-        MatButtonModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [ConfirmUrlImportDialogComponent, MatDialogModule, MatButtonModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: mockDialogData },
       ],
@@ -74,13 +70,9 @@ describe('ConfirmUrlImportDialogComponent', () => {
       testCases.forEach((domain) => {
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
-          imports: [
-            ConfirmUrlImportDialogComponent,
-            MatDialogModule,
-            MatButtonModule,
-            TranslateModule.forRoot(),
-          ],
+          imports: [ConfirmUrlImportDialogComponent, MatDialogModule, MatButtonModule],
           providers: [
+            provideTranslateService(),
             { provide: MatDialogRef, useValue: mockDialogRef },
             { provide: MAT_DIALOG_DATA, useValue: { domain } },
           ],

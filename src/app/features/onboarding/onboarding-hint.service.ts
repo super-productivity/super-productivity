@@ -3,8 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ofType } from '@ngrx/effects';
 import { NavigationEnd, Router } from '@angular/router';
 import { Action, Store } from '@ngrx/store';
-import { Observable, Subscription } from 'rxjs';
-import { concatMap, filter, first } from 'rxjs/operators';
+import { fromEvent, merge, Observable, Subscription, timer } from 'rxjs';
+import { concatMap, filter, first, takeUntil } from 'rxjs/operators';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
@@ -20,9 +20,10 @@ import { TaskFocusService } from '../tasks/task-focus.service';
 import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { WorkContextService } from '../work-context/work-context.service';
 import { QuickTourService } from './quick-tour.service';
+import { SETTINGS_SYNC_BACKUP_TAB_INDEX } from '../config/settings-search.util';
+import { IMEX_FORM } from '../config/form-cfgs/imex-form.const';
 
 export type OnboardingStep =
-  | 'create-task'
   | 'task-swipe-left'
   | 'today-and-inbox'
   // Shown once on the next page when the user left Today on the last tip.
@@ -32,6 +33,12 @@ export type OnboardingStep =
 
 /** How long the "It's under Help → Quick tour" line stays after No thanks. */
 export const QUICK_TOUR_DECLINED_MS = 2500;
+
+/** How long the composer waits for more input after the first task. */
+export const FIRST_TASK_COMPOSER_IDLE_MS = 3000;
+
+/** `input` covers dictation and input methods that send no key events. */
+const USER_ACTIVITY_EVENTS = ['keydown', 'input', 'pointerdown'];
 
 type OnboardingPhase = 'idle' | 'await-first-task' | OnboardingStep;
 
@@ -43,8 +50,9 @@ const RETURNING_USER_MIN_PROJECTS = 3;
  * start with a calm feature set (see NEW_INSTALL_APP_FEATURES), so guidance
  * only teaches the basics and never changes settings.
  *
- * 1. Point at "+" until the user creates their first real task (any local
- *    creation path; example tasks and repeat instances do not count).
+ * 1. No tip until the user creates their first real task (any local creation
+ *    path; example tasks and repeat instances do not count): the empty Today
+ *    asks for it, with the shortcut and the import link (work-view.component).
  * 2. Phones only: on the task row, "swipe left for more actions" (advances once
  *    the task menu was opened and closed, a task is marked done or the first
  *    task is deleted).
@@ -57,7 +65,8 @@ const RETURNING_USER_MIN_PROJECTS = 3;
  * earlier tip closed ends guidance without it. Help → Quick tour always works.
  *
  * Starting a Help tour ends guidance, so only one of them is ever on screen.
- * No step advances on a timer; only the No thanks line goes away on its own.
+ * No step advances on a timer; only the No thanks line and the idle composer
+ * after the first task go away on their own.
  * Reloading after the first task ends guidance.
  */
 @Injectable({ providedIn: 'root' })
@@ -88,6 +97,7 @@ export class OnboardingHintService {
   });
 
   readonly firstTaskId = signal<string | null>(null);
+  readonly isAwaitingFirstTask = computed(() => this._phase() === 'await-first-task');
 
   /** Row the swipe hints point at: the first task while undone, else any undone task. */
   readonly swipeTargetTaskId = computed(() => {
@@ -104,13 +114,11 @@ export class OnboardingHintService {
     const phase = this._phase();
     if (
       phase === 'idle' ||
+      phase === 'await-first-task' ||
       this._layoutService.isShowAddTaskBar() ||
       this._layoutService.isMobileSideNavOpen()
     ) {
       return null;
-    }
-    if (phase === 'await-first-task') {
-      return 'create-task';
     }
     if (phase === 'task-swipe-left' || phase === 'today-and-inbox') {
       const isTaskUiOpen =
@@ -240,19 +248,42 @@ export class OnboardingHintService {
   }
 
   /**
-   * On phones the composer covers the task list; close it after the first real
-   * task so the swipe tips next to it become visible. Later tasks keep it open.
+   * The composer and its backdrop cover the task list; close it after the first
+   * real task so the user sees it land, next to its tip. Only when a tip follows
+   * (a first task created elsewhere ends guidance); later tasks keep it open
+   * for rapid adding.
+   *
+   * With a keyboard, the next title often follows right after Enter. It must not
+   * reach the task list, where each letter is a shortcut ("Do laundry" marks the
+   * first task done and opens a dialog). So the composer closes only after a
+   * pause, stays open once the user goes on, and leaves the new row unfocused.
    */
-  shouldAutoCloseFirstTaskComposer(taskId: string): boolean {
+  autoCloseFirstTaskComposer(taskId: string): void {
+    const phase = this._phase();
     if (
       this._isFirstTaskComposerAutoCloseUsed ||
-      this._phase() !== 'task-swipe-left' ||
+      (phase !== 'task-swipe-left' && phase !== 'today-and-inbox') ||
       this.firstTaskId() !== taskId
     ) {
-      return false;
+      return;
     }
     this._isFirstTaskComposerAutoCloseUsed = true;
-    return true;
+
+    // The on-screen keyboard leaves together with the composer.
+    if (this.isSwipeLayout()) {
+      this._layoutService.hideAddTaskBar(taskId);
+      return;
+    }
+    const userActivity$ = merge(
+      ...USER_ACTIVITY_EVENTS.map((name) => fromEvent(document, name, { capture: true })),
+    );
+    timer(FIRST_TASK_COMPOSER_IDLE_MS)
+      .pipe(takeUntil(userActivity$))
+      .subscribe(() => {
+        if (this._layoutService.isShowAddTaskBar()) {
+          this._layoutService.hideAddTaskBar(null);
+        }
+      });
   }
 
   /** Touch input on the phone layout, where tasks are handled with swipes. */
@@ -270,6 +301,18 @@ export class OnboardingHintService {
     const taskId = this.firstTaskId();
     this._markDone();
     this._quickTourService.start(taskId, this._wasTaskMenuOpened);
+  }
+
+  /**
+   * "Or import from another app": someone switching brings their own list, so a
+   * throwaway first task would only be in the way. Guidance ends here; the
+   * imported tasks replace what the tips would have explained.
+   */
+  openImport(): void {
+    this._markDone();
+    void this._router.navigate(['/config'], {
+      queryParams: { tab: SETTINGS_SYNC_BACKUP_TAB_INDEX, section: IMEX_FORM.key },
+    });
   }
 
   /** No thanks: say where the tour lives, then go. */

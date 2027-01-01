@@ -1,23 +1,25 @@
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { AddSubtaskInputComponent } from './add-subtask-input.component';
 import { AddSubtaskInputService } from './add-subtask-input.service';
 import { TaskService } from '../task.service';
 
 describe('AddSubtaskInputService', () => {
   it('publishes the parent id to open for', () => {
-    const service = new AddSubtaskInputService();
+    const service = TestBed.inject(AddSubtaskInputService);
 
     expect(service.openRequest()).toBeNull();
     service.requestOpen('parent-1');
     expect(service.openRequest()).toBe('parent-1');
   });
 
-  it('clears the request once consumed so it is not replayed', () => {
-    const service = new AddSubtaskInputService();
+  // Today can list a subtask without its parent, so no row may take the request.
+  it('drops the request after the next render, whether or not a row took it', () => {
+    const service = TestBed.inject(AddSubtaskInputService);
 
     service.requestOpen('parent-1');
-    service.consume();
+    TestBed.inject(ApplicationRef).tick();
 
     expect(service.openRequest()).toBeNull();
   });
@@ -55,8 +57,11 @@ describe('AddSubtaskInputComponent', () => {
     taskServiceSpy = jasmine.createSpyObj<TaskService>('TaskService', ['addSubTaskTo']);
 
     await TestBed.configureTestingModule({
-      imports: [AddSubtaskInputComponent, TranslateModule.forRoot()],
-      providers: [{ provide: TaskService, useValue: taskServiceSpy }],
+      imports: [AddSubtaskInputComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: TaskService, useValue: taskServiceSpy },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(AddSubtaskInputComponent);
@@ -257,7 +262,25 @@ describe('AddSubtaskInputComponent', () => {
     Object.defineProperty(composingEvent, 'isComposing', { value: true });
     getInput().dispatchEvent(composingEvent);
 
+    // Safari ends the composition first: only the key code is left.
+    getInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }),
+    );
+
     expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft on an Escape that cancels an IME candidate', () => {
+    const closeSpy = jasmine.createSpy('closed');
+    component.closed.subscribe(closeSpy);
+    setInputValue('New subtask');
+
+    getInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }),
+    );
+
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(getInput().value).toBe('New subtask');
   });
 
   describe('commit on blur — touch only (#8791)', () => {

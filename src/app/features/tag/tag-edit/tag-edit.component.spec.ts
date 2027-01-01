@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DOWN_ARROW, ENTER, TAB } from '@angular/cdk/keycodes';
 import { TagEditComponent } from './tag-edit.component';
 import { TagService } from '../tag.service';
@@ -54,8 +54,9 @@ describe('TagEditComponent', () => {
   beforeEach(async () => {
     addTagSpy = jasmine.createSpy('addTag').and.returnValue('NEW');
     await TestBed.configureTestingModule({
-      imports: [TagEditComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [TagEditComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: TagService,
           useValue: {

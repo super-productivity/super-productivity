@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   inject,
   input,
   OnInit,
@@ -12,6 +13,7 @@ import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatIconButton } from '@angular/material/button';
 import { isTouchActive } from '../../util/input-intent';
 import { UI_LONG_PRESS_DURATION, UI_LONG_PRESS_MOVE_TOLERANCE_PX } from '../ui.const';
+import { toFixedPosition } from '../../util/to-fixed-position';
 import { performHapticFeedback } from '../../util/haptic-feedback';
 
 /**
@@ -41,6 +43,10 @@ export class ContextMenuComponent implements OnInit {
   readonly contextMenuTriggerEl = viewChild.required('contextMenuTriggerEl', {
     read: MatMenuTrigger,
   });
+  private readonly _triggerElRef = viewChild.required<unknown, ElementRef<HTMLElement>>(
+    'contextMenuTriggerEl',
+    { read: ElementRef },
+  );
   contextMenuPosition: { x: string; y: string } = { x: '0px', y: '0px' };
   private _longPressTimeout: number | undefined;
   private _isDestroyed = false;
@@ -239,7 +245,6 @@ export class ContextMenuComponent implements OnInit {
     event.stopPropagation();
     this._returnFocusEl = openerEl;
     const { x, y: rawY } = this._getMenuPoint(event, openerEl);
-    this.contextMenuPosition.x = x + 'px';
     const safeAreaTop =
       parseInt(
         getComputedStyle(document.documentElement).getPropertyValue(
@@ -247,7 +252,10 @@ export class ContextMenuComponent implements OnInit {
         ),
         10,
       ) || 0;
-    this.contextMenuPosition.y = Math.max(rawY, safeAreaTop) + 'px';
+    const y = Math.max(rawY, safeAreaTop);
+    const fixedPos = toFixedPosition(this._triggerElRef().nativeElement, { x, y });
+    this.contextMenuPosition.x = fixedPos.x + 'px';
+    this.contextMenuPosition.y = fixedPos.y + 'px';
     const contextMenuTriggerEl = this.contextMenuTriggerEl();
     contextMenuTriggerEl.menuData = {
       x: this.contextMenuPosition.x,

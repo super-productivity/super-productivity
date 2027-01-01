@@ -7,7 +7,9 @@ const ts = require('typescript');
 
 require('ts-node/register/transpile-only');
 
-const { isGitLabApiUrl } = require(path.resolve(__dirname, 'api-user-agent.ts'));
+const { isGitLabApiUrl, isJiraApiUrl } = require(
+  path.resolve(__dirname, 'api-user-agent.ts'),
+);
 
 const readRepoFile = (relative) =>
   fs.readFileSync(path.join(__dirname, '..', relative), 'utf8');
@@ -54,6 +56,7 @@ const beforeSendHeaders = vm.runInNewContext(
     URL,
     applyJiraImageAuth() {},
     isGitLabApiUrl,
+    isJiraApiUrl,
     apiUserAgent: 'SuperProductivity/test',
   },
 );
@@ -116,4 +119,21 @@ test('GitLab API requests get a non-browser User-Agent (#10650)', () => {
   );
   assert.deepEqual(result, { 'User-Agent': 'SuperProductivity/test' });
   assert.deepEqual(headersFor('GET', 'example.com', { ...browserUa }), browserUa);
+});
+
+test('Jira REST requests get a non-browser User-Agent and no Origin (#10323)', () => {
+  let result;
+  beforeSendHeaders(
+    {
+      method: 'POST',
+      url: 'https://acme.atlassian.net/rest/api/latest/search/jql',
+      requestHeaders: {
+        'user-agent': 'Mozilla/5.0 Electron/43.5.0',
+        Origin: 'file://',
+        Referer: 'file:///index.html',
+      },
+    },
+    (response) => (result = response.requestHeaders),
+  );
+  assert.deepEqual(result, { 'User-Agent': 'SuperProductivity/test' });
 });

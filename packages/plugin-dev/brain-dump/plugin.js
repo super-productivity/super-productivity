@@ -406,8 +406,11 @@ async function submitTasks() {
   // Try to parse with structure first
   var parsedTasks = parseTasksWithSubTasks(text);
   if (parsedTasks && parsedTasks.length > 0) {
-    // Create structured tasks with sub-tasks
-    for (var i = 0; i < parsedTasks.length; i++) {
+    // Create structured tasks with sub-tasks. addTask puts each new task at
+    // the top of the list, so add them last-first to keep the written order
+    // (as the add bar's Markdown paste does). Sub-tasks are appended to their
+    // parent, so they keep their order without reversing.
+    for (var i = parsedTasks.length - 1; i >= 0; i--) {
       var mainTask = parsedTasks[i];
       var taskData = {
         title: mainTask.title,
@@ -458,7 +461,8 @@ async function submitTasks() {
       return line.trim();
     });
 
-    for (var k = 0; k < lines.length; k++) {
+    // Last-first, see above.
+    for (var k = lines.length - 1; k >= 0; k--) {
       var taskData = { title: lines[k].trim() };
       if (projectId) {
         taskData.projectId = projectId;

@@ -1,10 +1,11 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 // v20.0.0 moved GitLab to the plugin adapter, which deleted a linked task
 // without tracked time as soon as a refresh got a 404. GitLab also answers 404
 // for lost access or a wrong base URL, so the task must stay until the user
-// deletes it from the warning. GitHub stands in for GitLab: the E2E plugin build
-// has no GitLab, and both take the same adapter path (getById, no getByIds).
+// deletes it from the warning. GitHub stands in for GitLab because both take the
+// same adapter path (getById, no getByIds).
 test('plugin issue refresh 404 keeps the linked task until the user deletes it', async ({
   page,
   workViewPage,
@@ -60,6 +61,7 @@ test('plugin issue refresh 404 keeps the linked task until the user deletes it',
 
   isIssueMissing = true;
   await task.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Update issue data' }).click();
 
   // The refresh has finished once the warning shows; the task must still be there.

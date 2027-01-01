@@ -8,26 +8,29 @@ import {
   input,
   output,
   Renderer2,
-  viewChild,
 } from '@angular/core';
-import { animationFrameScheduler, fromEvent, Subscription } from 'rxjs';
-import { observeOn, takeUntil } from 'rxjs/operators';
-import { isTouchOnly } from '../../../util/is-touch-only';
-import { MatFabButton } from '@angular/material/button';
+import { animationFrameScheduler, fromEvent, merge } from 'rxjs';
+import { filter, observeOn, takeUntil, tap } from 'rxjs/operators';
 import { MatIcon } from '@angular/material/icon';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../../t.const';
 
 const ANIMATABLE_CLASS = 'isAnimatable';
+/** A press that moves less than this is a click or a tap. */
+const DRAG_THRESHOLD_PX = 5;
 
 @Component({
   selector: 'split',
   templateUrl: './split.component.html',
   styleUrls: ['./split.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatFabButton, MatIcon],
+  imports: [MatIcon, TranslatePipe],
 })
 export class SplitComponent implements AfterViewInit {
   private _renderer = inject(Renderer2);
+  private _elRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  readonly T = T;
   readonly splitTopEl = input<ElementRef>();
   readonly splitBottomEl = input<ElementRef>();
   readonly containerEl = input<HTMLElement>();
@@ -39,8 +42,6 @@ export class SplitComponent implements AfterViewInit {
   readonly posChanged = output<number>();
 
   pos: number = 100;
-  eventSubs?: Subscription;
-  readonly buttonEl = viewChild<ElementRef>('buttonEl');
   private _isDrag: boolean = false;
   private _isViewInitialized: boolean = false;
 
@@ -74,74 +75,49 @@ export class SplitComponent implements AfterViewInit {
     this._updatePos(newPos);
   }
 
-  onTouchStart(): void {
+  onPointerDown(down: PointerEvent): void {
     this._isDrag = false;
-    const touchend$ = fromEvent(document, 'touchend');
-    this.eventSubs = touchend$.subscribe(() => this.onMoveEnd());
-
-    const touchmove$ = fromEvent(document, 'touchmove')
+    // The tab hangs beside the line: keep the distance, so the line doesn't jump.
+    const lineOffset =
+      down.clientY - this._elRef.nativeElement.getBoundingClientRect().top;
+    const release$ = merge(
+      fromEvent(document, 'pointerup'),
+      fromEvent(document, 'pointercancel'),
+    );
+    fromEvent<PointerEvent>(document, 'pointermove')
       .pipe(
-        takeUntil(touchend$),
-        // Run drag calculations at most once per frame to avoid layout thrash.
+        takeUntil(release$),
+        filter(
+          (move) =>
+            this._isDrag || Math.abs(move.clientY - down.clientY) > DRAG_THRESHOLD_PX,
+        ),
+        tap(() => (this._isDrag = true)),
+        // Move with the frames to avoid layout thrash.
         observeOn(animationFrameScheduler),
       )
-      .subscribe((e: Event) => this.onMove(e as TouchEvent));
-
-    this.eventSubs.add(touchmove$);
+      .subscribe((move) => this._moveLineTo(move.clientY - lineOffset));
   }
 
-  onMouseDown(): void {
-    this._isDrag = false;
-    const mouseup$ = fromEvent(document, 'mouseup');
-    this.eventSubs = mouseup$.subscribe(() => this.onMoveEnd());
-
-    const mousemove$ = fromEvent(document, 'mousemove')
-      .pipe(
-        takeUntil(mouseup$),
-        // Run drag calculations at most once per frame to avoid layout thrash.
-        observeOn(animationFrameScheduler),
-      )
-      .subscribe((e: Event) => this.onMove(e as MouseEvent));
-
-    this.eventSubs.add(mousemove$);
-  }
-
-  onMoveEnd(): void {
-    if (this.eventSubs) {
-      this.eventSubs.unsubscribe();
-      this.eventSubs = undefined;
-    }
-
-    if (!this._isDrag) {
+  /** Click, tap, or Enter and Space, which have no `detail`. */
+  onClick(ev: MouseEvent): void {
+    // Releasing a drag on the tab clicks it, too.
+    if (ev.detail === 0 || !this._isDrag) {
       this.toggle();
     }
   }
 
-  onMove(ev: TouchEvent | MouseEvent): void {
+  private _moveLineTo(clientY: number): void {
     const containerEl = this.containerEl();
     if (!containerEl) {
       throw new Error('No container el');
     }
 
-    // const clientY = (typeof (ev as MouseEvent).clientY === 'number')
-    const clientY = isTouchOnly()
-      ? (ev as TouchEvent).touches[0].clientY
-      : (ev as MouseEvent).clientY;
     this._renderer.removeClass(this.splitTopEl(), ANIMATABLE_CLASS);
     this._renderer.removeClass(this.splitBottomEl(), ANIMATABLE_CLASS);
-    this._isDrag = true;
-    const bounds = containerEl.getBoundingClientRect();
-    const h = containerEl.offsetHeight;
-    const headerHeight = bounds.top;
-
-    let percentage = ((clientY - headerHeight) / h) * 100;
-    if (percentage > 100) {
-      percentage = 100;
-    }
-    if (percentage < 0) {
-      percentage = 0;
-    }
-    this._updatePos(percentage);
+    const percentage =
+      ((clientY - containerEl.getBoundingClientRect().top) / containerEl.offsetHeight) *
+      100;
+    this._updatePos(Math.min(100, Math.max(0, percentage)));
   }
 
   private _updatePos(pos: number | undefined, isWasOutsideChange: boolean = false): void {

@@ -1,4 +1,6 @@
 import 'dotenv/config';
+// Must stay before every import that reads JWT_SECRET or DATABASE_URL.
+import './load-runtime-secrets';
 import { createServer } from './server';
 import * as path from 'path';
 import { Logger } from './logger';

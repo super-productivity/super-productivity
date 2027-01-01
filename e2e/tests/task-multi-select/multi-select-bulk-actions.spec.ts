@@ -67,6 +67,51 @@ const ctrlSelect = async (taskPage: TaskPage, titles: string[]): Promise<void> =
 };
 
 test.describe('Task multi-select bulk actions', () => {
+  test('keeps the selected tasks while typing or pasting in a plugin field', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const titles = await addTasks(workViewPage, testPrefix, ['Keep A', 'Keep B']);
+    await ctrlSelect(taskPage, titles);
+    await expect(page.locator(BAR)).toContainText('2 selected');
+
+    // Plugin code runs in the app's document and may render into a shadow root.
+    await page.evaluate(() => {
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;top:0;left:0;z-index:99999';
+      host.attachShadow({ mode: 'open' }).innerHTML =
+        '<input aria-label="Plugin field" />';
+      document.body.appendChild(host);
+    });
+    const field = page.getByLabel('Plugin field');
+    await field.focus();
+    await page.keyboard.type('ab');
+    await page.keyboard.press('Backspace');
+
+    await expect(field).toHaveValue('a');
+    await expect(page.locator(BAR)).toContainText('2 selected');
+    for (const title of titles) {
+      await expect(taskPage.getTaskByText(title)).toHaveCount(1);
+    }
+
+    const isPasteLeftToField = await field.evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', '- [ ] one\n- [ ] two');
+      return el.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(isPasteLeftToField).toBe(true);
+  });
+
   test('marks the selection done and not done again from the menu', async ({
     page,
     workViewPage,
@@ -257,6 +302,39 @@ test.describe('Task multi-select bulk actions', () => {
         taskPage.getTaskByText(title).locator('.time-wrapper.hasNoTimeSpentOrEstimate'),
       ).toHaveCount(1);
     }
+  });
+
+  test('the tags and project shortcuts open their submenus for the selection', async ({
+    page,
+    workViewPage,
+    taskPage,
+    tagPage,
+    projectPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const tagName = `${testPrefix}-KeyTag`;
+    await tagPage.createTag(tagName);
+    // A second project, so "Move to project" has a target and is shown.
+    await projectPage.createProject('KeyProject');
+    await page.goto(TODAY_ROUTE);
+    await workViewPage.waitForTaskList();
+    const titles = await addTasks(workViewPage, testPrefix, ['Key A', 'Key B']);
+    await ctrlSelect(taskPage, titles);
+
+    // G is "Toggle tags": it opens that submenu, as for a single task, not
+    // just the bulk menu.
+    await page.keyboard.press('g');
+    const submenu = page.locator('.mat-mdc-menu-panel').nth(1);
+    await expect(submenu).toBeVisible();
+    await expect(submenu.locator('button', { hasText: tagName })).toBeVisible();
+    await closeMenus(page);
+
+    await taskPage.getTaskByText(titles[0]).focus();
+    await page.keyboard.press('e');
+    await expect(submenu).toBeVisible();
+    await expect(submenu.locator('button', { hasText: 'KeyProject' })).toBeVisible();
+    await closeMenus(page);
   });
 
   test('toggles a tag on and off for the selection', async ({

@@ -4,6 +4,7 @@ import * as readline from 'readline';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Logger } from '../src/logger';
+import { legacyUserDirs, RESERVED_DATA_DIR_ENTRIES } from '../src/util/operator-scripts';
 
 /**
  * Recursively delete a directory and all its contents.
@@ -35,8 +36,8 @@ async function main() {
   const target = process.argv[2];
 
   if (!target) {
-    console.log('Usage: npm run clear-data -- <email|--all>');
-    console.log('  <email> : Clear data for a specific user (keeps account)');
+    console.log('Usage: npm run clear-data -- <email|name|--all>');
+    console.log('  <email|name> : Clear data for a specific user (keeps account)');
     console.log('  --all   : Clear data for ALL users (keeps accounts)');
     process.exit(1);
   }
@@ -74,7 +75,7 @@ async function main() {
     // Also check for any user-named directories at the root of dataDir
     try {
       if (fs.existsSync(config.dataDir)) {
-        const systemFiles = ['database.sqlite', 'storage', 'super-productivity'];
+        const systemFiles = RESERVED_DATA_DIR_ENTRIES;
         const entries = fs.readdirSync(config.dataDir, { withFileTypes: true });
         for (const entry of entries) {
           if (entry.isDirectory() && !systemFiles.includes(entry.name)) {
@@ -128,13 +129,9 @@ async function main() {
     }
 
     // Clear file-based storage for this user
-    const emailLocalPart = target.split('@')[0];
     const userFileDirs = [
       path.join(config.dataDir, 'storage', `user-${user.id}`),
-      path.join(config.dataDir, target),
-      path.join(config.dataDir, emailLocalPart),
-      path.join(config.dataDir, 'super-productivity', target),
-      path.join(config.dataDir, 'super-productivity', emailLocalPart),
+      ...legacyUserDirs(config.dataDir, target),
     ];
 
     for (const dir of userFileDirs) {

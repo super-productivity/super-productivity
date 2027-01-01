@@ -122,6 +122,46 @@ describe('createScheduleDays - Task Filtering', () => {
   });
 
   describe('Tasks with dueDay', () => {
+    it('starts today tasks at now and budgets them from the current column', () => {
+      const dayBeforeToday = parseDbDateStr(todayStr);
+      dayBeforeToday.setDate(dayBeforeToday.getDate() - 1);
+      const dayAfterToday = parseDbDateStr(todayStr);
+      dayAfterToday.setDate(dayAfterToday.getDate() + 1);
+      const firstTask = createTestTask('task-first-today', 'First task today', {
+        dueDay: todayStr,
+        timeEstimate: 60 * 60 * 1000,
+      });
+      const overBudgetTask = createTestTask(
+        'task-over-budget-today',
+        'Over budget today',
+        {
+          dueDay: todayStr,
+          timeEstimate: 8 * 60 * 60 * 1000,
+        },
+      );
+      const lateNow = new Date(2026, 0, 20, 17, 0, 0).getTime();
+      const contextNow = new Date(dayBeforeToday).setHours(0, 0, 0, 0);
+
+      const result = createScheduleDays(
+        [firstTask, overBudgetTask],
+        [],
+        [getDbDateStr(dayBeforeToday), todayStr, getDbDateStr(dayAfterToday)],
+        {},
+        {},
+        undefined,
+        contextNow,
+        lateNow,
+      );
+
+      const today = result[1];
+      const firstEntry = today.entries.find((entry) => entry.id === firstTask.id);
+      const overBudgetEntry = today.entries.find(
+        (entry) => entry.id === overBudgetTask.id,
+      );
+      expect(firstEntry?.start).toBe(lateNow);
+      expect(overBudgetEntry?.isBeyondBudget).toBe(true);
+    });
+
     it('should be filtered out when viewing next week if dueDay is today', () => {
       // Arrange
       const taskWithDueToday = createTestTask('task2', 'Task Due Today', {

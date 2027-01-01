@@ -392,6 +392,8 @@ describe('markedOptionsFactory', () => {
           'obsidian://open?vault=Notes',
           'vscode://file/home/user/x.ts',
           'siyuan://blocks/20240101000000-abcdefg',
+          'superproductivity://open-task?id=Xh7mR2kq9VbN4tYc1LpZs',
+          'snapnote://note?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd',
           'x-devonthink-item://23082026-1234-5678-9ABC-DEF012345678',
           'webexteams://im?space=ff135070-68f8-11f1-9229-c7e6cca7a7cd&message=f4f13440-6b50-11f1-8868-03e71232fa87',
         ].forEach((href) => {
@@ -836,6 +838,24 @@ describe('preprocessMarkdown', () => {
     );
     expect(preprocessMarkdown('```\r![a](a.png =1x2)\r```')).toBe(
       '```\n![a](a.png =1x2)\n```',
+    );
+  });
+
+  it('should not treat a newline after the opening paren as sizing syntax', () => {
+    // the live editor matches a single line, so a multi-line image stays raw
+    const input = '![alt](\nurl.png =10x20)';
+    const result = preprocessMarkdown(input);
+    expect(result).toBe(input);
+  });
+
+  it('should not treat a CR or CRLF after the opening paren as sizing syntax', () => {
+    // CodeMirror breaks the line at a lone \r too; preprocessMarkdown turns
+    // both into \n before matching, so the image is left raw, not sized
+    expect(preprocessMarkdown('![alt](\rurl.png =10x20)')).toBe(
+      '![alt](\nurl.png =10x20)',
+    );
+    expect(preprocessMarkdown('![alt](\r\nurl.png =10x20)')).toBe(
+      '![alt](\nurl.png =10x20)',
     );
   });
 

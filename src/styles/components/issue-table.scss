@@ -12,7 +12,7 @@
   tr {
     display: flex;
     flex-wrap: wrap;
-    margin-bottom: calc(var(--s) * 1.5);
+    margin-bottom: var(--s);
   }
 
   td,
@@ -26,11 +26,13 @@
     }
   }
 
+  // Field names read like the task detail panel's muted placeholders.
   th {
-    min-width: 80px;
-    padding-left: 12px;
+    min-width: 88px;
+    padding-inline-end: var(--s);
     text-align: left;
-    font-style: italic;
+    font-weight: normal;
+    color: var(--text-color-muted);
   }
 
   // to shrink the th col to a min

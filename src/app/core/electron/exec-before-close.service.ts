@@ -42,10 +42,6 @@ export class ExecBeforeCloseService {
     this._coordinator.unregisterPlugin(pluginId);
   }
 
-  cancelCloseAttempt(): void {
-    this._coordinator.cancelCloseAttempt();
-  }
-
   schedule(id: string): void {
     window.ea.scheduleRegisterBeforeClose(id);
   }
@@ -57,5 +53,10 @@ export class ExecBeforeCloseService {
 
   setDone(id: string): void {
     this._coordinator.done(id);
+  }
+
+  cancel(): void {
+    this._coordinator.cancelCloseAttempt();
+    window.ea.cancelBeforeClose();
   }
 }
