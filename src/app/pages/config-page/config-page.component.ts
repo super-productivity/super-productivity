@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -17,6 +18,7 @@ import { NEW_INSTALL_CONFIG_SECTION_KEYS } from '../../features/config/new-insta
 import { TaskWidgetSettingsService } from '../../features/config/task-widget-settings.service';
 import { FocusModeLocalSettingsService } from '../../features/config/focus-mode-local-settings.service';
 import { ReminderLocalSettingsService } from '../../core/persistence/reminder-local-settings.service';
+import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import {
   FocusModeLocalConfig,
   ReminderConfig,
@@ -160,6 +162,10 @@ export class ConfigPageComponent implements OnInit {
   readonly taskWidgetSettingsService = inject(TaskWidgetSettingsService);
   readonly focusModeLocalSettingsService = inject(FocusModeLocalSettingsService);
   readonly reminderLocalSettingsService = inject(ReminderLocalSettingsService);
+  readonly reminderSectionCfg = computed(() => ({
+    ...(this.configService.cfg()?.reminder ?? DEFAULT_GLOBAL_CONFIG.reminder),
+    ...this.reminderLocalSettingsService.settings(),
+  }));
 
   T: typeof T = T;
 
@@ -586,10 +592,7 @@ export class ConfigPageComponent implements OnInit {
       return this.focusModeLocalSettingsService.settings() as GlobalSectionConfig;
     }
     if (sectionKey === 'reminder') {
-      return {
-        ...(this.globalCfg?.reminder ?? {}),
-        ...this.reminderLocalSettingsService.settings(),
-      } as GlobalSectionConfig;
+      return this.reminderSectionCfg();
     }
     return (this.globalCfg as unknown as Record<string, GlobalSectionConfig>)[sectionKey];
   }

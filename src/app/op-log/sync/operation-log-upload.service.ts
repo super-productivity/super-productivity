@@ -49,7 +49,6 @@ import {
 } from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import {
-  stripLocalOnlyAlarmStyleReminderSetting,
   stripLocalOnlySyncScheduleSettings,
   stripLocalOnlySyncSettingsFromAppData,
   stripLocalOnlySyncSettingsFromGlobalConfig,
@@ -851,19 +850,16 @@ export class OperationLogUploadService {
     const actionPayload = multiEntityPayload.actionPayload;
     if (
       !actionPayload ||
-      (actionPayload['sectionKey'] !== 'sync' &&
-        actionPayload['sectionKey'] !== 'reminder') ||
+      actionPayload['sectionKey'] !== 'sync' ||
       typeof actionPayload['sectionCfg'] !== 'object' ||
       actionPayload['sectionCfg'] === null
     ) {
       return op.payload;
     }
 
-    const rawSectionCfg = actionPayload['sectionCfg'] as Record<string, unknown>;
-    const sectionCfg =
-      actionPayload['sectionKey'] === 'sync'
-        ? stripLocalOnlySyncScheduleSettings(rawSectionCfg)
-        : stripLocalOnlyAlarmStyleReminderSetting(rawSectionCfg);
+    const sectionCfg = stripLocalOnlySyncScheduleSettings(
+      actionPayload['sectionCfg'] as Record<string, unknown>,
+    );
     if (Object.keys(sectionCfg).length === 0) {
       // GLOBAL_CONFIG_UPDATE_SECTION replays from actionPayload; entityChanges are empty.
       return null;

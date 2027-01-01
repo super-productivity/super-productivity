@@ -303,6 +303,10 @@ export class AndroidSyncBridgeEffects {
    *
    * Alarm style comes from this device's local settings, while reminder
    * enablement and the logical-day boundary come from synced global config.
+   *
+   * SYNC-SAFE without skipWhileApplyingRemoteOps: dispatch:false and an
+   * idempotent native call only. Remote config changes still need to update the
+   * worker's synced enablement and logical-day boundary.
    */
   syncReminderSettingsToNative$ =
     IS_ANDROID_WEB_VIEW &&

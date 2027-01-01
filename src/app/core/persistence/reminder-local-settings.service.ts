@@ -13,10 +13,31 @@ const DEFAULT_REMINDER_LOCAL_CONFIG: Required<ReminderLocalConfig> = {
 
 @Injectable({ providedIn: 'root' })
 export class ReminderLocalSettingsService {
+  private _legacyMigrationAttempted = false;
   private readonly _settings = signal<Required<ReminderLocalConfig>>(
     this._loadFromStorage(),
   );
   readonly settings = this._settings.asReadonly();
+
+  initializeFromLegacyConfig(useAlarmStyleReminders?: boolean): void {
+    if (this._legacyMigrationAttempted) {
+      return;
+    }
+    this._legacyMigrationAttempted = true;
+
+    if (typeof localStorage !== 'undefined') {
+      try {
+        if (localStorage.getItem(STORAGE_KEY) !== null) {
+          return;
+        }
+      } catch (e) {
+        Log.err('Failed to check reminder local settings in localStorage', e);
+        return;
+      }
+    }
+
+    this.update({ useAlarmStyleReminders: useAlarmStyleReminders ?? false });
+  }
 
   update(partial: Partial<ReminderLocalConfig>): void {
     const next: Required<ReminderLocalConfig> = { ...this._settings(), ...partial };

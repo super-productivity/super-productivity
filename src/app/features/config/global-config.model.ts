@@ -304,6 +304,8 @@ export type ReminderConfig = Readonly<{
   defaultTaskRemindOption?: TaskReminderOptionId;
   disableReminders?: boolean;
   isFocusWindow?: boolean;
+  /** @deprecated Read only by the one-time local-settings migration; do not write. */
+  useAlarmStyleReminders?: boolean;
   /**
    * Mobile: one notification per task planned for a day without a time or
    * reminder. Replaces `notifyOnDueDate`: installs from v17.3–v19.x stored its

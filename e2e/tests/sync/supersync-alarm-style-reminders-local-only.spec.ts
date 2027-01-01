@@ -30,9 +30,23 @@ const setAlarmStyleReminderConfig = async (
   }, enabled);
 };
 
-const isAlarmStyleReminderConfigEnabled = async (
+const setDeviceAlarmStyleReminderSetting = async (
+  client: SimulatedE2EClient,
+  enabled: boolean,
+): Promise<void> => {
+  await client.page.evaluate((isEnabled) => {
+    localStorage.setItem(
+      'sp_reminder_local_settings',
+      JSON.stringify({ useAlarmStyleReminders: isEnabled }),
+    );
+  }, enabled);
+  await client.page.reload();
+  await client.workView.waitForTaskList();
+};
+
+const getLegacyAlarmStyleReminderConfig = async (
   page: SimulatedE2EClient['page'],
-): Promise<boolean> =>
+): Promise<boolean | undefined> =>
   page.evaluate(() => {
     type RootState = {
       globalConfig: { reminder: { useAlarmStyleReminders?: boolean } };
@@ -40,19 +54,30 @@ const isAlarmStyleReminderConfigEnabled = async (
     type StoreLike = {
       subscribe: (next: (state: RootState) => void) => { unsubscribe: () => void };
     };
-    let enabled = false;
+    let enabled: boolean | undefined;
     (
       window as unknown as { __e2eTestHelpers: { store: StoreLike } }
     ).__e2eTestHelpers.store
       .subscribe(
-        (state) => (enabled = !!state.globalConfig.reminder.useAlarmStyleReminders),
+        (state) => (enabled = state.globalConfig.reminder.useAlarmStyleReminders),
       )
       .unsubscribe();
     return enabled;
   });
 
+const isDeviceAlarmStyleReminderSettingEnabled = async (
+  page: SimulatedE2EClient['page'],
+): Promise<boolean> =>
+  page.evaluate(() => {
+    const raw = localStorage.getItem('sp_reminder_local_settings');
+    const settings = raw
+      ? (JSON.parse(raw) as { useAlarmStyleReminders?: boolean })
+      : undefined;
+    return settings?.useAlarmStyleReminders === true;
+  });
+
 test.describe('@supersync alarm-style reminders stay local', () => {
-  test('does not apply an older client’s synced alarm-style reminder setting', async ({
+  test('receives legacy config without syncing either device-local setting', async ({
     browser,
     baseURL,
     testRunId,
@@ -76,17 +101,27 @@ test.describe('@supersync alarm-style reminders stay local', () => {
       await clientA.sync.syncAndWait();
       await clientB.sync.syncAndWait();
 
-      expect(await isAlarmStyleReminderConfigEnabled(clientB.page)).toBe(false);
+      await setDeviceAlarmStyleReminderSetting(clientA, true);
+      await setDeviceAlarmStyleReminderSetting(clientB, true);
 
       // This is the persistent config action older clients emitted when the
-      // Reminders checkbox was part of the synced global config.
-      await setAlarmStyleReminderConfig(clientA.page, true);
+      // Reminders checkbox was part of the synced global config. Its arrival
+      // is asserted separately from the local setting below.
+      await setAlarmStyleReminderConfig(clientA.page, false);
       await clientA.sync.syncAndWait();
       await clientB.sync.syncAndWait();
 
       await expect
-        .poll(() => isAlarmStyleReminderConfigEnabled(clientB!.page))
+        .poll(() => getLegacyAlarmStyleReminderConfig(clientB!.page))
         .toBe(false);
+      expect(await isDeviceAlarmStyleReminderSettingEnabled(clientB.page)).toBe(true);
+
+      await setDeviceAlarmStyleReminderSetting(clientA, false);
+      await clientA.sync.syncAndWait();
+      await clientB.sync.syncAndWait();
+
+      expect(await isDeviceAlarmStyleReminderSettingEnabled(clientA.page)).toBe(false);
+      expect(await isDeviceAlarmStyleReminderSettingEnabled(clientB.page)).toBe(true);
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);

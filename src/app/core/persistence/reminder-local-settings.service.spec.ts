@@ -23,4 +23,25 @@ describe('ReminderLocalSettingsService', () => {
       useAlarmStyleReminders: true,
     });
   });
+
+  it('initializes the local setting from legacy config when no local entry exists', () => {
+    const service = new ReminderLocalSettingsService();
+
+    service.initializeFromLegacyConfig(true);
+    service.initializeFromLegacyConfig(false);
+
+    expect(service.settings().useAlarmStyleReminders).toBe(true);
+    expect(JSON.parse(localStorage.getItem(storageKey) || '{}')).toEqual({
+      useAlarmStyleReminders: true,
+    });
+  });
+
+  it('does not overwrite an existing local setting with the legacy config value', () => {
+    const service = new ReminderLocalSettingsService();
+    service.update({ useAlarmStyleReminders: false });
+
+    service.initializeFromLegacyConfig(true);
+
+    expect(service.settings().useAlarmStyleReminders).toBe(false);
+  });
 });

@@ -861,7 +861,7 @@ describe('OperationLogUploadService', () => {
         expect(result.uploadedCount).toBe(1);
       });
 
-      it('should strip local alarm-style reminder setting from regular config ops', async () => {
+      it('should pass legacy alarm-style reminder settings through regular config ops', async () => {
         const entry = createMockEntry(1, 'op-1', 'client-1');
         entry.op.actionType = ActionType.GLOBAL_CONFIG_UPDATE_SECTION;
         entry.op.entityType = 'GLOBAL_CONFIG';
@@ -890,10 +890,13 @@ describe('OperationLogUploadService', () => {
         const payload = uploadedOps[0].payload as {
           actionPayload: { sectionCfg: Record<string, unknown> };
         };
-        expect(payload.actionPayload.sectionCfg).toEqual({ disableReminders: true });
+        expect(payload.actionPayload.sectionCfg).toEqual({
+          useAlarmStyleReminders: true,
+          disableReminders: true,
+        });
       });
 
-      it('should not upload a regular reminder config op containing only the local alarm setting', async () => {
+      it('should upload a legacy reminder config op containing only the alarm setting', async () => {
         const entry = createMockEntry(1, 'op-1', 'client-1');
         entry.op.actionType = ActionType.GLOBAL_CONFIG_UPDATE_SECTION;
         entry.op.entityType = 'GLOBAL_CONFIG';
@@ -905,12 +908,23 @@ describe('OperationLogUploadService', () => {
           entityChanges: [],
         };
         mockOpLogStore.getUnsynced.and.returnValue(Promise.resolve([entry]));
+        mockApiProvider.uploadOps.and.returnValue(
+          Promise.resolve({
+            results: [{ opId: 'op-1', accepted: true }],
+            latestSeq: 1,
+            newOps: [],
+          }),
+        );
 
-        const result = await service.uploadPendingOps(mockApiProvider);
+        await service.uploadPendingOps(mockApiProvider);
 
-        expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
-        expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1]);
-        expect(result.uploadedCount).toBe(1);
+        const uploadedOps = mockApiProvider.uploadOps.calls.mostRecent().args[0];
+        const payload = uploadedOps[0].payload as {
+          actionPayload: { sectionCfg: Record<string, unknown> };
+        };
+        expect(payload.actionPayload.sectionCfg).toEqual({
+          useAlarmStyleReminders: true,
+        });
       });
 
       it('should strip local-only sync settings from GLOBAL_CONFIG LWW replacements (#8956)', async () => {
@@ -964,7 +978,10 @@ describe('OperationLogUploadService', () => {
         expect(
           (uploadedOps[0].payload as { actionPayload: Record<string, unknown> })
             .actionPayload['reminder'],
-        ).toEqual({ disableReminders: true });
+        ).toEqual({
+          useAlarmStyleReminders: true,
+          disableReminders: true,
+        });
       });
 
       it('should update last server seq after upload', async () => {
@@ -2484,7 +2501,10 @@ describe('OperationLogUploadService', () => {
         expect(sync['isEnabled']).toBe(true);
         expect(sync['isEncryptionEnabled']).toBe(true);
         expect(sync['isCompressionEnabled']).toBe(true);
-        expect(reminder).toEqual({ disableReminders: true });
+        expect(reminder).toEqual({
+          useAlarmStyleReminders: true,
+          disableReminders: true,
+        });
       });
 
       /**

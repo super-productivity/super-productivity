@@ -3,7 +3,6 @@ import {
   LOCAL_ONLY_SYNC_DEVICE_KEYS,
   LOCAL_ONLY_SYNC_KEYS,
   LOCAL_ONLY_SYNC_SCHEDULE_KEYS,
-  stripLocalOnlyAlarmStyleReminderSetting,
   stripLocalOnlySyncScheduleSettings,
   stripLocalOnlySyncSettingsFromAppData,
   stripLocalOnlySyncSettingsFromGlobalConfig,
@@ -59,7 +58,7 @@ describe('local-only sync settings utils', () => {
     expect(result['task']).toEqual({ ids: [] });
   });
 
-  it('should strip legacy alarm-style reminder settings even without sync config', () => {
+  it('should preserve legacy alarm-style reminder settings in app data', () => {
     const result = stripLocalOnlySyncSettingsFromAppData({
       globalConfig: {
         reminder: {
@@ -69,7 +68,10 @@ describe('local-only sync settings utils', () => {
       },
     }) as { globalConfig: { reminder: Record<string, unknown> } };
 
-    expect(result.globalConfig.reminder).toEqual({ disableReminders: true });
+    expect(result.globalConfig.reminder).toEqual({
+      useAlarmStyleReminders: true,
+      disableReminders: true,
+    });
   });
 
   it('should strip local-only sync settings from a global config payload', () => {
@@ -92,18 +94,12 @@ describe('local-only sync settings utils', () => {
         syncProvider: null,
         isCompressionEnabled: true,
       },
-      reminder: { disableReminders: true },
-      misc: { isDisableAnimations: true },
-    });
-  });
-
-  it('strips the legacy alarm-style reminder field from section config', () => {
-    expect(
-      stripLocalOnlyAlarmStyleReminderSetting({
+      reminder: {
         useAlarmStyleReminders: true,
         disableReminders: true,
-      }),
-    ).toEqual({ disableReminders: true });
+      },
+      misc: { isDisableAnimations: true },
+    });
   });
 
   it('should leave data without globalConfig.sync unchanged by reference', () => {

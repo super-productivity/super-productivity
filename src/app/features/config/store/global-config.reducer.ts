@@ -32,12 +32,6 @@ const stripRemovedUserProfilesSetting = <T extends object>(config: T): T => {
   return result;
 };
 
-const stripLegacyAlarmStyleReminderSetting = <T extends object>(config: T): T => {
-  const result = { ...config };
-  delete (result as Record<string, unknown>)['useAlarmStyleReminders'];
-  return result;
-};
-
 /**
  * Migrate the legacy `isSyncSessionWithTracking` flag (removed in the focus-mode
  * rework) to the new `autoStartFocusOnPlay` opt-in. Users who had sync enabled
@@ -248,9 +242,7 @@ export const globalConfigReducer = createReducer<GlobalConfigState>(
       },
       reminder: {
         ...DEFAULT_GLOBAL_CONFIG.reminder,
-        ...stripLegacyAlarmStyleReminderSetting(
-          appDataComplete.globalConfig.reminder ?? {},
-        ),
+        ...appDataComplete.globalConfig.reminder,
       },
       idle: {
         ...DEFAULT_GLOBAL_CONFIG.idle,
@@ -270,9 +262,7 @@ export const globalConfigReducer = createReducer<GlobalConfigState>(
           )
         : sectionKey === 'appFeatures'
           ? stripRemovedUserProfilesSetting(sectionCfg as Partial<AppFeaturesConfig>)
-          : sectionKey === 'reminder'
-            ? stripLegacyAlarmStyleReminderSetting(sectionCfg)
-            : sectionCfg;
+          : sectionCfg;
     const updatedSection = {
       ...state[sectionKey],
       ...normalizedSectionCfg,

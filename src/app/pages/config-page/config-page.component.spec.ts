@@ -195,6 +195,22 @@ describe('ConfigPageComponent', () => {
   });
 
   describe('saving reminder alarm-style setting', () => {
+    it('returns a stable reminder config until one of its values changes', () => {
+      const firstCfg = component.getGlobalCfgSection('reminder');
+
+      expect(component.getGlobalCfgSection('reminder')).toBe(firstCfg);
+
+      component.reminderLocalSettingsService.update({
+        useAlarmStyleReminders: true,
+      });
+
+      const updatedCfg = component.getGlobalCfgSection('reminder');
+      expect(updatedCfg).not.toBe(firstCfg);
+      expect(updatedCfg).toEqual(
+        jasmine.objectContaining({ useAlarmStyleReminders: true }),
+      );
+    });
+
     it('saves the alarm-style choice locally without dispatching a synced config update', () => {
       const configService = TestBed.inject(
         GlobalConfigService,
