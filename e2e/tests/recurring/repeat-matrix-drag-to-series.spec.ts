@@ -1,6 +1,10 @@
 import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
-import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-helpers';
+import {
+  gotoHashRoute,
+  openRecurDialog,
+  saveRecurDialog,
+} from '../../utils/recurring-task-helpers';
 import { createMissingTags } from '../../utils/view-helpers';
 import { flushPendingWrites } from '../../utils/waits';
 
@@ -44,7 +48,10 @@ test('Eisenhower Matrix: new copies stay in the quadrant a copy was dragged to',
   await saveRecurDialog(page);
   await page.keyboard.press('Escape');
 
-  await page.goto('/#/boards/EISENHOWER_MATRIX');
+  // Closing the detail panel can take the app back to Today after the hash change;
+  // the helper then loads the route again, so save first.
+  await flushPendingWrites(page);
+  await gotoHashRoute(page, '/#/boards/EISENHOWER_MATRIX', page.locator('.missing-tags'));
   await createMissingTags(page);
   const list = (panelId: string): Locator =>
     page.locator(`[data-board-selection-scope="${panelId}"] .task-items`);
