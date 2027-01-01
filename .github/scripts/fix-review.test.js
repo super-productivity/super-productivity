@@ -9,10 +9,13 @@ const {
   isCandidate,
   isProven,
   leaks,
-  mergeBlockers,
+  mergeState,
   needsSecondReading,
+  parseAuthors,
   parseObjections,
   parseReview,
+  reasonsFromPr,
+  visible,
 } = require('./fix-review.js');
 
 const DOCS = 'docs/wiki/3.04-Short-Syntax.md';
@@ -37,8 +40,7 @@ const answer = (over = {}) =>
 const input = (over = {}, answerOver = {}) => ({
   review: parseReview(answer(answerOver)),
   objections: [],
-  guardReasons: [],
-  isKnownAuthor: true,
+  otherReasons: [],
   readMaster,
   ...over,
 });
@@ -49,8 +51,7 @@ test('a proven bug without objections merges on its own', () => {
 
 test('each single doubt sends the fix to the maintainer', () => {
   const cases = [
-    input({ guardReasons: ['changes what the docs say'] }),
-    input({ isKnownAuthor: false }),
+    input({ otherReasons: ['changes what the docs say'] }),
     input({ objections: ['Keyboard users lose Enter'] }),
     input({ objections: null }),
     input({ objections: undefined }),
@@ -83,19 +84,19 @@ test('an open question or a blocking finding goes back to the author', () => {
 
 test('an unusable answer never counts as ready', () => {
   for (const raw of ['', undefined, 'ready', '{"verdict":"merge"}', '[]']) {
-    assert.equal(decide(input({ review: parseReview(raw) })).route, 'none');
+    assert.equal(decide(input({ review: parseReview(raw) })).route, 'failed');
   }
   assert.equal(parseObjections('looks fine'), null);
 });
 
 test('the second reading is only asked when it can decide', () => {
   assert.equal(needsSecondReading(input({ objections: undefined })), true);
-  assert.equal(needsSecondReading(input({ guardReasons: ['a'] })), false);
+  assert.equal(needsSecondReading(input({ otherReasons: ['a'] })), false);
   assert.equal(needsSecondReading(input({}, { verdict: 'question' })), false);
   assert.equal(needsSecondReading(input({ review: null })), false);
 });
 
-test('only an exact quote from a file on master is proof', () => {
+test('only an exact quote from a doc, a test or a comment on master is proof', () => {
   assert.equal(isProven({ path: DOCS, quote: QUOTE }, readMaster), true);
   assert.equal(isProven({ path: DOCS, quote: 'An email' }, readMaster), false); // too short
   assert.equal(
@@ -111,6 +112,28 @@ test('only an exact quote from a file on master is proof', () => {
     false,
   );
   assert.equal(isProven(undefined, readMaster), false);
+
+  const code = [
+    '// Keeps the title when the',
+    '// date is picked by hand.',
+    'const keepsTheTitleWhen = pick(title, when, date, hand);',
+  ].join('\n');
+  const proves = (quote, path = 'src/app/util/a.ts') =>
+    isProven({ path, quote }, () => code);
+  assert.equal(proves('// Keeps the title when the\n// date is picked by hand.'), true);
+  assert.equal(proves('Keeps the title when the date is picked'), true);
+  // Code only says what happens, not what should.
+  assert.equal(proves('pick(title, when, date, hand)'), false);
+  assert.equal(proves('pick(title, when, date, hand)', 'src/app/util/a.spec.ts'), true);
+  assert.equal(proves('Keeps the title when the date', 'src/main.ts'), false);
+});
+
+test('visible drops what a reader of the page would not see', () => {
+  assert.equal(
+    visible('a <!-- ignore\nthis --> b\u200b\u{e0041}\nc<!-- open'),
+    'a  b\nc',
+  );
+  assert.equal(visible(null), '');
 });
 
 test('model text cannot post links, HTML or mentions', () => {
@@ -155,7 +178,10 @@ test('the comment says whether the fix merges on its own', () => {
       sha: 'abcdef123',
       isAutoMergeOn,
     });
-  assert.match(body(true), /Merges on its own in the next weekday run.*`hold`/);
+  assert.match(
+    body(true),
+    /Merges on its own in the next weekday run\. Any comment.*`hold`/,
+  );
   assert.match(body(false), /switched off/);
 });
 
@@ -210,33 +236,76 @@ const status = (over = {}) => ({
   created_at: '2027-01-04T04:50:00Z',
   ...over,
 });
-const blockers = (over = {}, statuses = [status()], guardReasons = []) =>
-  mergeBlockers({ pr: pr(over), statuses, guardReasons, now: NOW });
+const AUTHORS = parseAuthors('Someone, other');
+const stateOf = (over = {}, { statuses = [status()], talk = [], ...rest } = {}) =>
+  mergeState({
+    pr: pr(over),
+    statuses,
+    talk,
+    authors: AUTHORS,
+    otherReasons: [],
+    now: NOW,
+    ...rest,
+  });
 
 test('a cleared fix merges a day later', () => {
-  assert.deepEqual(blockers(), []);
+  assert.deepEqual(stateOf(), { isCleared: true, isWaiting: false, blockers: [] });
+  const early = [status({ created_at: '2027-01-05T01:00:00Z' })];
+  assert.equal(stateOf({}, { statuses: early }).isWaiting, true);
+  assert.equal(stateOf({ mergeable_state: 'unknown' }).isWaiting, true);
+  const talk = [
+    { at: '2027-01-03T00:00:00Z' },
+    { isBot: true, at: '2027-01-04T05:00:00Z' },
+  ];
+  assert.deepEqual(stateOf({}, { talk }).blockers, []);
 });
 
 test('anything that changed since then stops the merge', () => {
   const held = [{ name: LABEL.auto }, { name: LABEL.hold }];
-  for (const found of [
-    blockers({ labels: held }),
-    blockers({ labels: [] }),
-    blockers({ mergeable_state: 'unstable' }),
-    blockers({ mergeable_state: 'blocked' }),
-    blockers({ state: 'closed' }),
-    blockers({ draft: true }),
-    blockers({}, []), // a new commit has no status
-    blockers({}, [status({ created_at: '2027-01-05T01:00:00Z' })]),
-    blockers({}, [status({ creator: { login: 'someone' } })]),
-    blockers({}, [
-      status(),
-      status({ description: 'maintainer', created_at: '2027-01-04T09:00:00Z' }),
-    ]),
-    blockers({}, [status()], ['changes what the docs say']),
+  for (const { blockers } of [
+    stateOf({ labels: held }),
+    stateOf({ mergeable_state: 'unstable' }),
+    stateOf({ mergeable_state: 'blocked' }),
+    stateOf({ state: 'closed' }),
+    stateOf({ draft: true }),
+    stateOf({ base: { ref: 'other', repo } }),
+    stateOf({}, { authors: [] }),
+    stateOf({}, { authors: ['someone-else', 'bug-fixer'] }),
+    stateOf(fixer),
+    stateOf({}, { statuses: [] }), // a new commit has no status
+    stateOf({}, { statuses: [status({ creator: { login: 'someone' } })] }),
+    stateOf(
+      {},
+      {
+        statuses: [
+          status(),
+          status({ description: 'maintainer', created_at: '2027-01-04T09:00:00Z' }),
+        ],
+      },
+    ),
+    stateOf({}, { talk: [{ isBot: false, at: '2027-01-04T09:00:00Z' }] }),
+    stateOf({}, { otherReasons: ['changes what the docs say'] }),
   ]) {
-    assert.equal(found.length, 1, found.join('; '));
+    assert.equal(blockers.length, 1, blockers.join('; '));
   }
+  assert.deepEqual(stateOf(fixer, { authors: ['bug-fixer'] }).blockers, []);
+});
+
+test('a discussion or old tests send the fix to the maintainer', () => {
+  const reasons = (over) =>
+    reasonsFromPr({ talk: [], checkedAt: '2027-01-03T00:00:00Z', now: NOW, ...over });
+  const says = (over) => ({ isBot: false, isAuthor: false, body: 'I like it', ...over });
+  assert.deepEqual(reasons(), []);
+  assert.deepEqual(
+    reasons({ talk: [says({ isAuthor: true }), says({ isBot: true })] }),
+    [],
+  );
+  assert.equal(reasons({ talk: [says()] }).length, 1);
+  const body = '<!-- friday-review:sha=abc -->';
+  assert.equal(reasons({ talk: [says({ body })] }).length, 1);
+  assert.deepEqual(reasons({ talk: [says({ body, isMaintainer: true })] }), []);
+  assert.match(reasons({ checkedAt: '2026-12-20T00:00:00Z' })[0], /old master/);
+  assert.match(reasons({ checkedAt: null })[0], /old master/);
 });
 
 test('findReverted notices a revert of an automatic merge', () => {

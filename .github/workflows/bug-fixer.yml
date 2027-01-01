@@ -7,7 +7,10 @@ name: Bug Fixer
 #
 # If master does not say itself that today's behavior is wrong, nothing is fixed and a
 # comment says why. The pull request then goes through contributor-fixes.yml like any
-# other fix, with the same rules for merging on its own.
+# other fix. It merges on its own only if `bug-fixer` is on the list in FIX_AUTO_MERGE.
+#
+# GitHub may hold back the tests of this pull request until somebody with write access
+# clicks "Approve workflows to run", because the job token opened it.
 
 on:
   issues:
@@ -16,7 +19,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: bug-fixer-${{ github.event.issue.number }}
+  # With the label, or the run of a label set right after this one could replace it.
+  group: bug-fixer-${{ github.event.issue.number }}-${{ github.event.label.name }}
   cancel-in-progress: false
 
 jobs:

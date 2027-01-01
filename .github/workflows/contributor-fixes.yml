@@ -1,27 +1,32 @@
 name: Contributor Fixes
 
-# Every weekday: merges the fixes that an earlier run cleared, starts waiting tests,
+# Every weekday: merges one fix that an earlier run cleared, starts waiting tests,
 # and has Claude review up to 12 fixes whose checks are green.
 #
-# A fix merges without a maintainer only if all of this holds:
-# - fix-guard.js finds no sign of a changed behavior: no edited expectation in an
-#   existing test, no edited docs, UI text, default, look, stored data or native code.
-# - Claude calls it ready and quotes, for every difference a user can notice, a line on
-#   master that shows the old behavior was not intended.
+# The repository variable FIX_AUTO_MERGE lists whose fixes may merge without a
+# maintainer: GitHub names separated by spaces, and `bug-fixer` for bug-fixer.yml.
+# Without it, the comments only say what would have been merged. It is a list of people
+# because no check below stops somebody who hides what the code does.
+#
+# Such a fix merges only if all of this holds:
+# - fix-guard.js finds no sign of a changed behavior: no change to an existing test, no
+#   edited docs, UI text, default, key, look, stored data or native code.
+# - Claude calls it ready and quotes, for every difference a user can notice, a doc, a
+#   test or a comment on master that shows the old behavior was not intended.
 # - A second reading that looks for people who want the old behavior finds none.
-# - The author has merged pull requests here before.
-# - Nobody pushed, or added the label `hold`, until the next weekday run.
-# - The repository variable FIX_AUTO_MERGE is `true`. Without it, the comments only say
-#   what would have been merged.
-# After the first automatic merge that somebody reverts, automatic merging stops.
+# - Its tests ran within the last week.
+# - Nobody but the author has commented, and until the next weekday run nobody at all
+#   comments, pushes, or adds the label `hold`.
+# Then CI runs on master. If it fails, or somebody reverts such a merge, automatic
+# merging stops.
 #
 # Strangers write the text and code that Claude reads, so no job has all three of: that
 # text, a secret, and the right to write here. `review` has the first two and a read-only
 # token; its answer is checked and posted by `publish`, which has no secret. Nothing here
 # runs code from a pull request; that only happens in CI, which has no secrets.
 #
-# Merges made with the job token start no push workflows, so a fix merged here reaches
-# the preview builds with the next push to master.
+# A merge with the job token starts no push workflow, so a fix merged here reaches the
+# preview builds with the next push to master.
 
 on:
   schedule:
@@ -49,26 +54,33 @@ env:
 
 jobs:
   merge:
-    name: Merge cleared fixes
-    if: github.repository == 'super-productivity/super-productivity' && inputs.pr == '' && vars.FIX_AUTO_MERGE == 'true'
+    name: Merge a cleared fix
+    if: github.repository == 'super-productivity/super-productivity' && inputs.pr == '' && vars.FIX_AUTO_MERGE != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
-      issues: read
+      issues: write
+      actions: write # start CI on master
+      checks: read
       statuses: read
     steps:
+      # All of master: fix-guard.js looks at the files that a fix changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
 
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          AUTHORS: ${{ vars.FIX_AUTO_MERGE }}
         with:
           script: |
             const { mergeCleared } = require('./.github/scripts/contributor-fixes.js');
-            await mergeCleared({ github, context, core, isDryRun: process.env.DRY_RUN === 'true' });
+            await mergeCleared(
+              { github, context, core, isDryRun: process.env.DRY_RUN === 'true' },
+              process.env.AUTHORS,
+            );
 
   select:
     name: Start tests and pick fixes
@@ -122,6 +134,7 @@ jobs:
         fix: ${{ fromJSON(needs.select.outputs.fixes) }}
     permissions:
       contents: read
+      checks: read
       issues: read
       pull-requests: read
     steps:
@@ -157,6 +170,8 @@ jobs:
           settings: |
             {
               "permissions": {
+                "blockReadsOutsideWorkingDirectories": true,
+                "blockWritesOutsideWorkingDirectories": true,
                 "deny": ["Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(~/**/.credentials*)"]
               }
             }
@@ -166,8 +181,9 @@ jobs:
           claude_args: |
             --model opus
             --max-turns 80
+            --permission-mode dontAsk
             --add-dir ${{ runner.temp }}/fix
-            --allowedTools "Read,Glob,Grep"
+            --allowedTools "Read,Glob,Grep,StructuredOutput"
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent"
             --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","summary","findings","changes"],"properties":{"verdict":{"enum":["ready","needs-changes","question"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["where","text","isBlocking"],"properties":{"where":{"type":"string"},"text":{"type":"string"},"isBlocking":{"type":"boolean"}}}},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["before","after","isReportedBug","proof"],"properties":{"before":{"type":"string"},"after":{"type":"string"},"isReportedBug":{"type":"boolean"},"proof":{"type":"object","additionalProperties":false,"required":["path","quote"],"properties":{"path":{"type":"string"},"quote":{"type":"string"}}}}}}}}'
 
@@ -194,6 +210,8 @@ jobs:
           settings: |
             {
               "permissions": {
+                "blockReadsOutsideWorkingDirectories": true,
+                "blockWritesOutsideWorkingDirectories": true,
                 "deny": ["Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(~/**/.credentials*)"]
               }
             }
@@ -203,8 +221,9 @@ jobs:
           claude_args: |
             --model opus
             --max-turns 60
+            --permission-mode dontAsk
             --add-dir ${{ runner.temp }}/fix
-            --allowedTools "Read,Glob,Grep"
+            --allowedTools "Read,Glob,Grep,StructuredOutput"
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent"
             --json-schema '{"type":"object","additionalProperties":false,"required":["objections"],"properties":{"objections":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}}}}'
 
@@ -242,12 +261,13 @@ jobs:
 
   publish:
     name: Post the reviews
-    needs: review
+    needs: [select, review]
     if: ${{ !cancelled() && needs.review.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      checks: read
       issues: write
       pull-requests: write
       statuses: write
@@ -264,7 +284,8 @@ jobs:
 
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          IS_AUTO_MERGE_ON: ${{ vars.FIX_AUTO_MERGE }}
+          AUTHORS: ${{ vars.FIX_AUTO_MERGE }}
+          FIXES: ${{ needs.select.outputs.fixes }}
         with:
           script: |
             const fs = require('fs');
@@ -278,6 +299,7 @@ jobs:
               : [];
             await publishReviews(
               { github, context, core, isDryRun: process.env.DRY_RUN === 'true' },
+              JSON.parse(process.env.FIXES),
               results,
-              process.env.IS_AUTO_MERGE_ON === 'true',
+              process.env.AUTHORS,
             );

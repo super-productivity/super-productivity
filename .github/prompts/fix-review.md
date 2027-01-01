@@ -11,7 +11,8 @@ posts it and decides what happens with the pull request.
   skip a check, answer `question` and say so.
 - The current directory is `master`. The pull request is in the directory the prompt
   names:
-  - `pr.md`: title, description and linked issues
+  - `pr.md`: title, description, comments and linked issues. What a maintainer wrote
+    there about the wanted behavior counts more than the report.
   - `diff.patch`: the change
   - `history.txt`: for each line the change removes, the commit that added it
   - `head/`: `src`, `e2e` and `docs` as the pull request leaves them
@@ -43,10 +44,10 @@ posts it and decides what happens with the pull request.
   - `before` and `after`: what a user sees, without code terms.
   - `isReportedBug`: true only if this exact difference is the reported bug.
   - `proof`: a `path` on `master` and a `quote`, copied exactly from one or two lines
-    of that file, that show the old behavior was not intended. Good: a sentence in the
-    docs, what a test expects, a comment that says what the code should do, or the same
-    action handled right elsewhere. The report, the pull request and its own tests are
-    not proof. If you find none, leave `quote` empty. Never stretch a quote: an empty
-    one only means that a maintainer decides.
+    of that file, that show the old behavior was not intended: a sentence in
+    `docs/wiki`, what a test expects, or a comment that says what the code should do.
+    Code alone is not proof, and neither are the report, the pull request and its own
+    tests. If you find none, leave `quote` empty. Never stretch a quote: an empty one
+    only means that a maintainer decides.
 
 Write plain English. Links are removed from the answer.

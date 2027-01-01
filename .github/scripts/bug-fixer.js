@@ -12,7 +12,7 @@ const path = require('node:path');
 
 const { readMaster } = require('./contributor-fixes.js');
 const { reasonsForMaintainer } = require('./fix-guard.js');
-const { isProven, plain } = require('./fix-review.js');
+const { isProven, plain, visible } = require('./fix-review.js');
 const { parseModelJson } = require('./triage.js');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -20,26 +20,31 @@ const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const PATCHED_FILE = /^src\/(app\/[\w./-]+\.ts|assets\/i18n\/en\.json)$/;
 const LOG_TAIL_LINES = 120;
 
-/** The report as a file, so that no text of a stranger lands in the workflow or the prompt. */
-const writeReport = async ({ github, context }, number, file) => {
-  const where = { ...context.repo, issue_number: number };
-  const { data: issue } = await github.rest.issues.get(where);
+/**
+ * The report as a file, so that no text of a stranger lands in the workflow or the prompt.
+ * As it was when the maintainer set the label, and only what they could see of it: a later
+ * edit or comment has passed nobody.
+ */
+const writeReport = async ({ github, context }, file) => {
+  const { issue } = context.payload;
   const comments = await github.paginate(github.rest.issues.listComments, {
-    ...where,
+    ...context.repo,
+    issue_number: issue.number,
     per_page: 100,
   });
   const text = [
     `# ${issue.title}`,
-    issue.body ?? '',
+    visible(issue.body),
     // The reporter adds steps later; anyone else could be pushing for something.
     ...comments
       .filter(
         (c) =>
-          c.user?.login === issue.user?.login || TRUSTED.includes(c.author_association),
+          c.updated_at <= issue.updated_at &&
+          (c.user?.login === issue.user?.login || TRUSTED.includes(c.author_association)),
       )
       .map(
         (c) =>
-          `## Comment by ${TRUSTED.includes(c.author_association) ? 'a maintainer' : 'the reporter'}\n\n${c.body}`,
+          `## Comment by ${TRUSTED.includes(c.author_association) ? 'a maintainer' : 'the reporter'}\n\n${visible(c.body)}`,
       ),
   ].join('\n\n');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -193,7 +198,7 @@ const planResult = ({ number, answer, patch, isPatchProven, log }) => {
   return {
     branch: `autofix/issue-${number}`,
     title: `fix: ${fix.title}`,
-    body: buildPrBody(fix, number, reasonsForMaintainer(files)),
+    body: buildPrBody(fix, number, reasonsForMaintainer(files, readMaster)),
   };
 };
 

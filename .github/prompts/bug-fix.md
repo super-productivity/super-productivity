@@ -15,8 +15,7 @@ that fails, a second attempt gets the log.
 
 1. Read the report in the directory that the prompt names, and the code behind it.
 2. **Is it obviously a bug?** Only if `master` itself says so: a sentence in `docs/wiki`,
-   what a test expects, a comment that says what the code should do, or the same action
-   handled right elsewhere. Look for reasons why somebody wanted today's behavior. A
+   what a test expects, or a comment that says what the code should do. Look for reasons why somebody wanted today's behavior. A
    preference, a missing feature, a question of taste, or a report you can't follow in
    the code is not an obvious bug. Then change nothing and set `isObviousBug` to false,
    with the reason in one or two sentences for the maintainer.

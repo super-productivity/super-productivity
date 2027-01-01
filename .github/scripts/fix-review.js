@@ -3,8 +3,9 @@
  *
  * The model reads text and code written by strangers, so its answer is hostile
  * input: it can hold a fix back, but it cannot wave one through. A fix merges
- * unattended only if fix-guard.js finds nothing AND every behavior change the
- * model names quotes a line that really is on master.
+ * unattended only if fix-guard.js finds nothing, every behavior change the model
+ * names quotes a doc, a test or a comment that really is on master, nobody else has
+ * commented, and its author is on the list in FIX_AUTO_MERGE.
  */
 
 const { parseModelJson } = require('./triage.js');
@@ -17,13 +18,29 @@ const LABEL = {
 };
 const BOT = 'github-actions[bot]';
 const FIXER_BRANCH = /^autofix\/issue-\d+$/;
-const KNOWN_AUTHOR_MIN_MERGED = 3;
+// On the list, this name stands for the pull requests of bug-fixer.yml.
+const FIXER_NAME = 'bug-fixer';
 const MAX_REVIEWS_PER_RUN = 12;
-const MAX_MERGES_PER_RUN = 3;
+const MAX_FAILED_REVIEWS = 4;
 // From one weekday run to the next, so a maintainer has a day to object.
 const MIN_HOURS_BEFORE_MERGE = 20;
-const MIN_QUOTE_LENGTH = 15;
+// Checks run on the master of their day.
+const MAX_CHECK_AGE_DAYS = 7;
+const MIN_QUOTE_WORDS = 5;
 const VERDICTS = ['ready', 'needs-changes', 'question'];
+
+/** What a reader of an issue or pull request sees: no HTML comments or invisible characters. */
+const visible = (text) =>
+  String(text ?? '')
+    .replace(/<!--[\s\S]*?(-->|$)/g, '')
+    .replace(/[^\P{C}\n\t]/gu, '');
+
+/** @returns {string[]} who may merge unattended, from the variable FIX_AUTO_MERGE */
+const parseAuthors = (value) =>
+  String(value ?? '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
 
 /** Model text for a public comment: no links, HTML, mentions or line breaks. */
 const plain = (value, max = 400) =>
@@ -48,18 +65,33 @@ const leaks = (text, secret) => {
 };
 
 const squash = (text) => text.replace(/\s+/g, ' ').trim();
+const withoutCommentSigns = (text) => text.replace(/^[ \t]*(\/\/+|\/?\*+\/?)/gm, '');
+const commentsIn = (code) =>
+  code
+    .split('\n')
+    .filter((line) => /^\s*(\/\/|\/?\*)/.test(line))
+    .join('\n');
 
 /**
+ * Whether the quote is a statement about wanted behavior that is on master: from the
+ * docs, a test, or a comment in the code. Plain code says what happens, not what should.
+ *
  * @param {{path?: string, quote?: string}} proof
  * @param {(path: string) => string | null} readMaster content of a file on master
  */
 const isProven = (proof, readMaster) => {
   const path = proof?.path;
-  const quote = squash(String(proof?.quote ?? ''));
-  if (typeof path !== 'string' || quote.length < MIN_QUOTE_LENGTH) return false;
-  if (!/^(docs|src|e2e)\/[\w./-]+$/.test(path) || path.includes('..')) return false;
+  const quote = String(proof?.quote ?? '');
+  if ((quote.match(/\p{L}{2,}/gu) ?? []).length < MIN_QUOTE_WORDS) return false;
+  if (typeof path !== 'string' || path.includes('..')) return false;
+  const isDoc = /^docs\/wiki\/[\w./-]+\.md$/.test(path);
+  const isTest = /^(src\/app|e2e\/tests)\/[\w./-]+\.spec\.ts$/.test(path);
+  if (!isDoc && !isTest && !/^src\/app\/[\w./-]+\.ts$/.test(path)) return false;
   const content = readMaster(path);
-  return typeof content === 'string' && squash(content).includes(quote);
+  if (typeof content !== 'string') return false;
+  if (isDoc) return squash(content).includes(squash(quote));
+  const clean = (text) => squash(withoutCommentSigns(text));
+  return clean(isTest ? content : commentsIn(content)).includes(clean(quote));
 };
 
 /** @returns {object|null} null when the answer is unusable, which never merges */
@@ -112,22 +144,16 @@ const reasonsFromReview = (review, readMaster) => {
  * @param {object} p
  * @param {object|null} p.review from parseReview
  * @param {string[]|null|undefined} p.objections null: unusable answer, undefined: not asked
- * @param {string[]} p.guardReasons from fix-guard.js
- * @param {boolean} p.isKnownAuthor
+ * @param {string[]} p.otherReasons from fix-guard.js and the pull request itself
  * @param {(path: string) => string | null} p.readMaster
- * @returns {{route: 'auto'|'maintainer'|'author'|'none', reasons: string[]}}
+ * @returns {{route: 'auto'|'maintainer'|'author'|'failed', reasons: string[]}}
  */
-const decide = ({ review, objections, guardReasons, isKnownAuthor, readMaster }) => {
-  if (!review) return { route: 'none', reasons: ['the review gave no usable answer'] };
+const decide = ({ review, objections, otherReasons, readMaster }) => {
+  if (!review) return { route: 'failed', reasons: ['the review gave no usable answer'] };
   if (review.verdict !== 'ready' || review.findings.some((f) => f.isBlocking)) {
     return { route: 'author', reasons: [] };
   }
-  const reasons = [...guardReasons, ...reasonsFromReview(review, readMaster)];
-  if (!isKnownAuthor) {
-    reasons.push(
-      `the author has fewer than ${KNOWN_AUTHOR_MIN_MERGED} merged pull requests`,
-    );
-  }
+  const reasons = [...otherReasons, ...reasonsFromReview(review, readMaster)];
   // Asked only when nothing else stands in the way, see needsSecondReading.
   if (!reasons.length) {
     if (!objections) reasons.push('the second reading gave no usable answer');
@@ -138,7 +164,7 @@ const decide = ({ review, objections, guardReasons, isKnownAuthor, readMaster })
 };
 
 const needsSecondReading = (input) =>
-  decide({ ...input, isKnownAuthor: true, objections: [] }).route === 'auto';
+  decide({ ...input, objections: [] }).route === 'auto';
 
 const cell = (text) => text.replace(/[\\|]/g, '\\$&');
 
@@ -182,7 +208,7 @@ const buildComment = ({ review, route, reasons, sha, isAutoMergeOn }) => {
   if (route === 'auto') {
     parts.push(
       isAutoMergeOn
-        ? `Merges on its own in the next weekday run. To stop it, add the label \`${LABEL.hold}\`.`
+        ? `Merges on its own in the next weekday run. Any comment here stops that, and so does the label \`${LABEL.hold}\`.`
         : 'Would merge on its own, but automatic merging is switched off.',
     );
   }
@@ -208,28 +234,64 @@ const isCandidate = (pr) =>
   (isFixerPr(pr) ||
     (pr.user?.type === 'User' && !['OWNER', 'MEMBER'].includes(pr.author_association)));
 
-/** The newest status of ours on a commit. Only the workflow token can have set it. */
-const ownStatus = (statuses) =>
+const isAuthorListed = (pr, authors) =>
+  authors.includes(isFixerPr(pr) ? FIXER_NAME : pr.user.login.toLowerCase());
+
+/** Our statuses on a commit, newest first. Only the workflow token can have set them. */
+const ownStatuses = (statuses) =>
   statuses
     .filter((s) => s.context === STATUS_CONTEXT && s.creator?.login === BOT)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
-/** @returns {string[]} what stops the merge right now; empty means merge */
-const mergeBlockers = ({ pr, statuses, guardReasons, now }) => {
+/**
+ * What the pull request itself says against an unattended merge, before the review
+ * and again right before the merge.
+ *
+ * @param {object} p
+ * @param {object[]} p.talk from `talkOn` in contributor-fixes.js
+ * @param {string|null} p.checkedAt when its required checks turned green
+ * @param {number} p.now
+ */
+const reasonsFromPr = ({ talk, checkedAt, now }) => {
+  const reasons = [];
+  // The marked comments come from the maintainer's own review run.
+  const isOwnRun = (t) => t.isMaintainer && t.body.includes('friday-review:sha=');
+  if (talk.some((t) => !t.isBot && !t.isAuthor && !isOwnRun(t))) {
+    reasons.push('somebody other than the author has commented');
+  }
+  if (!checkedAt || now - Date.parse(checkedAt) > MAX_CHECK_AGE_DAYS * 24 * 3600 * 1000) {
+    reasons.push(
+      `its tests are older than ${MAX_CHECK_AGE_DAYS} days, so they ran on an old master`,
+    );
+  }
+  return reasons;
+};
+
+/**
+ * @returns {{isCleared: boolean, isWaiting: boolean, blockers: string[]}} whether a run
+ * cleared this very commit, whether it is only too early, and what stops the merge
+ */
+const mergeState = ({ pr, statuses, talk, authors, otherReasons, now }) => {
   const labels = (pr.labels ?? []).map((l) => l.name);
-  const status = ownStatus(statuses);
-  const blockers = [...guardReasons];
+  const [status] = ownStatuses(statuses);
+  const isCleared = status?.description === 'auto';
+  const blockers = [...otherReasons];
   if (!isCandidate(pr)) blockers.push('not an open fix for master');
   if (pr.state !== 'open') blockers.push('not open');
-  if (!labels.includes(LABEL.auto)) blockers.push('label removed');
+  if (!isAuthorListed(pr, authors)) blockers.push('the author is not on the list');
   if (labels.includes(LABEL.hold)) blockers.push('on hold');
-  if (status?.description !== 'auto') blockers.push('this commit was not cleared');
-  else if (now - Date.parse(status.created_at) < MIN_HOURS_BEFORE_MERGE * 3600 * 1000) {
-    blockers.push('cleared less than a day ago');
+  if (!isCleared) blockers.push('this commit was not cleared');
+  // Whoever writes something now may object, in words that no script understands.
+  else if (talk.some((t) => !t.isBot && t.at > status.created_at)) {
+    blockers.push('somebody has commented since');
   }
   // `clean`: no conflict, required checks passed, no other check failed.
-  if (pr.mergeable_state !== 'clean') blockers.push(`GitHub says ${pr.mergeable_state}`);
-  return blockers;
+  const { mergeable_state: state } = pr;
+  if (state !== 'clean' && state !== 'unknown') blockers.push(`GitHub says ${state}`);
+  const isTooEarly =
+    isCleared &&
+    now - Date.parse(status.created_at) < MIN_HOURS_BEFORE_MERGE * 3600 * 1000;
+  return { isCleared, isWaiting: isTooEarly || state === 'unknown', blockers };
 };
 
 /**
@@ -244,22 +306,25 @@ const findReverted = (autoMerged, messages) => {
 
 module.exports = {
   BOT,
-  KNOWN_AUTHOR_MIN_MERGED,
   LABEL,
-  MAX_MERGES_PER_RUN,
+  MAX_FAILED_REVIEWS,
   MAX_REVIEWS_PER_RUN,
   STATUS_CONTEXT,
   buildComment,
   decide,
   findReverted,
+  isAuthorListed,
   isCandidate,
   isFixerPr,
   isProven,
   leaks,
-  mergeBlockers,
+  mergeState,
   needsSecondReading,
-  ownStatus,
+  ownStatuses,
+  parseAuthors,
   parseObjections,
   parseReview,
   plain,
+  reasonsFromPr,
+  visible,
 };

@@ -1,7 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { mergeCleared, publishReviews, readMaster } = require('./contributor-fixes.js');
+const {
+  mergeCleared,
+  publishReviews,
+  readMaster,
+  selectFixes,
+  startTests,
+} = require('./contributor-fixes.js');
 const { LABEL } = require('./fix-review.js');
 
 const SHA = 'a'.repeat(40);
@@ -18,6 +24,7 @@ const PR = {
   author_association: 'CONTRIBUTOR',
   labels: [{ name: LABEL.auto }],
   mergeable_state: 'clean',
+  changed_files: 2,
 };
 const FILES = [
   {
@@ -36,15 +43,51 @@ const FILES = [
   },
 ];
 
+const ok = (name, completed = hoursAgo(30)) => ({
+  name,
+  conclusion: 'success',
+  completed_at: completed,
+});
+const CHECKS = ['CI Gate', 'SuperSync E2E Gate', 'WebDAV E2E Gate'];
+const status = (description, created = hoursAgo(24)) => ({
+  context: 'fix-review',
+  description,
+  creator: { login: 'github-actions[bot]' },
+  created_at: created,
+});
+const comment = (login, at, over = {}) => ({
+  user: { login, type: 'User' },
+  author_association: 'NONE',
+  updated_at: at,
+  body: 'Hm.',
+  ...over,
+});
+
 /** A GitHub that answers from `data` by path and records the writes. */
-const fakeTools = (data) => {
+const fakeTools = (over = {}) => {
+  const data = {
+    '/issues': [{ number: 12, state: 'open', pull_request: { merged_at: null } }],
+    '/pulls': [PR],
+    '/pulls/12': PR,
+    '/pulls/12/files': FILES,
+    '/pulls/12/comments': [],
+    '/pulls/12/reviews': [],
+    '/issues/12/comments': [],
+    [`/commits/${SHA}/statuses`]: [status('auto')],
+    [`/commits/${SHA}/check-runs`]: { check_runs: CHECKS.map((name) => ok(name)) },
+    ...over,
+  };
   const writes = [];
   const failures = [];
-  const answer = (route) => {
+  const answer = (route, params = {}) => {
     const [method, url] = route.split(' ');
-    if (method !== 'GET')
-      return writes.push(`${method} ${url.replace('/repos/o/r', '')}`);
     const key = url.replace('/repos/o/r', '');
+    if (method !== 'GET') {
+      if (data.broken?.test(route)) throw new Error('GitHub says no');
+      const what = params.labels ?? params.description ?? params.sha ?? params.ref ?? '';
+      writes.push(`${method} ${decodeURIComponent(key)} ${what}`.trim());
+      return {};
+    }
     assert.ok(key in data, `unexpected ${route}`);
     return Array.isArray(data[key]?.sequence) ? data[key].sequence.shift() : data[key];
   };
@@ -53,10 +96,7 @@ const fakeTools = (data) => {
     failures,
     waitMs: 0,
     github: {
-      request: async (route, params) => {
-        if (params?.sha) writes.push(`sha ${params.sha}`);
-        return { data: answer(route) };
-      },
+      request: async (route, params) => ({ data: answer(route, params) }),
       paginate: async (route) => answer(route),
     },
     context: { repo: { owner: 'o', repo: 'r' }, runId: 1 },
@@ -69,63 +109,193 @@ const fakeTools = (data) => {
   };
 };
 
-const cleared = (over = {}) => ({
-  '/issues': [{ number: 12, state: 'open', pull_request: { merged_at: null } }],
-  '/pulls/12': PR,
-  '/pulls/12/files': FILES,
-  [`/commits/${SHA}/statuses`]: [
-    {
-      context: 'fix-review',
-      description: 'auto',
-      creator: { login: 'github-actions[bot]' },
-      created_at: hoursAgo(24),
-    },
-  ],
-  ...over,
-});
+const MERGED = [
+  `PUT /pulls/12/merge ${SHA}`,
+  'POST /actions/workflows/ci.yml/dispatches master',
+];
+const HANDED_OVER = [
+  `POST /issues/12/labels ${LABEL.maintainer}`,
+  `DELETE /issues/12/labels/${LABEL.auto}`,
+];
+const merge = async (over, authors = 'someone') => {
+  const tools = fakeTools(over);
+  await mergeCleared(tools, authors);
+  return tools;
+};
 
-test('mergeCleared merges exactly the commit that was cleared', async () => {
-  const tools = fakeTools(cleared());
-  await mergeCleared(tools);
-  assert.deepEqual(tools.writes, [`sha ${SHA}`, 'PUT /pulls/12/merge']);
+test('mergeCleared merges exactly the commit that was cleared, then starts CI', async () => {
+  assert.deepEqual((await merge()).writes, MERGED);
 });
 
 test('mergeCleared waits until GitHub knows whether it can merge', async () => {
   const sequence = [{ ...PR, mergeable_state: 'unknown' }, PR];
-  const tools = fakeTools(cleared({ '/pulls/12': { sequence } }));
-  await mergeCleared(tools);
-  assert.equal(tools.writes.length, 2);
+  assert.deepEqual((await merge({ '/pulls/12': { sequence } })).writes, MERGED);
+  const unknown = { ...PR, mergeable_state: 'unknown' };
+  assert.deepEqual((await merge({ '/pulls/12': unknown })).writes, []);
 });
 
-test('mergeCleared checks the files again', async () => {
+test('mergeCleared hands over what it may not merge', async () => {
   const docs = { ...FILES[0], filename: 'docs/wiki/3.04-Short-Syntax.md' };
-  const tools = fakeTools(cleared({ '/pulls/12/files': [...FILES, docs] }));
-  await mergeCleared(tools);
-  assert.deepEqual(tools.writes, []);
+  const old = CHECKS.map((name) => ok(name, hoursAgo(24 * 8)));
+  for (const over of [
+    { '/pulls/12/files': [...FILES, docs] },
+    { '/issues/12/comments': [comment('someone', hoursAgo(2))] },
+    {
+      '/pulls/12/reviews': [comment('other', undefined, { submitted_at: hoursAgo(90) })],
+    },
+    { [`/commits/${SHA}/check-runs`]: { check_runs: old } },
+    { '/pulls/12': { ...PR, mergeable_state: 'dirty' } },
+    { broken: /merge$/ },
+  ]) {
+    assert.deepEqual((await merge(over)).writes, HANDED_OVER);
+  }
+  assert.deepEqual((await merge({}, 'bug-fixer')).writes, HANDED_OVER);
+  // After a push nothing is ready, so only the old label goes.
+  const pushed = { [`/commits/${SHA}/statuses`]: [] };
+  assert.deepEqual((await merge(pushed)).writes, HANDED_OVER.slice(1));
 });
 
-test('mergeCleared stops for good after a revert', async () => {
+test('mergeCleared stops after a revert or when CI on master is not green', async () => {
   const merged = {
     number: 9,
     state: 'closed',
     pull_request: { merged_at: hoursAgo(48) },
   };
-  const open = cleared()['/issues'];
-  const tools = fakeTools(
-    cleared({
-      '/issues': [merged, ...open],
-      '/commits': [{ commit: { message: 'Revert "fix: a (#9)" (#10)' } }],
-    }),
+  const after = (message, run) =>
+    merge({
+      '/issues': [merged, { number: 12, state: 'open', pull_request: {} }],
+      '/commits': [{ commit: { message } }],
+      '/actions/workflows/ci.yml/runs': { workflow_runs: run ? [run] : [] },
+    });
+  const green = { conclusion: 'success', created_at: hoursAgo(47) };
+  assert.deepEqual((await after('fix: b (#10)', green)).writes, MERGED);
+
+  const reverted = await after('Revert "fix: a (#9)" (#10)', green);
+  assert.deepEqual(reverted.writes, []);
+  assert.match(reverted.failures[0], /#9 was merged on its own and reverted/);
+  for (const run of [
+    undefined,
+    { ...green, conclusion: 'failure' },
+    { ...green, conclusion: null },
+    { ...green, created_at: hoursAgo(90) },
+  ]) {
+    const stopped = await after('fix: b (#10)', run);
+    assert.deepEqual(stopped.writes, []);
+    assert.match(stopped.failures[0], /CI on master is not green since #9/);
+  }
+});
+
+const WORKFLOWS = ['ci', 'codeql-analysis', 'pr-preview-build', 'electron-smoke'];
+const start = async (over = {}) => {
+  const tools = fakeTools({
+    '/actions/runs': {
+      workflow_runs: WORKFLOWS.map((name, id) => ({
+        id,
+        path: `.github/workflows/${name}.yml`,
+      })),
+    },
+    ...over,
+  });
+  await startTests(tools);
+  return tools.writes;
+};
+
+test('startTests starts the required checks, and never the public preview', async () => {
+  assert.deepEqual(await start(), [
+    'POST /actions/runs/0/approve',
+    'POST /actions/runs/1/approve',
+  ]);
+});
+
+test('startTests leaves what it has not seen in full to a person', async () => {
+  const extra = (filename, patch = '@@ -0,0 +1 @@\n+a') => ({
+    '/pulls/12/files': [FILES[0], { filename, status: 'added', patch }],
+  });
+  for (const over of [
+    { '/pulls/12': { ...PR, head: { ...PR.head, sha: 'b'.repeat(40) } } },
+    { '/pulls/12': { ...PR, changed_files: 3001 } },
+    extra('package.json'),
+    extra('src/karma.conf.js'),
+    extra(
+      'e2e/tests/a.spec.ts',
+      "@@ -0,0 +1 @@\n+import { execSync } from 'node:child_process';",
+    ),
+  ]) {
+    assert.deepEqual(await start(over), []);
+  }
+});
+
+test('selectFixes takes each commit once, and again after an answer', async () => {
+  const select = (statuses, over = {}) =>
+    selectFixes(fakeTools({ [`/commits/${SHA}/statuses`]: statuses, ...over }));
+  const PICKED = [{ number: 12, sha: SHA }];
+  const answered = { '/issues/12/comments': [comment('someone', hoursAgo(1))] };
+  const mark = { body: `friday-review:sha=${SHA}`, author_association: 'MEMBER' };
+  assert.deepEqual(await select([]), PICKED);
+  assert.deepEqual(await select([status('maintainer')]), []);
+  assert.deepEqual(await select([status('author')]), []);
+  assert.deepEqual(await select([status('author')], answered), PICKED);
+  assert.deepEqual(
+    await select([], { '/issues/12/comments': [comment('x', hoursAgo(1), mark)] }),
+    [],
   );
-  await mergeCleared(tools);
-  assert.deepEqual(tools.writes, []);
-  assert.match(tools.failures[0], /#9 was merged on its own and reverted/);
+  assert.deepEqual(await select([status('failed')]), PICKED);
+  assert.deepEqual(await select(Array(4).fill(status('failed'))), []);
+});
+
+const READY = JSON.stringify({
+  verdict: 'ready',
+  summary: 'Good.',
+  findings: [],
+  changes: [
+    {
+      before: 'a',
+      after: 'b',
+      isReportedBug: true,
+      proof: {
+        path: 'docs/wiki/3.04-Short-Syntax.md',
+        quote: 'a line that nobody wrote',
+      },
+    },
+  ],
+});
+const publish = async (over, results, authors = '') => {
+  const tools = fakeTools(over);
+  await publishReviews(tools, [{ number: 12, sha: SHA }], results, authors);
+  return tools;
+};
+
+test('publishReviews posts the review, marks the commit and swaps the label', async () => {
+  const { writes } = await publish({}, [{ number: 12, sha: SHA, review: READY }]);
+  assert.deepEqual(writes, [
+    'POST /issues/12/comments',
+    `POST /statuses/${SHA} maintainer`,
+    ...HANDED_OVER,
+  ]);
+});
+
+test('publishReviews marks a review without an answer as failed', async () => {
+  for (const results of [[], [{ number: 12, sha: SHA, review: 'ready' }]]) {
+    assert.deepEqual((await publish({}, results)).writes, [
+      `POST /statuses/${SHA} failed`,
+    ]);
+  }
 });
 
 test('publishReviews drops a review of an older commit', async () => {
-  const tools = fakeTools({ '/pulls/12': PR });
-  await publishReviews(tools, [{ number: 12, sha: 'b'.repeat(40), review: '{}' }], true);
-  assert.deepEqual(tools.writes, []);
+  const pushed = { ...PR, head: { ...PR.head, sha: 'b'.repeat(40) } };
+  assert.deepEqual((await publish({ '/pulls/12': pushed }, [])).writes, []);
+});
+
+test('publishReviews goes on after one pull request that breaks', async () => {
+  const tools = fakeTools();
+  const fixes = [
+    { number: 11, sha: SHA },
+    { number: 12, sha: SHA },
+  ];
+  await publishReviews(tools, fixes, [], '');
+  assert.deepEqual(tools.writes, [`POST /statuses/${SHA} failed`]);
+  assert.match(tools.failures[0], /Not finished: #11/);
 });
 
 test('readMaster only reads files of the checkout', () => {

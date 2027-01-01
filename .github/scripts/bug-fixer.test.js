@@ -10,6 +10,7 @@ const {
   planResult,
   problemOfPatch,
   prove,
+  writeReport,
 } = require('./bug-fixer.js');
 const { isCandidate } = require('./fix-review.js');
 
@@ -68,12 +69,13 @@ test('nothing else counts as proof', () => {
 });
 
 // A line that is really on master, as the proof has to be.
+const DOCS = 'docs/wiki/3.04-Short-Syntax.md';
 const proof = {
-  path: 'docs/styling-guide.md',
+  path: DOCS,
   quote: fs
-    .readFileSync(path.join(__dirname, '..', '..', 'docs/styling-guide.md'), 'utf8')
+    .readFileSync(path.join(__dirname, '..', '..', DOCS), 'utf8')
     .split('\n')
-    .find((line) => line.length > 40),
+    .find((line) => /^(\p{L}+[ ,]+){8}/u.test(line)),
 };
 const answer = (over = {}) =>
   JSON.stringify({
@@ -119,7 +121,7 @@ test('the pull request says why it will not merge on its own', () => {
     FIX + TEST + part('src/assets/i18n/en.json', '-  "A": "a",\n+  "A": "b",');
   assert.match(
     plan({ patch: styled }).body,
-    /Why a maintainer decides[\s\S]*existing text/,
+    /Why a maintainer decides[\s\S]*touches `src\/assets/,
   );
 });
 
@@ -153,4 +155,40 @@ test('parseFix keeps model text from doing anything in a title', () => {
     parseFix(answer({ title: 'close #1 and `x` <b>' })).title,
     'close 1 and x ‹b›',
   );
+});
+
+test('the report is what the maintainer saw when they set the label', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fix-')), 'bug', 'a.md');
+  const reporter = { login: 'someone' };
+  const comment = (body, updated, over = {}) => ({
+    body,
+    user: reporter,
+    author_association: 'NONE',
+    updated_at: `2027-01-04T${updated}:00Z`,
+    ...over,
+  });
+  const comments = [
+    comment('More steps', '08:00'),
+    comment('Confirmed', '08:30', { user: {}, author_association: 'MEMBER' }),
+    comment('From a stranger', '08:30', { user: { login: 'other' } }),
+    comment('Edited after the label', '10:00'),
+  ];
+  const issue = {
+    number: 7,
+    title: 'It breaks',
+    body: 'Steps<!-- hidden -->',
+    user: reporter,
+    updated_at: '2027-01-04T09:00:00Z',
+  };
+  const github = {
+    rest: { issues: { listComments: {} } },
+    paginate: async () => comments,
+  };
+  await writeReport({ github, context: { repo: {}, payload: { issue } } }, file);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(
+    text,
+    /It breaks\n\nSteps\n\n.*reporter\n\nMore steps\n\n.*maintainer\n\nConf/s,
+  );
+  assert.doesNotMatch(text, /hidden|stranger|Edited/);
 });
