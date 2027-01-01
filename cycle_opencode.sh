@@ -2,7 +2,6 @@
 
 MODELS=(
   "google/gemini-2.5-flash"
-  "nvidia/qwen/qwen3-coder-480b-a35b-instruct"
   "mistral/codestral-latest"
   "github-models/openai/gpt-4.1"
   "groq/llama-3.3-70b-versatile"
@@ -17,18 +16,23 @@ for MODEL in "${MODELS[@]}"; do
   echo ">>> Cloud Worker trying: $MODEL"
   BEFORE_HASH=$(git rev-parse HEAD)
 
-  opencode run --auto --model "$MODEL" "$PROMPT"
+  # Kill any single model that runs longer than 15 minutes (exit code 124).
+  timeout 900 opencode run --auto --model "$MODEL" "$PROMPT"
+  STATUS=$?
 
-  if [[ -n $(git diff --name-only) || -n $(git ls-files --others --exclude-standard) ]] && npm run typecheck; then
+  if [[ $STATUS -eq 124 ]]; then
+    echo ">>> $MODEL timed out after 15 minutes. Rolling back..."
+  elif [[ -n $(git diff --name-only) || -n $(git ls-files --others --exclude-standard) ]] && npm run typecheck; then
     echo ">>> Passed typecheck with $MODEL! Committing..."
     git add -A
     git commit -m "feat(cloud-ai): completed blueprint task via $MODEL"
     exit 0
   else
     echo ">>> $MODEL rate-limited or failed typecheck. Rolling back..."
-    git reset --hard "$BEFORE_HASH"
-    git clean -fd
   fi
+
+  git reset --hard "$BEFORE_HASH"
+  git clean -fd
 done
 
 echo "All free models exhausted for this cycle."
