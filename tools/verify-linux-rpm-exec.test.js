@@ -11,7 +11,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync, statSync } = require('node:fs');
+const { readFileSync, readdirSync, statSync } = require('node:fs');
 const { join } = require('node:path');
 
 const ROOT = join(__dirname, '..');
@@ -27,7 +27,11 @@ const yamlLine = (key) => {
 };
 
 test('the app-builder-lib patch points the rpm desktop entry at /usr/bin', () => {
-  const patch = readRoot('patches', 'app-builder-lib+26.16.1.patch');
+  const patchName = readdirSync(join(ROOT, 'patches')).find(
+    (name) => name.startsWith('app-builder-lib+') && name.endsWith('.patch'),
+  );
+  assert.ok(patchName, 'no app-builder-lib patch found');
+  const patch = readRoot('patches', patchName);
   const execLine = patch.match(/^\+\s*const exec = (.+)$/m);
   assert.ok(execLine, 'no Exec override in the app-builder-lib patch');
   assert.match(execLine[1], /target === "rpm"/, 'rpm must use the spaceless Exec');
