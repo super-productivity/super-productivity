@@ -173,6 +173,70 @@ describe('CalendarCommonInterfacesService', () => {
 
       expect(result.notes).toBe('');
     });
+    describe('getAddTaskDataForCfg (isImportEventStartAsDeadline)', () => {
+      it('should map all-day events to deadlineDay', () => {
+        const allDayEvent: ICalIssueReduced = {
+          id: 'all-day-123',
+          calProviderId: 'provider-1',
+          title: 'All Day Task',
+          description: 'Task description',
+          start: new Date('2025-01-15T00:00:00Z').getTime(),
+          duration: 0,
+          isAllDay: true,
+          issueProviderKey: 'ICAL',
+        };
+
+        const result = service.getAddTaskDataForCfg(
+          allDayEvent,
+          createCalendarProvider({ isImportEventStartAsDeadline: true }),
+        );
+
+        expect(result.deadlineDay).toBe(getDbDateStr(allDayEvent.start));
+        expect(result.dueDay).toBeUndefined();
+        expect(result.dueWithTime).toBeUndefined();
+        expect(result.deadlineWithTime).toBeUndefined();
+      });
+
+      it('should map timed events to deadlineWithTime', () => {
+        const timedEvent: ICalIssueReduced = {
+          id: 'timed-123',
+          calProviderId: 'provider-1',
+          title: 'Timed Task',
+          description: 'Task description',
+          start: new Date('2025-01-15T14:30:00Z').getTime(),
+          duration: 3600000,
+          isAllDay: false,
+          issueProviderKey: 'ICAL',
+        };
+
+        const result = service.getAddTaskDataForCfg(
+          timedEvent,
+          createCalendarProvider({ isImportEventStartAsDeadline: true }),
+        );
+
+        expect(result.deadlineWithTime).toBe(timedEvent.start);
+        expect(result.deadlineDay).toBeUndefined();
+        expect(result.dueDay).toBeUndefined();
+        expect(result.dueWithTime).toBeUndefined();
+      });
+
+      it('should keep the default due mapping when the option is off', () => {
+        const timedEvent: ICalIssueReduced = {
+          id: 'timed-123',
+          calProviderId: 'provider-1',
+          title: 'Timed Task',
+          start: new Date('2025-01-15T14:30:00Z').getTime(),
+          duration: 3600000,
+          isAllDay: false,
+          issueProviderKey: 'ICAL',
+        };
+
+        const result = service.getAddTaskDataForCfg(timedEvent, createCalendarProvider());
+
+        expect(result.dueWithTime).toBe(timedEvent.start);
+        expect(result.deadlineWithTime).toBeUndefined();
+      });
+    });
   });
 
   describe('searchIssues', () => {
@@ -726,6 +790,72 @@ describe('CalendarCommonInterfacesService', () => {
       );
       expect(result[0].taskChanges.timeEstimate).toBe(7200000);
       expect(result[0].taskChanges.issueWasUpdated).toBe(true);
+    });
+    it('should update deadline fields on a poll', async () => {
+      const task = {
+        id: 'task-1',
+        issueId: 'event-123',
+        issueProviderId: 'provider-1',
+        issueType: 'ICAL',
+        title: 'Same Title',
+        deadlineWithTime: new Date('2025-01-15T10:00:00Z').getTime(),
+        timeEstimate: 3600000,
+      } as Task;
+
+      const calendarEvent: CalendarIntegrationEvent = {
+        id: 'event-123',
+        calProviderId: 'provider-1',
+        title: 'Same Title',
+        start: new Date('2025-01-15T14:00:00Z').getTime(),
+        duration: 3600000,
+        issueProviderKey: 'ICAL',
+      };
+
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(
+        of({ ...mockCalendarCfg, isImportEventStartAsDeadline: true } as any),
+      );
+      calendarIntegrationServiceSpy.requestEventsForSchedule$.and.returnValue(
+        of([calendarEvent]),
+      );
+
+      const result = await service.getFreshDataForIssueTasks([task]);
+
+      expect(result.length).toBe(1);
+      expect(result[0].taskChanges.deadlineWithTime).toBe(calendarEvent.start);
+      expect(result[0].taskChanges.dueWithTime).toBeUndefined();
+      expect(result[0].taskChanges.dueDay).toBeUndefined();
+    });
+
+    it('should not report changes for a matching deadline', async () => {
+      const task = {
+        id: 'task-1',
+        issueId: 'event-123',
+        issueProviderId: 'provider-1',
+        issueType: 'ICAL',
+        title: 'Same Title',
+        deadlineWithTime: new Date('2025-01-15T10:00:00Z').getTime(),
+        timeEstimate: 3600000,
+      } as Task;
+
+      const calendarEvent: CalendarIntegrationEvent = {
+        id: 'event-123',
+        calProviderId: 'provider-1',
+        title: 'Same Title',
+        start: new Date('2025-01-15T10:00:00Z').getTime(),
+        duration: 3600000,
+        issueProviderKey: 'ICAL',
+      };
+
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(
+        of({ ...mockCalendarCfg, isImportEventStartAsDeadline: true } as any),
+      );
+      calendarIntegrationServiceSpy.requestEventsForSchedule$.and.returnValue(
+        of([calendarEvent]),
+      );
+
+      const result = await service.getFreshDataForIssueTasks([task]);
+
+      expect(result).toEqual([]);
     });
   });
 

@@ -42,6 +42,7 @@ export const DEFAULT_CALENDAR_CFG: CalendarProviderCfg = {
   checkUpdatesEvery: 2 * 60 * 60000,
   showBannerBeforeThreshold: 2 * 60 * 60000,
   isDisabledForWebApp: false,
+  isImportEventStartAsDeadline: false,
   filterIncludeRegex: null,
   filterExcludeRegex: null,
 };
@@ -111,6 +112,13 @@ export const CALENDAR_FORM_CFG_NEW: ConfigFormSection<IssueProviderCalendar> = {
       key: 'isAutoImportForCurrentDay',
       templateOptions: {
         label: T.GCF.CALENDARS.AUTO_IMPORT_FOR_CURRENT_DAY,
+      },
+    },
+    {
+      type: 'checkbox',
+      key: 'isImportEventStartAsDeadline',
+      templateOptions: {
+        label: T.GCF.CALENDARS.IMPORT_EVENT_START_AS_DEADLINE,
       },
     },
     {
