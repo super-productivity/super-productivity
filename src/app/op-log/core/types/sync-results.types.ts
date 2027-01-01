@@ -185,6 +185,13 @@ export interface UploadResult {
    * Distinct from `blockedByRejectedFullState`, which is a permanent rejection.
    */
   fullStateUploadDeferred?: boolean;
+  /**
+   * #13077: set when a later batch failed after earlier ones reached the server
+   * (only with `deferAcknowledgement`). The rest of the result covers those
+   * earlier batches; the caller commits them and then throws this error, so the
+   * same sync cycle still reports the failure.
+   */
+  errorAfterUploadedBatches?: unknown;
 }
 
 /**

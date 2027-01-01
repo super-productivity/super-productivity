@@ -2804,6 +2804,85 @@ describe('OperationLogUploadService', () => {
         expect(mockOpLogStore.markSynced).toHaveBeenCalled();
       });
 
+      it('returns the batches before a failed one when acknowledgements are deferred (#13077)', async () => {
+        const pendingOps = Array.from({ length: 60 }, (_, i) =>
+          createMockEntry(i + 1, `op-${i}`, 'client-1'),
+        );
+        mockOpLogStore.getUnsynced.and.resolveTo(pendingOps);
+        const rateLimitError = new Error('429 Too Many Requests');
+        mockApiProvider.uploadOps.and.callFake(async (ops) => {
+          if (ops[0].id !== 'op-0') {
+            throw rateLimitError;
+          }
+          return {
+            results: ops.map(({ id }, i) =>
+              i === 0
+                ? { opId: id, accepted: false, errorCode: 'DUPLICATE_OPERATION' }
+                : { opId: id, accepted: true },
+            ),
+            latestSeq: 25,
+            newOps: [],
+          };
+        });
+
+        const result = await service.uploadPendingOps(mockApiProvider, {
+          deferAcknowledgement: true,
+        });
+
+        expect(result.errorAfterUploadedBatches).toBe(rateLimitError);
+        expect(result.pendingAcknowledgementSeqs).toEqual(
+          Array.from({ length: 24 }, (_, i) => i + 2),
+        );
+        expect(result.rejectedOps.map(({ opId }) => opId)).toEqual(['op-0']);
+        // The third batch waits for the next sync.
+        expect(mockApiProvider.uploadOps).toHaveBeenCalledTimes(2);
+      });
+
+      it('returns no earlier batches when the sync target changed meanwhile (#13077)', async () => {
+        mockOpLogStore.getUnsynced.and.resolveTo(
+          Array.from({ length: 30 }, (_, i) =>
+            createMockEntry(i + 1, `op-${i}`, 'client-1'),
+          ),
+        );
+        mockApiProvider.uploadOps.and.callFake(async (ops) => {
+          if (ops[0].id !== 'op-0') {
+            throw new Error('429 Too Many Requests');
+          }
+          return {
+            results: ops.map(({ id }) => ({ opId: id, accepted: true })),
+            latestSeq: 25,
+            newOps: [],
+          };
+        });
+        const assertEpoch = spyOn(
+          TestBed.inject(SyncProviderManager),
+          'assertSyncEpochUnchanged',
+        ).and.callFake((_epoch: number | undefined, context: string) => {
+          if (context === 'interrupted upload') {
+            throw new Error('sync target changed');
+          }
+        });
+
+        await expectAsync(
+          service.uploadPendingOps(mockApiProvider, {
+            deferAcknowledgement: true,
+            fenceEpoch: 7,
+          }),
+        ).toBeRejectedWithError('sync target changed');
+        expect(assertEpoch).toHaveBeenCalledWith(7, 'interrupted upload');
+      });
+
+      it('throws when the first batch fails, also with deferred acknowledgements', async () => {
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          createMockEntry(1, 'op-1', 'client-1'),
+        ]);
+        mockApiProvider.uploadOps.and.rejectWith(new Error('429 Too Many Requests'));
+
+        await expectAsync(
+          service.uploadPendingOps(mockApiProvider, { deferAcknowledgement: true }),
+        ).toBeRejectedWithError('429 Too Many Requests');
+      });
+
       it('should handle mixed accept/reject responses', async () => {
         const pendingOps = [
           createMockEntry(1, 'op-1', 'client-1'),

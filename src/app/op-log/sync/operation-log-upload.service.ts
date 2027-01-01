@@ -151,6 +151,7 @@ export class OperationLogUploadService {
     // server this round, so the caller must not report IN_SYNC.
     let fullStateUploadDeferred = false;
     let rejectedFullStateBarrierSeq: number | undefined;
+    let errorAfterUploadedBatches: unknown;
 
     await this.lockService.request(LOCK_NAMES.UPLOAD, async () => {
       // Execute migration/recovery preparation while upload serialization is
@@ -544,6 +545,16 @@ export class OperationLogUploadService {
           const message = err instanceof Error ? err.message : 'Unknown error';
           OpLog.error(`OperationLogUploadService: Upload failed: ${message}`);
           this.storageQuotaNotice.handle(err);
+          if (i > 0 && options?.deferAcknowledgement) {
+            // #13077: hand the earlier batches to the caller, or the next sync
+            // sends them again and a large upload never gets past a rate limit.
+            this.providerManager.assertSyncEpochUnchanged(
+              options.fenceEpoch,
+              'interrupted upload',
+            );
+            errorAfterUploadedBatches = err;
+            break;
+          }
           throw err; // Re-throw to propagate the error
         }
 
@@ -757,6 +768,7 @@ export class OperationLogUploadService {
       piggybackedOps,
       rejectedCount,
       rejectedOps,
+      ...(errorAfterUploadedBatches !== undefined ? { errorAfterUploadedBatches } : {}),
       ...(hasMorePiggyback ? { hasMorePiggyback: true } : {}),
       ...(piggybackHasOnlyUnencryptedData ? { piggybackHasOnlyUnencryptedData } : {}),
       ...(lastServerSeqToPersist !== undefined ? { lastServerSeqToPersist } : {}),
