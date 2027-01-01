@@ -8,7 +8,8 @@ import { IssueService } from '../issue/issue.service';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { addSubTask } from './store/task.actions';
-import { Task, TaskReminderOptionId, TaskWithSubTasks } from './task.model';
+import { selectTaskEntities } from './store/task.selectors';
+import { DEFAULT_TASK, Task, TaskReminderOptionId, TaskWithSubTasks } from './task.model';
 import { TaskMoveToProjectService } from './task-move-to-project.service';
 import { TaskService } from './task.service';
 
@@ -47,7 +48,21 @@ describe('LocalRestApiFeatureBridgeService', () => {
             } as GlobalConfigState),
           },
         },
-        provideMockStore(),
+        provideMockStore({
+          selectors: [
+            {
+              selector: selectTaskEntities,
+              value: {
+                ['parent-1']: {
+                  ...DEFAULT_TASK,
+                  id: 'parent-1',
+                  projectId: 'p1',
+                  subTaskIds: ['existing'],
+                },
+              },
+            },
+          ],
+        }),
       ],
     });
 
@@ -91,6 +106,7 @@ describe('LocalRestApiFeatureBridgeService', () => {
     expect(action.task.id).toBe('literal-sub');
     expect(action.parentId).toBe('parent-1');
     expect(action.isIgnoreShortSyntax).toBe(true);
+    expect(action.isIgnoreParentTimes).toBe(true);
   });
 
   it('should add time spent on a given day through addTimeSpentAndSync', () => {

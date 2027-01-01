@@ -1,12 +1,18 @@
 import { TestBed } from '@angular/core/testing';
+import { provideStore, Store } from '@ngrx/store';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
+import { firstValueFrom } from 'rxjs';
 import { PluginUserPersistenceService } from './plugin-user-persistence.service';
 import {
   MAX_PLUGIN_DATA_SIZE,
   MIN_PLUGIN_PERSIST_INTERVAL_MS,
 } from './plugin-persistence.model';
 import { upsertPluginUserData, deletePluginUserData } from './store/plugin.actions';
-import { selectPluginUserDataFeatureState } from './store/plugin-user-data.reducer';
+import {
+  PLUGIN_USER_DATA_FEATURE_NAME,
+  pluginUserDataReducer,
+  selectPluginUserDataFeatureState,
+} from './store/plugin-user-data.reducer';
 import { COMPRESS_THRESHOLD, SENTINEL, encodeForPersist } from './util/plugin-data-codec';
 
 /**
@@ -424,5 +430,143 @@ describe('PluginUserPersistenceService', () => {
       expect(upsertCalls.length).toBe(0);
       expect(deleteCalls.length).toBe(1);
     });
+  });
+});
+
+// Uses the real reducer: whether a save is redundant depends on what the store
+// holds at that moment, including changes made by other devices.
+describe('PluginUserPersistenceService saves of unchanged data', () => {
+  const ID = 'test-plugin';
+  const LONG_A = 'a long value '.repeat(COMPRESS_THRESHOLD / 4);
+  const LONG_B = 'b long value '.repeat(COMPRESS_THRESHOLD / 4);
+
+  let service: PluginUserPersistenceService;
+  let store: Store;
+  let dispatchSpy: jasmine.Spy;
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 0, 1));
+    TestBed.configureTestingModule({
+      providers: [
+        provideStore({ [PLUGIN_USER_DATA_FEATURE_NAME]: pluginUserDataReducer }),
+      ],
+    });
+    store = TestBed.inject(Store);
+    service = TestBed.inject(PluginUserPersistenceService);
+    dispatchSpy = spyOn(store, 'dispatch').and.callThrough();
+  });
+
+  afterEach(() => {
+    jasmine.clock().uninstall();
+  });
+
+  /** Saves outside the rate-limit window, so the save commits right away. */
+  const save = (data: string): Promise<void> => {
+    jasmine.clock().tick(MIN_PLUGIN_PERSIST_INTERVAL_MS);
+    return service.persistPluginUserData(ID, data);
+  };
+
+  /** Puts a raw value in the store without the service, as a synced change does. */
+  const applyRemote = (raw: string): void => {
+    store.dispatch(upsertPluginUserData({ pluginUserData: { id: ID, data: raw } }));
+    dispatchSpy.calls.reset();
+  };
+
+  const upsertCount = (): number =>
+    dispatchSpy.calls.allArgs().filter(([a]) => a.type === upsertPluginUserData.type)
+      .length;
+
+  [
+    { name: 'uncompressed', a: 'a', b: 'b' },
+    { name: 'compressed', a: LONG_A, b: LONG_B },
+  ].forEach(({ name, a, b }) => {
+    it(`should dispatch once for repeated identical saves (${name})`, async () => {
+      for (let i = 0; i < 5; i++) await save(a);
+
+      expect(upsertCount()).toBe(1);
+      expect(await service.loadPluginUserData(ID)).toBe(a);
+    });
+
+    it(`should dispatch every save of an A -> B -> A change (${name})`, async () => {
+      await save(a);
+      await save(b);
+      await save(a);
+
+      expect(upsertCount()).toBe(3);
+      expect(await service.loadPluginUserData(ID)).toBe(a);
+    });
+
+    it(`should dispatch its own last value again after a remote change (${name})`, async () => {
+      await save(a);
+      applyRemote(await encodeForPersist(b));
+
+      await save(a);
+
+      expect(upsertCount()).toBe(1);
+      expect(await service.loadPluginUserData(ID)).toBe(a);
+    });
+  });
+
+  it('should skip identical data that the rate limit held back', async () => {
+    await save('a');
+    service.persistPluginUserData(ID, 'a'); // coalesced
+    jasmine.clock().tick(MIN_PLUGIN_PERSIST_INTERVAL_MS); // flushed
+
+    // Commits of one entry run in order, so the flushed one is done after this.
+    await save('b');
+
+    expect(upsertCount()).toBe(2);
+  });
+
+  it('should skip identical data that another platform compressed to other bytes', async () => {
+    const encoded = await encodeForPersist(LONG_A);
+    const bytes = atob(encoded.slice(SENTINEL.length));
+    // Byte 9 of a gzip header names the OS that wrote it (RFC 1952).
+    const otherOs = String.fromCharCode(bytes.charCodeAt(9) === 7 ? 3 : 7);
+    const otherEncoding = SENTINEL + btoa(bytes.slice(0, 9) + otherOs + bytes.slice(10));
+    expect(otherEncoding).not.toBe(encoded);
+    applyRemote(otherEncoding);
+
+    await save(LONG_A);
+
+    expect(upsertCount()).toBe(0);
+  });
+
+  it('should save when the stored value cannot be decoded', async () => {
+    applyRemote(`${SENTINEL}not-gzip`);
+
+    await save('a');
+
+    expect(upsertCount()).toBe(1);
+    expect(await service.loadPluginUserData(ID)).toBe('a');
+  });
+
+  it('should save when a remote change lands while the stored value is decoded', async () => {
+    applyRemote(await encodeForPersist(LONG_A));
+    const selectSpy = spyOn(store, 'select').and.callThrough();
+
+    const saving = save(LONG_A);
+    // The store emits synchronously, so after this call the old value was read.
+    while (!selectSpy.calls.any()) await Promise.resolve();
+    applyRemote('remote');
+    await saving;
+
+    expect(upsertCount()).toBe(1);
+    expect(await service.loadPluginUserData(ID)).toBe(LONG_A);
+  });
+
+  it('should save identical data again after the entry was removed', async () => {
+    await save('a');
+    const removing = service.removePluginUserData(ID);
+    const saving = save('a');
+    await drainAsync();
+    jasmine.clock().tick(1);
+    await Promise.all([removing, saving]);
+
+    expect(upsertCount()).toBe(2);
+    expect(await firstValueFrom(store.select(selectPluginUserDataFeatureState))).toEqual([
+      { id: ID, data: 'a' },
+    ]);
   });
 });

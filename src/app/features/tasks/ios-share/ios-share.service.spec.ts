@@ -14,6 +14,8 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { iosInterface } from '../../ios/ios-interface';
 import { Log } from '../../../core/log';
+import { TranslateService } from '@ngx-translate/core';
+import { T } from '../../../t.const';
 
 describe('IosShareService', () => {
   let plugin: jasmine.SpyObj<IosSharePlugin>;
@@ -23,10 +25,17 @@ describe('IosShareService', () => {
   let store: MockStore;
   let loaded: ReplaySubject<boolean>;
   let syncWindow: BehaviorSubject<boolean>;
+  let translations: BehaviorSubject<Record<string, string>>;
   const id = '7DCC80FA-577A-4D99-B16E-15D4B8787B62';
 
   beforeEach(() => {
-    plugin = jasmine.createSpyObj('IosShare', ['getPending', 'acknowledge']);
+    plugin = jasmine.createSpyObj('IosShare', [
+      'getPending',
+      'acknowledge',
+      'setStrings',
+    ]);
+    plugin.setStrings.and.resolveTo();
+    translations = new BehaviorSubject<Record<string, string>>({});
     plugin.getPending.and.resolveTo({
       shares: [{ id, title: 'Article +work #tag', text: 'https://example.com/?a=1&b=2' }],
     });
@@ -59,6 +68,7 @@ describe('IosShareService', () => {
         { provide: OperationWriteFlushService, useValue: flush },
         { provide: OperationCaptureService, useValue: capture },
         { provide: SnackService, useValue: { open: jasmine.createSpy('open') } },
+        { provide: TranslateService, useValue: { stream: () => translations } },
       ],
     });
     store = TestBed.inject(MockStore);
@@ -245,5 +255,85 @@ describe('IosShareService', () => {
       { reason: 'Invalid capture entry' },
     );
     TestBed.resetTestingModule();
+  });
+
+  describe('share extension strings', () => {
+    const flushPromises = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) {
+        await Promise.resolve();
+      }
+    };
+
+    it('hands the extension its strings in the app language, leaving out untranslated keys', async () => {
+      translations.next({
+        [T.F.IOS_SHARE.SAVE]: 'Speichern',
+        [T.F.IOS_SHARE.DESTINATION]: 'Eingang',
+        [T.F.IOS_SHARE.NEXT_OPEN]: 'Wird beim nächsten Öffnen hinzugefügt',
+        [T.F.IOS_SHARE.SAVE_ERROR]: 'F.IOS_SHARE.SAVE_ERROR',
+        [T.F.IOS_SHARE.INVALID]: '',
+      });
+      loaded.next(true);
+      service.start();
+      await flushPromises();
+
+      expect(plugin.setStrings).toHaveBeenCalledOnceWith({
+        strings: {
+          SAVE: 'Speichern',
+          DESTINATION: 'Eingang',
+          NEXT_OPEN: 'Wird beim nächsten Öffnen hinzugefügt',
+        },
+      });
+      TestBed.resetTestingModule();
+    });
+
+    it('hands them over again only when the language changes them', async () => {
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
+      loaded.next(true);
+      service.start();
+      await flushPromises();
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
+      await flushPromises();
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Enregistrer' });
+      await flushPromises();
+
+      expect(plugin.setStrings.calls.allArgs()).toEqual([
+        [{ strings: { SAVE: 'Save' } }],
+        [{ strings: { SAVE: 'Enregistrer' } }],
+      ]);
+      TestBed.resetTestingModule();
+    });
+
+    it('waits for the saved config, so the language from before it loads is never handed over', async () => {
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
+      service.start();
+      await flushPromises();
+      expect(plugin.setStrings).not.toHaveBeenCalled();
+
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Speichern' });
+      loaded.next(true);
+      await flushPromises();
+
+      expect(plugin.setStrings).toHaveBeenCalledOnceWith({
+        strings: { SAVE: 'Speichern' },
+      });
+      TestBed.resetTestingModule();
+    });
+
+    it('logs a failed hand-over without breaking the import', async () => {
+      const logErr = spyOn(Log, 'err');
+      plugin.setStrings.and.rejectWith(new Error('disk full'));
+      plugin.getPending.and.resolveTo({ shares: [] });
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
+      loaded.next(true);
+      service.start();
+      await flushPromises();
+
+      expect(logErr).toHaveBeenCalledWith(
+        'iOS share: could not hand strings to the extension',
+        jasmine.any(Error),
+      );
+      expect(plugin.getPending).toHaveBeenCalled();
+      TestBed.resetTestingModule();
+    });
   });
 });

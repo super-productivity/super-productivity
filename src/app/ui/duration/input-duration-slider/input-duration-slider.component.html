@@ -21,10 +21,13 @@
         [innerHtml]="label()"
       ></label>
     }
+    <!-- eslint-disable-next-line no-restricted-syntax -- a duration, no words -->
     <input
       #durationInput
       (ngModelChange)="onInputChange($event)"
       (keydown.enter)="onEnterKey($event, durationInput)"
+      (focus)="onFocus(durationInput)"
+      [attr.cdkFocusInitial]="isInitialFocus() ? '' : null"
       [id]="uid"
       [ngModel]="_model()"
       [placeholder]="T.G.EXAMPLE_VAL | translate"

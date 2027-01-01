@@ -6,11 +6,12 @@ import { environment } from '../../../environments/environment';
 import { T } from '../../t.const';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
-import { isNewerVersion } from '../../util/is-newer-version';
+import { isNewerVersion } from '../../../../electron/shared-with-frontend/is-newer-version';
 import { BannerService } from '../banner/banner.service';
-import { BannerId } from '../banner/banner.model';
+import { Banner, BannerAction, BannerId } from '../banner/banner.model';
 import { SnackService } from '../snack/snack.service';
 import { LS } from '../persistence/storage-keys.const';
+import { ipcSelfUpdateProgress$ } from '../ipc-events';
 import { Log } from '../log';
 import { isUpdateCheckPossible } from './is-update-check-possible.util';
 
@@ -33,8 +34,8 @@ const RELEASE_TAG_REGEX = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 /**
  * Desktop-only "new version available" check (#5463). Fetches the latest
  * published GitHub release and shows a once-per-version banner linking to the
- * release page — deliberately no auto-download/install, since the desktop
- * builds ship through too many package formats for one install path.
+ * download page. The Windows installer build can also update itself from there
+ * (#11932), one click per update; see electron/self-update.ts.
  *
  * Privacy: a bare unauthenticated GET with no identifiers or user data; the
  * automatic check can be disabled via `misc.isCheckForUpdates` and is skipped
@@ -48,6 +49,7 @@ export class UpdateCheckService {
   private _snackService = inject(SnackService);
 
   private _isCheckInFlight = false;
+  private _isDownloading = false;
 
   init(): void {
     if (!isUpdateCheckPossible()) {
@@ -101,7 +103,7 @@ export class UpdateCheckService {
       ) {
         return;
       }
-      this._showUpdateBanner(tagName);
+      await this._showUpdateBanner(tagName);
     } catch (err) {
       // being offline is a normal state for the automatic check → info log only
       Log.log('Update check failed', { error: (err as Error)?.message });
@@ -113,27 +115,102 @@ export class UpdateCheckService {
     }
   }
 
-  private _showUpdateBanner(versionTag: string): void {
-    this._bannerService.open({
-      id: BannerId.UpdateAvailable,
+  private async _showUpdateBanner(versionTag: string): Promise<void> {
+    if (this._isDownloading) {
+      this._showDownloadingBanner(versionTag);
+      return;
+    }
+    const isSelfUpdateSupported = await window.ea?.isSelfUpdateSupported?.();
+    const download: BannerAction = {
+      label: T.APP.B_UPDATE_AVAILABLE.DOWNLOAD,
+      fn: () => this._openDownloadPage(versionTag),
+    };
+    const dismiss: BannerAction = {
+      label: T.G.DISMISS,
+      fn: () => this._rememberVersion(versionTag),
+    };
+    this._openBanner({
       msg: T.APP.B_UPDATE_AVAILABLE.MSG,
       translateParams: { version: versionTag },
-      ico: 'file_download',
       // the plain X would not persist the dismissal → the banner would nag
-      // again on the next check; both explicit actions below do persist
+      // again on the next check; the explicit actions below do persist
       isHideDismissBtn: true,
+      ...(isSelfUpdateSupported
+        ? {
+            action: {
+              label: T.APP.B_UPDATE_AVAILABLE.UPDATE,
+              fn: () => this._downloadUpdate(versionTag),
+            },
+            action2: download,
+            action3: dismiss,
+          }
+        : { action: download, action2: dismiss }),
+    });
+  }
+
+  private async _downloadUpdate(versionTag: string): Promise<void> {
+    this._isDownloading = true;
+    this._showDownloadingBanner(versionTag);
+    const readyVersion = await window.ea.downloadUpdate().catch(() => null);
+    this._isDownloading = false;
+    if (!readyVersion) {
+      this._showFailedBanner(versionTag);
+      return;
+    }
+    this._openBanner({
+      msg: T.APP.B_UPDATE_AVAILABLE.READY,
+      translateParams: { version: readyVersion },
+      isHideDismissBtn: true,
+      // The quit can still be canceled in the finish-day question.
+      isKeepVisibleAfterAction: true,
       action: {
-        label: T.APP.B_UPDATE_AVAILABLE.DOWNLOAD,
-        fn: () => {
-          this._rememberVersion(versionTag);
-          window.ea.openExternalUrl(DOWNLOAD_PAGE_URL);
+        label: T.APP.B_UPDATE_AVAILABLE.RESTART,
+        fn: async () => {
+          if (!(await window.ea.installUpdate())) {
+            this._showFailedBanner(versionTag);
+          }
         },
       },
+      // Not remembered: the next check offers it again, without a new download.
       action2: {
-        label: T.G.DISMISS,
-        fn: () => this._rememberVersion(versionTag),
+        label: T.APP.B_UPDATE_AVAILABLE.LATER,
+        fn: () => this._bannerService.dismiss(BannerId.UpdateAvailable),
       },
     });
+  }
+
+  private _showDownloadingBanner(versionTag: string): void {
+    // Hiding it keeps the download going.
+    this._openBanner({
+      msg: T.APP.B_UPDATE_AVAILABLE.DOWNLOADING,
+      translateParams: { version: versionTag.replace(/^v/, '') },
+      progress$: ipcSelfUpdateProgress$,
+    });
+  }
+
+  private _showFailedBanner(versionTag: string): void {
+    this._openBanner({
+      msg: T.APP.B_UPDATE_AVAILABLE.FAILED,
+      action: {
+        label: T.APP.B_UPDATE_AVAILABLE.DOWNLOAD,
+        fn: () => this._openDownloadPage(versionTag),
+      },
+    });
+  }
+
+  private _openBanner(banner: Omit<Banner, 'id' | 'ico'>): void {
+    // open() merges into a shown banner, which would keep its old buttons
+    this._bannerService.dismiss(BannerId.UpdateAvailable);
+    this._bannerService.open({
+      id: BannerId.UpdateAvailable,
+      ico: 'file_download',
+      ...banner,
+    });
+  }
+
+  private _openDownloadPage(versionTag: string): void {
+    this._rememberVersion(versionTag);
+    window.ea.openExternalUrl(DOWNLOAD_PAGE_URL);
   }
 
   private _rememberVersion(versionTag: string): void {

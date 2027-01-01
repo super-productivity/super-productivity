@@ -13,7 +13,7 @@ import {
 } from '@angular/material/button-toggle';
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton, MatButton } from '@angular/material/button';
-import { MatSelect, MatSelectChange } from '@angular/material/select';
+import { MatSelect, MatSelectChange, MatSelectTrigger } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -54,6 +54,7 @@ const valueToRef = (value: string): CustomThemeRef => {
     MatIconButton,
     MatButton,
     MatSelect,
+    MatSelectTrigger,
     MatOption,
     MatFormField,
     MatLabel,
@@ -123,6 +124,16 @@ const valueToRef = (value: string): CustomThemeRef => {
               [value]="activeValue()"
               (selectionChange)="updateCustomTheme($event)"
             >
+              <!-- Without it the closed box shows the option's whole text, including the
+                   remove button's "delete" icon name of an installed theme (#12934). -->
+              <mat-select-trigger>
+                {{ activeTheme()?.name }}
+                @if (
+                  activeTheme()?.requiredMode && activeTheme()?.requiredMode !== 'system'
+                ) {
+                  ({{ activeTheme()?.requiredMode === 'dark' ? '🌙' : '☀️' }})
+                }
+              </mat-select-trigger>
               @for (theme of customThemeService.themes(); track optionValue(theme)) {
                 <mat-option [value]="optionValue(theme)">
                   <span class="theme-option-row">
@@ -389,6 +400,12 @@ export class ThemeSelectorComponent {
   readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
   readonly activeValue = computed(() => refToValue(this.customThemeService.activeRef()));
+
+  readonly activeTheme = computed(() =>
+    this.customThemeService
+      .themes()
+      .find((t) => this.optionValue(t) === this.activeValue()),
+  );
 
   readonly activeRequiredMode = computed(() =>
     getRequiredThemeMode(this.customThemeService.activeRef()),

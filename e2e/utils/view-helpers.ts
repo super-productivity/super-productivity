@@ -1,4 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
+import { waitForMenuSettled } from './waits';
 
 /**
  * Opens the "Create view" dialog from the + of the side menu's Views section.
@@ -18,6 +19,7 @@ export const openViewEditor = async (page: Page): Promise<Locator> => {
     .locator('page-title .page-title-actions')
     .getByRole('button', { name: 'More actions' })
     .click();
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   const dialog = page.locator('dialog-board-edit');
   await expect(dialog).toBeVisible();
@@ -40,6 +42,17 @@ export const toggleViewLayout = async (page: Page): Promise<void> => {
   } else {
     await expect(board).toHaveClass(/isListLayout/);
   }
+};
+
+/**
+ * Creates the tags that a default view misses on a fresh profile, and waits until
+ * the prompt is gone: the columns move up while it closes, so a click on one can
+ * be pressed there and released beside it, and nothing happens.
+ */
+export const createMissingTags = async (page: Page): Promise<void> => {
+  const prompt = page.locator('.missing-tags');
+  await prompt.getByRole('button', { name: /^Create Tags?$/ }).click();
+  await expect(prompt).toHaveCount(0);
 };
 
 /** A stored view (board), as the store holds it. */
@@ -180,10 +193,12 @@ export const addViewRule = async (
 ): Promise<void> => {
   await expandViewSection(section);
   await section.getByRole('button', { name: 'Add rule', exact: true }).click();
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: spec.rule, exact: true }).click();
   if (spec.projects || spec.tags) {
     // Adding a project or tag rule opens its menu.
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(1);
+    await waitForMenuSettled(page);
     await tickMenuItems(page, spec.projects ?? spec.tags ?? []);
   } else if (spec.value) {
     await setViewRule(page, section, spec.rule, spec.value);
@@ -198,8 +213,13 @@ export const setViewRule = async (
   value: string,
 ): Promise<void> => {
   await expandViewSection(section);
-  await viewRuleChip(section, rule).click();
+  const chip = viewRuleChip(section, rule);
+  await chip.click();
+  // A pick made while the menu still opens can close it without applying the
+  // value, which the closed menu alone doesn't reveal; the chip label does.
+  await waitForMenuSettled(page);
   await pickMenuRadio(page, value);
+  await expect(chip).toContainText(value);
 };
 
 /**
@@ -213,6 +233,7 @@ export const setViewSort = async (
 ): Promise<void> => {
   await expandViewSection(section);
   await section.getByRole('button', { name: /^Sort by: / }).click();
+  await waitForMenuSettled(page);
   await page.getByRole('menuitemradio', { name: sort, exact: true }).click();
   if (sort !== 'Manual') {
     await expect(
@@ -232,11 +253,17 @@ const renameTitle = async (
   openBtn: Locator,
   title: string,
 ): Promise<void> => {
+  // A new view or section starts with its field open. Which of the two there is
+  // shows only once the title is drawn.
+  await expect(field.or(openBtn)).toBeVisible();
   if (!(await field.isVisible())) {
     await openBtn.click();
   }
   await field.fill(title);
   if (title) {
+    // Enter keeps the field as long as the app still counts it as empty, which
+    // it does until it has drawn the new title.
+    await expect(field).toHaveClass(/ng-valid/);
     await field.press('Enter');
     await expect(field).toBeHidden();
   }

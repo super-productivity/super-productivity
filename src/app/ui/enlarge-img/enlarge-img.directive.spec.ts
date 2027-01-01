@@ -66,4 +66,50 @@ describe('EnlargeImgDirective', () => {
     expect(enlarged).not.toBeNull();
     expect(enlarged!.getAttribute('src')).toBe(url);
   });
+
+  describe('without transitions', () => {
+    let styleEl: HTMLStyleElement;
+
+    const waitForEnter = async (): Promise<HTMLElement> => {
+      for (let i = 0; i < 200; i++) {
+        const wrapper = document.querySelector<HTMLElement>('.enlarged-image-wrapper');
+        if (wrapper?.classList.contains('ani-enter')) {
+          return wrapper;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error('lightbox did not open');
+    };
+
+    beforeEach(() => {
+      styleEl = document.createElement('style');
+      styleEl.textContent =
+        '*, *:after, *:before { transition: none !important; animation: none !important; }';
+      document.head.appendChild(styleEl);
+      fixture.componentInstance.url = 'assets/icons/icon-128x128.png';
+      fixture.detectChanges();
+    });
+
+    afterEach(() => styleEl.remove());
+
+    it('closes when the backdrop is clicked', async () => {
+      hostImgEl.click();
+      const wrapper = await waitForEnter();
+
+      wrapper.click();
+
+      expect(document.querySelector('.enlarged-image-wrapper')).toBeNull();
+    });
+
+    it('closes after zooming in and out', async () => {
+      hostImgEl.click();
+      await waitForEnter();
+
+      getEnlargedImg()!.click();
+      getEnlargedImg()!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(document.querySelector('.enlarged-image-wrapper')).toBeNull();
+    });
+  });
 });

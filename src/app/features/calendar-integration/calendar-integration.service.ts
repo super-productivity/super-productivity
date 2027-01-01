@@ -50,7 +50,8 @@ import {
 } from '../issue/issue.model';
 import { CalendarProviderCfg } from '../issue/providers/calendar/calendar.model';
 import { getCalendarProviderColor } from '../issue/mapping-helper/get-calendar-provider-color';
-import { CORS_SKIP_EXTRA_HEADERS, IS_WEB_BROWSER } from '../../app.constants';
+import { IS_WEB_BROWSER } from '../../app.constants';
+import { getIcalRequestHeaders } from './get-ical-request-headers';
 import { Log } from '../../core/log';
 import { getErrorTxt } from '../../util/get-error-text';
 import {
@@ -308,6 +309,13 @@ export class CalendarIntegrationService {
     skippedEventIds: string[],
     hiddenEventIds: string[],
   ): ScheduleCalendarMapEntry[] {
+    // One set per pass: scanning the id arrays for every event costs events ×
+    // ids, and the linked ids include every archived calendar task.
+    const excludedEventIds = new Set<string>(
+      [allCalendarTaskEventIds, skippedEventIds, hiddenEventIds].flatMap((ids) =>
+        Array.isArray(ids) ? ids : [],
+      ),
+    );
     return entries.map((entry) => ({
       ...entry,
       items: entry.items
@@ -322,9 +330,7 @@ export class CalendarIntegrationService {
               cfg?.filterIncludeRegex,
               cfg?.filterExcludeRegex,
             ) &&
-            !matchesAnyCalendarEventId(calEv, allCalendarTaskEventIds) &&
-            !matchesAnyCalendarEventId(calEv, skippedEventIds) &&
-            !matchesAnyCalendarEventId(calEv, hiddenEventIds)
+            !getCalendarEventIdCandidates(calEv).some((id) => excludedEventIds.has(id))
           );
         })
         // Events keep the color they were fetched with, also in the cache, so
@@ -399,6 +405,9 @@ export class CalendarIntegrationService {
   public readonly skippedEventIds$ = new BehaviorSubject<string[]>([]);
 
   constructor() {
+    // The calendar day here and when saving below: this can run before the config,
+    // and with it the start of the next day, is loaded.
+    // eslint-disable-next-line local-rules/no-calendar-today -- see above
     if (localStorage.getItem(LS.CALENDER_EVENTS_LAST_SKIP_DAY) === getDbDateStr()) {
       try {
         const skippedEvIds = JSON.parse(
@@ -415,9 +424,7 @@ export class CalendarIntegrationService {
     return this._http
       .get(cfg.icalUrl, {
         responseType: 'text',
-        headers: {
-          ...CORS_SKIP_EXTRA_HEADERS,
-        },
+        headers: getIcalRequestHeaders(),
       })
       .pipe(
         map((v) => {
@@ -485,6 +492,7 @@ export class CalendarIntegrationService {
     }
     this.skippedEventIds$.next(updated);
     localStorage.setItem(LS.CALENDER_EVENTS_SKIPPED_TODAY, JSON.stringify(updated));
+    // eslint-disable-next-line local-rules/no-calendar-today -- compared in the constructor
     localStorage.setItem(LS.CALENDER_EVENTS_LAST_SKIP_DAY, getDbDateStr());
   }
 
@@ -513,9 +521,7 @@ export class CalendarIntegrationService {
     return this._http
       .get(calProvider.icalUrl, {
         responseType: 'text',
-        headers: {
-          ...CORS_SKIP_EXTRA_HEADERS,
-        },
+        headers: getIcalRequestHeaders(),
       })
       .pipe(
         switchMap((icalStrData) =>

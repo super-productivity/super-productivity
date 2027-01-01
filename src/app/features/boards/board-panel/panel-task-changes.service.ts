@@ -14,10 +14,15 @@ import {
 } from '../../project/store/project.actions';
 import { unique } from '../../../util/unique';
 import { TaskBulkActionService } from '../../tasks/task-bulk-action.service';
-import { getCalendarDateForDueDay } from '../boards.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getDeadlineAutoPlanFields } from '../../tasks/util/get-deadline-auto-plan-fields';
 import { DateService } from '../../../core/date/date.service';
+import { IMPORTANT_TAG, URGENT_TAG } from '../../tag/tag.const';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
+import { getTagChange } from '../../task-repeat-cfg/repeat-series-tag-delta.util';
+
+// What a task is, not how far this copy got: these belong to the whole series.
+const SERIES_TAG_IDS: readonly string[] = [URGENT_TAG.id, IMPORTANT_TAG.id];
 
 /**
  * Writes what a task needs to match a board panel (`TaskMatchChanges`) with
@@ -28,6 +33,7 @@ export class PanelTaskChangesService {
   private readonly _store = inject(Store);
   private readonly _injector = inject(Injector);
   private readonly _dateService = inject(DateService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
 
   /**
    * Applies the per-task part, in the order the changes depend on: project
@@ -61,6 +67,8 @@ export class PanelTaskChangesService {
       );
     }
     const updates: Partial<TaskCopy> = {
+      // Not TaskService.updateTags: a column is mostly the state of this copy
+      // (e.g. "In Progress"). `offerToSeries` handles urgent and important.
       ...(changes.tagIds ? { tagIds: unique(changes.tagIds) } : {}),
       ...(changes.isDone !== undefined ? { isDone: changes.isDone } : {}),
       // `null` clears it; `undefined` would be dropped from the synced op (#9776).
@@ -73,22 +81,37 @@ export class PanelTaskChangesService {
     }
     if (changes.isUnschedule) {
       this._store.dispatch(
-        TaskSharedActions.unscheduleTask({ id: task.id, isSkipToast: true }),
+        TaskSharedActions.unscheduleTask({
+          id: task.id,
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
+    }
+  }
+
+  /**
+   * After a move that changed only urgent/important (the Eisenhower Matrix):
+   * offers the change to the task's repeat series. `task` is as it was before.
+   */
+  offerToSeries(task: TaskCopy, changes: TaskMatchChanges): void {
+    if (!changes.tagIds) return;
+    const { added, removed } = getTagChange(task.tagIds, changes.tagIds);
+    if ([...added, ...removed].every((id) => SERIES_TAG_IDS.includes(id))) {
+      this._repeatSeriesOffer.offerTagChange(task, changes.tagIds);
     }
   }
 
   /**
    * Plans tasks for the day and sets the deadline the panel's rules ask for.
    * Re-reads each task first (`changesFor` on the fresh task): earlier changes
-   * may have moved it. A planned day is the logical day; a timed task keeps
-   * its time on the matching calendar date. The deadline goes last: its
-   * auto-plan into Today then sees the planned date.
+   * may have moved it. A planned day is the logical day; `scheduleFor` finds
+   * the calendar date for a timed task, so don't shift the day here (#12616).
+   * The deadline goes last: its auto-plan into Today then sees the planned date.
    */
   async applyDateChanges(
     taskIds: readonly string[],
     changesFor: (task: TaskCopy) => TaskMatchChanges | null,
-    startOfNextDayDiffMs: number,
   ): Promise<void> {
     const tasksByDay = new Map<string, TaskCopy[]>();
     const deadlineChanges: [TaskCopy, TaskMatchChanges][] = [];
@@ -97,11 +120,7 @@ export class PanelTaskChangesService {
       const changes = task && changesFor(task);
       if (!task || !changes) continue;
       if (changes.scheduleDay) {
-        const day = getCalendarDateForDueDay(
-          task,
-          changes.scheduleDay,
-          startOfNextDayDiffMs,
-        );
+        const day = changes.scheduleDay;
         tasksByDay.set(day, [...(tasksByDay.get(day) ?? []), task]);
       }
       if (changes.deadlineDay || changes.isRemoveDeadline) {
@@ -115,6 +134,7 @@ export class PanelTaskChangesService {
         .scheduleFor(
           { date: dateStrToUtcDate(day), time: null, remindOption: null },
           tasks,
+          true,
         );
     }
     for (const [task, changes] of deadlineChanges) {
@@ -124,9 +144,14 @@ export class PanelTaskChangesService {
               taskId: task.id,
               deadlineDay: changes.deadlineDay,
               isSkipSnack: true,
+              isIndirectDateChange: true,
               ...getDeadlineAutoPlanFields(this._dateService, changes.deadlineDay),
             })
-          : TaskSharedActions.removeDeadline({ taskId: task.id, isSkipSnack: true }),
+          : TaskSharedActions.removeDeadline({
+              taskId: task.id,
+              isSkipSnack: true,
+              isIndirectDateChange: true,
+            }),
       );
     }
   }

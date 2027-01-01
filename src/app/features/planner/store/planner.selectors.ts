@@ -25,7 +25,7 @@ import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { devError } from '../../../util/dev-error';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { sumSubTaskTimeLeft } from '../../tasks/util/sum-sub-task-time-left';
-import { getDbDateStr } from '../../../util/get-db-date-str';
+import { getDbDateStr, getDbDateStrWithOffset } from '../../../util/get-db-date-str';
 import { oneDayInMilliseconds } from '../../../util/month-time-conversion';
 import { ScheduleCalendarMapEntry } from '../../schedule/schedule.model';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
@@ -43,59 +43,22 @@ export const selectPlannerState = createFeatureSelector<fromPlanner.PlannerState
   fromPlanner.plannerFeatureKey,
 );
 
+/**
+ * Due by the task's own date. `planner.days` is not read: after a sync conflict it
+ * can still list a task under a day it has left (#12072).
+ */
 export const selectAllTasksDueToday = createSelector(
   selectTodayStr,
   selectStartOfNextDayDiffMs,
   selectAllTasksInActiveProjects,
-  selectPlannerState,
-  (
-    todayStr,
-    startOfNextDayDiffMs,
-    activeTasks,
-    plannerState,
-  ): (TaskWithDueTime | TaskWithDueDay)[] => {
-    // activeTasks excludes tasks from archived projects, so filter planner IDs through it.
-    const plannedTodayIds = new Set(plannerState.days[todayStr] || []);
-    const allDue: (TaskWithDueTime | TaskWithDueDay)[] = activeTasks.filter(
-      (t): t is TaskWithDueDay => plannedTodayIds.has(t.id),
-    );
-
-    // Use Set for O(1) lookup
-    const allDueIds = new Set(allDue.map((t) => t.id));
-
-    for (const task of activeTasks) {
-      const id = task.id;
-      if (allDueIds.has(id)) continue;
-
-      // Check if task is due today
+  (todayStr, startOfNextDayDiffMs, activeTasks): (TaskWithDueTime | TaskWithDueDay)[] =>
+    activeTasks.filter((task): task is TaskWithDueTime | TaskWithDueDay =>
       // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity pattern)
-      let isDueToday = false;
-      if (task.dueWithTime) {
-        isDueToday = isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs);
-      } else if (task.dueDay === todayStr) {
-        isDueToday = true;
-      }
-
-      if (isDueToday) {
-        allDue.push(task as TaskWithDueTime | TaskWithDueDay);
-        allDueIds.add(id);
-      }
-    }
-    return allDue;
-  },
+      task.dueWithTime
+        ? isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)
+        : task.dueDay === todayStr,
+    ),
 );
-
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-export const selectTasksForPlannerDay = (day: string) => {
-  return createSelector(
-    selectPlannerState,
-    selectAllTasksInActiveProjects,
-    (plannerState, activeTasks) => {
-      const dayIds = new Set(plannerState.days[day] || []);
-      return activeTasks.filter((t) => dayIds.has(t.id)) as TaskCopy[];
-    },
-  );
-};
 
 export const selectPlannerDays = (
   dayDates: string[],
@@ -433,7 +396,7 @@ const groupPlannedTasksByDay = (
 ): Map<string, TaskWithDueTime[]> => {
   const byDay = new Map<string, TaskWithDueTime[]>();
   for (const task of allPlannedTasks) {
-    const dayKey = getDbDateStr(new Date(task.dueWithTime - startOfNextDayDiffMs));
+    const dayKey = getDbDateStrWithOffset(task.dueWithTime, startOfNextDayDiffMs);
     const tasksForDay = byDay.get(dayKey);
     if (tasksForDay) {
       tasksForDay.push(task);
@@ -512,7 +475,7 @@ const getCalendarEventDayKeys = (
   lastDayDate: string,
 ): string[] => {
   if (!isAllDayCalendarEvent(calEv)) {
-    return [getDbDateStr(new Date(calEv.start - startOfNextDayDiffMs))];
+    return [getDbDateStrWithOffset(calEv.start, startOfNextDayDiffMs)];
   }
 
   const offsetMs = calEv.isAllDay ? 0 : startOfNextDayDiffMs;
@@ -529,7 +492,7 @@ const getCalendarEventDayKeys = (
   } else {
     // The end is exclusive: an event ending exactly at the start of a day does
     // not cover that day.
-    lastEventDayKey = getDbDateStr(new Date(calEv.start + calEv.duration - 1 - offsetMs));
+    lastEventDayKey = getDbDateStrWithOffset(calEv.start + calEv.duration - 1, offsetMs);
   }
   const lastKey = lastEventDayKey < lastDayDate ? lastEventDayKey : lastDayDate;
 
@@ -583,7 +546,7 @@ export const groupDeadlineTasksByDay = (
 
     let dayKey: string | undefined;
     if (task.deadlineWithTime) {
-      dayKey = getDbDateStr(new Date(task.deadlineWithTime - startOfNextDayDiffMs));
+      dayKey = getDbDateStrWithOffset(task.deadlineWithTime, startOfNextDayDiffMs);
     } else if (task.deadlineDay) {
       dayKey = task.deadlineDay;
     }

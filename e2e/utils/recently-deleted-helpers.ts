@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { waitForMenuSettled } from './waits';
 
 /** Selectors for the Recently deleted trash (History → bottom link → dialog). */
 export const RECENTLY_DELETED = {
@@ -54,6 +55,7 @@ export const deleteTaskViaContextMenu = async (
 ): Promise<void> => {
   const task = page.locator('task').filter({ hasText: title }).first();
   await task.locator('task-title').first().click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.locator('.mat-mdc-menu-content button.color-warn').click();
   await page.locator('dialog-confirm button[e2e="confirmBtn"]').click();
   await expect(page.locator('task').filter({ hasText: title })).toHaveCount(0);

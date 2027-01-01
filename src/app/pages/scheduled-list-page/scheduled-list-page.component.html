@@ -6,6 +6,17 @@
     >
       @if (!taskRepeatCfgs?.length) {
         <p class="no-scheduled-tasks">{{ T.SCHEDULE.NO_REPEATABLE_TASKS | translate }}</p>
+      } @else {
+        <div class="actions">
+          <button
+            (click)="pauseAll(taskRepeatCfgs)"
+            mat-stroked-button
+            type="button"
+          >
+            <mat-icon>pause</mat-icon>
+            {{ T.F.TASK_REPEAT.PAUSE_ALL | translate }}
+          </button>
+        </div>
       }
       <div
         [@standardList]="$safeNavigationMigration(taskRepeatCfgs?.length)"
@@ -17,7 +28,10 @@
             class="repeat-task-cfg"
           >
             <mat-card-content>
-              <div class="repeat-task-cfg-content">
+              <div
+                #cfgRow
+                class="repeat-task-cfg-content"
+              >
                 <div class="task-info">
                   <div class="title">
                     <task-title
@@ -44,10 +58,16 @@
                     mat-ripple
                   >
                     <div class="repeat-text">{{ getRepeatInfoText(taskRepeatCfg) }}</div>
-                    <mat-icon>repeat</mat-icon>
+                    <mat-icon>{{
+                      isPausedToday(taskRepeatCfg) ? 'pause' : 'repeat'
+                    }}</mat-icon>
                   </div>
                 </div>
               </div>
+              <repeat-cfg-context-menu
+                [repeatCfg]="taskRepeatCfg"
+                [triggerEl]="cfgRow"
+              ></repeat-cfg-context-menu>
             </mat-card-content>
           </mat-card>
         }

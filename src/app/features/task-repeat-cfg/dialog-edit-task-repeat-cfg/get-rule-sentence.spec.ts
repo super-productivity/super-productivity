@@ -60,6 +60,20 @@ const sentence = (patch: Partial<TaskRepeatCfg>): string | null =>
   getRuleSentence(cfg(patch), dateTimeFormat, translate);
 
 describe('getRuleSentence', () => {
+  it('names the Gregorian day in Persian', () => {
+    const faFormat = {
+      ...dateTimeFormat,
+      currentLocale: () => 'fa',
+    } as DateTimeFormatService;
+    expect(
+      getRuleSentence(
+        cfg({ repeatCycle: 'MONTHLY', startDate: '2026-01-15' }),
+        faFormat,
+        translate,
+      ),
+    ).toBe('Every month on day ۱۵');
+  });
+
   it('names the weekdays in full, with a verb', () => {
     expect(
       sentence({ repeatCycle: 'WEEKLY', ...NO_DAYS, monday: true, wednesday: true }),

@@ -5,6 +5,7 @@ import { DataCache } from './data-cache';
 export interface AutomationContext {
   plugin: PluginAPI;
   dataCache: DataCache;
+  newTaskId?: string; // set for timed rules, see getTimedRunId()
 }
 
 export interface IAutomationTrigger {

@@ -14,6 +14,13 @@ export interface OneDrivePrivateCfg {
   accessToken?: string;
   refreshToken?: string;
   tokenExpiresAt?: number;
+  /**
+   * Whose sign-in the tokens belong to, so a new sign-in to the same account is
+   * not taken for another sync target (#12731). Must always be written together
+   * with them. It is the ID of the app folder, because the scope doesn't cover the
+   * user's profile. Absent when unknown, and then asked for at a token refresh.
+   */
+  accountId?: string;
 }
 
 export interface OneDriveTokenResponse {

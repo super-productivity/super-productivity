@@ -43,3 +43,21 @@ export const getDefaultWorkContextTheme = (
 ): WorkContextThemeCfg =>
   SYSTEM_ENTITY_THEMES.get(entityId) ??
   (type === WorkContextType.TAG ? DEFAULT_TAG.theme : DEFAULT_PROJECT.theme);
+
+/**
+ * The theme an editor starts from and writes back.
+ *
+ * #9156: `{ ...undefined }` is `{}`, which validation accepts and never heals,
+ * so a missing or empty theme starts from the default. "Empty" includes keys
+ * holding only `undefined` (older versions of the settings dialog stored
+ * `{ primary: undefined }`; sync JSON turns it into `{}`). A partial theme is
+ * kept as stored: merging defaults into it would change how it renders, e.g.
+ * legacy themes lack `isDisableBackgroundTint`, which TODAY's default sets.
+ */
+export const getStoredThemeOrDefault = (
+  entity: { id: string; theme?: WorkContextThemeCfg | null },
+  type: WorkContextType,
+): WorkContextThemeCfg =>
+  entity.theme && Object.values(entity.theme).some((v) => v !== undefined)
+    ? entity.theme
+    : getDefaultWorkContextTheme(type, entity.id);

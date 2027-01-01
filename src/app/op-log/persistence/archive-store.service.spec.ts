@@ -4,6 +4,7 @@ import { forceCloseDatabase } from 'fake-indexeddb';
 import { ArchiveStoreService } from './archive-store.service';
 import { DB_NAME, DB_VERSION, STORE_NAMES } from './db-keys.const';
 import { IndexedDBOpenError } from '../core/errors/indexed-db-open.error';
+import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 
 describe('ArchiveStoreService', () => {
   let service: ArchiveStoreService;
@@ -53,6 +54,32 @@ describe('ArchiveStoreService', () => {
       expect(await service.hasArchiveYoung()).toBeFalse();
       await service.saveArchiveYoung(emptyArchive);
       expect(await service.hasArchiveYoung()).toBeTrue();
+    });
+  });
+
+  describe('saveArchivesAtomic', () => {
+    const archiveFlushedAt = (lastTimeTrackingFlush: number): ArchiveModel => ({
+      task: { ids: [], entities: {} },
+      timeTracking: { project: {}, tag: {} },
+      lastTimeTrackingFlush,
+    });
+
+    // Archive rotation relies on this: a partial write would leave moved
+    // tasks in neither archive.
+    it('writes neither archive when the second write fails', async () => {
+      await service.saveArchiveYoung(archiveFlushedAt(1));
+      await service.saveArchiveOld(archiveFlushedAt(2));
+      const uncloneableOld = {
+        ...archiveFlushedAt(20),
+        uncloneable: (): void => undefined,
+      } as ArchiveModel;
+
+      await expectAsync(
+        service.saveArchivesAtomic(archiveFlushedAt(10), uncloneableOld),
+      ).toBeRejected();
+
+      expect((await service.loadArchiveYoung())?.lastTimeTrackingFlush).toBe(1);
+      expect((await service.loadArchiveOld())?.lastTimeTrackingFlush).toBe(2);
     });
   });
 

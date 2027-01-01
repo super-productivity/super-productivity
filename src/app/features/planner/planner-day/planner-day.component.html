@@ -66,7 +66,16 @@
         [task]="task"
         [day]="day.dayDate"
         [focusable]="true"
-      ></planner-task>
+      >
+        @if (multiSelect.selectedIds().has(task.id) && multiSelect.count() > 1) {
+          <ng-template cdkDragPreview>
+            <task-group-drag-preview
+              [count]="multiDrag.ids().length || multiSelect.count()"
+              [tasks]="multiDrag.plannerPreviewTasks()"
+            ></task-group-drag-preview>
+          </ng-template>
+        }
+      </planner-task>
     }
 
     <!-- -->
@@ -96,9 +105,14 @@
     ) {
       <div class="empty">{{ T.F.PLANNER.NO_TASKS | translate }}</div>
     }
-  </div>
 
-  <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
+    <!-- The day's last list holds all that follows its tasks and the free space
+         below, so that a task can be dropped anywhere in the day. -->
+    <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
+    @if (day.scheduledIItems.length === 0) {
+      <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+    }
+  </div>
 </div>
 
 <div
@@ -115,6 +129,7 @@
     class="scheduled-items"
     cdkDropList
     cdkDropListSortingDisabled
+    [cdkDropListEnterPredicate]="acceptSingleCard"
     [cdkDropListData]="day.dayDate"
     [cdkDropListAutoScrollStep]="8"
     (cdkDropListDropped)="drop('SCHEDULED', day.scheduledIItems, $event)"
@@ -156,7 +171,19 @@
               (cdkDragEnded)="onDragEnded()"
               [cdkDragDisabled]="multiSelect.isTouchSelectionMode()"
               [cdkDragLockAxis]="isXs() ? 'y' : ''"
-            ></planner-task>
+            >
+              @if (
+                multiSelect.selectedIds().has(scheduledItem.task.id) &&
+                multiSelect.count() > 1
+              ) {
+                <ng-template cdkDragPreview>
+                  <task-group-drag-preview
+                    [count]="multiDrag.ids().length || multiSelect.count()"
+                    [tasks]="multiDrag.plannerPreviewTasks()"
+                  ></task-group-drag-preview>
+                </ng-template>
+              }
+            </planner-task>
           }
           @case (SCHEDULE_ITEM_TYPE.CalEvent) {
             <planner-calendar-event
@@ -172,19 +199,25 @@
         }
       </div>
     }
+
+    @if (day.scheduledIItems.length > 0) {
+      <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+    }
   </div>
 </div>
 
-@if (day.deadlineTasks.length > 0) {
-  <div class="deadlines">
-    <div class="section-title">
-      <mat-icon>flag</mat-icon>
-    </div>
+<ng-template #deadlines>
+  @if (day.deadlineTasks.length > 0) {
+    <div class="deadlines">
+      <div class="section-title">
+        <mat-icon>flag</mat-icon>
+      </div>
 
-    <div class="deadline-items">
-      @for (task of day.deadlineTasks; track task.id) {
-        <planner-deadline-task [task]="task"></planner-deadline-task>
-      }
+      <div class="deadline-items">
+        @for (task of day.deadlineTasks; track task.id) {
+          <planner-deadline-task [task]="task"></planner-deadline-task>
+        }
+      </div>
     </div>
-  </div>
-}
+  }
+</ng-template>

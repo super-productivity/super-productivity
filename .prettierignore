@@ -1,5 +1,8 @@
 app-build
 node_modules
+# Vendored documentation tooling
+docs/public/.meta
+.agents/skills/diataxis/
 .idea
 .vscode
 *.env
@@ -7,3 +10,5 @@ node_modules
 .prettierignore
 packages/super-sync-server/public/simplewebauthn-browser.min.js
 packages/super-sync-server/helm
+# Generated; CI compares it with the exact output of its generator
+android/app/src/test/resources/repeat-reminder-fixtures.json

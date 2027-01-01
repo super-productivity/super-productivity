@@ -1,12 +1,34 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-export const stringToMs = (strValue: string, args?: unknown): number => {
+/**
+ * Rewrites a duration typed by the user into the short form the parsers
+ * understand: commas become decimal points ("1,5h" → "1.5h"), a space between
+ * a number and its unit is dropped ("45 m", "1 h 30 m") and spelled-out units
+ * are shortened ("30 min", "2 hours", "1hr" → "30m", "2h", "1h").
+ */
+export const normalizeDurationString = (strValue: string): string =>
+  strValue
+    .replace(/,/g, '.')
+    // (?![a-z]) rather than \b: a unit followed directly by the next number
+    // ("1hour30min") still ends there.
+    .replace(
+      /(\d)\s+(?=(?:[hms]|hours?|hrs?|minutes?|mins?|seconds?|secs?)(?![a-z]))/gi,
+      '$1',
+    )
+    .replace(/(\d)(?:hours?|hrs?)(?![a-z])/gi, '$1h')
+    .replace(/(\d)(?:minutes?|mins?)(?![a-z])/gi, '$1m')
+    .replace(/(\d)(?:seconds?|secs?)(?![a-z])/gi, '$1s');
+
+// Fractional hours can fall just below a whole minute when the display floors them.
+export const stringToMs = (strValue: string, args?: unknown): number =>
+  Math.round(parseDurationMs(strValue));
+
+const parseDurationMs = (strValue: string): number => {
   if (!strValue) {
     return 0;
   }
 
-  // Replace commas by dots to allow using them as float separator.
-  strValue = strValue.replace(',', '.');
+  strValue = normalizeDurationString(strValue);
 
   // First try to parse simple formats like "1.5h", "30m", etc.
   // also accept (fractional) numbers without specifier
@@ -47,6 +69,11 @@ export const stringToMs = (strValue: string, args?: unknown): number => {
   let m: number | undefined;
   let s: number | undefined;
   let previousLastChar: string | undefined;
+
+  // Supported words have already been normalized to single-letter units.
+  if (/[a-z]{2}/i.test(strValue)) {
+    return 0;
+  }
 
   // Add spaces after letters to ease further splitting.
   strValue = strValue.replace(/([a-zA-Z]+)\s*/g, '$1 ');

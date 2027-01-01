@@ -1,4 +1,4 @@
-import { createFeatureSelector, createSelector } from '@ngrx/store';
+import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/store';
 import { WorkContext, WorkContextState, WorkContextType } from '../work-context.model';
 import {
   computeOrderedTaskIdsForTag,
@@ -9,7 +9,6 @@ import {
   selectMapOfAllTasksInActiveProjects,
   selectAllTasksInActiveProjects,
   selectTaskEntities,
-  selectTaskEntitiesInActiveProjects,
   selectTaskFeatureState,
   selectTaskSchedulingSnapshotRecord,
 } from '../../tasks/store/task.selectors';
@@ -20,6 +19,7 @@ import { selectNoteTodayOrder } from '../../note/store/note.reducer';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { Log } from '../../../core/log';
 import { isTodayWithOffset } from '../../../util/is-today.util';
+import { getNestTarget } from '../../../util/nested-task';
 import { Tag } from '../../tag/tag.model';
 import {
   selectStartOfNextDayDiffMs,
@@ -39,8 +39,8 @@ export const WORK_CONTEXT_FEATURE_NAME = 'workContext';
  *
  * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
-const computeOrderedTaskIdsForToday = (
-  todayTag: Tag | undefined,
+export const computeOrderedTaskIdsForToday = (
+  todayTag: Pick<Tag, 'taskIds'> | undefined,
   taskEntities: Record<
     string,
     | {
@@ -142,11 +142,14 @@ export const selectActiveContextTypeAndId = createSelector(
   }),
 );
 
+// Fed by the scheduling snapshot (as a Record) instead of the active-project
+// task entities: membership and order read only id/tagIds/dueDay/dueWithTime/
+// parentId, so a `timeSpent`-only tick skips this selector entirely.
 export const selectActiveWorkContext = createSelector(
   selectActiveContextTypeAndId,
   selectProjectFeatureState,
   selectTagFeatureState,
-  selectTaskEntitiesInActiveProjects,
+  selectTaskSchedulingSnapshotRecord,
   selectNoteTodayOrder,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
@@ -154,7 +157,18 @@ export const selectActiveWorkContext = createSelector(
     { activeId, activeType },
     projectState,
     tagState,
-    activeTaskEntities,
+    // Typed by the fields read, so a snapshot Record and plain task entities fit.
+    activeTaskEntities: Record<
+      string,
+      | {
+          id: string;
+          tagIds: string[];
+          dueDay?: string | null;
+          dueWithTime?: number | null;
+          parentId?: string | null;
+        }
+      | undefined
+    >,
     todayOrder,
     todayStr,
     startOfNextDayDiffMs,
@@ -299,7 +313,7 @@ export const selectUndoneTaskIdsForActiveContext = createSelector(
   selectActiveWorkContext,
   selectTaskEntities,
   (activeContext, entities): string[] => {
-    return activeContext.taskIds.filter((id: string) => {
+    const undoneIds = activeContext.taskIds.filter((id: string) => {
       const task: Task | undefined = entities[id];
       if (!task) {
         // NOTE: there is the rare chance that activeWorkContext$ and selectTaskEntities
@@ -308,6 +322,12 @@ export const selectUndoneTaskIdsForActiveContext = createSelector(
         devError('Task not found');
       }
       return !task?.isDone;
+    });
+    // A nested subtask shown under a listed one has no row a move could pass.
+    return undoneIds.filter((id) => {
+      const task = entities[id];
+      const targetId = task && getNestTarget(task, entities);
+      return !targetId || !undoneIds.includes(targetId);
     });
   },
 );
@@ -358,6 +378,28 @@ export const selectTodayTaskIds = createSelector(
     );
   },
 );
+
+/**
+ * Today's task ids judged against the given day/offset instead of the store's.
+ * For callers that captured the logical day from the clock: the store's
+ * `todayStr` follows it only after the sync window closes, and mixing the two
+ * days makes tasks due today look like they are missing from Today.
+ */
+export const selectTodayTaskIdsForDay = (
+  todayStr: string,
+  startOfNextDayDiffMs: number,
+): MemoizedSelector<object, string[]> =>
+  createSelector(
+    selectTagFeatureState,
+    selectTaskSchedulingSnapshotRecord,
+    (tagState, activeTaskEntities): string[] =>
+      computeOrderedTaskIdsForToday(
+        tagState.entities[TODAY_TAG.id],
+        activeTaskEntities,
+        todayStr,
+        startOfNextDayDiffMs,
+      ),
+  );
 
 export const selectUndoneTodayTaskIds = createSelector(
   selectTodayTaskIds,

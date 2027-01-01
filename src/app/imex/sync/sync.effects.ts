@@ -3,7 +3,6 @@ import { createEffect } from '@ngrx/effects';
 import {
   concatMap,
   delay,
-  distinctUntilChanged,
   exhaustMap,
   filter,
   first,
@@ -85,26 +84,19 @@ export class SyncEffects {
   );
 
   /**
-   * Holds the quit while sync is enabled, to persist tracked time and sync.
+   * Holds the quit to persist tracked time and, when enabled, to sync.
    * Kept out of the Electron-only effect above so specs can drive it.
    */
   _syncBeforeQuit$(): Observable<void> {
     return this._dataInitStateService.isAllDataLoadedInitially$.pipe(
-      // Scheduled under "Only sync manually" too: the hold also persists the
-      // tracked time that is only written in batches. Without it the main
-      // process quits at once and that time is lost; the sync itself is
-      // skipped on request instead (#11831).
-      concatMap(() => this._syncWrapperService.isEnabledAndReady$),
-      distinctUntilChanged(),
-      tap((isEnabled) =>
-        isEnabled
-          ? this._execBeforeCloseService.schedule(SYNC_BEFORE_CLOSE_ID)
-          : this._execBeforeCloseService.unschedule(SYNC_BEFORE_CLOSE_ID),
-      ),
-      switchMap((isEnabled) =>
-        isEnabled
-          ? this._syncBeforeQuitOnRequest$(this._execBeforeCloseService.onBeforeClose$)
-          : EMPTY,
+      take(1),
+      // Scheduled with sync off and under "Only sync manually" too: the hold
+      // also persists the task and counter time that is only written in
+      // batches. Without it the main process quits at once and that time is
+      // lost; the sync itself is skipped on request instead (#11831).
+      tap(() => this._execBeforeCloseService.schedule(SYNC_BEFORE_CLOSE_ID)),
+      switchMap(() =>
+        this._syncBeforeQuitOnRequest$(this._execBeforeCloseService.onBeforeClose$),
       ),
     );
   }
@@ -115,7 +107,16 @@ export class SyncEffects {
    */
   _syncBeforeQuitOnRequest$(requests$: Observable<string[]>): Observable<void> {
     return requests$.pipe(
-      filter((ids) => ids.includes(SYNC_BEFORE_CLOSE_ID)),
+      // Runs only once every other hold is done: the finish-day prompt can
+      // still cancel the quit, and stopping tracking (and releasing this hold)
+      // before that answer would leave a cancelled quit with tracking stopped
+      // and no hold for the next quit. The main process re-notifies the ids
+      // still pending whenever a hold finishes.
+      filter(
+        (ids) =>
+          ids.includes(SYNC_BEFORE_CLOSE_ID) &&
+          ids.every((id) => id === SYNC_BEFORE_CLOSE_ID),
+      ),
       tap(() => {
         // The running sync may wait on a dialog (conflict, confirm) that
         // a window hidden in the tray hides; a repeated Quit shows it.
@@ -138,29 +139,33 @@ export class SyncEffects {
           // because the op-log persistence effects schedule their writes in
           // the same tick; we just need to let them execute.
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          const isEnabled = await firstValueFrom(
+            this._syncWrapperService.isEnabledAndReady$,
+          );
           const syncCfg = await firstValueFrom(this._syncWrapperService.syncCfg$);
-          if (syncCfg?.isManualSyncOnly) {
-            // "Only sync manually": no sync on quit (#11831), but wait until
-            // the time flushed above is written, or the quit drops it.
-            await this._writeFlushService.flushPendingWrites().catch((e: unknown) => {
+          // Skipped when sync is off or "Only sync manually" (#11831).
+          if (isEnabled && !syncCfg?.isManualSyncOnly) {
+            try {
+              await this._syncWrapperService.sync();
+            } catch (e: unknown) {
               SyncLog.err(e);
-            });
-            return;
+              this._snackService.open({
+                msg: T.F.SYNC.S.SYNC_BEFORE_CLOSE_FAILED,
+                type: 'ERROR',
+              });
+              // Quit from the tray can leave the window hidden; the alert
+              // blocks until dismissed, so it must be visible.
+              this._uiHelperService.focusApp();
+              // Inform user but always allow close - sync already failed
+              alertDialog('Sync failed. The app will close.');
+            }
           }
-          try {
-            await this._syncWrapperService.sync();
-          } catch (e: unknown) {
+          // Whether or not a sync ran, wait until the time flushed above is
+          // written, or the quit drops it. sync() returns at once without
+          // waiting for anything when another cycle is already running.
+          await this._writeFlushService.flushPendingWrites().catch((e: unknown) => {
             SyncLog.err(e);
-            this._snackService.open({
-              msg: T.F.DROPBOX.S.SYNC_ERROR,
-              type: 'ERROR',
-            });
-            // Quit from the tray can leave the window hidden; the alert
-            // blocks until dismissed, so it must be visible.
-            this._uiHelperService.focusApp();
-            // Inform user but always allow close - sync already failed
-            alertDialog('Sync failed. The app will close.');
-          }
+          });
         } finally {
           this._isSyncBeforeQuitRunning = false;
           // Whatever happened, never leave the quit waiting on this id.
@@ -321,9 +326,16 @@ export class SyncEffects {
         // E2E tests set this flag after setup to prevent auto-sync from interfering
         // with controlled, sequential sync via the sync button click
         filter(() => !(globalThis as any).__SP_E2E_BLOCK_AUTO_SYNC),
-        withLatestFrom(this._isOnline$),
+        withLatestFrom(this._isOnline$, this._syncWrapperService.syncCfg$),
         // don't run multiple after each other when dialog is open
-        exhaustMap(([trigger, isOnline]) => {
+        exhaustMap(([trigger, isOnline, cfg]) => {
+          // "Only sync manually" skips both startup triggers (#4565). The
+          // after-enable trigger also fires on every cold start, when
+          // isEnabledAndReady$ flips false -> true.
+          if (cfg.isManualSyncOnly) {
+            this._syncTriggerService.setInitialSyncDone(true);
+            return of(null);
+          }
           if (!isOnline) {
             // this._snackService.open({msg: T.F.DROPBOX.S.OFFLINE, type: 'ERROR'});
             if (

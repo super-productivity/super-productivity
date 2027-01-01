@@ -18,4 +18,5 @@ export {
   UploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError,
   WebDavSyncFolderUnusableSPError,
+  WebPageResponseSPError,
 } from './errors/index';

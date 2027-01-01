@@ -19,9 +19,7 @@ import { Project } from '../../project/project.model';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { Task } from '../task.model';
 import { AddTaskSuggestion } from './add-task-suggestions.model';
-import { truncate } from '../../../util/truncate';
-import { SnackService } from '../../../core/snack/snack.service';
-import { T } from '../../../t.const';
+import { AddedIssueTask } from '../../issue/issue.model';
 import { IssueService } from '../../issue/issue.service';
 import { assertTruthy } from '../../../util/assert-truthy';
 import { TaskLog } from '../../../core/log';
@@ -36,7 +34,6 @@ export class AddTaskBarIssueSearchService {
   private _tagService = inject(TagService);
   private _projectService = inject(ProjectService);
   private _globalConfigService = inject(GlobalConfigService);
-  private _snackService = inject(SnackService);
   private _issueService = inject(IssueService);
   private _store = inject(Store);
 
@@ -130,81 +127,16 @@ export class AddTaskBarIssueSearchService {
   async addTaskFromExistingTaskOrIssue(
     item: AddTaskSuggestion,
     isAddToBacklog: boolean,
-    isAddToCurrentTag: boolean,
-  ): Promise<string | undefined> {
-    if (item.taskId && item.isFromOtherContextAndTagOnlySearch) {
-      if (
-        isAddToCurrentTag &&
-        this._workContextService.activeWorkContextType === WorkContextType.TAG
-      ) {
-        const task = await this._taskService.getByIdOnce$(item.taskId).toPromise();
-        this._taskService.moveToCurrentWorkContext(task);
-      }
-      this._snackService.open({
-        ico: 'playlist_add',
-        msg: T.F.TASK.S.FOUND_MOVE_FROM_OTHER_LIST,
-        translateParams: {
-          title: truncate(item.title),
-          contextTitle:
-            item.ctx && item.ctx.title ? truncate(item.ctx.title) : '~the void~',
-        },
-      });
-      return item.taskId;
-    } else if (item.taskId) {
-      if (!item.projectId) {
-        TaskLog.log('Weird add task case1', { taskId: item.taskId });
-        throw new Error('Weird add task case1');
-      }
-      this._projectService.moveTaskToTodayList(item.taskId, item.projectId);
-      this._snackService.open({
-        ico: 'arrow_upward',
-        msg: T.F.TASK.S.FOUND_MOVE_FROM_BACKLOG,
-        translateParams: { title: item.title },
-      });
-      return item.taskId;
-    } else {
-      if (!item.issueType || !item.issueData) {
-        throw new Error('No issueData');
-      }
-
-      const res = await this._taskService.checkForTaskWithIssueEverywhere(
-        item.issueData.id,
-        item.issueType,
-        this._workContextService.activeWorkContextId as string,
-      );
-      TaskLog.log('Issue search existing task result', {
-        hasMatch: !!res,
-        taskId: res?.task.id,
-        isFromArchive: res?.isFromArchive,
-        subTaskCount: res?.subTasks?.length ?? 0,
-      });
-      if (!res) {
-        return await this._issueService.addTaskFromIssue({
-          issueProviderKey: item.issueType,
-          issueProviderId: assertTruthy(item.issueProviderId),
-          issueDataReduced: assertTruthy(item.issueData),
-          isAddToBacklog: isAddToBacklog,
-        });
-      } else if (res.isFromArchive) {
-        this._taskService.restoreTask(res.task, res.subTasks || []);
-        this._snackService.open({
-          ico: 'info',
-          msg: T.F.TASK.S.FOUND_RESTORE_FROM_ARCHIVE,
-          translateParams: { title: res.task.title },
-        });
-        return res.task.id;
-      } else if (res.task.projectId) {
-        this._projectService.moveTaskToTodayList(res.task.id, res.task.projectId);
-        this._snackService.open({
-          ico: 'arrow_upward',
-          msg: T.F.TASK.S.FOUND_MOVE_FROM_BACKLOG,
-          translateParams: { title: res.task.title },
-        });
-        return res.task.id;
-      } else {
-        throw new Error('Weird add task case2');
-      }
+  ): Promise<AddedIssueTask | undefined> {
+    if (!item.issueType || !item.issueData) {
+      throw new Error('No issueData');
     }
+    return this._issueService.addOrReuseTaskFromIssue({
+      issueProviderKey: item.issueType,
+      issueProviderId: assertTruthy(item.issueProviderId),
+      issueDataReduced: item.issueData,
+      isAddToBacklog,
+    });
   }
 
   private _searchForProject$(

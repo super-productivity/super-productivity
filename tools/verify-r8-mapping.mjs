@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
  * Run on every Android PR by android/run-android-checks.sh, against the
- * playR8Test mapping — the one minified build CI produces while release keeps
- * minifyEnabled false (see android/app/build.gradle for why). build-android.yml
- * also runs it against the release mappings, which do not exist today, so the
- * re-land of release minification arms that second call automatically.
+ * playR8Test and fdroidR8Test mappings, and by build-android.yml against the
+ * playRelease and fdroidRelease mappings before publishing.
  *
  * What it was for: a minified release that drops a @JavascriptInterface method
  * or a WorkManager worker builds and installs fine — the bridge call just goes

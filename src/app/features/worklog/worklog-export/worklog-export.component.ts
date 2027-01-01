@@ -226,12 +226,16 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
   }
 
   onOptionsChange(): void {
-    this.options.cols = this.options.cols.filter((col) => !!col);
-    this._workContextService.updateWorklogExportSettingsForCurrentContext(this.options);
+    // Keep the editable column controls separate from the store even on a no-op save.
+    this._workContextService.updateWorklogExportSettingsForCurrentContext({
+      ...this.options,
+      cols: this.options.cols.filter(Boolean),
+    });
   }
 
   addCol(colOpt: WorklogColTypes): void {
-    this.options.cols.push(colOpt);
+    this.options.cols = [...this.options.cols, colOpt];
+    this.onOptionsChange();
   }
 
   async copyToClipboard(): Promise<void> {
@@ -243,9 +247,8 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
       });
     } catch (err) {
       this._snackService.open({
-        msg: 'Failed to copy to clipboard',
+        msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD,
         type: 'ERROR',
-        isSkipTranslate: true,
       });
     }
   }

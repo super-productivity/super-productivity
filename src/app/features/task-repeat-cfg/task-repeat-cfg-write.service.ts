@@ -21,12 +21,17 @@ import { getResumeCursorChanges } from './dialog-edit-task-repeat-cfg/get-resume
 import { getTaskRepeatCfgChanges } from './dialog-edit-task-repeat-cfg/get-task-repeat-cfg-changes';
 import { TaskRepeatCfgService } from './task-repeat-cfg.service';
 import {
+  getDeadlineOffsetDays,
+  getTaskDeadlineDay,
+} from './store/get-repeat-deadline-day.util';
+import {
   DEFAULT_TASK_REPEAT_CFG,
   RepeatCycleOption,
   RepeatQuickSetting,
   TaskRepeatCfg,
   TaskRepeatCfgCopy,
 } from './task-repeat-cfg.model';
+import { isRepeatCfgPaused } from './is-repeat-cfg-paused.util';
 
 /**
  * The schedule, as the essential part of the repeat dialog sets it. With a
@@ -305,7 +310,13 @@ export class TaskRepeatCfgWriteService {
     }
     final = {
       ...final,
-      ...(isPaused !== undefined ? { isPaused } : {}),
+      // Callers don't know `resumeOnDay` and read `isPaused` as of today
+      // (withPauseAsOf). A change of it is an open-ended pause or a resume, so
+      // it clears the resume day; sending today's value keeps a dated pause.
+      ...(isPaused !== undefined &&
+      isPaused !== isRepeatCfgPaused(cfg, this._dateService.todayStr())
+        ? { isPaused, resumeOnDay: undefined }
+        : {}),
       ...(skipOverdue !== undefined ? { skipOverdue } : {}),
     };
 
@@ -313,12 +324,18 @@ export class TaskRepeatCfgWriteService {
     // every schedule key present in the update (#7373).
     const logicalYesterday = new Date(this._dateService.getLogicalTodayDate());
     logicalYesterday.setDate(logicalYesterday.getDate() - 1);
-    const changes = {
+    const changes: Partial<TaskRepeatCfgCopy> = {
       ...getTaskRepeatCfgChanges(cfg, final),
       // Resuming must not add the dates missed while paused (same op), as in
       // the dialog
       ...getResumeCursorChanges(cfg, final, getDbDateStr(logicalYesterday)),
     };
+    // The pause and its resume day travel in one op, as in the dialog, so a
+    // conflict field-patch can never apply one without the other.
+    if ('isPaused' in changes || 'resumeOnDay' in changes) {
+      changes.isPaused = final.isPaused;
+      changes.resumeOnDay = final.resumeOnDay;
+    }
     if (Object.keys(changes).length > 0) {
       // `false`, as the dialog passes for these fields: it only asks to
       // update all instances (in a confirmation dialog) when title, notes,
@@ -346,14 +363,16 @@ export class TaskRepeatCfgWriteService {
     const startTime = task.dueWithTime
       ? clockStringFromDate(task.dueWithTime)
       : undefined;
+    const startOfNextDayDiffMs = this._dateService.getStartOfNextDayDiffMs();
+    const startDate =
+      task.dueDay ??
+      (task.dueWithTime
+        ? // the logical day, so a late-night time keeps its night (#3378)
+          getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)
+        : this._dateService.todayStr());
     return {
       ...DEFAULT_TASK_REPEAT_CFG,
-      startDate:
-        task.dueDay ??
-        (task.dueWithTime
-          ? // the logical day, so a late-night time keeps its night (#3378)
-            getDbDateStr(task.dueWithTime - this._dateService.getStartOfNextDayDiffMs())
-          : this._dateService.todayStr()),
+      startDate,
       startTime,
       remindAt: startTime
         ? (this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
@@ -365,6 +384,10 @@ export class TaskRepeatCfgWriteService {
       tagIds: unique(task.tagIds),
       defaultEstimate: task.timeEstimate,
       priority: getTaskPriority(task.priority),
+      deadlineOffsetDays: getDeadlineOffsetDays(
+        startDate,
+        getTaskDeadlineDay(task, startOfNextDayDiffMs),
+      ),
     };
   }
 

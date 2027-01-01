@@ -1,29 +1,24 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-helpers';
-import { flushPendingWrites } from '../../utils/waits';
+import { flushPendingWrites, waitForMenuSettled } from '../../utils/waits';
 
 test('keeps the priority when creating the next recurring occurrence', async ({
   page,
   workViewPage,
   taskPage,
 }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2026-06-01T10:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask('Recurring priority');
   const task = taskPage.getTaskByText('Recurring priority').first();
   await task.click({ button: 'right' });
-  const priority = page.getByRole('menuitem', { name: 'Priority', exact: true });
-  const contextMenu = page.getByRole('menu').filter({ has: priority });
-  await expect(contextMenu).toBeVisible();
-  // The overlay can still be positioning while its menu items look stable.
-  await expect(contextMenu).not.toHaveClass(/mat-menu-panel-animating/);
-  await priority.click();
-  const high = page.getByRole('menuitemradio', { name: 'High', exact: true });
-  const priorityMenu = page.getByRole('menu').filter({ has: high });
-  await expect(priorityMenu).toBeVisible();
-  await expect(priorityMenu).not.toHaveClass(/mat-menu-panel-animating/);
-  await high.click();
+  await waitForMenuSettled(page);
+  await page
+    .getByRole('group', { name: 'Priority', exact: true })
+    .getByRole('button', { name: 'High', exact: true })
+    .click();
   await expect(task.locator('task-priority-indicator')).toHaveAttribute(
     'data-priority',
     '3',
@@ -55,8 +50,9 @@ test('edits an existing series priority and can clear it for future tasks only',
   workViewPage,
   taskPage,
 }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2026-06-01T10:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask('Existing series priority');
   const task = taskPage

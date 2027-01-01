@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { of, Subject } from 'rxjs';
 import { DateService } from 'src/app/core/date/date.service';
 import { BannerService } from '../../../core/banner/banner.service';
@@ -29,11 +30,13 @@ describe('SimpleCounterButtonComponent', () => {
   const TODAY = '2026-04-22';
   let countdownRemaining: Map<string, number>;
   let startedCountdowns: Set<string>;
+  let matDialog: jasmine.SpyObj<MatDialog>;
 
   beforeEach(async () => {
     tick$ = new Subject<{ duration: number; date: string }>();
     countdownRemaining = new Map<string, number>();
     startedCountdowns = new Set<string>();
+    matDialog = jasmine.createSpyObj('MatDialog', ['open']);
 
     simpleCounterService = jasmine.createSpyObj('SimpleCounterService', [
       'clearCountdownRemaining',
@@ -68,7 +71,7 @@ describe('SimpleCounterButtonComponent', () => {
       imports: [SimpleCounterButtonComponent, NoopAnimationsModule],
       providers: [
         { provide: SimpleCounterService, useValue: simpleCounterService },
-        { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
+        { provide: MatDialog, useValue: matDialog },
         {
           provide: GlobalTrackingIntervalService,
           useValue: {
@@ -136,6 +139,30 @@ describe('SimpleCounterButtonComponent', () => {
     expect(simpleCounterService.clearCountdownRemaining).toHaveBeenCalledWith('counter1');
     expect(simpleCounterService.startCountdown).toHaveBeenCalledWith('counter1', 120000);
     expect(getExtraLabelText()).toBe('2:00');
+  });
+
+  it('opens one edit dialog when a long press also fires a context menu', async () => {
+    const afterClosed$ = new Subject<void>();
+    matDialog.open.and.returnValue({
+      afterClosed: () => afterClosed$,
+    } as unknown as MatDialogRef<unknown>);
+    setSimpleCounterInput({ type: SimpleCounterType.ClickCounter });
+    const button = fixture.debugElement.query(By.css('.main-btn'));
+    const hold = async (): Promise<void> => {
+      button.nativeElement.dispatchEvent(new MouseEvent('contextmenu'));
+      button.triggerEventHandler('longPress');
+      // The dialog is loaded on demand; let the pending import handlers run.
+      await import('../../../routes/pages.routes');
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+
+    await hold();
+    expect(matDialog.open).toHaveBeenCalledTimes(1);
+
+    afterClosed$.next();
+    await new Promise((resolve) => setTimeout(resolve));
+    await hold();
+    expect(matDialog.open).toHaveBeenCalledTimes(2);
   });
 
   const emitTick = (duration = 0): void => {

@@ -1,14 +1,6 @@
 /**
  * Utility functions for handling common sync errors.
  */
-import { alertDialog } from '../../util/native-dialogs';
-
-const STORAGE_QUOTA_ALERT =
-  'Sync storage is full! Your changes are saved on this device but are NOT syncing. ' +
-  'Your account has reached its storage limit on the sync server. ' +
-  "If you host the server yourself, raise this account's storage quota in its database. " +
-  'Otherwise, write to contact@super-productivity.com.';
-
 export const getSyncErrorCode = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null) {
     return undefined;
@@ -36,14 +28,6 @@ const getSyncErrorMessage = (error: unknown): string | undefined => {
     return typeof message === 'string' ? message : undefined;
   }
   return undefined;
-};
-
-export const handleStorageQuotaError = (error: unknown): boolean => {
-  if (isStorageQuotaError(error)) {
-    alertDialog(STORAGE_QUOTA_ALERT);
-    return true;
-  }
-  return false;
 };
 
 export const isStorageQuotaError = (error: unknown): boolean => {

@@ -24,6 +24,7 @@ describe('PluginAPI', () => {
   let getSelectedTaskSpy: jasmine.Spy;
   let getFocusedTaskSpy: jasmine.Spy;
   let registerTaskContextMenuEntrySpy: jasmine.Spy;
+  let registerTaskDetailBlockSpy: jasmine.Spy;
   let mockBridge: jasmine.SpyObj<{
     createBoundMethods: () => Record<string, unknown>;
     getAppState: () => Promise<unknown>;
@@ -59,6 +60,7 @@ describe('PluginAPI', () => {
       .createSpy('getFocusedTask')
       .and.resolveTo({ id: 'focused-task', title: 'Focused Task' });
     registerTaskContextMenuEntrySpy = jasmine.createSpy('registerTaskContextMenuEntry');
+    registerTaskDetailBlockSpy = jasmine.createSpy('registerTaskDetailBlock');
 
     mockBridge = jasmine.createSpyObj('PluginBridgeService', [
       'createBoundMethods',
@@ -80,6 +82,7 @@ describe('PluginAPI', () => {
       getFocusedTask: getFocusedTaskSpy,
       persistDataSynced: jasmine.createSpy('persistDataSynced'),
       registerTaskContextMenuEntry: registerTaskContextMenuEntrySpy,
+      registerTaskDetailBlock: registerTaskDetailBlockSpy,
       log: {
         critical: jasmine.createSpy(),
         err: jasmine.createSpy(),
@@ -185,6 +188,14 @@ describe('PluginAPI', () => {
 
       expect(registerTaskContextMenuEntrySpy).toHaveBeenCalledOnceWith(cfg);
     });
+  });
+
+  it('delegates task detail block registration to the bound bridge method', () => {
+    const cfg = { id: 'details', label: 'Task details' };
+
+    pluginAPI.registerTaskDetailBlock(cfg);
+
+    expect(registerTaskDetailBlockSpy).toHaveBeenCalledOnceWith(cfg);
   });
 
   describe('runtime API surface', () => {
