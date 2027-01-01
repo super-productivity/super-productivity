@@ -434,11 +434,10 @@ export class ScheduleComponent {
     const day = this.daysToShow()[0];
     return day ? toScheduleDayPage(day, this.scheduleDays()) : undefined;
   });
-  // Like goToPreviousPeriod, never pages into the past.
   prevDayPage = this._createDayPage(
     computed(() => {
       const day = this.daysToShow()[0];
-      return day && this.isDayView() && this.isPagerWarm() && !this.isViewingToday()
+      return day && this.isDayView() && this.isPagerWarm()
         ? shiftDayStr(day, -1)
         : undefined;
     }),
@@ -453,9 +452,10 @@ export class ScheduleComponent {
   );
 
   onDayPagerNavigate(page: ScheduleDayPage): void {
-    // Like goToPreviousPeriod, landing on (logical) today is the "today" mode.
     const today = this._todayDateStr();
-    this._selectedDate.set(today && page.day > today ? parseDbDateStr(page.day) : null);
+    this._selectedDate.set(
+      today && page.day === today ? null : parseDbDateStr(page.day),
+    );
   }
 
   // The nav buttons slide the day view like a swipe does.
@@ -498,10 +498,7 @@ export class ScheduleComponent {
   }
 
   goToPreviousPeriod(): void {
-    // Never navigate into the past — the displayed range must include today or later
-    if (this.isViewingToday()) return;
-
-    const currentDate = this._selectedDate() || new Date();
+    const currentDate = this._selectedDate() || this._dateService.getLogicalTodayDate();
     const selectedView = this._currentTimeViewMode();
 
     if (selectedView === 'month') {
@@ -516,27 +513,7 @@ export class ScheduleComponent {
       const previousPeriod = new Date(currentDate);
       previousPeriod.setDate(currentDate.getDate() - daysToSkip);
       previousPeriod.setHours(0, 0, 0, 0);
-
-      // If going back would land on or before today, snap to "today view" (null).
-      // Today is the logical day the today view shows, as in goToNextPeriod.
-      const todayMidnight = this._dateService.getLogicalTodayDate();
-      todayMidnight.setHours(0, 0, 0, 0);
-      const todayStr = this._todayDateStr();
-      const landsInCurrentCalendarWeek =
-        selectedView === 'week' &&
-        this.isCalendarWeek() &&
-        !!todayStr &&
-        this.scheduleService
-          .getCalendarWeekDaysToShow(this.firstDayOfWeek(), previousPeriod)
-          .includes(todayStr);
-      if (
-        previousPeriod.getTime() <= todayMidnight.getTime() ||
-        landsInCurrentCalendarWeek
-      ) {
-        this._selectedDate.set(null);
-      } else {
-        this._selectedDate.set(previousPeriod);
-      }
+      this._selectedDate.set(previousPeriod);
     }
   }
 
@@ -627,18 +604,22 @@ export class ScheduleComponent {
   }
 
   openDayView(day: string): void {
-    // same rule as onDayPagerNavigate: (logical) today is the "today" mode
     const today = this._todayDateStr();
-    this._selectedDate.set(today && day > today ? parseDbDateStr(day) : null);
+    this._selectedDate.set(today && day === today ? null : parseDbDateStr(day));
     this.selectTimeView('day');
   }
 
   selectTimeView(view: 'week' | 'month' | 'day'): void {
     // Paging back to the current month anchors its grid on the first of the month.
-    // Do not carry that past date into a day or week view.
+    // Do not carry that anchor into a day or week view, but keep a past month's
+    // selected date so history navigation works across views.
     const selected = this._selectedDate();
     const today = this._todayDateStr();
-    if (selected && today && getDbDateStr(selected) <= today) {
+    if (
+      selected &&
+      today &&
+      getDbDateStr(selected).slice(0, 7) === today.slice(0, 7)
+    ) {
       this.goToToday();
     }
     this.layoutService.selectedTimeView.set(view);
