@@ -5,23 +5,13 @@ import {
   openRecurDialog,
   saveRecurDialog,
 } from '../../utils/recurring-task-helpers';
+import { dropTaskDrag, startTaskDrag } from '../../utils/task-multi-drag';
 import { createMissingTags } from '../../utils/view-helpers';
 import { flushPendingWrites } from '../../utils/waits';
 
-/** A CDK drag with real pointer moves (dragTo is too fast for CDK). */
 const dragCard = async (page: Page, card: Locator, target: Locator): Promise<void> => {
-  const from = await card.boundingBox();
-  const to = await target.boundingBox();
-  if (!from || !to) throw new Error('drag source or target not visible');
-  const [fromHalfW, fromHalfH] = [from.width / 2, from.height / 2];
-  const [toHalfW, toHalfH] = [to.width / 2, to.height / 2];
-  const fromX = from.x + fromHalfW;
-  const fromY = from.y + fromHalfH;
-  await page.mouse.move(fromX, fromY);
-  await page.mouse.down();
-  await page.mouse.move(fromX, fromY + 8, { steps: 3 });
-  await page.mouse.move(to.x + toHalfW, to.y + toHalfH, { steps: 15 });
-  await page.mouse.up();
+  await startTaskDrag(page, card);
+  await dropTaskDrag(page, target);
 };
 
 /**
