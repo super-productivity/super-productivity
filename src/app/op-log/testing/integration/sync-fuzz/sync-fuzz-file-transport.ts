@@ -17,12 +17,14 @@ import { StoredOperation } from './fake-super-sync-server';
  * provider, instead of the fake SuperSync server.
  *
  * `split` is the opt-in v3 split-file format (isUseSplitSyncFiles); the
- * default is the v2 single sync-data.json. The provider honours revToMatch
+ * default is the v2 single sync-data.json. 'auto' leaves the setting unset, as
+ * for most users: the adapter then looks for the format the remote already has,
+ * and does so again after every app start. The provider honours revToMatch
  * (Dropbox, OneDrive, WebDAV If-Match); one that ignores it would behave the
  * same here, because the harness never lets two uploads race.
  */
 export interface FileTransportOptions {
-  split?: boolean;
+  split?: boolean | 'auto';
   /**
    * Whose rules the adapter applies (default WebDAV). Dropbox and OneDrive add
    * the cheap rev pre-check that skips the download of an unchanged file.
@@ -122,8 +124,9 @@ export class FileTransport {
     injector: EnvironmentInjector,
     persistedState: string | null,
   ): OperationSyncCapable {
+    const { split } = this._options;
     const config = {
-      sync: () => ({ isUseSplitSyncFiles: this._options.split === true }),
+      sync: () => (split === 'auto' ? {} : { isUseSplitSyncFiles: split === true }),
     } as unknown as GlobalConfigService;
     const scoped = Injector.create({
       providers: [{ provide: GlobalConfigService, useValue: config }],

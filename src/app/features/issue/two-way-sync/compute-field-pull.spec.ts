@@ -166,6 +166,28 @@ describe('computePendingLocalChanges', () => {
     expect(pending(task(), BASELINE)).toEqual({});
   });
 
+  it('never lists a field pushed for direct edits only', () => {
+    // A day-only plan whose empty time must not read as a cleared start.
+    const dateMappings = (['dueWithTime', 'dueDay'] as const).map(
+      (taskField): FieldMapping => ({
+        taskField,
+        issueField: 'dtstart',
+        defaultDirection: 'both',
+        isDirectEditPush: true,
+        toIssueValue: (v) => v ?? undefined,
+        toTaskValue: identity,
+      }),
+    );
+    const planned = task({
+      dueWithTime: undefined,
+      dueDay: '2026-01-03',
+      issueLastSyncedValues: { dtstart: '2026-01-02' },
+    });
+    expect(
+      computePendingLocalChanges(planned, dateMappings, {}, { issueId: 'i-1' }),
+    ).toEqual({});
+  });
+
   it('decides a remote field once, by its first mapping', () => {
     // A time and a day-only plan map onto one remote field (Plainspace's
     // scheduledAt); the day mapping always means "no time".

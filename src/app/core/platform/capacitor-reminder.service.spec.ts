@@ -1,3 +1,4 @@
+import { provideTranslateService } from '@ngx-translate/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { Capacitor } from '@capacitor/core';
 import { provideMockStore } from '@ngrx/store/testing';
@@ -66,6 +67,7 @@ describe('CapacitorReminderService', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        provideTranslateService(),
         CapacitorReminderService,
         provideMockStore(),
         { provide: SnackService, useValue: snackServiceSpy },
@@ -97,6 +99,7 @@ describe('CapacitorReminderService', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           CapacitorReminderService,
           provideMockStore(),
           { provide: SnackService, useValue: snackServiceSpy },
@@ -125,6 +128,7 @@ describe('CapacitorReminderService', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           CapacitorReminderService,
           provideMockStore(),
           { provide: SnackService, useValue: snackServiceSpy },
@@ -225,6 +229,7 @@ describe('CapacitorReminderService', () => {
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
           providers: [
+            provideTranslateService(),
             CapacitorReminderService,
             provideMockStore(),
             { provide: SnackService, useValue: snackServiceSpy },
@@ -374,6 +379,7 @@ describe('CapacitorReminderService', () => {
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
           providers: [
+            provideTranslateService(),
             CapacitorReminderService,
             provideMockStore(),
             { provide: SnackService, useValue: snackServiceSpy },
@@ -435,6 +441,7 @@ describe('CapacitorReminderService', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           CapacitorReminderService,
           provideMockStore(),
           { provide: SnackService, useValue: snackServiceSpy },
@@ -537,6 +544,7 @@ describe('CapacitorReminderService', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           CapacitorReminderService,
           provideMockStore(),
           { provide: SnackService, useValue: snackServiceSpy },

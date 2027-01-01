@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
-import { ArchiveTask, TimeSpentOnDayCopy } from '../tasks/task.model';
+import { ArchiveTask } from '../tasks/task.model';
 import { ArchiveModel } from './archive.model';
 import { LockService } from '../../op-log/sync/lock.service';
 import { LOCK_NAMES } from '../../op-log/core/operation-log.const';
@@ -115,7 +115,7 @@ export class ArchiveCompressionService {
       taskEntities[id] = task;
     }
 
-    // Step 2: Merge subtask time to parents and mark for deletion
+    // Step 2: Remove subtasks. The parent's time already includes theirs
     for (const subtaskId of subtaskIds) {
       const subtask = taskEntities[subtaskId];
       if (!subtask?.parentId) continue;
@@ -123,20 +123,8 @@ export class ArchiveCompressionService {
       const parent = taskEntities[subtask.parentId];
       if (!parent) continue;
 
-      // Merge timeSpent
-      const newTimeSpent = parent.timeSpent + subtask.timeSpent;
-
-      // Merge timeSpentOnDay
-      const newTimeSpentOnDay: TimeSpentOnDayCopy = { ...parent.timeSpentOnDay };
-      for (const [dateStr, time] of Object.entries(subtask.timeSpentOnDay)) {
-        newTimeSpentOnDay[dateStr] = (newTimeSpentOnDay[dateStr] || 0) + time;
-      }
-
-      // Update parent with merged time and remove subtask from subTaskIds
       taskEntities[subtask.parentId] = {
         ...parent,
-        timeSpent: newTimeSpent,
-        timeSpentOnDay: newTimeSpentOnDay,
         subTaskIds: parent.subTaskIds.filter((id) => id !== subtaskId),
       };
 

@@ -5,6 +5,7 @@ import type {
 import {
   AdditionalLogErrorBase as PackageAdditionalLogErrorBase,
   extractErrorMessage as packageExtractErrorMessage,
+  WebPageResponseSPError as PackageWebPageResponseSPError,
 } from '@sp/sync-providers/errors';
 import { FILE_BASED_SYNC_CONSTANTS } from '../../sync-providers/file-based/file-based-sync.types';
 import { KNOWN_ACTION_TYPES } from '../action-types.enum';
@@ -34,6 +35,7 @@ export {
   TooManyRequestsAPIError,
   UploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError,
+  WebPageResponseSPError,
 } from '@sp/sync-providers/errors';
 
 export const extractErrorMessage = packageExtractErrorMessage;
@@ -401,6 +403,11 @@ export class InvalidFilePrefixError extends AdditionalLogErrorBase {
     this.headShape = details.headShape;
   }
 }
+
+/** The server sent a web page or other markup, so the remote file is likely intact. */
+export const isBadServerResponseError = (error: unknown): boolean =>
+  error instanceof PackageWebPageResponseSPError ||
+  (error instanceof InvalidFilePrefixError && error.headShape === 'markup');
 
 // Re-export from @sp/sync-core (the canonical definition). Must remain a
 // re-export — never redefine locally — so `instanceof WebCryptoNotAvailableError`

@@ -91,19 +91,23 @@ import { PLUGIN_INITIALIZER_PROVIDER } from './app/plugins/plugin-initializer';
 import { initializeMatMenuTouchFix } from './app/features/tasks/task-context-menu/mat-menu-touch-monkey-patch';
 import { Log, SyncLog } from './app/core/log';
 import { refreshPlainspaceHostOnceDataLoaded } from './app/features/plainspace/plainspace-default-host.service';
-import { setLegacyKdfWarningHandler } from '@sp/sync-core';
+import { setLegacyKdfWarningHandler, setSessionKeyStore } from '@sp/sync-core';
+import { sessionKeyStore } from './app/op-log/encryption/session-key-store';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
 import { scrollToTopOnStatusTap } from './app/features/ios/scroll-to-top-on-status-tap';
 import { TaskService } from './app/features/tasks/task.service';
 import { LOCAL_REST_API_FEATURE_ROUTES } from './app/core/electron/local-rest-api-feature-routes';
+import { LocalRestApiRequestPayload } from '../electron/shared-with-frontend/local-rest-api.model';
 import { LocalRestApiTaskRoutesService } from './app/features/tasks/local-rest-api-task-routes.service';
 import { LocalRestApiFocusRoutesService } from './app/features/focus-mode/local-rest-api-focus-routes.service';
 import { LocalRestApiTaskRepeatCfgRoutesService } from './app/features/task-repeat-cfg/local-rest-api-task-repeat-cfg-routes.service';
 import { LocalRestApiAssistantCaptureRoutesService } from './app/features/tasks/assistant-capture/local-rest-api-assistant-capture-routes.service';
 import { LocalRestApiNoteRoutesService } from './app/features/note/local-rest-api-note-routes.service';
+import { LocalRestApiSectionRoutesService } from './app/features/section/local-rest-api-section-routes.service';
 import { LocalRestApiSimpleCounterRoutesService } from './app/features/simple-counter/local-rest-api-simple-counter-routes.service';
+import { LocalRestApiTagRoutesService } from './app/features/tag/local-rest-api-tag-routes.service';
 import { PluginOAuthRedirectHandler } from './app/plugins/oauth/plugin-oauth-redirect.handler';
 import { OAuthCallbackHandlerService } from './app/imex/sync/oauth-callback-handler.service';
 import { GlobalConfigService } from './app/features/config/global-config.service';
@@ -145,6 +149,9 @@ setLegacyKdfWarningHandler(() => {
     '[DEPRECATION] Legacy PBKDF2 encryption detected. Consider re-syncing to migrate to Argon2id.',
   );
 });
+
+// Derive each encryption key once per device instead of once per app start.
+setSessionKeyStore(sessionKeyStore);
 
 // Register default locale data before bootstrap: LocaleDatePipe is pure, so a
 // date rendered before registration would cache Angular's built-in en-US
@@ -271,7 +278,17 @@ bootstrapApplication(AppComponent, {
     },
     {
       provide: LOCAL_REST_API_FEATURE_ROUTES,
+      useClass: LocalRestApiSectionRoutesService,
+      multi: true,
+    },
+    {
+      provide: LOCAL_REST_API_FEATURE_ROUTES,
       useClass: LocalRestApiSimpleCounterRoutesService,
+      multi: true,
+    },
+    {
+      provide: LOCAL_REST_API_FEATURE_ROUTES,
+      useClass: LocalRestApiTagRoutesService,
       multi: true,
     },
     {
@@ -451,6 +468,14 @@ bootstrapApplication(AppComponent, {
         },
         flushPendingWrites: () =>
           appRef.injector.get(OperationWriteFlushService).flushPendingWrites(),
+        // The renderer's side of the Local REST API, which only Electron calls.
+        handleLocalRestApiRequest: async (request: LocalRestApiRequestPayload) => {
+          for (const routes of appRef.injector.get(LOCAL_REST_API_FEATURE_ROUTES)) {
+            const response = await routes.handle(request);
+            if (response) return response;
+          }
+          return undefined;
+        },
         compact: async () => {
           const { OperationLogCompactionService } =
             await import('./app/op-log/persistence/operation-log-compaction.service');

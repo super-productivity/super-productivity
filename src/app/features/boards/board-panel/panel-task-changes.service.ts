@@ -14,7 +14,6 @@ import {
 } from '../../project/store/project.actions';
 import { unique } from '../../../util/unique';
 import { TaskBulkActionService } from '../../tasks/task-bulk-action.service';
-import { getCalendarDateForDueDay } from '../boards.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getDeadlineAutoPlanFields } from '../../tasks/util/get-deadline-auto-plan-fields';
 import { DateService } from '../../../core/date/date.service';
@@ -75,7 +74,11 @@ export class PanelTaskChangesService {
     }
     if (changes.isUnschedule) {
       this._store.dispatch(
-        TaskSharedActions.unscheduleTask({ id: task.id, isSkipToast: true }),
+        TaskSharedActions.unscheduleTask({
+          id: task.id,
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
     }
   }
@@ -83,14 +86,13 @@ export class PanelTaskChangesService {
   /**
    * Plans tasks for the day and sets the deadline the panel's rules ask for.
    * Re-reads each task first (`changesFor` on the fresh task): earlier changes
-   * may have moved it. A planned day is the logical day; a timed task keeps
-   * its time on the matching calendar date. The deadline goes last: its
-   * auto-plan into Today then sees the planned date.
+   * may have moved it. A planned day is the logical day; `scheduleFor` finds
+   * the calendar date for a timed task, so don't shift the day here (#12616).
+   * The deadline goes last: its auto-plan into Today then sees the planned date.
    */
   async applyDateChanges(
     taskIds: readonly string[],
     changesFor: (task: TaskCopy) => TaskMatchChanges | null,
-    startOfNextDayDiffMs: number,
   ): Promise<void> {
     const tasksByDay = new Map<string, TaskCopy[]>();
     const deadlineChanges: [TaskCopy, TaskMatchChanges][] = [];
@@ -99,11 +101,7 @@ export class PanelTaskChangesService {
       const changes = task && changesFor(task);
       if (!task || !changes) continue;
       if (changes.scheduleDay) {
-        const day = getCalendarDateForDueDay(
-          task,
-          changes.scheduleDay,
-          startOfNextDayDiffMs,
-        );
+        const day = changes.scheduleDay;
         tasksByDay.set(day, [...(tasksByDay.get(day) ?? []), task]);
       }
       if (changes.deadlineDay || changes.isRemoveDeadline) {
@@ -117,6 +115,7 @@ export class PanelTaskChangesService {
         .scheduleFor(
           { date: dateStrToUtcDate(day), time: null, remindOption: null },
           tasks,
+          true,
         );
     }
     for (const [task, changes] of deadlineChanges) {
@@ -126,9 +125,14 @@ export class PanelTaskChangesService {
               taskId: task.id,
               deadlineDay: changes.deadlineDay,
               isSkipSnack: true,
+              isIndirectDateChange: true,
               ...getDeadlineAutoPlanFields(this._dateService, changes.deadlineDay),
             })
-          : TaskSharedActions.removeDeadline({ taskId: task.id, isSkipSnack: true }),
+          : TaskSharedActions.removeDeadline({
+              taskId: task.id,
+              isSkipSnack: true,
+              isIndirectDateChange: true,
+            }),
       );
     }
   }

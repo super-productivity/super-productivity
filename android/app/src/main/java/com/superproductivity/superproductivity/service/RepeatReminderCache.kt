@@ -11,8 +11,9 @@ import java.util.TimeZone
  * Schedule fields and the repeat-alarm slots this worker last armed.
  *
  * Plain prefs, like the reminder settings: titles are already stored for
- * other alarms, and this holds no notes. Cleared when no background-sync
- * credentials remain, when the SuperSync login (token or server) changes, and when the
+ * other alarms, and this holds no notes. Kept with a background-sync login or
+ * with sync off ([LocalRepeatReminderRefill]). Cleared when the last
+ * background-sync credentials are removed, when the SuperSync login (token or server) changes, and when the
  * WebDAV file URL changes. A file snapshot is kept when switching onto
  * SuperSync with no previous token, so the next op page can update it
  * instead of starting from nothing.
@@ -96,17 +97,24 @@ internal object RepeatReminderCache {
     /**
      * Replaces the cached configs with the open app's full list
      * (getRepeatCfgSnapshotForNative). Kept only while a background-sync login
-     * is stored, as [clear] would drop it anyway. The worker's op cursor is
-     * untouched, so it may re-fold ops the app already applied; config ops
-     * end in the same state.
+     * is stored or sync is off. With a provider this phone cannot read in the
+     * background, a series deleted elsewhere would ring forever, so the cache
+     * is dropped. The worker's op cursor is untouched, so it may re-fold ops
+     * the app already applied; config ops end in the same state.
+     *
+     * Returns true when sync is off, i.e. [LocalRepeatReminderRefill] owns the cache.
      */
-    fun replaceFromApp(context: Context, json: String) {
-        synchronized(BackgroundSyncCredentialStore) {
-            if (!BackgroundSyncCredentialStore.hasAnyCredentials(context)) return
+    fun replaceFromApp(context: Context, json: String): Boolean {
+        return synchronized(BackgroundSyncCredentialStore) {
             val state = parseAppSnapshot(json)
             if (state == null) {
                 Log.w(TAG, "Repeat config snapshot unreadable, keeping cache")
-                return
+                return false
+            }
+            val hasCredentials = BackgroundSyncCredentialStore.hasAnyCredentials(context)
+            if (!hasCredentials && !isSyncOffSnapshot(json)) {
+                clear(context)
+                return false
             }
             synchronized(this) {
                 prefs(context).edit()
@@ -114,7 +122,15 @@ internal object RepeatReminderCache {
                     .putLong(KEY_GENERATION, getGeneration(context) + 1)
                     .commit()
             }
+            !hasCredentials
         }
+    }
+
+    /** False for bundles that do not send the flag, which keeps their old behavior. */
+    internal fun isSyncOffSnapshot(json: String): Boolean = try {
+        JSONObject(json).optBoolean("isSyncOff", false)
+    } catch (e: JSONException) {
+        false
     }
 
     /** Null on malformed input, so a bad bridge call never wipes the cache. */

@@ -14,15 +14,11 @@ import { WorkContextService } from '../work-context/work-context.service';
 import { ShepherdService } from './shepherd.service';
 import { Observable } from 'rxjs';
 import { Action } from '@ngrx/store';
+import { TranslateService } from '@ngx-translate/core';
+import { T } from '../../t.const';
 
 const PRIMARY_CLASSES =
   'mdc-button mdc-button--unelevated mat-mdc-unelevated-button mat-primary mat-mdc-button-base';
-
-const NEXT_BTN = {
-  classes: PRIMARY_CLASSES,
-  text: 'Next',
-  type: 'next',
-};
 
 export enum TourId {
   CreateTask = 'CreateTask',
@@ -36,23 +32,30 @@ export const SHEPHERD_STEPS = (
   layoutService: LayoutService,
   taskService: TaskService,
   workContextService: WorkContextService,
+  translateService: TranslateService,
 ): Array<StepOptions> => {
   const KEY_COMBO = (action: keyof KeyboardConfig): string =>
     `<kbd>${cfg.keyboard[action]}</kbd>`;
+  const t = (key: string, params?: Record<string, string>): string =>
+    translateService.instant(key, params);
+  // Menu paths use the labels the settings page shows in the same language
+  const settingsPath = (...keys: string[]): string =>
+    `<strong>${[T.MH.SETTINGS, ...keys].map((key) => t(key)).join(' / ')}</strong>`;
+  const NEXT_BTN = {
+    classes: PRIMARY_CLASSES,
+    text: t(T.G.NEXT),
+    type: 'next',
+  };
 
   return [
     {
       id: TourId.CreateTask,
-      title: 'Create a task',
-      text: [
-        '<p>Tasks can be created from the Add Task Bar. ',
-        'It also understands short syntax, so you can set useful details ',
-        'while typing the task title.</p>',
-      ].join(''),
+      title: t(T.F.TOUR.CREATE_TITLE),
+      text: `<p>${t(T.F.TOUR.CREATE_TXT)}</p>`,
       buttons: [
         {
           classes: PRIMARY_CLASSES,
-          text: 'Open Add Task Bar',
+          text: t(T.F.TOUR.OPEN_ADD_TASK_BAR),
           action: () => {
             layoutService.showAddTaskBar();
             window.setTimeout(() => shepherdService.next());
@@ -61,11 +64,11 @@ export const SHEPHERD_STEPS = (
       ],
     },
     {
-      title: 'Create a task',
+      title: t(T.F.TOUR.CREATE_TITLE),
       text: [
-        'Try creating a task with a planned date and time estimate:<br><br>',
-        '<code>Prepare demo @tomorrow 30m</code><br><br>',
-        'Type it into the Add Task Bar and press <kbd>Enter</kbd>.',
+        `${t(T.F.TOUR.CREATE_TRY)}<br><br>`,
+        `<code>${t(T.F.TOUR.CREATE_TRY_EXAMPLE)} @tomorrow 30m</code><br><br>`,
+        t(T.F.TOUR.CREATE_TRY_ENTER),
       ].join(''),
       attachTo: {
         element: 'add-task-bar',
@@ -81,8 +84,8 @@ export const SHEPHERD_STEPS = (
       ),
     },
     {
-      title: 'Close the Add Task Bar',
-      text: 'Press the <kbd>Escape</kbd> key to close the Add Task Bar.',
+      title: t(T.F.TOUR.CLOSE_BAR_TITLE),
+      text: t(T.F.TOUR.CLOSE_BAR_TXT),
       attachTo: {
         element: 'add-task-bar',
         on: 'bottom',
@@ -91,28 +94,27 @@ export const SHEPHERD_STEPS = (
       when: nextOnObs(actions$.pipe(ofType(hideAddTaskBar)), shepherdService),
     },
     {
-      title: 'Short syntax',
+      title: t(T.GCF.SHORT_SYNTAX.TITLE),
       text: [
-        '<p>The example title is cleaned up automatically. ',
-        'With the default Short Syntax settings, ',
-        '<code>@tomorrow</code> plans the task for tomorrow and ',
-        '<code>30m</code> sets a 30 minute estimate.</p>',
-        '<p>You can also use:</p>',
+        `<p>${t(T.F.TOUR.SYNTAX_RESULT)}</p>`,
+        `<p>${t(T.F.TOUR.SYNTAX_ALSO)}</p>`,
         '<ul>',
-        '<li><code>#tag</code> to add a tag</li>',
-        '<li><code>+project</code> to assign a project</li>',
-        '<li><code>@friday</code> or <code>@16:00</code> to plan a task</li>',
-        '<li><code>!friday</code> or <code>!14:30</code> to set a deadline</li>',
+        `<li>${t(T.F.TOUR.SYNTAX_TAG)}</li>`,
+        `<li>${t(T.F.TOUR.SYNTAX_PROJECT)}</li>`,
+        `<li>${t(T.F.TOUR.SYNTAX_PLAN)}</li>`,
+        `<li>${t(T.F.TOUR.SYNTAX_DEADLINE)}</li>`,
         '</ul>',
       ].join(''),
       buttons: [NEXT_BTN],
     },
     {
-      title: 'Short syntax settings',
-      text: '<p>You can enable or disable the individual short syntax options under <strong>Settings / Tasks / Short Syntax</strong>.</p><p>This how-to stays available from the Help menu whenever you want to try it again.</p>',
+      title: t(T.F.TOUR.SYNTAX_SETTINGS_TITLE),
+      text: t(T.F.TOUR.SYNTAX_SETTINGS_TXT, {
+        path: settingsPath(T.PS.TABS.TASKS, T.GCF.SHORT_SYNTAX.TITLE),
+      }),
       buttons: [
         {
-          text: 'End Tour',
+          text: t(T.F.TOUR.END),
           classes: PRIMARY_CLASSES,
           action: () => {
             shepherdService.complete();
@@ -122,22 +124,21 @@ export const SHEPHERD_STEPS = (
     },
     {
       id: TourId.KeyboardNav,
-      title: 'Keyboard Navigation',
-      // eslint-disable-next-line max-len
-      text: `<p>The most efficient way to use Super Productivity is to make use of the keyboard shortcuts. Don't worry there just a handful of important ones :)</p><p>You can configure most of them under <strong>Settings/Keyboard Shortcuts</strong>, but let's start more practical.</p>`,
+      title: t(T.F.TOUR.KB_TITLE),
+      text: t(T.F.TOUR.KB_INTRO, { path: settingsPath(T.GCF.KEYBOARD.TITLE) }),
       buttons: [NEXT_BTN],
     },
     {
-      title: 'Keyboard Navigation',
-      text: `Let's add a couple of tasks. Press ${KEY_COMBO('addNewTask')}.`,
+      title: t(T.F.TOUR.KB_TITLE),
+      text: t(T.F.TOUR.KB_ADD, { key: KEY_COMBO('addNewTask') }),
       when: nextOnObs(
         layoutService.isShowAddTaskBar$.pipe(filter((v) => v)),
         shepherdService,
       ),
     },
     {
-      title: 'Enter a title!',
-      text: 'Enter the title you want to give your task and hit the <kbd>Enter</kbd> key. <strong>Do this a couple of times until you have at least 4 tasks with different titles</strong>.',
+      title: t(T.F.TOUR.KB_ENTER_TITLE),
+      text: t(T.F.TOUR.KB_ENTER_TXT),
       attachTo: {
         element: 'add-task-bar',
         on: 'bottom',
@@ -159,8 +160,8 @@ export const SHEPHERD_STEPS = (
       ),
     },
     {
-      title: 'Close the Add Task Bar!',
-      text: 'Press the <kbd>Escape</kbd> key to leave the add task bar.',
+      title: t(T.F.TOUR.CLOSE_BAR_TITLE),
+      text: t(T.F.TOUR.CLOSE_BAR_TXT),
       attachTo: {
         element: 'add-task-bar',
         on: 'bottom',
@@ -173,39 +174,21 @@ export const SHEPHERD_STEPS = (
       ),
     },
     {
-      title: 'A focused task',
-      text: 'Do you see the <span class="shepherd-colored-border">colored border</span> around the first task? This means the task is focused. To unfocus it click somewhere else in the document.',
+      title: t(T.F.TOUR.KB_FOCUSED_TITLE),
+      text: t(T.F.TOUR.KB_FOCUSED_TXT),
       when: {
         show: () => taskService.focusFirstTaskIfVisible(),
       },
       buttons: [NEXT_BTN],
     },
     {
-      title: 'Focussing Tasks',
-      text: `If you lost focus you can always use the ${KEY_COMBO(
-        'goToWorkView',
-      )} key to go to the main list view and focus the first task.`,
+      title: t(T.F.TOUR.KB_LOST_TITLE),
+      text: t(T.F.TOUR.KB_LOST_TXT, { key: KEY_COMBO('goToWorkView') }),
       buttons: [NEXT_BTN],
     },
     {
-      title: 'Moving around',
-
-      text: `<p>When a task is focused you can navigate to other tasks by pressing the arrow keys <kbd>↑</kbd> and <kbd>↓</kbd>.</p>`,
-      when: {
-        show: () => taskService.focusFirstTaskIfVisible(),
-      },
-      buttons: [NEXT_BTN],
-      attachTo: {
-        element: 'task-list',
-        on: 'bottom',
-      },
-      highlightClass: '',
-    },
-    {
-      title: 'Moving tasks around',
-      text: `You can move the focused task itself around by pressing ${KEY_COMBO(
-        'moveTaskUp',
-      )} and ${KEY_COMBO('moveTaskDown')}.`,
+      title: t(T.F.TOUR.KB_NAVIGATE_TITLE),
+      text: t(T.F.TOUR.KB_NAVIGATE_TXT),
       when: {
         show: () => taskService.focusFirstTaskIfVisible(),
       },
@@ -217,8 +200,11 @@ export const SHEPHERD_STEPS = (
       highlightClass: '',
     },
     {
-      title: 'Edit Task Title',
-      text: `You can edit the task by pressing the <kbd>Enter</kbd>.`,
+      title: t(T.F.TOUR.KB_MOVE_TITLE),
+      text: t(T.F.TOUR.KB_MOVE_TXT, {
+        up: KEY_COMBO('moveTaskUp'),
+        down: KEY_COMBO('moveTaskDown'),
+      }),
       when: {
         show: () => taskService.focusFirstTaskIfVisible(),
       },
@@ -230,9 +216,8 @@ export const SHEPHERD_STEPS = (
       highlightClass: '',
     },
     {
-      title: 'Open, close and navigate the Task Details',
-      // eslint-disable-next-line max-len
-      text: `<p>You can open the task details panel for a task by pressing <kbd>→</kbd> while it is focused.</p><p>You can close it again by pressing <kbd>←</kbd>.</p><p>You can also navigate and activate its items by using the arrow keys <kbd>→</kbd> <kbd>↑</kbd> and <kbd>↓</kbd>.</p><p>You can leave most contexts that open up this way by pressing <kbd>Escape</kbd>.</p>`,
+      title: t(T.F.TOUR.KB_EDIT_TITLE),
+      text: t(T.F.TOUR.KB_EDIT_TXT),
       when: {
         show: () => taskService.focusFirstTaskIfVisible(),
       },
@@ -244,22 +229,11 @@ export const SHEPHERD_STEPS = (
       highlightClass: '',
     },
     {
-      title: 'More Task Shortcuts',
+      title: t(T.F.TOUR.KB_DETAILS_TITLE),
+      text: t(T.F.TOUR.KB_DETAILS_TXT),
       when: {
         show: () => taskService.focusFirstTaskIfVisible(),
       },
-      // eslint-disable-next-line max-len
-      text: `<p>There are more task related shortcuts that can be used when a task is focused. Best you check them all out under <strong>Settings/Keyboard Shortcuts/Tasks</strong>. The most useful are probably:</p>
-          <ul>
-          <li>${KEY_COMBO('taskSchedule')}: Schedule task</li>
-          <li>${KEY_COMBO('taskDelete')}: Delete Task</li>
-          <li>${KEY_COMBO('taskToggleDone')}: Toggle done</li>
-          <li>${KEY_COMBO('taskAddSubTask')}: Add new sub task</li>
-          <li>${KEY_COMBO('taskAddAttachment')}: Attach a file or link to the task</li>
-          <li>${KEY_COMBO('togglePlay')}: Toggle tracking</li>
-          </ul>
-
-      `,
       buttons: [NEXT_BTN],
       attachTo: {
         element: 'task-list',
@@ -268,11 +242,36 @@ export const SHEPHERD_STEPS = (
       highlightClass: '',
     },
     {
-      title: '🎉 Congratulations! 🎉',
-      text: '<p>This concludes the keyboard navigation tour. Remember that you can always start it again via the Help button in the menu.</p><p>Best way to get familiar with the app, is to play around with it. Have fun! 😄</p>',
+      title: t(T.F.TOUR.KB_MORE_TITLE),
+      when: {
+        show: () => taskService.focusFirstTaskIfVisible(),
+      },
+      text: [
+        `<p>${t(T.F.TOUR.KB_MORE_TXT, {
+          path: settingsPath(T.GCF.KEYBOARD.TITLE, T.GCF.KEYBOARD.TASK_SHORTCUTS),
+        })}</p>`,
+        '<ul>',
+        `<li>${KEY_COMBO('taskSchedule')}: ${t(T.GCF.KEYBOARD.TASK_SCHEDULE)}</li>`,
+        `<li>${KEY_COMBO('taskDelete')}: ${t(T.GCF.KEYBOARD.TASK_DELETE)}</li>`,
+        `<li>${KEY_COMBO('taskToggleDone')}: ${t(T.GCF.KEYBOARD.TASK_TOGGLE_DONE)}</li>`,
+        `<li>${KEY_COMBO('taskAddSubTask')}: ${t(T.GCF.KEYBOARD.TASK_ADD_SUB_TASK)}</li>`,
+        `<li>${KEY_COMBO('taskAddAttachment')}: ${t(T.GCF.KEYBOARD.TASK_ADD_ATTACHMENT)}</li>`,
+        `<li>${KEY_COMBO('togglePlay')}: ${t(T.GCF.KEYBOARD.TOGGLE_PLAY)}</li>`,
+        '</ul>',
+      ].join(''),
+      buttons: [NEXT_BTN],
+      attachTo: {
+        element: 'task-list',
+        on: 'bottom',
+      },
+      highlightClass: '',
+    },
+    {
+      title: t(T.F.TOUR.KB_DONE_TITLE),
+      text: t(T.F.TOUR.KB_DONE_TXT),
       buttons: [
         {
-          text: 'End Tour',
+          text: t(T.F.TOUR.END),
           classes: PRIMARY_CLASSES,
           action: () => {
             shepherdService.complete();

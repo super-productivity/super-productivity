@@ -1,263 +1,173 @@
 @use '../../../../../styles/_globals.scss' as *;
-@use '../../shared-tag-project-styles';
 
 :host {
-  display: block;
-  min-width: 0;
-  position: relative;
+  --_btn-height: 32px;
+  --_gap: calc(var(--s) * 0.75);
 
-  @include mq(xxs, max) {
-    &::after {
-      content: '';
-      position: absolute;
-      inset-block: 0;
-      inset-inline-end: 0;
-      width: var(--s3);
-      background: linear-gradient(to right, transparent, var(--bg-lighter));
-      pointer-events: none;
+  display: block;
+  container-type: inline-size;
+}
+
+:host-context(.isTouchPrimary) {
+  --_btn-height: 36px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--s-quarter) var(--s-half) var(--s) calc(var(--s) * 1.25);
+
+  @container (min-width: #{$layout-xs}) {
+    padding-inline: var(--s2) var(--s);
+  }
+}
+
+.set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--_gap);
+  min-width: 0;
+}
+
+// One line of what fits next to the set values. The rest wraps out of sight and
+// is listed under "More" (see _updateHiddenFields).
+.unset {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: var(--_btn-height);
+  overflow: hidden;
+
+  .action-btn {
+    max-width: none;
+
+    &:first-child {
+      margin-inline-start: var(--_gap);
     }
   }
 }
 
-:host-context([dir='rtl'])::after {
-  background: linear-gradient(to left, transparent, var(--bg-lighter));
+.action-btn,
+.clear-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--_btn-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-color-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+
+  @include interactiveHighlight {
+    background: var(--state-hover);
+    color: var(--text-color-most-intense);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
+.action-btn {
+  gap: var(--s-half);
+  max-width: 100%;
+  padding-inline: var(--s);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
+
+  &.has-value {
+    padding-inline: calc(var(--s) * 1.25);
+    color: var(--text-color-most-intense);
+  }
+
+  &.deadline-chip {
+    color: var(--c-warn);
+  }
+
+  &.new-tag {
+    font-style: italic;
+
+    mat-icon {
+      color: var(--c-accent);
+    }
+  }
+
+  &.isCutOff {
+    visibility: hidden;
+  }
+
+  &.isOpen {
+    background: var(--state-focus);
+    color: var(--text-color-most-intense);
+  }
+}
+
+.chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+
+  .action-btn {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  &.isOpen {
+    background: color-mix(in srgb, var(--c-primary) 28%, transparent);
+
+    @include darkTheme() {
+      background: color-mix(in srgb, var(--c-primary) 45%, transparent);
+    }
+  }
 }
 
 .clear-btn {
-  --mat-button-text-label-text-color: var(--text-color-muted);
-
-  border-radius: var(--card-border-radius) !important;
-  margin-left: calc(var(--s) * -1);
-  min-width: var(--s4);
-  padding: 0;
-  text-align: center;
-  display: flex;
   justify-content: center;
-  flex-shrink: 0;
-  transition:
-    color var(--transition-fast),
-    background-color var(--transition-fast);
+  width: var(--s3);
+  margin-inline-start: calc(-1 * var(--s));
 
-  @include mq(xs) {
-    margin-left: calc(var(--s) * -1);
-  }
-
-  mat-icon {
-    margin: 0;
-  }
-
-  &:hover,
-  &:focus-visible {
-    --mat-button-text-label-text-color: var(--text-color-most-intense);
-
-    background-color: var(--state-hover);
+  // Too small to tap. The panel offers to clear the value instead.
+  @include touchPrimaryDevice {
+    display: none;
   }
 }
 
-.project-icon-emoji {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.label {
+  @include truncateText();
+  min-width: 0;
+}
+
+.symbol {
+  width: var(--s2);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+}
+
+// Wide enough for an emoji as the icon of a project or tag
+mat-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
   font-size: 16px;
-  line-height: 1;
+  line-height: 20px;
   text-align: center;
-  vertical-align: middle;
-  margin-right: var(--s);
+
+  &.isEmoji {
+    font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  }
 }
 
-.menu-icon-emoji {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  line-height: 1;
-  text-align: center;
-  vertical-align: middle;
-  margin-right: var(--s);
-  overflow: hidden;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-}
-
-.action-bar {
-  position: relative;
-  padding-top: 0;
-  display: flex;
-  flex-wrap: nowrap;
-  border-top: 1px solid var(--divider-color);
-  overflow-x: auto;
-  overflow-y: hidden;
-
-  @include mq(xs) {
-    gap: var(--s-quarter);
-  }
-
-  @include mq(xxs, max) {
-    // Reserve enough scrollable room for the final action to clear the edge cue.
-    padding-inline-end: var(--s3);
-  }
-
-  .action-btn {
-    --mat-button-text-label-text-color: var(--text-color-muted);
-
-    cursor: pointer;
-    display: flex !important;
-    align-items: center;
-    overflow: hidden;
-    font-size: 13px;
-    min-width: 70px !important;
-    flex-shrink: 0;
-    // prevent dark theme being lighter than background
-    background-color: transparent;
-    transition:
-      color var(--transition-fast),
-      background-color var(--transition-fast);
-
-    ::ng-deep > mat-icon.hide {
-      width: 0;
-      overflow: hidden;
-    }
-
-    // Override mat-button padding to be more compact
-    &.mat-mdc-button {
-      padding: 0 var(--s);
-
-      .mat-mdc-button-touch-target {
-        display: none; // Remove touch target that can affect layout
-      }
-    }
-
-    @include mq(xs, max) {
-      font-size: 12px;
-    }
-
-    // Material button label wrapper
-    .mdc-button__label {
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      min-width: 0;
-    }
-
-    // Apply ellipsis to the text inside the button
-
-    ::ng-deep > span,
-    > span,
-    .mdc-button__label > span {
-      @include truncateText();
-      min-width: 0; // Allow span to shrink
-      display: inline-block; // Needed for ellipsis to work
-      max-width: 100%; // Ensure it doesn't exceed parent
-    }
-
-    mat-icon {
-      flex-shrink: 0; // Prevent icon from shrinking
-      margin-right: var(--s-half);
-
-      &.repeat-icon {
-        transform: rotate(45deg);
-      }
-    }
-
-    // Inline in the button label, so center it on the text instead of letting
-    // its icon baseline push the label down
-    task-priority-indicator {
-      margin-right: var(--s-half);
-      vertical-align: middle;
-    }
-
-    &:hover,
-    &:focus-visible {
-      --mat-button-text-label-text-color: var(--text-color-most-intense);
-
-      background-color: var(--state-hover);
-    }
-
-    &.has-value {
-      --mat-button-text-label-text-color: var(--text-color-most-intense);
-
-      @include darkTheme() {
-        font-weight: var(--font-weight-semibold);
-      }
-
-      mat-icon {
-        color: var(--brand);
-      }
-    }
-
-    &.deadline-chip {
-      color: var(--c-warn) !important;
-
-      mat-icon {
-        color: var(--c-warn) !important;
-      }
-    }
-
-    // Highlight when menu is open
-    &.menu-open {
-      --mat-button-text-label-text-color: var(--text-color-most-intense);
-
-      background-color: var(--state-focus);
-
-      mat-icon {
-        color: inherit;
-      }
-    }
-
-    .new-tags-indicator {
-      font-size: 0.8em;
-      font-weight: normal;
-      opacity: 0.8;
-      margin-left: var(--s-half);
-    }
-
-    .tags-display {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      overflow: hidden;
-      position: relative;
-      min-height: 20px; // Ensure consistent baseline height
-      line-height: 1; // Normalize line height
-
-      // When nested in span, use inline-flex
-      &:only-child {
-        display: inline-flex;
-        vertical-align: middle;
-      }
-
-      .tag-item {
-        display: flex;
-        align-items: center;
-        gap: var(--s-quarter);
-        flex-shrink: 0;
-        min-width: 0;
-
-        &.new-tag {
-          .tag-title {
-            font-style: italic;
-            opacity: 0.8;
-          }
-
-          mat-icon {
-            color: var(--c-accent);
-          }
-        }
-
-        mat-icon {
-          font-size: 16px;
-          width: 16px;
-          height: 16px;
-          line-height: 16px;
-        }
-
-        .tag-title {
-          @include truncateText();
-          min-width: 0;
-          font-size: 0.9em;
-        }
-      }
-    }
-  }
+.more-btn mat-icon {
+  font-size: 20px;
 }

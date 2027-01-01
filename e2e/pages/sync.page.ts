@@ -209,13 +209,11 @@ export class SyncPage extends BasePage {
           if (webdavVisible) {
             await webdavOption.click();
 
-            // KEY FIX: Verify selection actually took effect by checking mat-select value
-            const selectionVerified = await selectValueText
-              .waitFor({ state: 'visible', timeout: 3000 })
-              .then(async () => {
-                const text = await selectValueText.textContent();
-                return text?.includes('WebDAV') ?? false;
-              })
+            // Wait for the label: it renders some ms after the click, and the Escape
+            // below would close the whole dialog if the old label were read.
+            const selectionVerified = await expect(selectValueText)
+              .toContainText('WebDAV', { timeout: 3000 })
+              .then(() => true)
               .catch(() => false);
 
             if (selectionVerified) {

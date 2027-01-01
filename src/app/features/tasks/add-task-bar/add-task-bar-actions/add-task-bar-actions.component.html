@@ -1,322 +1,112 @@
-<div class="action-bar">
-  <!-- Slot for controls the parent wants to scroll together with these actions
-       (e.g. the add-to-top/bottom and search toggles on the create-mode bar). -->
-  <ng-content></ng-content>
-
-  <button
-    #projectMenuTrigger
-    mat-button
-    class="action-btn"
-    [matMenuTriggerFor]="projectMenu"
-    [class.has-value]="selectedProject()"
-    [class.auto-detected]="isAutoDetected() && !!selectedProject()"
-    [class.menu-open]="isProjectMenuOpen()"
-    (click)="onProjectMenuClick()"
-  >
-    @if (isProjectEmojiIcon()) {
-      <span
-        class="project-icon-emoji"
-        [style.color]="selectedProject()?.theme?.primary"
+<!-- The text keeps the focus, and phones their keyboard, when a button is pressed -->
+<div
+  class="row"
+  (mousedown)="$event.preventDefault()"
+>
+  <div class="set">
+    @for (chip of chips(); track chip.id) {
+      <div
+        class="chip"
+        [class.isOpen]="panel.view()?.field === chip.field"
       >
-        {{ selectedProject()?.icon || DEFAULT_PROJECT_ICON }}
-      </span>
-    } @else {
-      <mat-icon [style.color]="selectedProject()?.theme?.primary">
-        {{ selectedProject()?.icon || DEFAULT_PROJECT_ICON }}
-      </mat-icon>
-    }
-    @if (isDefaultInboxProject(selectedProject())) {
-      <span>{{ T.G.INBOX_PROJECT_TITLE | translate }}</span>
-    } @else {
-      <span>{{ selectedProject()?.title }}</span>
-    }
-  </button>
-
-  @if (!isHideDueBtn()) {
-    <button
-      mat-button
-      class="action-btn"
-      data-test="add-task-bar-due-btn"
-      (click)="openScheduleDialog()"
-      [class.has-value]="state().date"
-    >
-      <mat-icon>{{ state().time ? 'schedule' : 'event' }}</mat-icon>
-      <span>{{ dateDisplay() || (T.F.TASK.ADD_TASK_BAR.DUE_BUTTON | translate) }}</span>
-    </button>
-
-    @if (state().date) {
-      <button
-        mat-button
-        class="clear-btn"
-        data-test="add-task-bar-clear-due-btn"
-        (click)="clearDateWithSyntax(); $event.stopPropagation()"
-        [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DATE | translate"
-        matTooltipPosition="above"
-      >
-        <mat-icon>close</mat-icon>
-      </button>
-    }
-  }
-
-  @if (state().deadlineDate || !isHideDeadlineBtn()) {
-    <button
-      mat-button
-      class="action-btn"
-      data-test="add-task-bar-deadline-btn"
-      (click)="openDeadlineDialog()"
-      [class.has-value]="state().deadlineDate"
-      [class.deadline-chip]="state().deadlineDate"
-    >
-      <mat-icon>{{ state().deadlineTime ? 'alarm' : 'flag' }}</mat-icon>
-      <span>{{
-        deadlineDateDisplay() || (T.F.TASK.ADD_TASK_BAR.DEADLINE_BUTTON | translate)
-      }}</span>
-    </button>
-
-    @if (state().deadlineDate) {
-      <button
-        mat-button
-        class="clear-btn"
-        data-test="add-task-bar-clear-deadline-btn"
-        (click)="clearDeadlineWithSyntax(); $event.stopPropagation()"
-        [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DEADLINE | translate"
-        matTooltipPosition="above"
-      >
-        <mat-icon>close</mat-icon>
-      </button>
-    }
-  }
-
-  @if (!isHideTagBtn() && allTags().length) {
-    <button
-      #tagsMenuTrigger
-      mat-button
-      class="action-btn"
-      [class.tags-mode]="hasTagsSelected() || state().newTagTitles.length > 0"
-      [matMenuTriggerFor]="tagsMenu"
-      [class.has-value]="hasTagsSelected() || hasNewTags()"
-      [class.has-new-tags]="hasNewTags()"
-      [class.menu-open]="isTagsMenuOpen()"
-      (click)="onTagsMenuClick()"
-    >
-      <!-- NOTE: we do it this way, since mat-button puts it inside the label otherwise leading to vertical alignment issues -->
-      <mat-icon [class.hide]="hasTagsSelected() || state().newTagTitles.length > 0"
-        >label</mat-icon
-      >
-
-      @if (!hasTagsSelected() && state().newTagTitles.length === 0) {
-        <ng-container>
-          <span>{{ T.F.TASK.ADD_TASK_BAR.TAGS_BUTTON | translate }}</span>
-        </ng-container>
-      } @else {
-        <div class="tags-display">
-          @for (tag of selectedTags(); track tag.id) {
-            <div class="tag-item">
-              <mat-icon [style.color]="tag.color || tag.theme?.primary">
-                {{ tag.icon || 'label' }}
-              </mat-icon>
-              <span class="tag-title">{{ tag.title }}</span>
-            </div>
+        <button
+          type="button"
+          class="action-btn has-value"
+          [class.deadline-chip]="chip.field === 'deadline'"
+          [class.tag-item]="chip.field === 'tags'"
+          [class.new-tag]="chip.isNewTag"
+          [attr.data-test]="'add-task-bar-' + chip.field + '-btn'"
+          [attr.aria-expanded]="panel.view()?.field === chip.field"
+          [matTooltip]="FIELDS[chip.field].shortcut"
+          matTooltipPosition="above"
+          (click)="toggle(chip.field, $event)"
+        >
+          @if (chip.priority; as priority) {
+            <task-priority-indicator
+              [priority]="priority"
+              aria-hidden="true"
+            ></task-priority-indicator>
+          } @else {
+            <mat-icon
+              [class.isEmoji]="chip.isEmoji"
+              [fontIcon]="chip.icon"
+              [style.color]="chip.color"
+            ></mat-icon>
           }
-          @for (newTag of state().newTagTitles; track newTag) {
-            <div class="tag-item new-tag">
-              <mat-icon>new_releases</mat-icon>
-              <span class="tag-title">{{ newTag }}</span>
-            </div>
-          }
-        </div>
-      }
-    </button>
+          <span class="label">{{ chip.label }}</span>
+        </button>
+        @if (chip.clear) {
+          @let clearLabel = FIELDS[chip.field].clearLabelKey ?? T.G.REMOVE | translate;
+          <button
+            type="button"
+            class="clear-btn"
+            [attr.data-test]="'add-task-bar-clear-' + chip.field + '-btn'"
+            [attr.aria-label]="clearLabel + ': ' + chip.label"
+            [matTooltip]="clearLabel"
+            matTooltipPosition="above"
+            (click)="clear(chip)"
+          >
+            <mat-icon fontIcon="close"></mat-icon>
+          </button>
+        }
+      </div>
+    }
 
-    @if (hasTagsSelected() || hasNewTags()) {
+    @if (stateService.noteTxt() && !stateService.isNoteExpanded()) {
+      <div class="chip">
+        <button
+          type="button"
+          class="action-btn has-value"
+          (click)="noteClick.emit()"
+        >
+          <mat-icon fontIcon="chat"></mat-icon>
+          <span class="label">{{ T.F.TASK.ADDITIONAL_INFO.NOTES | translate }}</span>
+        </button>
+      </div>
+    }
+  </div>
+
+  <div
+    #unsetEl
+    class="unset"
+  >
+    @for (item of unsetFields(); track item.field) {
       <button
-        mat-button
-        class="clear-btn"
-        (click)="clearTagsWithSyntax(); $event.stopPropagation()"
-        [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_TAGS | translate"
+        type="button"
+        class="action-btn"
+        [class.isCutOff]="panel.hiddenFields().includes(item.field)"
+        [class.isOpen]="panel.view()?.field === item.field"
+        [attr.data-test]="'add-task-bar-' + item.field + '-btn'"
+        [attr.aria-expanded]="panel.view()?.field === item.field"
+        [matTooltip]="FIELDS[item.field].shortcut"
         matTooltipPosition="above"
+        (click)="toggle(item.field, $event)"
       >
-        <mat-icon>close</mat-icon>
-      </button>
-    }
-  }
-
-  <button
-    #priorityMenuTrigger
-    mat-button
-    class="action-btn"
-    data-test="add-task-bar-priority-btn"
-    [matMenuTriggerFor]="priorityMenu"
-    [class.has-value]="state().priority"
-    [class.menu-open]="isPriorityMenuOpen()"
-    (click)="onPriorityMenuClick()"
-  >
-    @if (state().priority; as priority) {
-      <task-priority-indicator
-        [priority]="priority"
-        aria-hidden="true"
-      ></task-priority-indicator>
-    } @else {
-      <mat-icon>priority_high</mat-icon>
-    }
-    @if (state().priority; as priority) {
-      <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
-    } @else {
-      <span>{{ T.F.TASK.CMP.PRIORITY | translate }}</span>
-    }
-  </button>
-
-  @if (state().priority) {
-    <button
-      mat-button
-      class="clear-btn"
-      data-test="add-task-bar-clear-priority-btn"
-      (click)="clearPriority(); $event.stopPropagation()"
-      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_PRIORITY | translate"
-      matTooltipPosition="above"
-    >
-      <mat-icon>close</mat-icon>
-    </button>
-  }
-
-  <button
-    #estimateMenuTrigger
-    mat-button
-    class="action-btn estimate-btn"
-    [matMenuTriggerFor]="estimateMenu"
-    [class.has-value]="state().estimate"
-    [class.menu-open]="isEstimateMenuOpen()"
-    (click)="onEstimateMenuClick()"
-  >
-    <mat-icon>hourglass_empty</mat-icon>
-    <span>{{
-      estimateDisplay() || (T.F.TASK.ADD_TASK_BAR.ESTIMATE_BUTTON | translate)
-    }}</span>
-  </button>
-
-  @if (state().estimate) {
-    <button
-      mat-button
-      class="clear-btn"
-      (click)="clearEstimateWithSyntax(); $event.stopPropagation()"
-      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_ESTIMATE | translate"
-      matTooltipPosition="above"
-    >
-      <mat-icon>close</mat-icon>
-    </button>
-  }
-
-  <button
-    #repeatMenuTrigger
-    mat-button
-    class="action-btn"
-    data-test="add-task-bar-repeat-btn"
-    [matMenuTriggerFor]="repeatMenu"
-    [class.has-value]="state().repeat"
-    [class.menu-open]="isRepeatMenuOpen()"
-    (click)="onRepeatMenuClick()"
-  >
-    <mat-icon class="repeat-icon">repeat</mat-icon>
-    <span>{{
-      repeatDisplay() || (T.F.TASK.ADD_TASK_BAR.REPEAT_BUTTON | translate)
-    }}</span>
-  </button>
-
-  @if (state().repeat) {
-    <button
-      mat-button
-      class="clear-btn"
-      data-test="add-task-bar-clear-repeat-btn"
-      (click)="clearRepeatSetting(); $event.stopPropagation()"
-      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_REPEAT | translate"
-      matTooltipPosition="above"
-    >
-      <mat-icon>close</mat-icon>
-    </button>
-  }
-</div>
-
-<!-------------- Menus ------------------->
-<mat-menu #projectMenu="matMenu">
-  @for (project of allProjects(); track project.id) {
-    <button
-      mat-menu-item
-      (click)="stateService.updateProjectId(project.id)"
-    >
-      <select-option-row
-        [title]="
-          isDefaultInboxProject(project)
-            ? (T.G.INBOX_PROJECT_TITLE | translate)
-            : project.title
-        "
-        [icon]="project.icon"
-        [defaultIcon]="DEFAULT_PROJECT_ICON"
-        [color]="$safeNavigationMigration(project.theme?.primary)"
-        [folderPath]="projectFolderMap().get(project.id)"
-      ></select-option-row>
-    </button>
-  }
-</mat-menu>
-
-<mat-menu #tagsMenu="matMenu">
-  <div (click)="$event.stopPropagation()">
-    @for (tag of allTags(); track tag.id) {
-      <button
-        mat-menu-item
-        (click)="toggleTagWithSyntax(tag)"
-        [class.selected]="hasSelectedTag(tag.id)"
-      >
-        <select-option-row
-          [title]="tag.title"
-          [icon]="tag.icon"
-          defaultIcon="label"
-          [color]="tag.color || tag.theme?.primary"
-          [isSelected]="hasSelectedTag(tag.id)"
-          [showCheckbox]="true"
-          [folderPath]="tagFolderMap().get(tag.id)"
-        ></select-option-row>
+        @if (item.symbol) {
+          <span
+            class="symbol"
+            aria-hidden="true"
+            >{{ item.symbol }}</span
+          >
+        } @else {
+          <mat-icon [fontIcon]="FIELDS[item.field].icon"></mat-icon>
+        }
+        <span class="label">{{ FIELDS[item.field].labelKey | translate }}</span>
       </button>
     }
   </div>
-</mat-menu>
 
-<mat-menu #priorityMenu="matMenu">
-  @for (level of PRIORITY_LEVELS; track level) {
-    <button
-      mat-menu-item
-      role="menuitemradio"
-      [attr.aria-checked]="state().priority === level"
-      (click)="selectPriority(level)"
-    >
-      <task-priority-indicator
-        matMenuItemIcon
-        [priority]="level"
-        aria-hidden="true"
-      ></task-priority-indicator>
-      <span>{{ PRIORITY_LABEL_KEY[level] | translate }}</span>
-    </button>
-  }
-</mat-menu>
-
-<mat-menu #estimateMenu="matMenu">
-  @for (option of ESTIMATE_OPTIONS; track option.value) {
-    <button
-      mat-menu-item
-      (click)="onEstimateInput(option.value)"
-    >
-      {{ option.label }}
-    </button>
-  }
-</mat-menu>
-
-<mat-menu #repeatMenu="matMenu">
-  @for (option of repeatQuickOptions(); track option.value) {
-    <button
-      mat-menu-item
-      (click)="selectRepeatQuickSetting(option.value)"
-    >
-      <mat-icon [fontIcon]="option.icon"></mat-icon>
-      {{ option.label }}
-    </button>
-  }
-</mat-menu>
+  <button
+    type="button"
+    class="action-btn more-btn"
+    data-test="add-task-bar-more-btn"
+    [class.isOpen]="panel.view()?.field === 'more'"
+    [attr.aria-expanded]="panel.view()?.field === 'more'"
+    [attr.aria-label]="T.G.MORE_ACTIONS | translate"
+    [matTooltip]="T.G.MORE_ACTIONS | translate"
+    matTooltipPosition="above"
+    (click)="toggle('more', $event)"
+  >
+    <mat-icon fontIcon="more_horiz"></mat-icon>
+  </button>
+</div>

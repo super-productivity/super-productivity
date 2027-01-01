@@ -52,6 +52,7 @@ const STUCK_SNAPSHOT_USER_ID = 99987;
 const SEQ1_IMPORT_ONLY_USER_ID = 99988;
 const PREDICATE_MATRIX_USER_ID = 99989;
 const MULTI_BATCH_USER_ID = 99990;
+const RAISED_COUNTER_USER_ID = 99991;
 const ALL_USER_IDS = [
   LAPSED_USER_ID,
   SNAPSHOTLESS_USER_ID,
@@ -63,6 +64,7 @@ const ALL_USER_IDS = [
   SEQ1_IMPORT_ONLY_USER_ID,
   PREDICATE_MATRIX_USER_ID,
   MULTI_BATCH_USER_ID,
+  RAISED_COUNTER_USER_ID,
 ];
 
 describeWithDb('Old-ops sweep (PostgreSQL)', () => {
@@ -673,5 +675,42 @@ describeWithDb('Old-ops sweep (PostgreSQL)', () => {
         process.env.OLD_OPS_CLEANUP_DELETE_BATCH_SIZE = previousBatchSize;
       }
     }
+  });
+
+  // After a server restore the counter jumps by about 100 million (#12710).
+  // Stepping through that range in 5,000s would be 20,000 deletes per user.
+  it.each([
+    { name: 'accounts-only restore', dumpedSeqs: [] as number[] },
+    { name: 'full restore', dumpedSeqs: [1, 2, 3] },
+  ])('skips the unused numbers left by the $name', async ({ dumpedSeqs }) => {
+    const base = 98_000_000;
+    let deleteStatements = 0;
+    prisma.$use((params, next) => {
+      const isCountedDelete =
+        params.model === 'Operation' &&
+        params.action === 'deleteMany' &&
+        params.args.where.userId === RAISED_COUNTER_USER_ID;
+      if (isCountedDelete) {
+        deleteStatements++;
+        // Ends a walk through the whole range early instead of timing out.
+        if (deleteStatements > 100) throw new Error('walked the unused numbers');
+      }
+      return next(params);
+    });
+    for (const seq of dumpedSeqs) {
+      await seedOp(RAISED_COUNTER_USER_ID, seq);
+    }
+    await seedImportOp(RAISED_COUNTER_USER_ID, base + 1);
+    await seedOp(RAISED_COUNTER_USER_ID, base + 2);
+    await seedImportOp(RAISED_COUNTER_USER_ID, base + 3);
+    await seedOp(RAISED_COUNTER_USER_ID, base + 4);
+    await prisma.userSyncState.create({
+      data: { userId: RAISED_COUNTER_USER_ID, lastSeq: base + 4 },
+    });
+
+    await runSweep();
+
+    expect(await survivingSeqs(RAISED_COUNTER_USER_ID)).toEqual([base + 3, base + 4]);
+    expect(deleteStatements).toBeLessThan(5);
   });
 });

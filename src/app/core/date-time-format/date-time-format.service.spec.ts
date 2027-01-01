@@ -528,7 +528,7 @@ describe('DateTimeFormatService', () => {
     });
 
     // English is also the UI LanguageService falls back to for untranslated
-    // (da) and auto-switched (ru, ja) browser languages
+    // browser languages (da), and users of the others (ru, ja) may choose it
     [
       { browserCulture: 'da-DK', locale: 'da-dk' },
       { browserCulture: 'ru-RU', locale: 'ru-ru' },

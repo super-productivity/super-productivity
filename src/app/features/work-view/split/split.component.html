@@ -1,19 +1,18 @@
-<div
-  [class.isHideShadow]="pos > 10"
-  class="handle bgc-600"
->
+<div class="handle">
   <button
-    #buttonEl
+    (click)="onClick($event)"
     (dblclick)="toggle()"
-    (mousedown)="onMouseDown()"
-    (touchstart)="onTouchStart()"
+    (pointerdown)="onPointerDown($event)"
+    [attr.aria-expanded]="pos < 100"
     [class.isAnimate]="isAnimateBtn()"
-    color="primary"
-    mat-fab
+    [class.isBelowLine]="pos < 10"
+    class="focus-ring"
+    type="button"
   >
-    @if (counter) {
-      <span class="counter">{{ counter }}</span>
-    }
     <mat-icon>library_books</mat-icon>
+    <span>{{ T.F.BOARDS.EDITOR.RULE_BACKLOG | translate }}</span>
+    @if (counter) {
+      <span class="tabular-nums">· {{ counter }}</span>
+    }
   </button>
 </div>

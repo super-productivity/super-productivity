@@ -68,7 +68,7 @@ export const copyToClipboard = async (text: string): Promise<boolean> => {
  */
 export const createChatGPTUrl = (prompt: string): string => {
   const cleanPrompt = prompt.replace(/\./g, ' ').replace(/-/g, ' ');
-  const encodedPrompt = encodeURI(cleanPrompt);
+  const encodedPrompt = encodeURIComponent(cleanPrompt);
   return `https://chat.openai.com/?q=${encodedPrompt}`;
 };
 

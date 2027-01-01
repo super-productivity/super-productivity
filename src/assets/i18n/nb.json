@@ -2,7 +2,7 @@
   "APP": {
     "B_INSTALL": {
       "IGNORE": "Overse",
-      "INSTALL": "Installere",
+      "INSTALL": "Installer",
       "MSG": "Vil du installere Super Productivity som en PWA?"
     },
     "B_OFFLINE": "Du er koblet fra internett. Synkronisering og å be om data fra leverandører fungerer ikke.",
@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Last ned",
-      "MSG": "En ny versjon av Super Productivity er tilgjengelig ({{version}})."
+      "DOWNLOADING": "Laster ned versjon {{version}} …",
+      "FAILED": "Oppdateringen virket ikke. Du kan installere den fra nedlastingssiden i stedet.",
+      "LATER": "Senere",
+      "MSG": "En ny versjon av Super Productivity er tilgjengelig ({{version}}).",
+      "READY": "Versjon {{version}} er klar. Super Productivity lukkes, installerer den og åpnes igjen i løpet av et minutt eller to.",
+      "RESTART": "Start på nytt nå",
+      "UPDATE": "Oppdater"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Endre prosjektinnstillinger",
@@ -34,6 +40,7 @@
       "SNACK": "Oppgave opprettet fra lenken du slapp",
       "TASK_TITLE": "Sjekk {{url}}"
     },
+    "LOW_DISK_SPACE": "Det er svært lite lagringsplass igjen ({{mib}} MiB). Dette kan påvirke hvordan appen fungerer.",
     "SKIP_SYNC_WAIT": "Hopp over venting på synkronisering",
     "UPDATE_CHECK": {
       "ERROR": "Kunne ikke se etter oppdateringer. Prøv igjen senere.",
@@ -45,9 +52,12 @@
     "NO_TASKS": "Det er for øyeblikket ingen oppgaver i backloggen"
   },
   "BN": {
-    "SHOW_ISSUE_PANEL": "Vis problem-panel",
-    "SHOW_NOTES": "Vis prosjektnotater",
-    "SHOW_SCHEDULE": "Timeplan",
+    "ISSUES": "Saker",
+    "MENU": "Meny",
+    "PANELS": "Paneler",
+    "SHOW_ISSUE_PANEL": "Problempanel",
+    "SHOW_NOTES": "Prosjektnotater",
+    "SHOW_SCHEDULE": "Tidsplan",
     "SLOT_CHANGE_HINT": "Trykk og hold for å endre denne knappen",
     "SLOT_MENU_LABEL": "Velg hvor denne knappen skal føre"
   },
@@ -82,6 +92,11 @@
     "SHARE_FILE": "Del fil",
     "TITLE": "Logger"
   },
+  "DIALOG_SHARE": {
+    "COPY_TEXT": "Kopier tekst",
+    "MASTODON_INSTANCE": "Mastodon-instans",
+    "SYSTEM_SHARE": "Del via systemet"
+  },
   "DIALOG_UNSPLASH_PICKER": {
     "BY": "av",
     "NO_RESULTS": "Ingen bilder funnet. Prøv et annet søkeord.",
@@ -97,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valgfritt: tips for å komme i gang",
-      "NOTES": "Ingenting her er obligatorisk. Slett denne oppgaven når du vil.\n\n- **I dag og Innboks**: I dag viser hva som er planlagt for i dag. Oppgaver uten et eget prosjekt blir liggende i Innboks. En oppgave kan vises i begge listene.\n- **Prosjekter**: grupper oppgaver etter tema med **+** ved siden av **Prosjekter** i sidemenyen.\n- **Synk**: ha dataene dine på flere enheter under **Innstillinger → Synk og sikkerhetskopi**.\n- **Kommer du fra Todoist eller TickTick?** Importer oppgavene dine under **Innstillinger → Synk og sikkerhetskopi → Import Eksport**.\n- **Turer**: **Hjelp → Hurtigtur** i sidemenyen viser deg det grunnleggende på din egen oppgave, og **Hjelp → Slik gjør du det** viser kort syntaks og tastaturnavigasjon steg for steg. Lukk en tur når du vil.\n- **Gjør det til ditt**: velg et tema eller mørk modus, og slå funksjoner som visninger, tidsplan, vaner, fokusmodus eller integrasjoner av og på under **Innstillinger → Generell**. Plugins gir enda mer."
+      "NOTES": "Ingenting her er obligatorisk. Slett denne oppgaven når du vil.\n\n- **I dag og Innboks**: I dag viser hva som er planlagt for i dag. Oppgaver uten et eget prosjekt blir liggende i Innboks. En oppgave kan vises i begge listene.\n- **Prosjekter**: grupper oppgaver etter tema med **+** ved siden av **Prosjekter** i sidemenyen.\n- **Synk**: ha dataene dine på flere enheter under **Innstillinger → Synk og sikkerhetskopi**.\n- **Kommer du fra Todoist, Microsoft To Do eller TickTick?** Importer oppgavene dine under **Innstillinger → Synk og sikkerhetskopi → Import Eksport**.\n- **Turer**: **Hjelp → Hurtigtur** i sidemenyen viser deg det grunnleggende på din egen oppgave, og **Hjelp → Slik gjør du det** viser kort syntaks og tastaturnavigasjon steg for steg. Lukk en tur når du vil.\n- **Gjør det til ditt**: velg et tema eller mørk modus, og slå funksjoner som visninger, tidsplan, vaner, fokusmodus eller integrasjoner av og på under **Innstillinger → Generell**. Plugins gir enda mer."
     }
   },
   "F": {
@@ -114,19 +129,21 @@
       "FOREGROUND_SERVICE_START_FAILED_FOCUS": "Android blokkerte det vedvarende varselet for fokusmodus. Tidtakeren fortsetter i appen, men bakgrunnsvarsler kan være utilgjengelige. Sjekk varslingstillatelser og begrensninger for batteri og bakgrunnsaktivitet.",
       "FOREGROUND_SERVICE_START_FAILED_TRACKING": "Android blokkerte det vedvarende varselet for tidsregistrering. Tiden registreres fortsatt i appen, men gjenoppretting i bakgrunnen kan være utilgjengelig. Sjekk varslingstillatelser og begrensninger for batteri og bakgrunnsaktivitet.",
       "OPEN_NOTIFICATION_SETTINGS": "Åpne innstillinger",
+      "TIME_SAVE_FAILED": "Den registrerte tiden kunne ikke lagres. Prøv igjen.",
       "WIDGET_TASKS_UPDATED": "Oppgaver oppdatert fra widgeten: {{count}}",
       "CAPTURES_IMPORTED": "{{count}} oppgave(r) lagt til fra hurtigtillegg",
       "CAPTURE_IMPORT_ERROR": "Noen hurtigtillagte oppgaver kunne ikke legges til ennå. De beholdes og prøves på nytt senere."
     },
     "ATTACHMENT": {
+      "LOADING_IMAGE": "Laster inn bilde...",
       "LOCAL_FILE_UNAVAILABLE": "Dette vedlegget er bare tilgjengelig på enheten der det ble lagt til.",
       "COMMAND_UNSUPPORTED": "Kommandovedlegg kan ikke lenger kjøre kommandoer.",
       "DIALOG_EDIT": {
-        "ADD_ATTACHMENT": "Legg til vedlegg",
-        "EDIT_ATTACHMENT": "Rediger vedlegg",
+        "ADD_ATTACHMENT": "Legg til lenke",
+        "EDIT_ATTACHMENT": "Rediger lenke",
         "LABELS": {
           "FILE": "Filbane",
-          "IMG": "Bilde",
+          "IMG": "Bilde-URL",
           "LINK": "URL"
         },
         "PLACEHOLDERS": {
@@ -137,9 +154,9 @@
         "REPEAT_INSTANCE_HINT": "Dette legges bare til denne forekomsten av den gjentakende oppgaven. Lenker i den gjentakende oppgavens \"Standardnotater\" vises på hver nye forekomst.",
         "SELECT_TYPE": "Velg en type",
         "TYPES": {
-          "FILE": "Fil (åpnet av standard systemapp)",
-          "IMG": "Bilde (vist som miniatyrbilde)",
-          "LINK": "Link (åpnes i nettleser)"
+          "FILE": "Fil (åpnes i systemets standardapp)",
+          "IMG": "Bilde (vises som miniatyrbilde)",
+          "LINK": "Lenke (åpnes i nettleseren)"
         }
       }
     },
@@ -190,6 +207,7 @@
         "MISSING_TAGS": "{{nr}} manglende merker",
         "MOVE_DOWN": "Flytt ned",
         "MOVE_UP": "Flytt opp",
+        "NO_RULES_HINT": "Uten regler vises alle oppgaver fra alle prosjekter her.",
         "OTHER_KEPT": "Annet (beholdes)",
         "PLANNED_HAS_DATE": "Har en dato",
         "PLANNED_NO_DATE": "Ingen dato",
@@ -227,11 +245,12 @@
         "TAGS_MATCH_MODE": "Samsvar for obligatoriske merker",
         "TAGS_REQUIRED": "Obligatoriske merker",
         "TASK_DONE_STATE_DONE": "Ferdig",
-        "TASK_DONE_STATE_UNDONE": "Ikke gjort"
+        "TASK_DONE_STATE_UNDONE": "Ikke ferdig"
       },
       "V": {
         "ADD_NEW_BOARD": "Opprett visning",
         "ADD_TASK_TO": "Legg til oppgave i {{title}}",
+        "ALL_TASKS_TITLE": "Alle oppgaver",
         "CONFIRM_DELETE": "Vil du virkelig slette denne visningen?",
         "CREATE_NEW_TAG_BTN": "Opprett merke",
         "CREATE_NEW_TAGS_BTN": "Opprett merker",
@@ -295,6 +314,7 @@
       }
     },
     "CLIPBOARD_IMAGE": {
+      "PASTE_ERROR": "Det innlimte bildet kunne ikke lagres eller vises. Prøv igjen.",
       "PASTE_SUCCESS": "Bilde limt inn",
       "SIZE_EXCEEDED": "Bildestørrelsen ({{actualSize}}) overskrider maks tillatt størrelse ({{maxSize}})",
       "STORAGE_QUOTA_EXCEEDED": "Lagringskvoten er overskredet. Frigjør plass eller reduser bildestørrelsene."
@@ -311,6 +331,7 @@
       "BTN_FEEDBACK": "Gi tilbakemelding",
       "BTN_LATER": "Kanskje senere",
       "BTN_RATE_APP_STORE": "Vurder i App Store",
+      "BTN_RATE_MICROSOFT_STORE": "Vurder i Microsoft Store",
       "BTN_RATE_PLAY_STORE": "Vurder i Play Store",
       "BTN_STAR_GITHUB": "Gi oss en stjerne på GitHub",
       "FEEDBACK_BACK": "Tilbake",
@@ -322,7 +343,7 @@
       "FEEDBACK_PUBLIC_DESC": "Andre kan se og svare",
       "FEEDBACK_TITLE": "Hvordan vil du hjelpe?",
       "TITLE": "Liker du Super Productivity?",
-      "TXT": "Det er et <strong>gratis prosjekt med åpen kildekode</strong> laget av entusiaster – ingen sporing, ingen reklame. En vurdering eller kort melding hjelper flere å finne det."
+      "TXT": "Det er et gratis prosjekt med åpen kildekode laget av entusiaster – ingen sporing, ingen reklame. En vurdering eller kort melding hjelper flere å finne det."
     },
     "DROPBOX": {
       "S": {
@@ -369,22 +390,22 @@
       "COUNTDOWN_HINT": "Fokuser til klokken når null",
       "FINISH_TASK_AND_SELECT_NEXT": "Fullfør oppgaven og velg neste",
       "FLOWTIME": "Flytstid",
-      "FLOWTIME_HINT": "Fleksibel tempo uten strenge timere",
+      "FLOWTIME_HINT": "Fleksibelt tempo uten strenge tidtakere",
       "FOCUS_TIME_TOOLTIP": "Fokustid",
       "GET_READY": "Gjør deg klar for fokusøkten!",
       "GO_TO_PROCRASTINATION": "Få hjelp ved prokrastinering",
-      "GOGOGO": "Gå, gå, gå!!!",
+      "GOGOGO": "Kjør på!",
       "LONG_BREAK": "Lang pause",
       "LONG_BREAK_TITLE": "Lang pause",
       "ON": "på",
       "OVERTIME_MSG": "Tiden er ute — ta en pause når du er klar",
-      "OPEN_ISSUE_IN_BROWSER": "Åpne problemet i nettleseren",
-      "PAUSE_BREAK": "Pause",
+      "OPEN_ISSUE_IN_BROWSER": "Åpne saken i nettleseren",
+      "PAUSE_BREAK": "Sett pausen på pause",
       "PAUSE_SESSION": "Sett økten på pause",
       "PAUSE_TRACKING": "Sett sporing på pause",
       "PAUSE_TRACKING_FOR_CURRENT_TASK": "Sett sporing på pause for gjeldende oppgave",
       "POMODORO": "Pomodoro",
-      "POMODORO_HINT": "Strukturerte sprint med planlagte pauser",
+      "POMODORO_HINT": "Strukturerte økter med planlagte pauser",
       "POMODORO_SESSION_COMPLETED": "Pomodoro-økt fullført!",
       "POMODORO_SETTINGS": "Pomodoro-innstillinger",
       "FLOWTIME_SETTINGS": "Flowtime-innstillinger",
@@ -401,8 +422,8 @@
       "FLOWTIME_BREAK_RULE_MAX": "Maksimal arbeidslengde (min)",
       "FLOWTIME_BREAK_RULE_DURATION": "Pauselengde (min)",
       "PREP_GET_MENTALLY_READY": "Gjør deg mentalt klar til å være fokusert og produktiv",
-      "PREP_SIT_UPRIGHT": "Sitt (eller stå) oppreist",
-      "PREP_STRETCH": "Gjør noen milde uttøyninger",
+      "PREP_SIT_UPRIGHT": "Sitt (eller stå) rett",
+      "PREP_STRETCH": "Gjør litt lett uttøying",
       "REMOVE_TIME_MINUTE": "Fjern 1 minutt",
       "RESET_CYCLES": "Nullstill øktteller",
       "RESUME_BREAK": "Gjenoppta pause",
@@ -456,12 +477,12 @@
     "ISSUE": {
       "CROSS_ORIGIN_BROWSER_WARNING": "Denne integrasjonen vil sannsynligvis ikke fungere i nettleseren din. Last ned Desktop- eller Android-versjonen av Super Productivity!",
       "DEFAULT": {
-        "ISSUE_STR": "Problem",
-        "ISSUES_STR": "problemer"
+        "ISSUE_STR": "sak",
+        "ISSUES_STR": "saker"
       },
       "DEFAULT_NOTE_LABEL": "Standardnotat for importerte oppgaver",
       "DEFAULT_PROJECT_DESCRIPTION": "Prosjekt som er tilordnet oppgaver som er opprettet fra problemer.",
-      "DEFAULT_PROJECT_LABEL": "Standard superproduktivitetsprosjekt",
+      "DEFAULT_PROJECT_LABEL": "Standardprosjekt i Super Productivity",
       "DEFAULT_TAGS_LABEL": "Standardmerker for importerte oppgaver",
       "FORM": {
         "AUTO_ADD_TO_BACKLOG": "Importer automatisk til standardprosjektet (krever et standardprosjekt)",
@@ -473,8 +494,8 @@
       },
       "HOW_TO_GET_A_TOKEN": "Hvordan får man et token?",
       "ISSUE_CONTENT": {
-        "ASSIGNEE": "Tildelt",
-        "AT": "på",
+        "ASSIGNEE": "Tildelt til",
+        "AT": "kl.",
         "ATTACHMENTS": "Vedlegg",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponenter",
@@ -492,11 +513,11 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Deloppgaver",
         "SUMMARY": "Sammendrag",
+        "UPLOAD_ATTACHMENT": "Last opp vedlegg",
         "VERSION": "Versjon",
         "WORKLOG": "Arbeidslogg"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Sett problem {{issueKey}} til <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatisk opprettelse av sak mislyktes: {{errorMsg}}",
         "CONNECTION_FAILED": "Tilkobling mislyktes",
         "CONNECTION_FAILED_WITH_ERROR": "Tilkoblingen mislyktes: {{errorMsg}}",
@@ -523,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Den eksterne saken ble slettet, men oppgaven «{{taskTitle}}» har registrert tid. Vil du slette den likevel?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Toveissynkronisering (sending) mislyktes: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Tidsoppføring opprettet for {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Sett problem {{issueKey}} til <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Tid sendt inn (saker: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -535,17 +557,19 @@
         "AUTO_CREATE_TAGS": "Opprett merker automatisk for synkroniserte etiketter",
         "AUTO_CREATE_TAGS_DESCRIPTION": "Oppretter automatisk lokale merker når ukjente etiketter hentes fra den eksterne leverandøren.",
         "BOTH": "Begge (toveis)",
+        "DEADLINE_DAY": "Dag for fristen",
+        "DEADLINE_WITH_TIME": "Dato/tid for fristen",
         "DUE_DAY": "Forfallsdag",
         "DUE_WITH_TIME": "Forfallsdato/-tid",
-        "NOTES": "Synkretningsretning for notater / beskrivelse",
+        "NOTES": "Synkroniseringsretning for notater / beskrivelse",
         "OFF": "Av",
         "PULL_ONLY": "Kun henting",
         "PUSH_ONLY": "Kun sending",
         "SECTION": "Toveissynkronisering (eksperimentell)",
-        "STATUS": "Synkretningsretning for status",
+        "STATUS": "Synkroniseringsretning for status",
         "TAGS": "Synkroniseringsretning for merker/kategorier",
         "TIME_ESTIMATE": "Tidsestimat",
-        "TITLE": "Synkretningsretning for tittel"
+        "TITLE": "Synkroniseringsretning for tittel"
       },
       "DIALOG": {
         "ADVANCED_CONFIG": "Avansert konfigurasjon",
@@ -574,7 +598,7 @@
       },
       "DIALOG_TRANSITION": {
         "CHOOSE_STATUS": "Velg status som skal tildeles",
-        "CURRENT_ASSIGNEE": "Nåværende rettighetshaver:",
+        "CURRENT_ASSIGNEE": "Nåværende ansvarlig:",
         "CURRENT_STATUS": "Nåværende status:",
         "SUBMIT": "Oppdater status",
         "TASK_NAME": "Oppgavenavn:",
@@ -583,7 +607,7 @@
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitet",
         "INVALID_DATE": "Den angitte verdien er ikke en dato!",
-        "POST_TIME": "Registrer tid",
+        "POST_TIME": "Send inn tid",
         "STARTED": "Startet",
         "SUBMIT_TIME_FOR": "Send tid til {{providerName}} for",
         "TIME_SPENT": "Brukt tid",
@@ -593,7 +617,18 @@
     "ISSUE_PANEL": {
       "CALENDAR_AGENDA": {
         "OFFLINE_BANNER_MSG": "Viser bufrede kalenderresultater. Data kan være utdaterte."
-      }
+      },
+      "CHECK_CONFIG": "Sjekk konfigurasjonen din!",
+      "CONNECT_CALENDAR": "Koble til kalender",
+      "ICAL_HELP_GOOGLE": "Hvordan får jeg iCal-URL-en for Google Kalender (kun visning)?",
+      "ICAL_HELP_OUTLOOK": "Hvordan får jeg iCal-URL-en for Outlook 365 (ICS)?",
+      "NO_ITEMS": "Fant ingen elementer.",
+      "NO_SEARCH_RESULTS": "Fant ingen elementer (de som allerede er lagt til, vises ikke)",
+      "OTHER_ICAL": "Annet (iCal)",
+      "PIN_SEARCH": "Husk søket",
+      "SEARCH_SYNTAX": "Søkesyntaks for {{provider}}",
+      "SETUP_PROVIDER": "Sett opp sakstjeneste",
+      "UNPIN_SEARCH": "Fjern lagret søk"
     },
     "JIRA": {
       "BANNER": {
@@ -608,7 +643,7 @@
         "ENABLE_TRANSITIONS": "Aktiver overgangshåndtering",
         "IN_PROGRESS": "Status for startoppgave",
         "LOAD_SUGGESTIONS": "Lastforslag",
-        "MAP_CUSTOM_FIELDS": "Kartlegg tilpassede felt",
+        "MAP_CUSTOM_FIELDS": "Last inn story points",
         "MAP_CUSTOM_FIELDS_INFO": "Dessverre lagres noen av Jiras data under egendefinerte felt som er forskjellige for hver installasjon. Hvis du vil inkludere disse dataene, må du velge riktig tilpasset felt for det.",
         "OPEN": "Status for pauseoppgave",
         "SELECT_ISSUE_FOR_TRANSITIONS": "Velg utgave for å laste inn tilgjengelige overganger",
@@ -649,6 +684,7 @@
         "AUTO_ADD_BACKLOG_JQL_QUERY": "JQL brukes til å legge til oppgaver automatisk i backloggen",
         "IS_ADD_WORKLOG_ON_SUB_TASK_DONE": "Åpne dialogboksen for å sende arbeidsloggen til jira når underoppgaven er fullført",
         "IS_CHECK_TO_RE_ASSIGN_TICKET_ON_TASK_START": "Sjekk om det nåværende arbeidet med problemet er tildelt den nåværende brukeren",
+        "IS_SYNC_DEADLINE_TO_JIRA": "Sett forfallsdato i Jira ut fra oppgavens frist",
         "IS_WORKLOG_ENABLED": "Åpne dialogboksen for å sende arbeidsloggen til Jira når oppgaven er fullført",
         "SEARCH_JQL_QUERY": "JQL Query for å begrense søkeoppgaver",
         "WORKLOG_DEFAULT_ALL_TIME": "Fyll inn all tid brukt på oppgaven",
@@ -668,7 +704,8 @@
         "ALT_PUBLIC_LINK_HOST": "Alternativ vert for Jira-lenker (f.eks. offentlig URL når API-verten er en annen; baneprefiks er tillatt)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "Avansert konfigurasjon"
+        "ADV_CFG": "Avansert konfigurasjon",
+        "HELP": "<p>Logg inn med Jira-brukernavnet ditt og et <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\">API-token</a>; nyere Jira-versjoner godtar kanskje bare et token. JQL-spørringen bestemmer hvilke saker som foreslås.</p><p>Arbeidslogger sender hele den registrerte tiden til en oppgave, så hvis du fullfører en oppgave to ganger, kan tiden bli ført dobbelt. Automatisk sending anbefales derfor ikke.</p>"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "Oppdragsgiver",
@@ -720,43 +757,50 @@
     },
     "METRIC": {
       "CMP": {
+        "ACTIVITY": "Aktivitet",
         "ACTIVITY_HEATMAP": "Aktivitetsvarmekart",
-        "AVG_BREAKS_PER_DAY": "Gj.sn. pauser per dag",
-        "AVG_TASKS_PER_DAY_WORKED": "Gj.sn. oppgaver per utført dag",
-        "AVG_TIME_SPENT_ON_BREAKS": "Gj.sn. tid brukt på pauser",
-        "AVG_TIME_SPENT_PER_DAY": "Gj.sn. tid brukt per dag",
-        "AVG_TIME_SPENT_PER_TASK": "Gj.sn. tidsbruk per oppgave",
-        "COUNTING_SUBTASKS": "(teller deloppgaver)",
-        "DAYS_WORKED": "Dager jobbet",
+        "CHART_ENERGY": "Energi (1-3)",
+        "CHART_FOCUS_MINUTES": "Fokusminutter",
+        "CHART_IMPACT": "Effekt (1-4)",
+        "CHART_LOADING": "Laster inn diagram...",
+        "CHART_SAVED_TO_DEVICE": "Diagrambildet er lagret på enheten",
+        "CHART_SAVED_TO_PATH": "Diagrambildet er lagret i {{path}}",
+        "CHART_SHARE_TAGLINE": "Med Super Productivity-appen",
         "ENABLE_DAILY_SUMMARY": "Slå på daglig sammendrag",
         "EVALUATION_OVER_TIME": "Effekt og energi over tid",
         "FOCUS_SESSION_TRENDS": "Fokusøkter over tid",
-        "GLOBAL_METRICS": "Globale beregninger",
         "HEATMAP_SHARE_FAILED": "Kunne ikke dele varmekartet",
         "HEATMAP_SHARE_TAGLINE": "{{title}} – Med Super Productivity-appen",
         "HEATMAP_SHARED_TO_DEVICE": "Varmekartet ble lagret på enheten",
         "HEATMAP_SHARED_TO_PATH": "Varmekartet ble lagret i {{path}}",
         "NO_ADDITIONAL_DATA_YET": "Ingen ytterligere data samlet inn ennå. Bruk skjemaet i det daglige sammendraget \"Evaluering\" -panel for å gjøre det.",
+        "NO_EVALUATION_DATA_YET": "Vurder hvordan dagen gikk i dagsoppsummeringen for å se effekt og energi over tid her.",
         "OPEN_DAILY_SUMMARY": "Åpne daglig sammendrag",
         "SHARE_HEATMAP": "Del varmekart",
         "SHARE_STATS": "Del produktivitetsstatistikken din",
         "SIMPLE_CLICK_COUNTERS_OVER_TIME": "Klikk-tellere over tid",
-        "SIMPLE_COUNTERS": "Enkle tellere",
-        "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "Stoppeklokken teller over tid",
-        "TASKS_DONE_CREATED": "Oppgaver (ferdig / opprettet)",
-        "TIME_ESTIMATED": "Anslått tid",
+        "SIMPLE_COUNTERS": "Enkle tellere og vanesporing",
+        "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "Stoppeklokketellere over tid",
+        "SUMMARY_BREAKS_PER_DAY": "{{time}} pause per dag",
+        "SUMMARY_LEAD": "<strong>{{timePerDay}}</strong> arbeid per dag · <strong>{{done}} av {{total}}</strong> oppgaver fullført",
+        "SUMMARY_PER_TASK": "{{time}} per oppgave",
+        "SUMMARY_TASKS_DONE": "{{done}} av {{total}} oppgaver fullført",
+        "SUMMARY_TRACKED": {
+          "ONE": "{{time}} på {{count}} dag siden {{date}}",
+          "OTHER": "{{time}} på {{count}} dager siden {{date}}"
+        },
         "TIME_FRAME_1_MONTH": "1 måned",
         "TIME_FRAME_2_WEEKS": "2 uker",
         "TIME_FRAME_LABEL": "Tidsramme",
-        "TIME_FRAME_MAX": "Maks",
-        "TIME_SPENT": "Tid brukt",
-        "YEAR": "År"
+        "TIME_FRAME_MAX": "Maks"
       },
       "EVAL_FORM": {
         "ENERGY_LEVEL": "Hvordan er energien din?",
-        "ENERGY_LEVEL_HINT": "\u001f62b Utslitt \u000210 OK \u0001f60a Bra",
+        "ENERGY_LEVEL_HINT": "😫 Utslitt – 😐 OK – 😊 Bra",
+        "IMPACT_HIGH": "Stor effekt",
+        "IMPACT_LOW": "Liten effekt",
         "IMPACT_OF_WORK": "Hvordan vurderer du virkningen av arbeidet ditt i dag?",
-        "IMPACT_OF_WORK_HINT": "1: Ingen meningsfull fremgang \u000210 4: Betydelig innvirkning"
+        "IMPACT_OF_WORK_HINT": "1: Ingen meningsfull fremgang – 4: Betydelig innvirkning"
       },
       "FOCUS_SESSION_DIALOG": {
         "ADD_BTN": "Legg til",
@@ -766,7 +810,7 @@
         "NO_SESSIONS": "Ingen fokusøkter for denne dagen",
         "SESSIONS_LIST": "Økter",
         "TITLE": "Fokusøkter",
-        "TOTAL_SESSIONS": "Totale økter",
+        "TOTAL_SESSIONS": "Økter totalt",
         "TOTAL_TIME": "Total tid"
       },
       "REFLECTION": {
@@ -820,21 +864,21 @@
           "COLUMN_ACTION": "Handling",
           "COLUMN_SHORTCUT": "Hurtigtast"
         },
-        "VIEW_PARSED": "Vis som parset (ikke-redigerbar) markdown",
+        "VIEW_PARSED": "Vis som formatert Markdown (ikke redigerbar)",
         "VIEW_SPLIT": "Vis parset og uparset markdown i delt visning",
-        "VIEW_TEXT_ONLY": "Vis som uparsellert tekst"
+        "VIEW_TEXT_ONLY": "Vis som uformatert tekst"
       },
       "NOTE_CMP": {
-        "DISABLE_PARSE": "Deaktiver analysering av markdown",
-        "ENABLE_PARSE": "Aktiver markdown-analyse"
+        "DISABLE_PARSE": "Slå av Markdown-formatering i forhåndsvisning",
+        "ENABLE_PARSE": "Slå på Markdown-formatering"
       },
       "NOTES_CMP": {
-        "ADD_BTN": "Legg til en ny kommentar",
+        "ADD_BTN": "Legg til nytt notat",
         "DROP_TO_ADD": "Slipp her for å legge til et nytt notat",
         "NO_NOTES": "Det finnes for øyeblikket ingen notater"
       },
       "S": {
-        "NOTE_ADDED": "Merk lagret"
+        "NOTE_ADDED": "Notatet er lagret"
       }
     },
     "PLANNER": {
@@ -858,7 +902,7 @@
       }
     },
     "POMODORO": {
-      "BREAK_IS_DONE": "Pausen din er ferdig!"
+      "BREAK_IS_DONE": "Pausen er over!"
     },
     "PROJECT": {
       "D_CONFIRM_ARCHIVE": {
@@ -872,7 +916,7 @@
         "TITLE": "Dupliser prosjekt?"
       },
       "D_CREATE": {
-        "CREATE": "Lag prosjekt",
+        "CREATE": "Opprett prosjekt",
         "EDIT": "Rediger prosjekt"
       },
       "D_DELETE": {
@@ -915,9 +959,10 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "Juster denne verdien for å gjøre bakgrunnsbildet uskarpt. Standardverdien er 0px.",
         "D_BACKGROUND_OVERLAY_OPACITY": "Juster denne verdien for å gjøre bakgrunnen mer eller mindre gjennomsiktig. Standard er 20 %.",
+        "LOAD_FROM_UNSPLASH": "Hent fra Unsplash",
         "L_BACKGROUND_IMAGE_BLUR": "Gjør bakgrunnsbildet uskarpt",
         "L_BACKGROUND_IMAGE_DARK": "URL for bakgrunnsbilde (mørkt tema)",
-        "L_BACKGROUND_IMAGE_LIGHT": "URL for bakgrunnsbilde (Light Theme)",
+        "L_BACKGROUND_IMAGE_LIGHT": "URL for bakgrunnsbilde (lyst tema)",
         "L_BACKGROUND_OVERLAY_OPACITY": "Mørklegg/lysne bakgrunnsbilde for bedre kontrast",
         "L_COLOR_ACCENT": "Aksentfarge",
         "L_COLOR_PRIMARY": "Primærfarge",
@@ -926,13 +971,29 @@
         "L_HUE_PRIMARY": "Terskel for mørk tekst på primærfargebakgrunn",
         "L_HUE_WARN": "Terskel for mørk tekst på advarselfargebakgrunn",
         "L_IS_AUTO_CONTRAST": "Sett inn tekstfarger automatisk for best lesbarhet",
-        "L_IS_DISABLE_BACKGROUND_TINT": "Deaktiver farget bakgrunnsforløpning",
+        "L_IS_DISABLE_BACKGROUND_TINT": "Slå av farget bakgrunn",
         "BTN_SELECT_IMAGE": "Velg",
         "S_BACKGROUND_IMAGE_READ_ERROR": "Kunne ikke lese den valgte bildefilen.",
         "S_BACKGROUND_IMAGE_RESELECT_REQUIRED": "Lokale bakgrunnsbildefiler må velges på nytt etter en sikkerhetsoppdatering.",
-        "S_BACKGROUND_IMAGE_TOO_LARGE": "Det valgte bildet er for stort. Velg en fil som er mindre enn {{maxSizeKb}} kB.",
         "L_THEME_COLOR": "Temafarge",
-        "TITLE": "Tema"
+        "TITLE": "Tema",
+        "ADVANCED_COLORS": "Avanserte farger",
+        "BTN_LINK_IMAGE": "Lenke",
+        "BTN_REMOVE_IMAGE": "Fjern bilde",
+        "BTN_RESET": "Tilbakestill",
+        "BTN_SAME_IMAGE": "Bruk ett bilde for begge moduser",
+        "BTN_SEPARATE_DARK_IMAGE": "Bruk et annet bilde i mørk modus",
+        "BTN_UPLOAD_IMAGE": "Last opp",
+        "D_APPEARANCE": "Farge og bakgrunn",
+        "IMAGE_NOT_ON_DEVICE": "Dette bildet ligger på en annen enhet",
+        "L_BACKGROUND": "Bakgrunn",
+        "L_BLUR": "Uskarphet",
+        "L_COLOR": "Farge",
+        "L_CUSTOM_COLOR": "Egendefinert farge",
+        "L_DARK_MODE": "Mørk modus",
+        "L_DIM": "Demp",
+        "L_IMAGE_LINK": "Bildelenke",
+        "L_LIGHT_MODE": "Lys modus"
       },
       "S": {
         "ARCHIVED": "Arkivert prosjekt",
@@ -941,9 +1002,9 @@
         "DISCARDED": "Endringene ble forkastet",
         "REOPENED": "Prosjektet ble åpnet på nytt",
         "SHOW_IN_MENU": "Vis i sidefeltet",
-        "UNARCHIVED": "Ikke arkivert prosjekt",
+        "UNARCHIVED": "Prosjektet er gjenopprettet",
         "UNARCHIVED_HIDDEN_FROM_MENU": "Prosjektet ble gjenopprettet, men er fortsatt skjult i sidefeltet",
-        "UPDATED": "Oppdaterte prosjektinnstillinger"
+        "UPDATED": "Prosjektinnstillingene er oppdatert"
       },
       "ARCHIVED_NOTICE": "Dette prosjektet er arkivert.",
       "ARCHIVED_PROJECTS": {
@@ -970,7 +1031,7 @@
         "PLACEHOLDER": "Velg mappe"
       },
       "TOOLTIP_CREATE": "Opprett prosjektmappe",
-      "TOOLTIP_VISIBILITY": "Vis/skjul prosjekter",
+      "TOOLTIP_VISIBILITY": "Vis/skjul i sidefeltet",
       "ADD_SUBFOLDER": "Legg til undermappe",
       "ADD_PROJECT": "Legg til prosjekt"
     },
@@ -989,6 +1050,7 @@
       },
       "EXACT_ALARM_HINT": "Påminnelser kan bli forsinket fordi «Alarmer og påminnelser» er slått av for denne appen i Android-innstillingene.",
       "EXACT_ALARM_OPEN_SETTINGS": "Åpne innstillinger",
+      "PERMISSION_MISSING": "Påminnelser trenger tillatelse til å vise varsler. Tillat varsler for appen i enhetens innstillinger.",
       "S_ACTIVE_TASK_DUE": "Oppgaven du jobber med for øyeblikket, er nå forfalt!<br/> ({{title}})",
       "S_IOS_LIMIT": "iOS begrenser hvor mange påminnelser en app kan stille inn. Dine er stilt inn for de neste {{days}} dagene. Senere påminnelser følger etter hvert som du bruker appen.",
       "S_REMINDER_ERR": "Feil for påminnelsesgrensesnitt"
@@ -996,6 +1058,7 @@
     "SCHEDULE": {
       "CALENDAR_VISIBILITY": "Kalendersynlighet",
       "CLICK_TO_CREATE_TASK": "klikk for å opprette en oppgave",
+      "CREATE_TASK_FAILED": "Kunne ikke opprette eller planlegge oppgaven",
       "DEADLINE_TASKS_TOOLTIP": "{{count}} oppgaver med frister: {{titles}}",
       "DEADLINE_TASKS_TOOLTIP_ONE": "{{count}} oppgave med frist: {{titles}}",
       "D_INITIAL": {
@@ -1003,7 +1066,7 @@
         "TITLE": "Tidsplan"
       },
       "DROP_TASKS_HERE_TO_SCHEDULE": "Slipp oppgaver her for å planlegge dem",
-      "END": "Arbeidets slutt",
+      "END": "Arbeidsslutt",
       "EXCESS_TASK_TOOLTIP": "Denne oppgaven får ikke helt plass denne dagen.",
       "EXCESS_TASKS_DAY_TOOLTIP": "{{count}} oppgaver får ikke plass i den tilgjengelige tiden",
       "EXCESS_TASKS_DAY_TOOLTIP_ONE": "1 oppgave får ikke plass i den tilgjengelige tiden",
@@ -1024,13 +1087,15 @@
       "VIEW_DAY": "Vis dag",
       "VIEW_MONTH": "Vis måned",
       "VIEW_WEEK": "Vis uke",
+      "CALENDAR_WEEK": "Kalenderuke",
       "NO_TASKS": "Det er ingen oppgaver for øyeblikket. Legg til oppgaver via pluss-knappen (+) i topplinjen.",
       "NOW": "Nå",
-      "PLAN_END_DAY": "Plan ved dagens slutt",
-      "PLAN_START_DAY": "Planlegg ved dagens begynnelse",
+      "PLAN_END_DAY": "Slutt på {{date}}",
+      "PLAN_START_DAY": "Start på {{date}}",
       "SCHEDULE_TASK_PLACEHOLDER": "Planlegg oppgave ...",
       "SHIFT_KEY_INFO": "Hold Shift for å bytte dagplanleggingsmodus",
-      "START": "Start på arbeidet",
+      "SHOW_ALL_TASKS": "Vis alle oppgaver",
+      "START": "Arbeidsstart",
       "TOGGLE_DAY_PLANNING_HINT": "Ctrl+1 for å slå dagplanlegging av/på",
       "TOGGLE_TIME_SCHEDULING_HINT": "Ctrl+1 for å slå tidsplanlegging av/på",
       "TRAY_FREE": "{{time}} ledig",
@@ -1041,42 +1106,63 @@
       "TRAY_SHOW_LESS": "Vis mindre"
     },
     "SEARCH_BAR": {
+      "ARCHIVED": "Arkivert",
+      "ARCHIVED_DONE_ON": "Arkivert · fullført {{date}}",
       "DELETED": "Slettet",
-      "INCLUDE_COMPLETED": "Ta med fullførte og arkiverte oppgaver",
-      "INFO": "Klikk på listeikonet for å søke etter arkiverte oppgaver",
-      "NO_RESULTS": "Ingen oppgaver funnet som matcher søket ditt",
-      "PLACEHOLDER": "Søk etter oppgave eller oppgavebeskrivelse"
+      "DONE": "Fullført",
+      "DONE_ON": "Fullført {{date}}",
+      "DONE_SECTION": "Fullført og arkivert · {{count}}",
+      "EMPTY_HINT": "Oppgaver, notater, prosjekter og merker, også fullført arbeid.",
+      "KEY_CLOSE": "lukk",
+      "KEY_MOVE": "flytt",
+      "KEY_OPEN": "åpne",
+      "NO_RESULTS": "Fant ingen oppgaver, notater, prosjekter eller etiketter som passer",
+      "PLACEHOLDER": "Søk etter oppgaver, notater, prosjekter eller etiketter",
+      "PROJECT": "Prosjekt",
+      "RESULTS": "Søkeresultater",
+      "SCOPE_EVERYWHERE": "Overalt",
+      "SCOPE_IN": "I {{title}}",
+      "SCOPE_TOGGLE": "Søk overalt eller bare her",
+      "TAG": "Merke"
     },
     "SIMPLE_COUNTER": {
+      "COUNTDOWN_FINISHED": "<i>{{title}}</i> er ferdig!",
+      "COUNT_UP_AND_RESTART": "Tell opp og start på nytt",
       "D_CONFIRM_REMOVE": {
         "MSG": "Slette en enkel teller vil også slette alle tidligere data som er sporet på den. Er du sikker på at du vil fortsette?",
         "OK": "Gjør det!"
       },
       "D_EDIT": {
-        "CURRENT_STREAK": "Nåværende strek",
+        "CURRENT_STREAK": "Nåværende rekke",
         "DAILY_GOAL": "Daglig mål",
         "DAYS": "Dager",
-        "L_COUNTER": "Telle"
+        "EDIT_FOR": "Rediger for {{date}}",
+        "L_COUNTER": "Antall"
       },
       "FORM": {
-        "ADD_NEW": "Legg til enkel teller",
-        "HELP": "Her kan du konfigurere enkle knapper som vises øverst til høyre. De kan enten være tidtakere eller bare en enkel teller, som telles opp, ved å klikke på den.",
+        "ADD_NEW": "Legg til enkel teller / vane",
+        "HELP": "Knapper øverst til høyre som teller klikk eller kjører en tidtaker. Slå på «Følg rekker» for å bruke en av dem til en vane.",
         "L_COUNTDOWN_DURATION": "Nedtellingens varighet",
-        "L_DAILY_GOAL": "Daglig mål for en vellykket streak",
+        "L_DAILY_GOAL": "Daglig mål for å holde rekken i gang",
+        "L_DAILY_LIMIT": "Grense",
+        "L_DAILY_LIMIT_DESCRIPTION": "En dag er ren så lenge telleren er under grensen (1 = én gang bryter rekken). Dager uten registreringer regnes som rene.",
         "L_ICON": "Ikon",
         "L_ICON_ON": "Ikon når aktivert",
         "L_IS_ENABLED": "Aktivert",
         "L_IS_HIDE_BUTTON": "Skjul verktøylinjeknapp",
-        "L_STREAK_MODE": "Strekmodus",
+        "L_STREAK_DIRECTION": "Retning",
+        "L_STREAK_DIRECTION_AVOID": "Unngå (f.eks. ikke røyke)",
+        "L_STREAK_DIRECTION_BUILD": "Bygg opp (gjør det)",
+        "L_STREAK_MODE": "Slik følges rekken",
         "L_STREAK_MODE_SPECIFIC_DAYS": "Bestemte ukedager",
         "L_STREAK_MODE_WEEKLY_FREQUENCY": "Ukentlig frekvens (f.eks. 3 ganger per uke)",
         "L_TITLE": "Tittel",
-        "L_TRACK_STREAKS": "Sporstreker",
+        "L_TRACK_STREAKS": "Følg rekker",
         "L_TYPE": "Type",
-        "L_WEEKDAYS": "Ukedager for å sjekke for strek",
+        "L_WEEKDAYS": "Ukedager som teller i rekken",
         "L_WEEKLY_FREQUENCY": "Fullføringer per uke",
-        "TITLE": "Enkle tellere",
-        "TYPE_CLICK_COUNTER": "Klikk på teller",
+        "TITLE": "Enkle tellere og vanesporing",
+        "TYPE_CLICK_COUNTER": "Klikkteller",
         "TYPE_REPEATED_COUNTDOWN": "Gjentatt nedtelling",
         "TYPE_STOPWATCH": "Stoppeklokke"
       },
@@ -1089,7 +1175,7 @@
       },
       "S": {
         "GOAL_REACHED_1": "Du har nådd målet ditt for i dag!",
-        "GOAL_REACHED_2": "Nåværende streks varighet:"
+        "GOAL_REACHED_2": "Lengde på nåværende rekke: "
       }
     },
     "SYNC": {
@@ -1105,16 +1191,19 @@
       "BTN_SHOW_DEVICES": "Vis tilkoblede enheter",
       "BTN_SYNC_NOW": "Synkroniser nå",
       "C": {
-        "FORCE_UPLOAD": "Laste opp lokale data likevel?"
+        "FORCE_UPLOAD": "Alle data på serveren og på alle andre enheter blir ERSTATTET med den lokale kopien fra denne enheten. Usynkroniserte endringer på disse enhetene går tapt for alltid. Fortsette?",
+        "FREE_UP_STORAGE": "Frigjøre synkroniseringslagring? Dataene på serveren og på de andre enhetene dine erstattes med dataene på denne enheten, slik at synkroniseringen kan fortsette. Endringer på andre enheter som ikke har nådd denne enheten, går tapt. Hvis en annen enhet har nyere data, gjør dette der i stedet."
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "Åpne følgende lenke og kopier autentiseringskoden som du finner der, inn i inntastingsfeltet nedenfor.",
-        "FOLLOW_LINK_MOBILE": "Trykk på knappen nedenfor for å autorisere. Du blir automatisk sendt tilbake til appen.",
         "GET_AUTH_CODE": "Få autorisasjonskode",
         "L_AUTH_CODE": "Skriv inn autentiseringskode",
         "MANUAL_URL_HINT": "Åpnet ikke nettleseren seg? Kopier denne URL-en manuelt:",
-        "TITLE": "Logg inn: {{provider}}",
-        "WAITING_FOR_AUTH": "Venter på autentisering..."
+        "TITLE": "Logg inn: {{provider}}"
+      },
+      "D_CATCH_UP": {
+        "TEXT": "Henter {{count}} endringer til denne enheten. Det kan ta et minutt.",
+        "TITLE": "Laster inn synkroniseringshistorikken"
       },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "Tilleggsinformasjon",
@@ -1130,9 +1219,9 @@
         "LOCAL_REMOTE": "Lokal -> Ekstern",
         "NEVER": "Aldri",
         "OVERWRITE_WARNING": "ADVARSEL: {{targetName}}-dataene inneholder omtrent {{targetChanges}} endringer, mens {{sourceName}}-dataene bare har {{sourceChanges}} endringer. Er du sikker på at du vil overskrive {{targetName}}-dataene med {{sourceName}}-versjonen? Denne handlingen kan ikke angres.",
-        "OVERWRITE_WARNING_UNKNOWN": "ADVARSEL: Denne enheten kan ikke fastslå hvor mange usynkroniserte endringer dataene i {{targetName}} har (den har ingen registrering av en tidligere synkronisering). Hvis dataene i {{targetName}} overskrives med versjonen fra {{sourceName}}, kan endringer gå tapt. Er du sikker?",
+        "OVERWRITE_WARNING_UNKNOWN": "ADVARSEL: Antallet usynkroniserte endringer er ukjent. Alle data i {{targetName}} erstattes med versjonen fra {{sourceName}}. Endringer som bare finnes i {{targetName}}, går tapt. Er du sikker?",
         "OWN_UPLOADS_MISSING": "Endringer som denne enheten allerede har synkronisert, mangler i de synkroniserte dataene. En annen enhet kan ha lagret over en eldre kopi, eller synkroniseringsmappen har mistet en oppdatering. Behold lokalt gjenoppretter dem; Behold eksternt forkaster dem.",
-        "REMOTE": "Fjernstyrt",
+        "REMOTE": "Eksternt",
         "RESULT": "Resultat",
         "TEXT": "<p>Oppdatering fra fjern. Både lokale og eksterne data ser ut til å være endret.</p>",
         "TIME": "Tid",
@@ -1148,25 +1237,25 @@
         "VECTOR_COMPARISON_LOCAL_LESS": "Lokal < Fjern"
       },
       "D_DATA_REPAIR_CONFIRM": {
-        "MSG": "Dataene dine ser ut til å være skadet. Vil du forsøke automatisk reparasjon? Dette kan føre til mindre datatap.",
-        "TITLE": "Dataskade oppdaget"
+        "MSG": "Noen datareferanser er inkonsistente (vanligvis etter samtidige endringer på flere enheter). Vil du rydde opp automatisk? Elementer uten referanse kan bli fjernet.",
+        "TITLE": "Dataene må ryddes opp i"
       },
       "D_DATA_REPAIRED": {
-        "MSG": "Dataene dine krevde automatisk reparasjon ({{count}} problemer fikset). Dette bør normalt ikke skje. Hvis dette skjer gjentatte ganger, vennligst rapporter det.",
-        "TITLE": "Datareparasjon utført",
+        "MSG": "Synkroniseringsopprydding: {{count}} inkonsistente referanse(r) løst. Dette kan skje etter samtidige endringer på flere enheter. Si gjerne fra hvis det skjer ofte.",
+        "TITLE": "Synkroniseringsoppryddingen er fullført",
         "UNKNOWN_ERROR": "Ukjent synkroniseringsfeil: {{err}}"
       },
       "D_DECRYPT_ERROR": {
-        "CHANGE_PW_AND_DECRYPT": "Endre og prøv å dekryptere",
-        "P1": "Dataene dine er kryptert og dekryptering mislyktes. Vennligst skriv inn riktig passord!",
-        "P2_FORGOT_PW": "Hvis du <strong>har glemt passordet</strong>, skriv inn riktig passord og klikk \"Prøv dekryptering på nytt\".",
+        "CHANGE_PW_AND_DECRYPT": "Lås opp",
+        "P1": "Denne enheten klarte ikke å dekryptere de synkroniserte oppgavene dine. Passordet kan være skrevet feil eller endret på en annen enhet, så skriv først inn passordet du bruker på de andre enhetene. Hvis riktig passord fortsatt ikke virker, kan de synkroniserte dataene være skadet: Skriv til contact@super-productivity.com før du begynner på nytt.",
+        "P2_FORGOT_PW": "<strong>Glemt det?</strong> På en enhet som fortsatt synkroniserer, åpner du synkroniseringsinnstillingene og velger «Endre passord». Skriv deretter inn det nye passordet her.",
         "P3_START_OVER": "Hvis du ikke kan gjenopprette passordet, la synkroniseringsserveren være som den er — dataene dine der forblir intakte. For å slette dem og begynne på nytt fra denne enheten, lukk dette vinduet og bruk <strong>Tving overskriving</strong> under Innstillinger → Synk og sikkerhetskopi → Synkroniser.",
         "PASSWORD": "Passord",
-        "TITLE": "Dekryptering mislyktes"
+        "TITLE": "Kan ikke låse opp oppgavene dine"
       },
       "D_DEVICES": {
         "BTN_SIGN_OUT_OTHERS": "Logg ut andre enheter",
-        "ERROR_LOADING": "Kunne ikke laste inn tilkoblede enheter",
+        "ERROR_LOADING": "Kunne ikke laste inn tilkoblede enheter. Lukk dette vinduet og prøv igjen. Hvis det fortsatt ikke virker, sjekk tilkoblingen og innloggingen din.",
         "ERROR_SIGN_OUT": "Utloggingen av de andre enhetene mislyktes. Hvis tilkoblingen falt ut midt i forespørselen, kan den likevel ha blitt utført — da trenger også denne enheten et nytt token.",
         "LAST_SEEN": "Siste synkronisering: {{date}}",
         "NO_DEVICES": "Ingen enheter har synkronisert med denne kontoen ennå.",
@@ -1184,15 +1273,15 @@
         "TITLE": "Tilkoblede enheter"
       },
       "D_ENTER_PASSWORD": {
-        "BTN_FORCE_OVERWRITE": "Bruk lokale data",
-        "BTN_SAVE_AND_SYNC": "Lagre og synkroniser",
-        "FORCE_OVERWRITE_CONFIRM": "Dette vil <strong>slette alle data på serveren</strong> og laste opp dine lokale data kryptert med dette passordet. Fortsette?",
-        "FORCE_OVERWRITE_INFO": "Hvis du foretrekker å beholde dine lokale data, kan du overskrive serveren i stedet.",
-        "FORCE_OVERWRITE_TITLE": "Overskrive serverdata?",
+        "BTN_FORCE_OVERWRITE": "Begynn på nytt fra denne enheten",
+        "BTN_SAVE_AND_SYNC": "Lås opp",
+        "FORCE_OVERWRITE_CONFIRM": "Dette <strong>sletter alle synkroniserte data på serveren</strong> og laster opp oppgavene fra denne enheten, kryptert med passordet du skrev inn. De andre enhetene dine trenger deretter dette nye passordet. Fortsette?",
+        "FORCE_OVERWRITE_INFO": "Har du mistet passordet for godt? Skriv inn et nytt og begynn på nytt fra denne enheten. Dette sletter de synkroniserte oppgavene dine.",
+        "FORCE_OVERWRITE_TITLE": "Begynn på nytt fra denne enheten?",
         "FORGOT_HINT": "Glemt det? På en enhet som fortsatt synkroniserer, åpne synkroniseringsinnstillingene og velg Endre passord. Skriv deretter inn det nye passordet her.",
-        "MESSAGE": "Synkroniseringsserveren inneholder krypterte data, men ingen krypteringspassord er konfigurert på denne enheten. Skriv inn krypteringspassordet ditt for å dekryptere og synkronisere dataene.",
+        "MESSAGE": "De synkroniserte oppgavene dine er kryptert. Skriv inn krypteringspassordet du valgte på den første enheten.",
         "PASSWORD_LABEL": "Krypteringspassord",
-        "TITLE": "Krypteringspassord påkrevd"
+        "TITLE": "Lås opp oppgavene dine"
       },
       "D_FIRST_SYNC": {
         "ACCOUNT_TASKS": "Kontoen din har allerede data fra en annen enhet.",
@@ -1237,7 +1326,7 @@
         "BTN_RESTORE": "Gjenopprett",
         "CONFIRM_MSG": "Er du helt sikker på at du vil gjenopprette til <strong>{{timestamp}}</strong>?<br><br>Dette vil <strong>fullstendig erstatte</strong> alle dine nåværende data og <strong>kan ikke angres</strong>.",
         "CONFIRM_TITLE": "Bekreft gjenoppretting",
-        "ERROR_LOADING": "Kunne ikke laste gjenopprettingspunkter",
+        "ERROR_LOADING": "Kunne ikke laste gjenopprettingspunkter. Lukk dette vinduet og prøv igjen. Hvis det fortsatt ikke virker, sjekk tilkoblingen og innloggingen din.",
         "ERROR_RESTORE": "Kunne ikke gjenopprette data",
         "INTRO": "Velg et tidspunkt å gjenopprette dataene til:",
         "LOADING": "Laster gjenopprettingspunkter...",
@@ -1249,9 +1338,9 @@
         "WARNING": "Dette vil erstatte ALLE dine nåværende data med den valgte sikkerhetskopien. Denne handlingen kan ikke angres!"
       },
       "D_SERVER_MIGRATION_CONFIRM": {
-        "CONFIRM": "Last opp lokale data",
-        "MESSAGE": "Denne synkroniseringsserveren inneholder allerede data. Vil du laste opp dine lokale data for å slå sammen? Hvis du hopper over dette, kan noen av dine lokale endringer ikke bli synkronisert.",
-        "SKIP": "Hopp over",
+        "CONFIRM": "Erstatt serverdata",
+        "MESSAGE": "Denne synkroniseringsserveren inneholder allerede data, sannsynligvis fra de andre enhetene dine. Velger du <strong>Erstatt serverdata</strong>, <strong>overskrives alle data på serveren og på alle andre enheter</strong> med den lokale kopien fra denne enheten. Dette er <strong>ikke en sammenslåing</strong>. Velg <strong>Avbryt</strong> for å laste ned dataene fra serveren i stedet (anbefales med mindre du er sikker på at denne enheten har den nyeste versjonen).",
+        "SKIP": "Avbryt",
         "TITLE": "Serveren har allerede data"
       },
       "D_SIGN_IN": {
@@ -1273,6 +1362,8 @@
         "SERVER": "Server: {{host}}",
         "SIGN_IN": "Logg inn med SuperSync",
         "START_FAILED": "Kunne ikke nå {{host}}. Sjekk tilkoblingen og prøv igjen.",
+        "START_FAILED_HTTP": "{{host}} svarte, men kunne ikke starte innloggingen (HTTP {{status}}). Sjekk serveradressen eller prøv igjen senere.",
+        "START_FAILED_TLS": "Kunne ikke opprette en sikker tilkobling (HTTPS) til {{host}}. Sertifikatet kan mangle, være utløpt eller ikke utstedt ennå. Hvis du drifter denne serveren, sjekk HTTPS-oppsettet.",
         "TIMED_OUT_TEXT": "Innloggingen må fullføres innen 10 minutter, eller den ble avbrutt i nettleseren.",
         "TIMED_OUT_TITLE": "Innloggingen ble tidsavbrutt",
         "TITLE": "Synkroniser oppgavene dine",
@@ -1341,12 +1432,15 @@
         "BTN_CHANGE_PASSWORD": "Endre passord",
         "BTN_DISABLE_ENCRYPTION": "Deaktiver kryptering",
         "BTN_REAUTHENTICATE": "Autentiser på nytt",
+        "PROVIDER_LOCAL_FILE": "Lokal fil (eksperimentell og utfaset)",
+        "PROVIDER_ONEDRIVE": "Microsoft 365 / OneDrive (eksperimentell)",
+        "PROVIDER_WEBDAV": "WebDAV (anbefales ikke / ingen støtte)",
         "REAUTH_SUCCESS": "Ny autentisering var vellykket! Påloggingsopplysningene ble oppdatert.",
         "DROPBOX": {
           "AUTH_SUCCESS": "Dropbox-autentisering vellykket! Legitimasjon lagret.",
           "BTN_AUTHENTICATE": "Autentiser med Dropbox",
           "BTN_REAUTHENTICATE": "Autentiser på nytt med Dropbox",
-          "INFO_TEXT": "Dropbox-autentisering bruker OAuth. Klikk på knappen nedenfor for å autentisere med Dropbox-kontoen din.",
+          "INFO_TEXT": "Dropbox bruker OAuth. Når du lagrer innstillingene, åpnes Dropbox i nettleseren for å godkjenne tilgangen.",
           "L_ACCESS_TOKEN": "Tilgangstoken (generert fra autorisasjonskode)",
           "REAUTH_SUCCESS": "Dropbox-reautentisering vellykket! Legitimasjon oppdatert.",
           "STATUS_CONFIGURED": "Dropbox er konfigurert og klar til synkronisering",
@@ -1400,14 +1494,14 @@
           "ENCRYPTION_DISABLED": "Ikke kryptert",
           "ENCRYPTION_ENABLED": "Kryptert",
           "IMPORTED_STATE": "Etter import",
-          "ITEM_1": "All synkroniseringshistorikk og sikkerhetskopier på serveren vil bli permanent slettet",
+          "ITEM_1": "Den eksisterende synkroniseringshistorikken for kontoen slettes for alltid",
           "ITEM_2": "De importerte dataene dine lastes opp med de nye krypteringsinnstillingene",
           "ITEM_3": "Alle andre enheter må synkronisere og oppdatere krypteringsinnstillingene sine",
-          "NOTE": "Dine lokale data vil bli erstattet med de importerte dataene uansett.",
+          "NOTE": "Hvis du fortsetter, erstatter de importerte dataene de lokale dataene dine.",
           "NOTE_DISABLING": "Viktig: Uten kryptering kan alle med tilgang til synkroniseringsserveren lese dataene dine.",
           "NOTE_ENABLING": "Viktig: Kryptering krever et passord. Hvis du glemmer dette passordet, kan IKKE dataene gjenopprettes!",
           "TITLE": "Krypteringsinnstillinger endres",
-          "WARNING_TEXT": "Sikkerhetskopien du importerer har andre krypteringsinnstillinger. Krypterte og ukrypterte data kan ikke sameksistere på serveren, så alle serverdata må slettes.",
+          "WARNING_TEXT": "Denne sikkerhetskopien er kryptert, men de nåværende synkroniserte dataene for kontoen er det ikke. SuperSync krever kryptering. Hvis du fortsetter, erstattes kontoens tilstand på serveren, og den eksisterende synkroniseringshistorikken slettes for alltid.",
           "WHAT_HAPPENS": "Hva som vil skje:"
         },
         "L_ENABLE_COMPRESSION": "Aktiver komprimering (raskere dataoverføring)",
@@ -1418,7 +1512,7 @@
         "L_MANUAL_SYNC_ONLY": "Synkroniser kun manuelt (deaktiver automatisk synkronisering)",
         "L_SYNC_INTERVAL": "Synkroniseringsintervall",
         "L_SYNC_PROVIDER": "Synkroniseringsleverandør",
-        "L_USE_SPLIT_SYNC_FILES": "Surgical sync (eksperimentell) – Raskere synkronisering med et delt filoppsett for ops/snapshot. Når dette er aktivert, må alle enheter som synkroniserer denne mappen, også aktivere det.",
+        "L_USE_SPLIT_SYNC_FILES": "Målrettet synkronisering: raskere med egne filer for endringer og full tilstand. Når du slår det på, oppgraderes denne synkroniseringsmappen permanent. Det må kanskje slås på på andre enheter også. Versjoner før 18.14 kan ikke synkronisere en oppgradert mappe.",
         "LOCAL_FILE": {
           "INFO_TEXT": "<strong>Advarsel:</strong> <strong>Ikke</strong> bruk filsynkroniseringsverktøy som Syncthing, Resilio eller lignende for å synkronisere denne mappen mellom enheter – de <strong>vil</strong> forårsake datakorrupsjon og konflikter. For synkronisering mellom enheter, bruk WebDAV, Dropbox eller SuperSync i stedet.",
           "L_SYNC_FILE_PATH_PERMISSION_VALIDATION": "Trenger filtillatelse",
@@ -1427,11 +1521,11 @@
         },
         "PASSWORD_SET_INFO": "?? Krypteringspassord er satt.",
         "SUPER_SYNC": {
-          "ACCESS_TOKEN_DESCRIPTION": "Lim inn tokenet du kopierte fra serverens innloggingsside",
+          "ACCESS_TOKEN_DESCRIPTION": "Bruk samme token på de andre enhetene dine.",
           "BTN_CHANGE_PASSWORD": "Endre passord",
           "BTN_DISABLE_ENCRYPTION": "Deaktiver kryptering",
           "BTN_ENABLE_ENCRYPTION": "Aktiver kryptering",
-          "BTN_GET_TOKEN": "Åpne server og hent token",
+          "BTN_GET_TOKEN": "Logg inn og hent token",
           "CAPTURE_A_COPY_SETUP": "Kopier Claude Code-kommando",
           "CAPTURE_A_COPY_TOKEN": "Kopier token",
           "CAPTURE_A_COPY_URL": "Kopier server-URL",
@@ -1558,9 +1652,9 @@
         },
         "TITLE": "Synkroniser",
         "WEB_DAV": {
-          "CORS_INFO": "<strong>Få det til å fungere i nettleseren:</strong> For å få dette til å fungere i nettleseren må du hviteliste Super Productivity for CORS-forespørselene til din Nextcloud-instans. Dette kan ha negative sikkerhetsimplikasjoner! Vennligst <a href='https://github.com/nextcloud/server/issues/3131'>se denne tråden for mer informasjon</a>. En tilnærming for å få dette til å fungere på mobil er å hviteliste \"https://app.super-productivity.com\" via Nextcloud-appen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>. Bruk på egen risiko!</p>",
+          "CORS_INFO": "<strong>For å få det til å virke i en nettleser:</strong> Du må tillate at Super Productivity sender CORS-forespørsler til serveren din. For Nextcloud kan du for eksempel tillate «https://app.super-productivity.com» med appen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>. Se <a href='https://github.com/nextcloud/server/issues/3131'>denne GitHub-tråden</a> for mer informasjon.",
           "D_SYNC_FOLDER_PATH": "Sti relativ til WebDAV-serverens rot hvor synkroniseringsfiler vil bli lagret (f.eks. '/super-productivity' eller '/'). Dette er IKKE serverens interne katalogsti.",
-          "INFO": "WebDAV-implementeringer varierer dessverre mye. Super Productivity er kjent for å fungere godt med Nextcloud, <strong>men det kan hende det ikke fungerer med din leverandør</strong>.",
+          "INFO": "<strong>Advarsel:</strong> Generell WebDAV-synkronisering er <strong>eksperimentell og leveres som den er, uten støtte</strong>. WebDAV varierer enormt mellom servere, og de aller fleste problemene skyldes oppsettet eller særegenheter hos leverandøren din (CORS, autentisering, avvik fra standarden, fillåsing osv.), <strong>ikke Super Productivity</strong>. Vi kan ikke feilsøke enkelte WebDAV-servere, så løs slike problemer med leverandøren din, og ikke meld dem til oss som feil. Bruker du Nextcloud, velger du det egne Nextcloud-alternativet. For pålitelig synkronisering med full støtte bør du vurdere Dropbox eller SuperSync.",
           "L_BASE_URL": "Base URL",
           "L_PASSWORD": "Passord",
           "L_SYNC_FOLDER_PATH": "Synkroniseringsmappebane",
@@ -1577,9 +1671,10 @@
         "AUTH_SERVICE_UNAVAILABLE": "Autentiseringstjenesten er midlertidig utilgjengelig (HTTP {{status}}). Prøv igjen.",
         "AUTH_SERVICE_UNAVAILABLE_WITH_REFERENCE": "Autentiseringstjenesten er midlertidig utilgjengelig (HTTP {{status}}). Prøv igjen. Referanse: {{reference}}.",
         "AUTH_SETUP_FAILED": "Oppsett av autentisering mislyktes. Hvis du bruker webappen, sørg for at du bruker HTTPS. Ellers prøv den stabile versjonen eller rapporter dette som en feil.",
-        "AUTH_TOKEN_REJECTED": "Synkroniseringstoken ble avvist av serveren: {{reason}}. Hent et nytt token.",
+        "AUTH_TOKEN_REJECTED": "Synkroniseringsserveren avviste innloggingen fra denne enheten: {{reason}}. Hvis neste synkronisering også mislykkes, velger du «Konfigurer» og logger inn på nytt eller skriver inn påloggingsinformasjonen igjen.",
         "BTN_CONFIGURE": "Konfigurer",
         "BTN_FORCE_OVERWRITE": "Tving overskriving",
+        "BTN_FREE_UP_SPACE": "Frigjør plass",
         "BTN_RESOLVE_CONFLICT": "Løs…",
         "CHANGE_PASSWORD_FAILED": "Kunne ikke endre passord: {{message}}",
         "CLOCK_DRIFT_WARNING": "Enhetsklokken din ser ut til å avvike med {{minutes}} minutter. Dette kan forårsake synkroniseringsproblemer.",
@@ -1588,18 +1683,19 @@
         "CONFLICT_RESOLUTION_FAILED": "Løsning av synkroniseringskonflikt mislyktes. Last inn på nytt.",
         "DATA_REPAIRED": "Data automatisk reparert ({{count}} problemer fikset)",
         "DECRYPTION_FAILED": "Kunne ikke dekryptere synkroniserte data. Sjekk krypteringspassordet ditt.",
-        "DEFERRED_ACTION_FAILED": "Noen endringer gjort under synkronisering kunne ikke lagres. Last inn på nytt for å gjenopprette.",
+        "DEFERRED_ACTION_FAILED": "Noen endringer som ble gjort under synkroniseringen, er ikke lagret ennå. Neste synkronisering prøver igjen. La appen være åpen.",
         "DEFERRED_ACTION_PERMANENT_FAILED": "En endring kunne ikke lagres, og synkroniseringen er satt på pause. Last inn på nytt for å gjenopprette den sist lagrede tilstanden.",
         "DEFERRED_ACTIONS_STUCK": "Synkroniseringen ser ut til å ha stoppet opp. De siste endringene dine venter og er ikke lagret ennå. Å laste inn appen på nytt gjenoppretter synkroniseringen, men forkaster dem.",
+        "DEVICE_STORAGE_FULL": "Enheten har ikke mer lagringsplass til appen, så den siste endringen ble ikke lagret. Frigjør diskplass eller nettleserlagring og last inn på nytt.",
         "DISABLE_ENCRYPTION_FAILED": "Kunne ikke deaktivere kryptering: {{message}}",
         "ENABLE_ENCRYPTION_FAILED": "Kunne ikke aktivere kryptering: {{message}}",
         "ENCRYPTION_PASSWORD_REQUIRED": "Krypterte data mottatt, men ingen krypteringspassord er konfigurert. Sett krypteringspassordet i synkroniseringsinnstillingene.",
         "ENCRYPTION_REQUIRED_FOR_SUPERSYNC": "Kryptering er påkrevd for SuperSync. Sett et krypteringspassord for å fortsette synkroniseringen.",
-        "ERROR_CORS": "WebDAV-synkroniseringsfeil: Nettverksforespørsel mislyktes.\n\nDette kan være et CORS-problem. Vennligst sørg for:\n\u001f Ditt WebDAV-server tillater Cross-Origin-forespørsler\n\u001f Server-URL-en er korrekt og tilgjengelig\n\u001f Du har en fungerende internettforbindelse",
-        "ERROR_PAYLOAD_TOO_LARGE": "Synkroniseringsfeil: Dataene dine er for store til å lastes opp.\n\nDette skjer når du har mange arkiverte oppgaver. Dataene dine ble IKKE synkronisert!\n\nKontakt brukerstøtte for hjelp.",
+        "ERROR_CORS": "WebDAV-synkroniseringsfeil: Nettverksforespørsel mislyktes.\n\nDette kan være et CORS-problem. Vennligst sørg for:\n- Ditt WebDAV-server tillater Cross-Origin-forespørsler\n- Server-URL-en er korrekt og tilgjengelig\n- Du har en fungerende internettforbindelse",
+        "ERROR_PAYLOAD_TOO_LARGE": "Synkroniseringsfeil: Dataene dine er for store til å lastes opp.\n\nSynkroniseringsserveren avviste opplastingen fordi den er for stor eller for kompleks. Dataene ble IKKE synkronisert, men de er fortsatt på denne enheten.\n\nSkriv til contact@super-productivity.com, så hjelper vi deg.",
         "ERROR_PERMISSION": "Filtilgang nektet. Vennligst sjekk filsystemtillatelsene dine.",
         "ERROR_PERMISSION_FLATPAK": "Filtilgang nektet. Gi filsystemtillatelse via Flatseal eller bruk en sti innenfor ~/.var/app/",
-        "ERROR_PERMISSION_SNAP": "Filtilgang nektet. Kjør 'snap connect super-productivity:home' eller bruk en sti innenfor ~/snap/super-productivity/common/",
+        "ERROR_PERMISSION_SNAP": "Filtilgang nektet. Kjør 'snap connect superproductivity:home' eller bruk en sti innenfor ~/snap/superproductivity/common/",
         "ERROR_REMOTE_FILE_CORRUPTED": "Eksterne synkroniseringsdata kan ikke leses (de kan være avkortet eller skadet). De lokale dataene dine er trygge. Du kan overskrive de eksterne dataene med de lokale dataene dine.",
         "ERROR_REMOTE_FILE_EMPTY": "Den eksterne synkroniseringsfilen er tom. Dette kan skje etter en avbrutt synkronisering. Vil du overskrive de eksterne dataene med de lokale dataene dine?",
         "ERROR_REMOTE_FILE_LOCKED": "Den eksterne synkroniseringsfilen er låst av serveren. Dette kan løse seg ved neste synkroniseringsforsøk.",
@@ -1611,7 +1707,7 @@
         "FINISH_DAY_SYNC_ERROR": "Synkroniseringsfeil ved avslutning av dagen. Prøv igjen.",
         "FORCE_UPLOAD_FAILED": "Kunne ikke overskrive dataene på serveren. De lokale endringene dine er fortsatt tilgjengelige.",
         "FRESH_CLIENT_SYNC_CANCELLED": "Første synkronisering avbrutt. Eksterne data ble ikke brukt.",
-        "HYDRATION_FAILED": "Kunne ikke laste data. Last inn appen på nytt.",
+        "HYDRATION_FAILED": "Kunne ikke laste data. Last inn appen på nytt. Hvis dette skjer gjentatte ganger, kan du gjenopprette dataene via synkronisering eller ved å importere en sikkerhetskopi.",
         "HYDRATION_FALLBACK_RECOVERY": "Kunne ikke laste inn lagrede data — viser det som kunne gjenopprettes fra den lokale loggen. Manglende elementer kan gjenopprettes med en full synkronisering eller ved å importere en sikkerhetskopi.",
         "IMPORTING": "Importerer data",
         "INCOMPLETE_CFG": "Autentisering for synkronisering mislyktes. Vennligst sjekk konfigurasjonen din!",
@@ -1619,7 +1715,7 @@
         "INCOMPLETE_REMOTE_OPERATIONS": "Nedlastede endringer kunne ikke tas i bruk fullstendig. Synkroniseringen er satt på pause for å beskytte dataene dine. Start appen på nytt for å prøve igjen. Hvis dette fortsetter å skje, må du gjenopprette en sikkerhetskopi.",
         "INITIAL_SYNC_ERROR": "Første synkronisering mislyktes",
         "INTEGRITY_CHECK_FAILED": "Dataintegritetsproblem oppdaget. Automatisk reparasjon forsøkt. Hvis du opplever problemer, last inn appen på nytt.",
-        "INTEGRITY_TAMPER_DETECTED": "Synkroniseringen ble stoppet: Serveren returnerte data som ikke besto en sikkerhetskontroll av integriteten. De lokale dataene dine er trygge. Dette kan tyde på en manipulert eller feilkonfigurert synkroniseringsserver.",
+        "INTEGRITY_TAMPER_DETECTED": "Synkroniseringen stoppet: Dataene fra serveren besto ikke en integritetskontroll. De lokale dataene dine er trygge. På en oppdatert enhet der du har kontrollert at alle gjeldende data finnes, eksporterer du en sikkerhetskopi og bruker deretter «Tving overskriving» i de avanserte synkroniseringsinnstillingene. Hold andre enheter frakoblet til det er ferdig. Hvis ikke, stopp og kontakt brukerstøtten.",
         "INVALID_AUTH_CODE": "Autorisasjonskoden ble avvist. Prøv å autentisere på nytt og sørg for å kopiere koden nøyaktig.",
         "INVALID_OPERATION_PAYLOAD": "Ugyldig operasjon oppdaget. Endringer blir kanskje ikke lagret – last inn på nytt.",
         "LEGACY_FORMAT_DETECTED": "Synkroniseringsformatet samsvarer ikke: Det eksterne lageret ble sist skrevet av en eldre appversjon (v16.x eller tidligere) som bruker et annet synkroniseringsformat. Oppdater alle enhetene dine til samme appversjon. «Tving overskriving» opphever blokkeringen på denne enheten ved å skrive det nye formatet ved siden av de eldre filene. Bruk dette bare hvis ingen eldre enheter skal synkronisere med dette eksterne lageret lenger. Ellers vil de stille avvike fra denne enheten.",
@@ -1629,15 +1725,16 @@
         "LOCAL_DATA_REPLACE_UNDO": "De lokale dataene dine ble erstattet med dataene fra serveren.",
         "LOCK_TIMEOUT_ERROR": "Synkronisering tidsavbrutt mens den ventet på en tidligere operasjon. Prøv igjen.",
         "LOCAL_FILE_RESELECT_REQUIRED": "For lokal filsynkronisering må synkroniseringsmappen velges på nytt etter en sikkerhetsoppdatering. Åpne synkroniseringsinnstillingene og velg mappen én gang til.",
-        "MIGRATION_FAILED": "Noen synkroniseringsdata kunne ikke migreres og ble hoppet over. Dette kan indikere datakorrupsjon eller en feil.",
+        "MIGRATION_FAILED": "Noen synkroniserte endringer kunne ikke konverteres. Synkroniseringen stopper før dem for å beskytte dataene dine. En oppdatering av appen kan løse dette.",
         "NETWORK_ERROR": "Synkroniseringsforespørselen mislyktes på grunn av et midlertidig nettverksproblem. Endringene dine forblir lokale, og synkroniseringen prøver igjen.",
         "NEWER_VERSION_AVAILABLE": "Noen endringer er fra en nyere appversjon. Vurder å oppdatere for full kompatibilitet.",
         "OAUTH_STATE_INVALID": "OAuth state samsvarer ikke — callback-URL-en samsvarte ikke med forespørselen fra denne enheten. Prøv å autentisere på nytt.",
-        "ONEDRIVE_AUTH_FAILED": "OneDrive-påloggingen mislyktes under tokensteget ({{error}}). Dette betyr vanligvis at Microsoft Entra-appregistreringen din ikke er konfigurert som en offentlig klient. Se oppsettsveiledningen for OneDrive i wikien.",
+        "ONEDRIVE_AUTH_FAILED": "OneDrive-påloggingen mislyktes under tokensteget ({{error}}). Dette betyr vanligvis at Microsoft Entra-appregistreringen din ikke er konfigurert som en offentlig klient. Se <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">oppsettsveiledningen for OneDrive</a>.",
         "OPERATION_PERMANENTLY_FAILED": "Noen synkroniseringsoperasjoner mislyktes og kunne ikke brukes. Data kan være ufullstendige.",
         "OVERWRITE_SERVER_FAILED": "Kunne ikke overskrive serverdata: {{message}}",
-        "PARTIAL_APPLY_FAILURE": "Noen synkroniseringsoperasjoner kunne ikke brukes. Data er validert.",
+        "PARTIAL_APPLY_FAILURE": "Noen nedlastede endringer kunne ikke tas i bruk. Synkroniseringen er satt på pause for å beskytte dataene dine. Start appen på nytt for å prøve igjen.",
         "PERSIST_FAILED": "Kunne ikke lagre endringer. Tilstanden kan være inkonsistent – last inn på nytt.",
+        "PERSIST_STORAGE_OFF": "Endringer kan ikke lagres så lenge lagring er slått av på enheten. Alt du skriver inn nå, går tapt når appen lukkes.",
         "REMOTE_DATA_TOO_OLD": "Eksterne data er for gamle til å behandles. Oppdater den eksterne appen.",
         "REMOTE_NOT_ENCRYPTED": "De synkroniserte dataene er ikke krypterte, men kryptering er slått på for denne enheten, så de ble avvist. Hvis du slo av krypteringen på en annen enhet, slå den av her også i synkroniseringsinnstillingene for å fortsette.",
         "REPLAY_LOCAL_OPS_FAILED": "Kunne ikke spille av lokale operasjoner etter import. Noen nylige endringer kan være tapt. Data er validert.",
@@ -1645,21 +1742,23 @@
         "RESTORE_ERROR": "Kunne ikke gjenopprette data",
         "RESTORE_SUCCESS": "Data gjenopprettet",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Kunne ikke migrere data til serveren – lokal datavalidering mislyktes. Prøv å importere en sikkerhetskopi.",
+        "SERVER_STORAGE_FULL": "Synkroniseringslagringen er full. Endringer på denne enheten lagres, men synkroniseres ikke lenger. Når du frigjør plass, beholdes alt på denne enheten, og den gamle synkroniseringshistorikken på serveren slettes.",
         "SPLIT_FORMAT_ENABLE_SETTING": "Denne synkroniseringsmappen ble oppgradert til formatet med delte filer. Slå på Surgical sync i synkroniseringsinnstillingene for å fortsette.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "Lagringsplassen ble lav. Gamle data ryddet opp.",
         "SUCCESS_DOWNLOAD": "Synkroniserte data fra fjernkontrollen",
         "SUCCESS_VIA_BUTTON": "Data vellykket synkronisert",
+        "SYNC_BEFORE_CLOSE_FAILED": "Synkroniseringen før lukking mislyktes. Endringene dine er lagret på denne enheten, og synkroniseringen prøves igjen neste gang du åpner appen.",
         "SYNC_DATA_RECOVERED_FROM_BACKUP": "Synkroniseringsdata ble gjenopprettet fra en sikkerhetskopi etter at hovedfilen ikke kunne leses.",
         "SYNC_VALIDATION_FAILED": "Tilstandsvalideringen mislyktes etter synkronisering. Noen data kan være inkonsistente.",
         "TIMEOUT_ERROR": "Synkroniseringsoperasjonen ble tidsavbrutt. {{suggestion}}",
         "UNKNOWN_ERROR": "Ukjent synkroniseringsfeil: {{err}}",
-        "UNSUPPORTED_MULTI_ENTITY_CONFLICT": "Synkroniseringen ble stoppet av sikkerhetsgrunner for å unngå tap av data. Meld fra om denne koden: {{details}}",
+        "UNSUPPORTED_MULTI_ENTITY_CONFLICT": "Synkroniseringen stoppet fordi noen endringer ikke kan slås sammen trygt. Velg «Løs…» eller synkroniser manuelt for å bestemme hvilken versjon du vil beholde. Dette erstatter alle data på én side. Rapporter gjerne denne koden: {{details}}",
         "UPLOAD_ERROR": "Ukjent opplastingsfeil (innstillinger korrekte?): {{err}}",
         "UPLOAD_REJECTED_REPEATEDLY": "Endringene dine kunne ikke lastes opp ved flere synkroniseringer på rad. De blir værende på denne enheten, og synkroniseringen fortsetter å prøve. Hvis dette fortsetter, sjekk synkroniseringsserveren eller proxy-innstillingene.",
-        "UPLOAD_OPS_REJECTED": "{{count}} operasjon(er) ble permanent avvist av serveren og vil ikke bli synkronisert.",
+        "UPLOAD_OPS_REJECTED": "Synkroniseringsserveren avviste {{count}} endring(er), så de når ikke de andre enhetene dine. Hvis dette fortsetter, skriv til contact@super-productivity.com.",
         "VECTOR_CLOCK_LIMIT_REACHED": "Synkronisering har sporet {{originalSize}} enheter/nettlesere, som overskrider grensen på {{maxSize}}. Inaktive enhetsoppføringer ble fjernet. Vurder en synkroniseringstilbakestilling hvis du opplever problemer.",
         "VERSION_TOO_OLD": "Appversjonen din er for gammel for de synkroniserte dataene. Oppdater!",
-        "VERSION_UNSUPPORTED": "Kan ikke synkronisere: data krever en nyere appversjon. Oppdater.",
+        "VERSION_UNSUPPORTED": "Kan ikke synkronisere: Noen data kommer fra en appversjon som ikke lenger støttes. Synkroniseringen stopper før dem. Det kan hjelpe å oppdatere appen på de andre enhetene dine.",
         "WEB_CRYPTO_NOT_AVAILABLE": "Kryptering er ikke tilgjengelig på denne enheten. På Android krever kryptering en sikker kontekst (HTTPS) som ikke er tilgjengelig. Deaktiver kryptering i synkroniseringsinnstillingene eller synkroniser fra en skrivebordsnettleser."
       },
       "SAFETY_BACKUP": {
@@ -1693,7 +1792,7 @@
     },
     "TAG": {
       "D_CREATE": {
-        "CREATE": "Opprett tag"
+        "CREATE": "Opprett merke"
       },
       "D_DELETE": {
         "CONFIRM_MSG": "Vil du virkelig slette koden \"{{tagName}}\"? Det vil bli fjernet fra alle oppgaver. Dette kan ikke angres."
@@ -1705,21 +1804,20 @@
         "ADD": "Legg til koder for \"{{title}}\"",
         "EDIT": "Rediger tagger for \"{{title}}\"",
         "LABEL": "Merker",
-        "PLACEHOLDER": "+ Legg til tagg"
+        "PLACEHOLDER": "+ Legg til merke"
       },
       "FORM_BASIC": {
-        "D_COLOR": "Hvis ingen farge er angitt, brukes merkefargen som standard.",
-        "L_COLOR": "Farge (hvis udefinert primær temafarge brukes)",
+        "L_COLOR": "Merkefarge",
         "L_ICON": "Ikon",
-        "L_TITLE": "Merkets navn",
+        "L_TITLE": "Merkenavn",
         "TITLE": "Grunnleggende innstillinger"
       },
       "S": {
         "ARCHIVE_CLEANUP_FAILED": "Kunne ikke rydde opp arkiverte data for slettet etikett",
-        "UPDATED": "Tag-innstillinger ble oppdatert"
+        "UPDATED": "Merkeinnstillingene er oppdatert"
       },
       "TTL": {
-        "ADD_NEW_TAG": "Legg til ny tag"
+        "ADD_NEW_TAG": "Legg til nytt merke"
       }
     },
     "TAG_FOLDER": {
@@ -1738,7 +1836,7 @@
         "NO_PARENT": "Ingen mappe (rotnivå)",
         "PLACEHOLDER": "Velg mappe"
       },
-      "TOOLTIP_CREATE": "Opprett merkekatalog",
+      "TOOLTIP_CREATE": "Opprett merkemappe",
       "ADD_SUBFOLDER": "Legg til undermappe",
       "ADD_TAG": "Legg til merke"
     },
@@ -1746,14 +1844,18 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Legg til igjen",
         "ADD_EXISTING_TASK": "Legg til eksisterende oppgave \"{{taskTitle}}\"",
-        "CREATE_NEW_TAGS": "Opprett nye merker",
+        "ADDS_TO_BOTTOM": "Legges til nederst i listen",
+        "ADDS_TO_TOP": "Legges til øverst i listen",
         "DEADLINE_BUTTON": "Frist",
-        "DUE_BUTTON": "Planlegg",
-        "ESTIMATE_BUTTON": "Estimert",
+        "ESTIMATE_BUTTON": "Estimat",
         "HIDDEN_BY_VIEW": "Skjult av denne visningen",
+        "NEW_TAG": "Nytt merke «{{title}}»",
         "NO_SEARCH_MATCHES": "Ingen samsvarende oppgaver eller saker",
         "NOTE_PLACEHOLDER": "Legg til et notat … (Ctrl+Enter for å legge til oppgaven)",
-        "PLACEHOLDER_CREATE": "En oppgavetittel #tag @16:00",
+        "OR_TYPE": "eller bare skriv",
+        "OTHER_DAY": "Annen dag",
+        "OTHER_TIME": "Annet tidspunkt",
+        "PLACEHOLDER_CREATE": "Ring mor #familie @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Legg til eksisterende oppgave eller saker...",
         "REPEAT_BUTTON": "Gjenta",
         "SEARCH_INFO": "Søk etter saker og eksisterende oppgaver å legge til her",
@@ -1763,21 +1865,19 @@
         "TOGGLE_ADD_TO_BACKLOG_TODAY": "Veksle mellom å legge til oppgave i etterslep / dagens liste",
         "TOMORROW": "I morgen",
         "TOOLTIP_ADD_TASK": "Legg til oppgave",
-        "TOOLTIP_ADD_TO_BACKLOG": "Legg til i backlog",
-        "TOOLTIP_ADD_TO_BOTTOM": "Legg til nederst (Ctrl+1)",
-        "TOOLTIP_ADD_TO_TODAY": "Legg til i dag",
-        "TOOLTIP_ADD_TO_TOP": "Legg til øverst (Ctrl+1)",
+        "TOOLTIP_ADD_TO_BACKLOG": "Legg til i etterslep",
+        "TOOLTIP_ADD_TO_TODAY": "Legg til i I dag",
         "TOOLTIP_CLEAR_DATE": "Fjern dato",
         "TOOLTIP_CLEAR_DEADLINE": "Fjern frist",
         "TOOLTIP_CLEAR_ESTIMATE": "Fjern estimat",
+        "TOOLTIP_CLEAR_PRIORITY": "Fjern prioritet",
         "TOOLTIP_CLEAR_REPEAT": "Fjern gjentakelsesinnstilling",
         "TOOLTIP_CLEAR_TAGS": "Fjern merker",
-        "TOOLTIP_DISABLE_SEARCH": "Deaktiver søk etter saker (Ctrl+2)",
-        "TOOLTIP_ENABLE_SEARCH": "Aktiver søk etter saker (Ctrl+2)",
-        "TOOLTIP_NOTE": "Notat (Ctrl+2)"
+        "TOOLTIP_DISABLE_SEARCH": "Slå av søk etter saker (Ctrl+1)",
+        "TOOLTIP_ENABLE_SEARCH": "Slå på søk etter saker (Ctrl+1)"
       },
       "ADDITIONAL_INFO": {
-        "ADD_ATTACHMENT": "Legg til vedlegg",
+        "ADD_ATTACHMENT": "Lenker og filer",
         "CHECKLIST_ACTIONS": "Sjekklistehandlinger",
         "CHECK_ALL": "Merk av alle",
         "CLEAR_COMPLETED": "Fjern fullførte",
@@ -1786,60 +1886,64 @@
         "PASTE_IMAGE_HINT": "Ctrl+V for å lime inn bilde",
         "PASTE_IMAGE_HINT_MAC": "Cmd+V for å lime inn bilde",
         "PASTED_IMAGE_TITLE": "Innlimt bilde",
-        "ADD_SUB_TASK": "Legg til underoppgave",
-        "ATTACHMENTS": "Vedlegg ({{nr}})",
+        "ADD_SUB_TASK": "Legg til deloppgave",
+        "ATTACHMENTS": "Lenker og filer ({{nr}})",
         "CHECKLIST": "Sjekkliste",
         "COMPLETED_ON": "Fullført den",
         "CREATED_ON": "Opprettet den",
         "DEADLINE": "Frist",
-        "DEADLINE_DUE_BY": "Forfaller innen",
-        "DEADLINE_OVERDUE": "Forfalt!",
-        "DUE": "Planlagt på",
+        "DEADLINE_DUE_BY": "Frist",
+        "DEADLINE_OVERDUE": "Fristen er passert!",
+        "DUE": "Planlagt til",
         "FROM_PARENT": "(fra overordnet)",
         "ISSUE": "Sakslenke",
         "LOCAL_ATTACHMENTS": "Lokale vedlegg",
-        "NOTES": "Merknader",
-        "PARENT": "Foreldre",
+        "NOTES": "Notat",
+        "PARENT": "Overordnet",
+        "PROJECT": "Prosjekt",
         "REMINDER": "Påminnelse",
         "REPEAT": "Gjenta",
         "SCHEDULE_TASK": "Planlegg oppgave",
-        "SUB_TASKS": "Underoppgaver ({{nr}})",
+        "SUB_TASKS": "Deloppgaver ({{nr}})",
         "SUB_TASKS_EMPTY": "Deloppgaver",
-        "TIME": "Tid",
+        "TIME": "Varighet",
         "TITLE_PLACEHOLDER": "Skriv inn en tittel",
         "OPEN_IN_FULLSCREEN": "Åpne i fullskjerm"
       },
       "B": {
-        "ADD_ALL_TO_TODAY": "Legg alle til i dag",
-        "ADD_HALF_HOUR": "Tilsett 1/2 time",
+        "ADD_ALL_TO_TODAY": "Legg alle til i I dag",
+        "ADD_HALF_HOUR": "Legg til 1/2 time",
         "DEADLINES_TODAY": "{{count}} oppgave(r) forfaller i dag, ennå ikke planlagt",
-        "ESTIMATE_EXCEEDED": "Tidsestimatet overskredet for \"{{title}}\""
+        "ESTIMATE_EXCEEDED": "Tidsestimatet er overskredet for «{{title}}»"
       },
       "CMP": {
         "ADD_SUB_TASK_PLACEHOLDER": "Legg til deloppgave ...",
-        "ADD_SUB_TASK": "Legg til underoppgave",
-        "ADD_TO_MY_DAY": "Legg til dagen min",
-        "ADD_TO_PROJECT": "Legg til et prosjekt",
+        "ADD_SUB_TASK": "Legg til deloppgave",
+        "ADD_TO_MY_DAY": "Legg til i I dag",
+        "ADD_TO_PROJECT": "Legg til i et prosjekt",
         "CHECKLIST_PROGRESS": "Sjekkliste: {{done}} av {{total}} fullført",
         "CLEAR_ESTIMATE": "Fjern estimat",
-        "CONVERT_TO_PARENT_TASK": "Konverter til foreldreoppgave",
+        "CONVERT_TO_PARENT_TASK": "Gjør om til overordnet oppgave",
+        "COPY_TASK_LINK": "Kopier lenke til oppgaven",
         "CUSTOM_ESTIMATE": "Egendefinert …",
         "DELETE": "Slett oppgave",
-        "DELETE_REPEAT_INSTANCE": "Slett gjentatte oppgaveforekomster",
-        "DROP_ATTACHMENT": "Slipp her for å legge ved \"{{title}}\"",
-        "DUPLICATE": "Duplikat",
+        "DELETE_REPEAT_INSTANCE": "Slett denne forekomsten av oppgaven",
+        "DROP_ATTACHMENT": "Slipp her for å legge ved i «{{title}}»",
+        "DUPLICATE": "Dupliser",
         "EDIT_DEADLINE": "Rediger frist",
-        "EDIT_SCHEDULED": "Rediger påminnelse",
+        "EDIT_SCHEDULED": "Planlegg på nytt",
         "ESTIMATE": "Estimat",
         "FOCUS_SESSION": "Start fokusøkt",
+        "INDENT": "Legg under oppgaven over",
         "MARK_DONE": "Marker som ferdig",
         "MARK_UNDONE": "Merk som ikke fullført",
         "MARK_WONT_DO": "Skal ikke gjøres",
-        "MOVE_TO_BACKLOG": "Gå til backlog",
+        "MORE": "Mer",
+        "MOVE_TO_BACKLOG": "Flytt til etterslep",
         "MOVE_TO_BOTTOM": "Flytt nederst",
-        "MOVE_TO_OTHER_PROJECT": "Gå til et annet prosjekt",
-        "MOVE_TO_REGULAR": "Gå til dagens liste",
-        "MOVE_TO_TOP": "Gå til toppen av listen",
+        "MOVE_TO_OTHER_PROJECT": "Flytt til prosjekt",
+        "MOVE_TO_REGULAR": "Flytt til vanlig liste",
+        "MOVE_TO_TOP": "Flytt øverst",
         "PRIORITY": "Prioritet",
         "PRIORITY_HIGH": "Høy",
         "PRIORITY_LOW": "Lav",
@@ -1848,38 +1952,40 @@
         "OPEN_ATTACH": "Legg ved fil eller lenke",
         "OPEN_ISSUE": "Åpne i nettleseren",
         "OPEN_TIME": "Tidssporing",
+        "OUTDENT": "Flytt ut av gruppen",
         "REMOVE_DEADLINE": "Fjern frist",
-        "REMOVE_FROM_MY_DAY": "Fjern fra Min dag",
+        "REMOVE_FROM_MY_DAY": "Fjern fra I dag",
         "REORDER": "Endre rekkefølge",
-        "SCHEDULE": "Planlegg oppgaven",
+        "SCHEDULE": "Planlegg oppgave",
         "SET_DEADLINE": "Sett frist",
         "SHOW_HIDDEN_DONE_SUB_TASKS": "+ {{nr}} fullførte deloppgaver",
         "SHOW_HIDDEN_SUB_TASKS": "+ {{nr}} deloppgaver",
-        "SUB_TASK_PROGRESS": "Underoppgaver: {{done}} av {{total}} ferdige",
+        "SUB_TASK_PROGRESS": "Deloppgaver: {{done}} av {{total}} ferdige",
         "TIME_CONFLICT": "Overlapper med en annen planlagt oppgave",
         "TOGGLE_ATTACHMENTS": "Vis / skjul vedlegg",
-        "TOGGLE_DETAIL_PANEL": "Vis / skjul tilleggsinformasjon",
-        "TOGGLE_DONE": "Merk som ferdig / angre",
+        "TOGGLE_DETAIL_PANEL": "Vis/skjul oppgavepanel",
+        "TOGGLE_DONE": "Bytt fullføringsstatus",
         "TOGGLE_DONE_WONT_DO": "Avsluttet som skal ikke gjøres. Veksle fullføringsstatus",
-        "TOGGLE_SUB_TASK_VISIBILITY": "Bytt synlighet av underoppgave",
-        "TOGGLE_TAGS": "Veksle tagger",
-        "TRACK_TIME": "Begynn å spore tid",
-        "TRACK_TIME_STOP": "Sett sporingstid på pause",
-        "UNSCHEDULE_TASK": "Oppheve tidsplan for oppgave",
-        "UPDATE_ISSUE_DATA": "Oppdater data om problemet"
+        "TOGGLE_SUB_TASK_VISIBILITY": "Vis/skjul deloppgaver",
+        "TOGGLE_TAGS": "Velg merker",
+        "TRACK_TIME": "Start tidtaking",
+        "TRACK_TIME_STOP": "Sett tidtaking på pause",
+        "UNSCHEDULE_TASK": "Fjern planlegging av oppgave",
+        "UPDATE_ISSUE_DATA": "Oppdater saksdata"
       },
       "D_CONFIRM_DELETE": {
         "MSG": "Er du sikker på at du vil slette oppgaven \"{{title}}\"?",
         "MSG_PLAINSPACE": "Slette oppgaven «{{title}}»? Den slettes også i Plainspace for alle i Spacet.",
+        "MSG_REPEAT_INSTANCE": "Slette bare denne kopien av den gjentakende oppgaven \"{{title}}\"? Selve den gjentakende oppgaven beholdes. For å pause eller stoppe den åpner du planleggingen av oppgaven og velger Gjenta.",
         "OK": "Slett"
       },
       "D_CONFIRM_SHORT_SYNTAX_NEW_TAG": {
         "MSG": "Ønsker du å opprette den nye taggen {{tagsTxt}}?",
-        "OK": "Opprett tagg"
+        "OK": "Opprett merke"
       },
       "D_CONFIRM_SHORT_SYNTAX_NEW_TAGS": {
         "MSG": "Vil du opprette de nye taggene {{tagsTxt}}?",
-        "OK": "Opprett tagger"
+        "OK": "Opprett merker"
       },
       "D_DEADLINE": {
         "ADD_TIME": "Legg til tid",
@@ -1914,7 +2020,7 @@
         "TITLE": "Nylig slettet"
       },
       "D_REMINDER_VIEW": {
-        "ADD_TO_TODAY": "Legg til i dag",
+        "ADD_TO_TODAY": "Legg til i I dag",
         "CLEAR_ALL_REMINDERS": "Fjern alle påminnelser",
         "CLEAR_REMINDER": "Fjern påminnelse",
         "COMPLETE": "Fullfør",
@@ -1926,22 +2032,24 @@
         "DEADLINE_REMINDER": "Fristpåminnelse",
         "DEADLINE_SECTION": "Frister",
         "DELETE": "Slett oppgave",
-        "DISMISS_ALL_REMINDERS_KEEP_TODAY": "Avvis alle påminnelser (Behold i dag)",
-        "DISMISS_REMINDER_KEEP_TODAY": "Avvis påminnelse (Behold i dag)",
+        "DISMISS_ALL_REMINDERS": "Avvis alle påminnelser",
+        "DISMISS_ALL_REMINDERS_KEEP_TODAY": "Avvis alle påminnelser (behold i I dag)",
+        "DISMISS_REMINDER": "Avvis påminnelse",
+        "DISMISS_REMINDER_KEEP_TODAY": "Avvis påminnelse (behold i I dag)",
         "KEEP_IN_TODAY": "Behold i I dag",
         "DUE_SECTION": "Planlagt",
         "DUE_TASK": "Forfalt oppgave",
         "DUE_TASKS": "Forfalte oppgaver",
-        "RESCHEDULE_EDIT": "Redigere (planlegge på nytt)",
-        "RESCHEDULE_UNTIL_TOMORROW": "Til i morgen",
+        "RESCHEDULE_EDIT": "Rediger (planlegg på nytt)",
+        "RESCHEDULE_UNTIL_TOMORROW": "Flytt til i morgen",
         "SCHEDULED_FOR": "Planlagt til",
         "SNOOZE": "Slumre",
         "SNOOZE_FOR": "Utsett {{m}}m",
         "SNOOZE_FOR_SHORT": "{{m}}m",
         "START": "Start",
         "TASK_REMINDERS": "Oppgavepåminnelser",
-        "UNSCHEDULE": "Opphev tidsplanen",
-        "UNSCHEDULE_ALL": "Opphev tidsplanen for alle"
+        "UNSCHEDULE": "Fjern planlegging",
+        "UNSCHEDULE_ALL": "Fjern planlegging for alle"
       },
       "D_SCHEDULE_TASK": {
         "DOES_NOT_REPEAT": "Gjentas ikke",
@@ -1953,6 +2061,7 @@
         "QA_TODAY": "Planlegg i dag",
         "QA_TOMORROW": "Tidsplan i morgen",
         "REMIND_AT": "Påminn på",
+        "REMINDER_FOR_THIS_OCCURRENCE": "Påminnelse for denne gangen",
         "REPEAT": "Gjenta",
         "RO_1D": "1 dag før den starter",
         "RO_1H": "1 time før den starter",
@@ -1964,8 +2073,8 @@
         "RO_30M": "30 minutter før den starter",
         "RO_NEVER": "Aldri",
         "RO_START": "når det begynner",
-        "SCHEDULE": "Legg til planlagt",
-        "UNSCHEDULE": "Fjern fra planlagt"
+        "SCHEDULE": "Planlegg",
+        "UNSCHEDULE": "Fjern planlegging"
       },
       "D_SELECT_DATE_AND_TIME": {
         "DATE": "Dato",
@@ -1973,12 +2082,12 @@
         "TITLE": "Velg dato og tid"
       },
       "D_TIME": {
-        "ADD_FOR_OTHER_DAY": "Legg til tid brukt den andre dagen",
+        "ADD_FOR_OTHER_DAY": "Legg til tid brukt en annen dag",
         "DELETE_FOR": "Slett oppføringen for dagen",
-        "ESTIMATE": "Anslag",
+        "ESTIMATE": "Estimat",
         "TIME_SPENT": "Tid brukt",
         "TIME_SPENT_ON": "Tidsbruk {{date}}",
-        "TITLE": "Tidsbruk / estimater"
+        "TITLE": "Varighet"
       },
       "D_TIME_FOR_DAY": {
         "ADD_ENTRY_FOR": "Legg til ny oppføring for {{date}}",
@@ -1992,12 +2101,12 @@
         "CLEAR": "Fjern merking",
         "D_CONFIRM_DELETE": {
           "MSG": {
-            "ONE": "Slette <strong>{{count}}</strong> oppgave? Deloppgavene dens slettes også.",
-            "OTHER": "Slette <strong>{{count}}</strong> oppgaver? Deloppgaver slettes også."
+            "ONE": "Slette <strong>{{count}}</strong> oppgave? Deloppgavene til en hovedoppgave slettes også.",
+            "OTHER": "Slette <strong>{{count}}</strong> oppgaver? Deloppgavene til hovedoppgaver slettes også."
           },
           "MSG_PLAINSPACE": {
-            "ONE": "Slette <strong>{{count}}</strong> oppgave? Underoppgavene slettes også. Den slettes også i Plainspace for alle i Spacet.",
-            "OTHER": "Slette <strong>{{count}}</strong> oppgaver? Underoppgaver slettes også. Plainspace-oppgaver blant dem slettes også for alle i sitt Space."
+            "ONE": "Slette <strong>{{count}}</strong> oppgave? Deloppgavene til en hovedoppgave slettes også. Den slettes også i Plainspace for alle i Spacet.",
+            "OTHER": "Slette <strong>{{count}}</strong> oppgaver? Deloppgavene til hovedoppgaver slettes også. Plainspace-oppgaver blant dem slettes også for alle i sitt Space."
           },
           "OK": "Slett"
         },
@@ -2067,7 +2176,7 @@
         }
       },
       "N": {
-        "ESTIMATE_EXCEEDED": "Tidsoverslag overskredet!",
+        "ESTIMATE_EXCEEDED": "Tidsestimatet er overskredet!",
         "ESTIMATE_EXCEEDED_BODY": "Du overskred beregnet tid for \"{{title}}\"."
       },
       "S": {
@@ -2078,7 +2187,7 @@
         "CREATED_FOR_PROJECT": "Flyttet oppgave \"{{taskTitle}}\" til prosjekt \"{{projectTitle}}\"",
         "DEADLINE_REMOVED": "Frist fjernet",
         "DEADLINE_SET": "Frist satt til {{date}}",
-        "DELETED": "Slettet oppgave \"{{title}}\"",
+        "DELETED": "Slettet oppgaven «{{title}}»",
         "DELETED_FIND_IN_HISTORY": "Slettet oppgaven «{{title}}». I {{days}} dager kan du gjenopprette den fra Historikk → Nylig slettet.",
         "DELETED_FIND_IN_SEARCH": "Slettet oppgaven «{{title}}». Søket finner den fortsatt i {{days}} dager.",
         "EMPTY_TITLE_VIA_APP_URI": "Oppgavetittelen var tom, ingen oppgave ble lagt til",
@@ -2087,23 +2196,26 @@
         "FOUND_RESTORE_FROM_ARCHIVE": "Gjenopprettet oppgave <strong>{{title}}</strong> relatert til utgave fra arkivet",
         "GO_TO_TASK": "Gå til oppgave",
         "INPUT_TOO_LONG_VIA_APP_URI": "Oppgavetittelen eller notatene er for lange",
+        "INDENT_DEPTH": "Oppgaver kan ligge i opptil tre nivåer",
+        "INDENT_FIRST": "Det er ingen deloppgave over å legge den under",
         "MOVED_TO_ARCHIVE": "Flyttet {{nr}} oppgaver til arkiv",
         "MOVED_TO_PROJECT": "Flyttet oppgave \"{{taskTitle}}\" til prosjekt \"{{projectTitle}}\"",
         "NOT_FOUND_VIA_APP_URI": "Fant ingen oppgave som samsvarer med «{{title}}»",
+        "OUTDENT_NOT_NESTED": "Denne oppgaven ligger ikke under en annen deloppgave",
         "PROJECT_NOT_FOUND_VIA_APP_URI": "Fant ikke prosjektet — oppgaven «{{title}}» ble ikke lagt til",
-        "REMINDER_ADDED": "Planlagt oppgave \"{{title}}\"",
+        "REMINDER_ADDED": "<strong>«{{title}}»</strong> er planlagt til <strong>{{date}}</strong>",
         "REMINDER_DELETED": "Slettet påminnelse for oppgaven",
-        "REMINDER_UPDATED": "Oppdatert påminnelse for oppgaven \"{{title}}\"",
+        "REMINDER_UPDATED": "Oppdaterte påminnelsen for oppgaven «{{title}}»",
         "TASK_ALREADY_EXISTS": "Oppgave <strong>{{title}}</strong> finnes allerede",
-        "TASK_CREATED": "Opprettet oppgaven \"{{taskTitle}}\""
+        "TASK_CREATED": "Opprettet oppgaven «{{taskTitle}}»"
       },
       "SELECT_OR_CREATE": "Velg eller opprett oppgave",
       "SUMMARY_TABLE": {
-        "ESTIMATE": "anslag",
-        "SPENT_TODAY": "Brukte i dag",
-        "SPENT_TOTAL": "Brukte totalt",
+        "ESTIMATE": "Estimat",
+        "SPENT_TODAY": "Brukt i dag",
+        "SPENT_TOTAL": "Brukt totalt",
         "TASK": "Oppgave",
-        "TOGGLE_DONE": "av- / merk som ferdig"
+        "TOGGLE_DONE": "Bytt fullføringsstatus"
       }
     },
     "TASK_REPEAT": {
@@ -2122,14 +2234,14 @@
         "CUSTOM_WEEKLY_AND_TIME": "{{daysStr}}, {{timeStr}}",
         "DAILY": "Hver dag",
         "DAILY_AND_TIME": "Hver dag, {{timeStr}}",
-        "EVERY_X_DAILY": "Hver {{x}} dag",
-        "EVERY_X_DAILY_AND_TIME": "Hver {{x}} dag, {{timeStr}}",
-        "EVERY_X_MONTHLY": "Hver {{x}} måned",
-        "EVERY_X_MONTHLY_AND_TIME": "Hver {{x}} måned, {{timeStr}}",
+        "EVERY_X_DAILY": "Hver {{x}}. dag",
+        "EVERY_X_DAILY_AND_TIME": "Hver {{x}}. dag, {{timeStr}}",
+        "EVERY_X_MONTHLY": "Hver {{x}}. måned",
+        "EVERY_X_MONTHLY_AND_TIME": "Hver {{x}}. måned, {{timeStr}}",
         "EVERY_X_WEEKLY": "Hver {{x}}. uke på {{daysStr}}",
         "EVERY_X_WEEKLY_AND_TIME": "Hver {{x}}. uke på {{daysStr}}, {{timeStr}}",
-        "EVERY_X_YEARLY": "Hvert {{x}} år",
-        "EVERY_X_YEARLY_AND_TIME": "Hvert {{x}} år, {{timeStr}}",
+        "EVERY_X_YEARLY": "Hvert {{x}}. år",
+        "EVERY_X_YEARLY_AND_TIME": "Hvert {{x}}. år, {{timeStr}}",
         "MONDAY_TO_FRIDAY": "Man-fre",
         "MONDAY_TO_FRIDAY_AND_TIME": "Man-fre, {{timeStr}}",
         "MONTHLY_CURRENT_DATE": "Månedlig den {{dateDayStr}}.",
@@ -2147,7 +2259,7 @@
       },
       "D_CONFIRM_MOVE_TO_PROJECT": {
         "MSG": "Det er opprettet {{tasksNr}} forekomster for denne repeterbare oppgaven. Vil du flytte alle til prosjektet \"{{projectName}}\"? \"?",
-        "OK": "Oppdater alle instanser"
+        "OK": "Oppdater alle forekomster"
       },
       "D_CONFIRM_REMOVE": {
         "MSG": "Hvis du fjerner gjenta konfigurasjonen, konverteres alle tidligere forekomster av denne oppgaven til bare vanlige oppgaver. Er du sikker på at du vil fortsette",
@@ -2156,18 +2268,18 @@
       "D_CONFIRM_UPDATE_INSTANCES": {
         "CANCEL": "Bare fremtidige oppgaver",
         "MSG": "Det er {{tasksNr}} instanser opprettet for denne repeterbare oppgaven. Vil du oppdatere alle med de nye standardinnstillingene eller bare fremtidige oppgaver?",
-        "OK": "Oppdater alle instanser"
+        "OK": "Oppdater alle forekomster"
       },
       "D_SKIP_INSTANCE": {
         "MSG": "Vil du hoppe over den gjentakende oppgaven {{date}}? Oppgaven blir da ikke opprettet på denne datoen, men andre forekomster påvirkes ikke.",
         "OK": "Hopp over"
       },
       "D_EDIT": {
-        "ADD": "Legg til gjenta oppgavekonfigurasjon",
-        "ADVANCED_CFG": "Avansert konfigurasjon",
-        "EDIT": "Rediger gjenta oppgavekonfigurasjon",
+        "ADD": "Gjør oppgaven gjentakende",
+        "ADVANCED_CFG": "Alternativer",
+        "EDIT": "Rediger gjentakende oppgave",
         "HEATMAP_LABEL": "Aktivitet",
-        "INHERITED_SUBTASKS": "Nye kopier får disse underoppgavene:",
+        "INHERITED_SUBTASKS": "Nye kopier får disse deloppgavene:",
         "NEXT_OCCURRENCE": "Neste nye kopi: {{date}}",
         "NEXT_OCCURRENCE_AFTER_COMPLETION": "En ny kopi legges til så snart den nåværende er ferdig",
         "NEXT_OCCURRENCE_FROM_COMPLETION": "Neste nye kopi: {{date}}, senere hvis den nåværende fullføres for sent",
@@ -2180,13 +2292,20 @@
         "RULE_KEEPS_EVERY_COPY": "beholder hver kopi",
         "RULE_ONLY_LATEST": "bare den nyeste beholdes",
         "RULE_PAUSED": "satt på pause, ingen nye kopier før du fortsetter",
+        "RULE_PAUSED_UNTIL": "satt på pause, nye kopier igjen fra {{date}}",
         "RULE_WAITS": "venter til den er ferdig",
         "RULE_WEEKLY_ON": "Hver uke på {{daysStr}}",
         "RULE_WITH_POLICY": "{{ruleStr}} · {{policyStr}}",
-        "TAG_LABEL": "Merker å legge til",
+        "TAG_LABEL": "Merker",
         "TIME_SPENT_THIS_MONTH": "Denne måneden",
         "TIME_SPENT_THIS_WEEK": "Denne uken",
         "TIME_SPENT_TOTAL": "Totalt"
+      },
+      "D_PAUSE_ALL": {
+        "MSG": "Det legges ikke til kopier av gjentakende oppgaver før dagen du velger. De som allerede er satt på pause, forblir som de er.",
+        "OK": "Sett på pause",
+        "RESUME_ON": "Gjenoppta den",
+        "TITLE": "Sett alle gjentakende oppgaver på pause"
       },
       "F": {
         "C_DAY": "Dag",
@@ -2198,7 +2317,9 @@
         "C_YEAR": "År",
         "C_YEARS": "År",
         "DEFAULT_ESTIMATE": "Standard estimat",
-        "DISABLE_AUTO_UPDATE_SUBTASKS": "Deaktiver automatisk oppdatering av underoppgaver",
+        "DEADLINE_OFFSET_DAYS": "Frist (dager etter hver gang)",
+        "DEADLINE_OFFSET_DAYS_DESCRIPTION": "Tomt for ingen frist. 0 = samme dag.",
+        "DISABLE_AUTO_UPDATE_SUBTASKS": "Slå av automatisk oppdatering av deloppgaver",
         "DISABLE_AUTO_UPDATE_SUBTASKS_DESCRIPTION": "Oppdater ikke arvede underoppgaver automatisk når den nyeste instansen endres",
         "FALL_BEHIND": "Hvis du kommer på etterskudd",
         "FALL_BEHIND_KEEP": "Behold hver kopi",
@@ -2209,14 +2330,14 @@
         "FALL_BEHIND_WAIT_HINT": "Neste kopi legges til når du fullfører den nåværende eller markerer den som skal ikke gjøres.",
         "FIRST_OCCURRENCE": "Første gang",
         "FRIDAY": "fredag",
-        "INHERIT_SUBTASKS": "Arv underoppgaver",
-        "INHERIT_SUBTASKS_DESCRIPTION": "Når aktivert, vil underoppgaver fra den nyeste oppgaveinstansen bli gjenskapt med den gjentakende oppgaven",
+        "INHERIT_SUBTASKS": "Arv deloppgaver",
+        "INHERIT_SUBTASKS_DESCRIPTION": "Hver nye kopi starter med deloppgavene fra den nyeste kopien, alle uten avkrysning. Deloppgaver du legger til, endrer navn på eller sletter der, endrer listen for senere kopier, med mindre automatisk oppdatering er slått av nedenfor.",
         "IS_PAUSED": "På pause",
         "IS_PAUSED_DESCRIPTION": "Ingen nye kopier legges til mens den er satt på pause, og datoer som går tapt under pausen legges ikke til når du fortsetter.",
         "MONDAY": "mandag",
         "MONTHLY_MODE_DAY_OF_MONTH": "Dag i måneden",
         "MONTHLY_MODE_DAY_OF_MONTH_DESCRIPTION": "«Dag i måneden» bruker dagen som vises i startdatoen.",
-        "NOTES": "Misligholdte notater",
+        "NOTES": "Standardnotater",
         "ORD_FIRST": "første",
         "ORD_FIRST_NTH": "første",
         "ORD_FOURTH": "fjerde",
@@ -2228,7 +2349,7 @@
         "ORD_THIRD": "tredje",
         "ORD_THIRD_NTH": "tredje",
         "Q_AFTER_COMPLETION": "Etter at jeg fullfører den…",
-        "Q_CUSTOM": "Egendefinert gjentakelsesinnstilling",
+        "Q_CUSTOM": "Egendefinert…",
         "Q_DAILY": "Hver dag",
         "Q_EVERY_X_DAYS": "Hver {{count}}. dag",
         "Q_EVERY_X_MONTHS": "Hver {{count}}. måned",
@@ -2241,18 +2362,20 @@
         "Q_MONTHLY_NTH_WEEKDAY": "Hver måned på {{ordinalStr}} {{weekdayStr}}",
         "Q_WEEKLY_CURRENT_WEEKDAY": "Hver uke på {{weekdayStr}}",
         "Q_YEARLY_CURRENT_DATE": "Hvert år på {{dayAndMonthStr}}",
-        "QUICK_SETTING": "Gjenta konfigurasjon",
+        "QUICK_SETTING": "Gjentakelse",
         "REMIND_AT": "Minne på",
         "REMIND_AT_PLACEHOLDER": "Velg når du vil minne",
         "DETACH_FOR_DATE": "Egen oppgave for {{date}}",
         "DETACH_FOR_DATE_TOOLTIP": "Hopper over denne dagen i serien og legger til en vanlig oppgave for den som du kan flytte og redigere. Senere endringer i den gjentakende oppgaven gjelder ikke for den.",
         "SKIP_FOR_DATE": "Hopp over {{date}}",
         "SKIP_INSTANCE": "Hopp over i dag",
-        "REPEAT_CYCLE": "Gjenta syklusen",
+        "REPEAT_CYCLE": "Enhet",
         "REPEAT_EVERY": "Gjenta hver",
         "REPEAT_ON": "Gjenta på",
         "REPEAT_UNTIL_DAY": "Slutter (valgfritt)",
         "REPEAT_UNTIL_DAY_DESCRIPTION": "Den siste dagen er inkludert.",
+        "RESUME_ON_DAY": "Gjenoppta den (valgfritt)",
+        "RESUME_ON_DAY_DESCRIPTION": "Ingen kopier legges til før denne dagen. La stå tomt for å gjenoppta manuelt.",
         "SATURDAY": "lørdag",
         "SCHEDULE_TYPE_LABEL": "Tidsplan type",
         "SKIP_OVERDUE": "Hopp over forfalte forekomster",
@@ -2261,8 +2384,8 @@
         "START_TIME": "Planlagt starttidspunkt",
         "START_TIME_DESCRIPTION": "F.eks. 15:00. La stå tomt for en oppgave som varer hele dagen",
         "SUNDAY": "søndag",
-        "THURSDAY": "Torsdag",
-        "TITLE": "Tittel for oppgave",
+        "THURSDAY": "torsdag",
+        "TITLE": "Oppgavetittel",
         "TUESDAY": "tirsdag",
         "WAIT_FOR_COMPLETION": "Opprett neste oppgave først etter fullføring",
         "WAIT_FOR_COMPLETION_DESCRIPTION": "Forhindrer at flere ventende, gjentakende oppgaver hoper seg opp. Neste forekomst opprettes først når den gjeldende oppgaven er fullført",
@@ -2271,7 +2394,17 @@
         "WEEKDAY": "Ukedag",
         "WEEKDAY_REQUIRED": "Velg minst én ukedag"
       },
-      "SNACK_REPEAT_DIALOG_FAIL": "Kunne ikke åpne gjentakelseskonfigurasjonsdialogen. Du kan konfigurere det fra oppgavemenyen."
+      "PAUSE": "Sett på pause",
+      "PAUSE_ALL": "Sett alle på pause",
+      "PREVIEW_HINT": "Forhåndsvisning av en gjentakende oppgave: Den kan ikke flyttes. For å flytte bare denne dagen klikker du på den og velger \"Egen oppgave\".",
+      "RESUME": "Gjenoppta",
+      "RESUMES_ON": "Gjenopptas {{date}}",
+      "SNACK_REPEAT_DIALOG_FAIL": "Kunne ikke åpne dialogen for gjentakende oppgaver. Åpne planleggingen av oppgaven og velg «Gjenta» for å sette det opp.",
+      "SNACK_REMINDER_THIS_OCCURRENCE": "Bare denne gangen har en påminnelse {{reminder}}",
+      "SNACK_TAGS_THIS_OCCURRENCE": "Bare denne gangen ble endret: {{tags}}",
+      "SNACK_TIME_REMINDER_THIS_OCCURRENCE": "Bare denne gangen er satt til {{time}} med en påminnelse {{reminder}}",
+      "SNACK_TIME_THIS_OCCURRENCE": "Bare denne gangen er satt til {{time}}",
+      "SNACK_USE_FROM_NOW_ON": "Bruk fra nå av"
     },
     "TASK_VIEW": {
       "CUSTOMIZER": {
@@ -2281,27 +2414,31 @@
         "DEADLINE_THIS_WEEK": "Frist denne uken",
         "DEADLINE_TODAY": "Frist i dag",
         "DEADLINE_TOMORROW": "Frist i morgen",
-        "ENTER_PROJECT": "Skriv inn prosjekt",
+        "ENTER_PROJECT": "Filtrer prosjekter",
         "ESTIMATED_TIME": "Estimert tid",
         "FILTER_BY": "Filtrer etter",
         "FILTER_DEADLINE": "Frist",
-        "FILTER_DEFAULT": "Ingen filter",
+        "FILTER_DEFAULT": "Ikke noe filter",
         "FILTER_ESTIMATED_TIME": "Estimert tid",
         "FILTER_NOT_SPECIFIED": "Ikke spesifisert",
         "FILTER_PRIORITY": "Prioritet",
         "FILTER_PROJECT": "Prosjekt",
         "FILTER_SCHEDULED_DATE": "Planlagt dato",
-        "FILTER_TAG": "Tag",
+        "FILTER_TAG": "Merke",
         "FILTER_TIME_SPENT": "Brukt tid",
+        "GROUP_TAG_NONE": "Uten merke",
+        "GROUP_TAG_UNKNOWN": "Ukjent merke",
         "TAG_FILTER_OR": "Et hvilket som helst merke (OR)",
         "TAG_FILTER_AND": "Alle merker (AND)",
         "GROUP_BY": "Grupper etter",
         "GROUP_DEADLINE": "Frist",
         "GROUP_DEADLINE_NONE": "Ingen frist",
         "GROUP_DEFAULT": "Ingen gruppe",
+        "GROUP_PRIORITY": "Prioritet",
+        "GROUP_PRIORITY_NONE": "Ingen prioritet",
         "GROUP_PROJECT": "Prosjekt",
         "GROUP_SCHEDULED_DATE": "Planlagt dato",
-        "GROUP_TAG": "Tag",
+        "GROUP_TAG": "Merke",
         "RESET_ALL": "Tilbakestill alt",
         "SAVE_SORT": "Lagre som standard",
         "SCHEDULED_NEXT_MONTH": "Neste måned",
@@ -2331,9 +2468,9 @@
         "SNOOZE": "Utsett {{time}}"
       },
       "B_TTR": {
-        "ADD_TO_TASK": "Legg til oppgave",
+        "ADD_TO_TASK": "Legg til i oppgave",
         "MSG": "Du har ikke sporet tid for {{time}}",
-        "MSG_WITHOUT_TIME": "Du har ikke sporet tid"
+        "MSG_WITHOUT_TIME": "Du har ikke registrert tid"
       },
       "D_ARCHIVE_COMPRESS": {
         "BTN_COMPRESS": "Komprimer arkiv",
@@ -2350,7 +2487,7 @@
         "WARNING": "Denne operasjonen kan ikke angres. Sørg for at du har en sikkerhetskopi før du fortsetter!"
       },
       "D_IDLE": {
-        "ADD_ENTRY": "Legg til oppføring for sporing",
+        "ADD_ENTRY": "Legg til oppføring",
         "ALL_TIME_ASSIGNED": "All inaktiv tid er tilordnet",
         "BREAK": "Pause",
         "BREAK_SUMMARY": "{{time}} legges til pausetiden din.",
@@ -2368,8 +2505,8 @@
         "SIMPLE_CONFIRM_COUNTER_CANCEL": "Hopp over",
         "SIMPLE_CONFIRM_COUNTER_OK": "Spor",
         "SIMPLE_COUNTER_CONFIRM_TXT": "Du valgte hopp over, men aktiverte {{nr}} enkel(e) tellerknapp(er). Ønsker du å spore inaktiv tid til dem?",
-        "SIMPLE_COUNTER_TOOLTIP": "Klikk for å spore til {{title}}.",
-        "SIMPLE_COUNTER_TOOLTIP_DISABLE": "Klikk for å IKKE spore til {{title}}.",
+        "SIMPLE_COUNTER_TOOLTIP": "Klikk for å registrere tid på {{title}}",
+        "SIMPLE_COUNTER_TOOLTIP_DISABLE": "Klikk for å IKKE registrere tid på {{title}}",
         "TASK": "Oppgave",
         "TIME_OVER_ASSIGNED": "{{time}} mer enn den inaktive tiden din",
         "TIME_UNASSIGNED": "{{time}} er ikke tilordnet ennå",
@@ -2379,12 +2516,52 @@
         "WHAT_WERE_YOU_DOING": "Hva gjorde du?"
       },
       "D_TRACKING_REMINDER": {
-        "CREATE_AND_TRACK": "<em>Opprette</em> og spore til",
-        "NOTIFICATION_TITLE": "Spor tiden din!",
+        "CREATE_AND_TRACK": "<em>Opprett</em> og registrer tid på",
+        "NOTIFICATION_TITLE": "Registrer tiden din!",
         "TASK": "Oppgave",
-        "TRACK_TO": "Spor til:",
-        "UNTRACKED_TIME": "Usporet tid:"
+        "TRACK_TO": "Registrer på:",
+        "UNTRACKED_TIME": "Ikke registrert tid:"
       }
+    },
+    "TOUR": {
+      "CLOSE_BAR_TITLE": "Lukk feltet for nye oppgaver",
+      "CLOSE_BAR_TXT": "Trykk på <kbd>Escape</kbd> for å lukke feltet for nye oppgaver.",
+      "CREATE_TITLE": "Lag en oppgave",
+      "CREATE_TRY": "Prøv å lage en oppgave med planlagt dato og tidsestimat:",
+      "CREATE_TRY_ENTER": "Skriv den i feltet for nye oppgaver og trykk på <kbd>Enter</kbd>.",
+      "CREATE_TRY_EXAMPLE": "Fyll inn eksempel",
+      "CREATE_TXT": "Oppgaver lages i feltet for nye oppgaver. Det forstår også kort syntaks, så du kan angi nyttige detaljer mens du skriver tittelen.",
+      "END": "Avslutt omvisningen",
+      "KB_ADD": "La oss legge til et par oppgaver. Trykk på {{key}}.",
+      "KB_DETAILS_TITLE": "Åpne, lukk og bla i oppgavedetaljene",
+      "KB_DETAILS_TXT": "<p>Du åpner detaljpanelet for en oppgave ved å trykke på <kbd>→</kbd> mens oppgaven er i fokus.</p><p>Du lukker det igjen med <kbd>←</kbd>.</p><p>Du kan også bla i og aktivere innholdet med piltastene <kbd>→</kbd> <kbd>↑</kbd> og <kbd>↓</kbd>.</p><p>Det meste som åpnes på denne måten, forlater du med <kbd>Escape</kbd>.</p>",
+      "KB_DONE_TITLE": "🎉 Gratulerer! 🎉",
+      "KB_DONE_TXT": "<p>Det var hele omvisningen i tastaturnavigering. Du kan alltid starte den på nytt med hjelpknappen i menyen.</p><p>Den beste måten å bli kjent med appen på er å leke seg med den. Kos deg! 😄</p>",
+      "KB_EDIT_TITLE": "Rediger oppgavetittelen",
+      "KB_EDIT_TXT": "Du kan redigere oppgaven ved å trykke på <kbd>Enter</kbd>.",
+      "KB_ENTER_TITLE": "Skriv inn en tittel!",
+      "KB_ENTER_TXT": "Skriv inn tittelen du vil gi oppgaven, og trykk på <kbd>Enter</kbd>. <strong>Gjør dette et par ganger til du har minst 4 oppgaver med forskjellige titler</strong>.",
+      "KB_FOCUSED_TITLE": "En oppgave i fokus",
+      "KB_FOCUSED_TXT": "Ser du den <span class=\"shepherd-colored-border\">fargede rammen</span> rundt den første oppgaven? Den betyr at oppgaven er i fokus. Klikk et annet sted for å fjerne fokuset.",
+      "KB_INTRO": "<p>Den mest effektive måten å bruke Super Productivity på er med hurtigtastene. Ta det med ro, det er bare en håndfull viktige :)</p><p>De fleste kan du stille inn under {{path}}, men la oss begynne med noe mer praktisk.</p>",
+      "KB_LOST_TITLE": "Sette oppgaver i fokus",
+      "KB_LOST_TXT": "Hvis du mister fokus, kan du alltid bruke tasten {{key}} for å gå til hovedlisten og sette den første oppgaven i fokus.",
+      "KB_MORE_TITLE": "Flere hurtigtaster for oppgaver",
+      "KB_MORE_TXT": "Det finnes flere hurtigtaster for en oppgave i fokus. Du finner alle under {{path}}. De nyttigste er nok:",
+      "KB_MOVE_TITLE": "Flytte oppgaver",
+      "KB_MOVE_TXT": "Du kan flytte selve oppgaven i fokus med {{up}} og {{down}}.",
+      "KB_NAVIGATE_TITLE": "Gå mellom oppgaver",
+      "KB_NAVIGATE_TXT": "Når en oppgave er i fokus, kan du gå til andre oppgaver med piltastene <kbd>↑</kbd> og <kbd>↓</kbd>.",
+      "KB_TITLE": "Tastaturnavigering",
+      "OPEN_ADD_TASK_BAR": "Åpne feltet for nye oppgaver",
+      "SYNTAX_ALSO": "Du kan også bruke:",
+      "SYNTAX_DEADLINE": "<code>!friday</code> eller <code>!14:30</code> for å sette en frist",
+      "SYNTAX_PLAN": "<code>@friday</code> eller <code>@16:00</code> for å planlegge en oppgave",
+      "SYNTAX_PROJECT": "<code>+prosjekt</code> for å velge et prosjekt",
+      "SYNTAX_RESULT": "Eksempeltittelen ryddes opp automatisk. Med standardinnstillingene for kort syntaks planlegger <code>@tomorrow</code> oppgaven til i morgen, og <code>30m</code> setter et estimat på 30 minutter.",
+      "SYNTAX_SETTINGS_TITLE": "Innstillinger for kort syntaks",
+      "SYNTAX_SETTINGS_TXT": "<p>Du kan slå de enkelte alternativene for kort syntaks av eller på under {{path}}.</p><p>Denne veiledningen ligger fortsatt i hjelpemenyen hvis du vil prøve igjen.</p>",
+      "SYNTAX_TAG": "<code>#merke</code> for å legge til et merke"
     },
     "TRACKING_PRESENCE": {
       "CHIP": {
@@ -2401,6 +2578,9 @@
       "PLAY_BTN": {
         "TOOLTIP": "Tidsregistrering på {{device}} – start her for å ta over"
       },
+      "D": {
+        "CONTINUE_HERE": "Fortsett her"
+      },
       "B": {
         "MOVED_TO": "Tidsregistreringen ble flyttet til {{device}} – stoppet «{{title}}» her"
       },
@@ -2412,63 +2592,62 @@
     },
     "WORKLOG": {
       "CMP": {
-        "DAYS_WORKED": "Dager, jobbet:",
+        "DAYS_WORKED_NR": "{{nr}} dager arbeidet",
+        "DAYS_WORKED_ONE": "1 dag arbeidet",
         "EXPORT_DATA": "Eksporter data",
-        "MONTH_WORKED": "Arbeidet måned:",
-        "REPEATING_TASK": "Gjenta oppgaven",
+        "NO_TIME_RECORDED": "Ingen tid registrert ennå. Start tidtakeren på en oppgave, eller legg til tid manuelt.",
+        "REPEATING_TASK": "Gjentakende oppgave",
         "RESTORE_TASK_FROM_ARCHIVE": "Gjenopprett oppgave fra arkiv",
-        "TASKS": "Oppgaver",
+        "TASKS_NR": "{{nr}} oppgaver",
+        "TASKS_ONE": "1 oppgave",
         "TOTAL_TIME": "Totalt brukt tid:",
         "VIEW_TASK_DETAILS": "Vis oppgavedetaljer",
         "WEEK_NR": "Uke {{nr}}",
-        "WEEK_NR_SHORT": "U{{nr}}",
-        "WEEK_RANGE_TOOLTIP": "{{start}}–{{end}}, dager: {{days}}, tid: {{time}}",
-        "WORKED": "Jobbet",
-        "WORK_TIMES": "Arbeidstider"
+        "WEEK_NR_SHORT": "U{{nr}}"
       },
-      "D_CONFIRM_RESTORE": "Er du sikker på at du vil flytte oppgaven <strong>&quot;{{title}}&quot;</strong> til dagens oppgaveliste?",
+      "D_CONFIRM_RESTORE": "Er du sikker på at du vil flytte oppgaven <strong>«{{title}}»</strong> til dagens oppgaveliste?",
       "D_EXPORT_TITLE": "Eksporter arbeidslogg {{start}} - {{end}}",
       "D_EXPORT_TITLE_SINGLE": "Eksporter arbeidslogg {{day}}",
       "EXPORT": {
         "ADD_COL": "Legg til kolonne",
-        "COPY_TO_CLIPBOARD": "Kopiere til utklippstavle",
+        "COPY_TO_CLIPBOARD": "Kopier til utklippstavlen",
         "DONT_ROUND": "ikke rund av",
         "EDIT_COL": "Rediger kolonne",
-        "GROUP_BY": "Gruppe av",
+        "GROUP_BY": "Grupper etter",
         "O": {
           "DATE": "Dato",
           "ENDED_WORKING": "Sluttet å jobbe",
-          "ESTIMATE_AS_CLOCK": "Beregn som klokke (f.eks. 5:23)",
-          "ESTIMATE_AS_MILLISECONDS": "Beregn som millisekunder",
-          "ESTIMATE_AS_STRING": "Anslag som streng (f.eks. 5t 23m)",
-          "FULL_HALF_HOURS": "hele halvtimen",
+          "ESTIMATE_AS_CLOCK": "Estimat som klokkeslett (f.eks. 5:23)",
+          "ESTIMATE_AS_MILLISECONDS": "Estimat som millisekunder",
+          "ESTIMATE_AS_STRING": "Estimat som tekst (f.eks. 5h 23m)",
+          "FULL_HALF_HOURS": "hele halvtimer",
           "FULL_HOURS": "hele timer",
-          "FULL_QUARTERS": "hele kvartalet",
-          "NOTES": "Oppgavebeskrivelser",
-          "PARENT_TASK": "Foreldreoppgave",
-          "PARENT_TASK_TITLES_ONLY": "Bare foreldreoppgavetitler",
+          "FULL_QUARTERS": "hele kvarter",
+          "NOTES": "Oppgavenotater",
+          "PARENT_TASK": "Overordnet oppgave",
+          "PARENT_TASK_TITLES_ONLY": "Titler på overordnede oppgaver",
           "PROJECTS": "Prosjektnavn",
           "STARTED_WORKING": "Begynte å jobbe",
-          "TAGS": "Tagger",
-          "TASK_SUBTASK": "Oppgave / deloppgave",
+          "TAGS": "Merker",
+          "TASK_SUBTASK": "Oppgave/deloppgave",
           "TIME_AS_CLOCK": "Tid som klokke (f.eks. 5:23)",
           "TIME_AS_MILLISECONDS": "Tid som millisekunder",
-          "TIME_AS_STRING": "Tid som streng (f.eks. 5t 23m)",
-          "TITLES_AND_SUB_TASK_TITLES": "Titler og underoppgavetitler",
+          "TIME_AS_STRING": "Tid som tekst (f.eks. 5h 23m)",
+          "TITLES_AND_SUB_TASK_TITLES": "Titler på oppgaver/deloppgaver",
           "WORKLOG": "Arbeidslogg"
         },
         "OPTIONS": "Alternativer",
-        "ROUND_END_TIME_TO": "Rund sluttid til",
-        "ROUND_START_TIME_TO": "Rund starttid til",
-        "ROUND_TIME_WORKED_TO": "Rundtiden jobbet til",
-        "SAVE_TO_FILE": "Lagre som fil",
-        "SEPARATE_TASKS_BY": "Skille oppgaver med",
+        "ROUND_END_TIME_TO": "Rund av sluttid til",
+        "ROUND_START_TIME_TO": "Rund av starttid til",
+        "ROUND_TIME_WORKED_TO": "Rund av arbeidstid til",
+        "SAVE_TO_FILE": "Lagre til fil",
+        "SEPARATE_TASKS_BY": "Skill oppgaver med",
         "SHOW_AS_TEXT": "Vis som tekst",
         "TIME_PER_PROJECT": "Tid per prosjekt"
       },
       "WEEK": {
         "EXPORT": "Eksporter ukedata",
-        "FOCUS_SUMMARY": "Fokussesjoner (antall / tid)",
+        "FOCUS_SUMMARY": "Fokusøkter (antall / tid)",
         "NO_DATA": "Ingen oppgaver denne uken ennå.",
         "TITLE": "Tittel"
       }
@@ -2484,8 +2663,11 @@
       "WARNING_TITLE": "Advarsel"
     },
     "EXPORT_DATA": "Eksporter data",
+    "GROUP_BACKUP_RESTORE": "Sikkerhetskopi og gjenoppretting",
+    "GROUP_FROM_OTHER_APP": "Bytte fra en annen app",
     "IMPORT_FROM_FILE": "Importer fra fil",
     "IMPORT_FROM_TICKTICK": "Importer fra TickTick",
+    "IMPORT_FROM_MS_TODO": "Importer fra Microsoft To Do",
     "IMPORT_FROM_TODOIST": "Importer fra Todoist",
     "IMPORT_FROM_URL": "Importer fra URL",
     "IMPORT_FROM_URL_DIALOG_DESCRIPTION": "Vennligst skriv inn den fullstendige URL-en til Super Productivity sikkerhetskopi JSON-filen du ønsker å importere.",
@@ -2493,19 +2675,21 @@
     "OPEN_IMPORT_FROM_URL_DIALOG": "Importer fra URL",
     "PRIVACY_EXPORT": "Eksporter data (anonymisert)",
     "PRIVACY_EXPORT_DESCRIPTION": "Eksporter anonymiserte data (for å sende til contact@super-productivity.com for feilsøking)",
-    "S_BACKUP_DOWNLOADED": "Sikkerhetskopi lastet ned til Android-dokumentmappe",
+    "S_BACKUP_DOWNLOADED": "Sikkerhetskopien er eksportert",
+    "S_BACKUP_SAVED_TO": "Sikkerhetskopien er lagret i {{path}}",
     "S_ERR_IMPORT_FAILED": "Import av data mislyktes",
     "S_ERR_IMPORT_UNREPAIRABLE": "Importen mislyktes: denne sikkerhetskopien inneholder data som ikke kan repareres. Prøv en eldre sikkerhetskopi, og eksporter loggene dine og rapporter problemet.",
     "S_ERR_INVALID_DATA": "Import mislyktes: Ugyldig JSON",
     "S_ERR_INVALID_URL": "Import mislyktes: Ugyldig URL oppgitt",
     "S_ERR_NETWORK": "Import mislyktes: Nettverksfeil ved henting av data fra URL",
     "S_ERR_TICKTICK_IMPORT_OPEN": "Kunne ikke åpne TickTick-importen",
+    "S_ERR_MS_TODO_IMPORT_OPEN": "Kunne ikke åpne importen fra Microsoft To Do",
     "S_ERR_TODOIST_IMPORT_OPEN": "Kunne ikke åpne Todoist-importen",
     "S_IMPORT_FROM_URL_ERR_DECODE": "Feil: Kunne ikke dekode URL-parameteren for import. Vennligst sørg for at den er riktig formatert.",
     "URL_PLACEHOLDER": "Skriv inn URL for import"
   },
   "G": {
-    "ADD": "ADD",
+    "ADD": "Legg til",
     "ADVANCED_CFG": "Avansert konfigurasjon",
     "APPLY": "Bruk",
     "CANCEL": "Avbryt",
@@ -2515,17 +2699,20 @@
     "COMPLETE": "Fullfør",
     "CONFIRM": "Bekreft",
     "CONTINUE": "Fortsett",
+    "COPY": "Kopier",
     "DELETE": "Slett",
     "DISCARD": "Forkast",
     "DISMISS": "Avvis",
     "DO_IT": "Gjør det!",
     "DONT_SHOW_AGAIN": "Ikke vis igjen",
-    "DUPLICATE": "Duplikat",
+    "DUPLICATE": "Dupliser",
     "DURATION_DESCRIPTION": "f.eks. \"5h 23m\", som resulterer i 5 timer og 23 minutter",
-    "EDIT": "Redigere",
+    "EDIT": "Rediger",
     "ENABLED": "Aktivert",
-    "EXAMPLE_VAL": "klikk for å redigere",
-    "EXTENSION_INFO": "Last <a target=\"_blank\" href=\"https://chrome.google.com/webstore/detail/super-productivity/ljkbjodfmekklcoibdnhahlaalhihmlb\">ned chrome-utvidelsen</a> for å tillate kommunikasjon med Jira Api og Idle Time Handling. Merk at dette ikke fungerer for mobil.",
+    "EXAMPLE_VAL": "f.eks. 32m",
+    "EXTENSION_INFO": "Last <a target=\"_blank\" href=\"https://chrome.google.com/webstore/detail/super-productivity/ljkbjodfmekklcoibdnhahlaalhihmlb\">ned chrome-utvidelsen</a> for å tillate kommunikasjon med Jira Api og Idle Time Handling. Merk at dette ikke fungerer for mobil. <strong>Uten utvidelsen vil ikke disse funksjonene virke!</strong>",
+    "HELP": "Hjelp",
+    "HELP_READ_GUIDE": "Les hele veiledningen",
     "HIDE": "Skjul",
     "ICON_INP_DESCRIPTION": "Alle utf-8-emojier støttes også!",
     "INBOX_PROJECT_TITLE": "Innboks",
@@ -2539,13 +2726,16 @@
     "NO_CON": "Du er for øyeblikket frakoblet. Koble til Internett på nytt.",
     "NONE": "Ingen",
     "OK": "Ok",
+    "OPEN_EMOJI_PICKER": "Åpne systemets emoji-velger",
     "OPEN_IN_BROWSER": "Åpne i nettleseren",
     "OVERDUE": "Fra tidligere dager",
-    "PASSWORD_STRENGTH_FAIR": "Rettferdig",
+    "PANEL_CLOSE_OR_RESIZE": "Lukk panelet eller dra for å endre størrelsen",
+    "PANEL_RESIZE": "Endre panelstørrelsen",
+    "PASSWORD_STRENGTH_FAIR": "Middels",
     "PASSWORD_STRENGTH_STRONG": "Sterk",
     "PASSWORD_STRENGTH_WEAK": "Svak",
     "PROCESSING": "Behandler",
-    "REMOVE": "Ta vekk",
+    "REMOVE": "Fjern",
     "RENAME": "Gi nytt navn",
     "SAVE": "Lagre",
     "SHARE": "Del",
@@ -2562,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Visninger",
-      "BOARDS_HINT": "Lagrede visninger i sidemenyen. Hver visning viser oppgaver fra alle prosjekter etter merke, prosjekt, forfallsdato eller ferdigstatus, i én eller flere kolonner, som en Kanban-tavle.",
+      "BOARDS_HINT": "Lagrede visninger i sidemenyen. Hver visning viser oppgaver fra alle prosjekter etter merke, prosjekt, forfallsdato eller ferdigstatus, i én eller flere kolonner, som en Kanban-tavle eller en Eisenhower-matrise.",
       "DONATE_PAGE": "Donasjonsside",
       "DONATE_PAGE_HINT": "Viser et menyvalg med måter å støtte utviklingen av appen på.",
       "EXTEND_WITH_PLUGINS": "Finn flere funksjoner i Plugins",
@@ -2572,20 +2762,20 @@
       "FOCUS_MODE_HINT": "En fullskjermvisning for å jobbe med én oppgave om gangen, med en Pomodoro-, Flowtime- eller nedtellingstidtaker.",
       "HABITS": "Vaner",
       "HABITS_HINT": "Følg gjentakende vaner som trening eller lesing med enkle daglige avkrysninger.",
-      "HELP": "Aktiver eller deaktiver spesifikke app-funksjoner i hele brukergrensesnittet.",
+      "HELP": "Slå på det du trenger, og la resten være av, så appen holder seg enkel. En funksjon som er slått av, skjules og slutter å virke. Dataene dine beholdes.",
       "ISSUES_PANEL": "Problempanel",
       "ISSUES_PANEL_HINT": "Et sidepanel for å søke etter og importere saker fra tilkoblede integrasjoner som GitHub, Jira eller GitLab.",
       "PLANNER": "Planlegger",
       "PLANNER_HINT": "Planlegg oppgavene dine for de kommende dagene ved å dra dem til bestemte datoer.",
       "PROJECT_NOTES": "Prosjektnotater",
       "PROJECT_NOTES_HINT": "Et sidepanel for frie notater som hører til gjeldende prosjekt eller merke.",
-      "SCHEDULE": "Planlegge",
+      "SCHEDULE": "Tidsplan",
       "SCHEDULE_HINT": "En kalendervisning av dagene og ukene dine med oppgaver og hendelser etter tid, pluss et sidepanel for å tidsblokkere dagens oppgaver ved siden av listen din.",
       "SEARCH": "Søk",
       "SEARCH_HINT": "Finn hvilken som helst oppgave, også arkiverte, og notatene dine. Åpnes fra sidemenyen eller med en hurtigtast.",
       "SYNC_BUTTON": "Synkroniseringsknapp",
       "SYNC_BUTTON_HINT": "Viser en knapp i toppfeltet for å starte synkronisering manuelt og se synkroniseringsstatus.",
-      "TIME_TRACKING": "Stoppeklokketidsregistrering",
+      "TIME_TRACKING": "Tidsregistrering",
       "TIME_TRACKING_HINT": "Avspillingsknappen for å starte og stoppe en tidtaker på gjeldende oppgave for å registrere hvor lenge du jobber med den.",
       "TITLE": "App-funksjoner"
     },
@@ -2625,9 +2815,10 @@
     },
     "CALENDARS": {
       "AUTO_IMPORT_FOR_CURRENT_DAY": "Importer hendelser automatisk som oppgaver for gjeldende dag",
-      "BROWSER_WARNING": "På grunn av begrensninger på tvers av opprinnelse <b>vil dette sannsynligvis IKKE fungere med nettleserversjonen av Super Productivity.<br /> Vennligst <a href=\"https://super-productivity.com/download/\">last ned skrivebordsversjonen</a> for å bruke denne funksjonen!</b>",
+      "BROWSER_WARNING": "På grunn av cross-origin- og WebView-begrensninger <b>vil dette sannsynligvis IKKE virke i nettleser- eller Android-versjonen av Super Productivity.<br /> <a href=\"https://super-productivity.com/download/\">Last ned skrivebordsversjonen</a> for å bruke denne funksjonen!</b>",
       "CAL_COLOR": "Kalenderfarge",
       "CAL_PATH": "URL til iCal-kilden",
+      "CAL_NAME": "Visningsnavn (valgfritt)",
       "CHECK_UPDATES": "Se etter eksterne oppdateringer hver X",
       "DISABLE_FOR_WEB_APP": "Deaktiver i nett- eller Android-appen",
       "FILTER_EXCLUDE_REGEX": "Ekskluder hendelser som samsvarer med regulært uttrykk (valgfritt)",
@@ -2671,23 +2862,24 @@
     },
     "EVALUATION": {
       "IS_HIDE_EVALUATION_SHEET": "Skjul evalueringsark på daglig sammendrag",
-      "TITLE": "Evaluering og beregninger"
+      "TITLE": "Evaluering og statistikk"
     },
     "FOCUS_MODE": {
       "FOCUS_MODE_SOUND_OFF": "Av",
       "FOCUS_MODE_SOUND_TICK": "Tikkelyd",
       "FOCUS_MODE_SOUND_WHITE_NOISE": "Hvit støy",
-      "HELP": "Fokusmodus åpner en skjerm uten distraksjoner for å hjelpe deg med å fokusere på den aktuelle oppgaven.",
+      "HELP": "Fokusmodus åpner en skjerm uten distraksjoner for å hjelpe deg med å fokusere på den aktuelle oppgaven. Tidssporing og fokustimeren følger alltid hverandre: setter du den ene på pause, settes også den andre på pause.",
       "L_AUTO_START_FOCUS_ON_PLAY": "Start en fokusøkt når jeg begynner å spore en oppgave",
       "L_FOCUS_MODE_SOUND": "Bakgrunnslyd under fokusøkter",
       "L_FOCUS_MODE_SOUND_VOLUME": "Volum for bakgrunnslyd (% av hovedvolumet)",
-      "L_MANUAL_BREAK_START": "Start pauser manuelt (Pomodoro)",
+      "L_MANUAL_BREAK_START": "Slå på overtid for Pomodoro (tidtakeren går til du avslutter den)",
       "L_PAUSE_TRACKING_DURING_BREAK": "Pause oppgaveoppfølging under pauser",
       "L_SHOW_PREPARATION_SCREEN": "Vis forberedelsesskjermen før hver økt (rakettnedtelling)",
       "TITLE": "Fokusmodus"
     },
     "FOCUS_MODE_LOCAL": {
       "HELP": "Disse innstillingene gjelder bare på denne enheten og synkroniseres ikke.",
+      "L_IS_FOCUS_WINDOW_ON_SESSION_END": "Hent appvinduet frem når en fokusøkt eller pause er slutt",
       "L_IS_LOOP_BREAK_END_ALARM": "Gjenta lyden for avsluttet pause til jeg avviser pausen (bare denne enheten)",
       "L_IS_NOTIFY_ON_SESSION_END": "Vis et nettleservarsel når en Pomodoro-økt eller pause slutter",
       "S_NOTIFICATION_PERMISSION_DENIED": "Varsler er ikke tillatt for dette nettstedet. Tillat dem i nettleseren din for å bruke dette alternativet.",
@@ -2700,45 +2892,45 @@
       "OPACITY": "Gjennomsiktighet for oppgavewidgeten"
     },
     "IDLE": {
-      "HELP": "<div><p>Når håndtering av inaktiv tid er aktivert, åpnes en dialog etter en spesifisert tid for å sjekke om og på hvilken oppgave du vil spore tiden din, når du har vært inaktiv.</p></div>",
-      "IS_ENABLE_IDLE_TIME_TRACKING": "Aktiver håndtering av inaktiv tid",
+      "HELP": "Når du kommer tilbake etter å ha vært borte den angitte tiden, spør en dialog hva du vil gjøre med tiden: føre den på en oppgave, regne den som pause eller forkaste den.",
+      "IS_ENABLE_IDLE_TIME_TRACKING": "Slå på håndtering av inaktiv tid",
       "IS_ONLY_OPEN_IDLE_WHEN_CURRENT_TASK": "Bare utløs tomgangsdialog når en aktuell oppgave er valgt",
       "IS_SUPPRESS_IDLE_DURING_FOCUS_MODE": "Ikke vis inaktivitetsdialogen under økter i fokusmodus",
-      "MIN_IDLE_TIME": "Utløser tomgang etter X",
+      "MIN_IDLE_TIME": "Regn som inaktiv etter X",
       "MIN_IDLE_TIME_DESCRIPTION": "F.eks. «5h 23m». Må være minst {{min}}; kortere inaktive perioder rapporteres aldri. Inaktivitet sjekkes hvert {{interval}}.",
-      "TITLE": "Tomgangshåndtering"
+      "TITLE": "Inaktivitet"
     },
     "IMEX": {
-      "HELP": "<p>Her kan du eksportere alle dataene dine som en <strong>JSON</strong> for sikkerhetskopiering, men også for å bruke dem i en annen kontekst (f.eks. Vil du kanskje eksportere prosjektene dine i nettleseren og importere dem til desktopversjonen).</p><p> Importen forventer at gyldig JSON kopieres til tekstområdet. <strong>MERKNAD: Når du trykker på importknappen, overskrives alle dine nåværende innstillinger og data!</strong></p>",
-      "TITLE": "Import Eksport"
+      "HELP": "<p>Eksporter alle dataene dine som <strong>JSON</strong> for å ta en sikkerhetskopi eller flytte dem til en annen enhet.</p><p><strong>Import erstatter alle nåværende data og innstillinger.</strong></p>",
+      "TITLE": "Import/eksport"
     },
     "KEYBOARD": {
       "ADD_NEW_NOTE": "Legg til et nytt notat",
       "ADD_NEW_PROJECT": "Legg til nytt prosjekt",
       "ADD_NEW_TASK": "Legg til ny oppgave",
       "APP_WIDE_SHORTCUTS": "Globale snarveier (applikasjonsbredt)",
-      "COLLAPSE_SUB_TASKS": "Skjul underoppgaver",
+      "COLLAPSE_SUB_TASKS": "Skjul deloppgaver",
       "COLUMN_ACTION": "Handling",
       "COLUMN_SHORTCUT": "Hurtigtast",
-      "EXPAND_SUB_TASKS": "Utvid underoppgaver",
+      "EXPAND_SUB_TASKS": "Vis deloppgaver",
       "GLOBAL_ADD_NOTE": "Legg til et nytt notat",
-      "GLOBAL_ADD_TASK": "Legg til en ny oppgave",
+      "GLOBAL_ADD_TASK": "Legg til ny oppgave",
       "GLOBAL_SHOW_HIDE": "Vis / skjul Super Productivity",
       "GLOBAL_TOGGLE_TASK_START": "Bytt tidssporing for siste aktive oppgave",
       "GLOBAL_TOGGLE_TASK_WIDGET": "Vis/skjul oppgavewidgeten",
       "GO_TO_DAILY_AGENDA": "Gå til Agenda",
       "GO_TO_FOCUS_MODE": "Gå til Fokusmodus",
-      "GO_TO_SCHEDULE": "Gå til Tidsplan",
-      "GO_TO_SCHEDULED_VIEW": "Gå til planlagte oppgaver",
+      "GO_TO_SCHEDULE": "Gå til I dag",
+      "GO_TO_SCHEDULED_VIEW": "Gå til tidsplanen",
       "GO_TO_PLANNER": "Gå til Planlegger",
       "GO_TO_SETTINGS": "Gå til Innstillinger",
-      "GO_TO_WORK_VIEW": "Gå til arbeidsvisning",
-      "HELP": "<p>Her kan du konfigurere alle hurtigtaster.</p><p> Klikk på tekstinntastingen og skriv inn ønsket tastaturkombinasjon. Trykk på Enter for å lagre og Escape for å avbryte.</p><p> Det er tre typer snarveier:</p><ul><li> <strong>Globale snarveier:</strong> Når appen kjører, vil den utløse handlingen fra alle andre applikasjoner.</li><li> <strong>Snarveier på applikasjonsnivå:</strong> Utløses fra alle skjermbilder i applikasjonen, men ikke hvis du for øyeblikket redigerer et tekstfelt.</li><li> <strong>Snarveier på oppgavennivå:</strong> De utløses bare hvis du har valgt en oppgave via mus eller tastatur og vanligvis utløser en handling spesifikt relatert til den ene oppgaven.</li></ul>",
-      "MOVE_TASK_DOWN": "Flytt Oppgave ned i Liste",
+      "GO_TO_WORK_VIEW": "Gå til oppgavelisten og fokuser den første oppgaven",
+      "HELP": "<p>Klikk på et felt og trykk ønsket tastekombinasjon. <strong>Escape</strong> avbryter, <strong>Backspace</strong> fjerner en snarvei.</p><p><strong>Globale</strong> snarveier virker også når en annen app er aktiv. <strong>Oppgave</strong>-snarveier gjelder den valgte oppgaven. Andre snarveier er på pause mens du skriver i et tekstfelt.</p>",
+      "MOVE_TASK_DOWN": "Flytt oppgaven nedover i listen",
       "MOVE_TASK_TO_BOTTOM": "Flytt oppgaven til bunnen av listen",
       "MOVE_TASK_TO_TOP": "Flytt oppgaven til toppen av listen",
       "MOVE_TASK_UP": "Flytt oppgaven oppover i listen",
-      "MOVE_TO_BACKLOG": "Flytt oppgave til oppgavestandard",
+      "MOVE_TO_BACKLOG": "Flytt oppgaven til prosjektets etterslep",
       "OPEN_PROJECT_NOTES": "Vis / skjul prosjektnotater",
       "PLUGIN_SHORTCUTS": "Plugin-snarveier",
       "SELECT_NEXT_TASK": "Velg neste oppgave",
@@ -2747,12 +2939,15 @@
       "SHOW_SEARCH_BAR": "Vis søkefeltet",
       "SYSTEM_SHORTCUTS": "Globale snarveier (hele systemet)",
       "TASK_ADD_ATTACHMENT": "Legg ved fil eller lenke",
-      "TASK_ADD_SUB_TASK": "Legg til underoppgave",
+      "TASK_ADD_SUB_TASK": "Legg til deloppgave",
+      "TASK_ADD_SUB_TASK_UNDER": "Legg til deloppgave under oppgaven i fokus",
       "TASK_DELETE": "Slett oppgave",
       "TASK_DUPLICATE": "Dupliser oppgave",
-      "TASK_EDIT_TAGS": "Rediger tagger",
+      "TASK_EDIT_TAGS": "Rediger merker",
       "TASK_EDIT_TITLE": "Rediger tittel",
-      "TASK_MOVE_TO_PROJECT": "Åpne flytt oppgave til prosjektmeny",
+      "TASK_INDENT": "Legg deloppgaven under den over",
+      "TASK_MOVE_TO_PROJECT": "Åpne menyen «Flytt oppgave til prosjekt»",
+      "TASK_OUTDENT": "Flytt deloppgaven ut av gruppen",
       "TASK_OPEN_CONTEXT_MENU": "Åpne oppgavens kontekstmeny",
       "TASK_OPEN_ESTIMATION_DIALOG": "Rediger estimering / tid brukt",
       "TASK_SCHEDULE": "Planlegg oppgave",
@@ -2763,23 +2958,23 @@
       "TASK_SCHEDULE_DEADLINE": "Angi frist for oppgaven",
       "TASK_SHORTCUTS": "Oppgaver",
       "TASK_SHORTCUTS_INFO": "Følgende snarveier gjelder for den valgte oppgaven (valgt via fane eller mus).",
-      "TASK_TOGGLE_DETAIL_PANEL_OPEN": "Vis / skjul tilleggsinformasjon",
+      "TASK_TOGGLE_DETAIL_PANEL_OPEN": "Vis/skjul oppgavepanel",
       "TASK_OPEN_NOTES_PANEL": "Åpne notat/sjekkliste i oppgavepanelet",
       "TASK_OPEN_NOTES_FULLSCREEN": "Åpne notat/sjekkliste i fullskjerm",
-      "TASK_TOGGLE_DONE": "Slå på Ferdig",
+      "TASK_TOGGLE_DONE": "Bytt fullføringsstatus for oppgaven",
       "TASK_TOGGLE_SELECT": "Legg til / fjern oppgaven i flervalg",
       "TASK_UNSCHEDULE": "Fjern planlegging av oppgave",
       "TITLE": "Tastatursnarveier",
-      "TOGGLE_BACKLOG": "Vis / skjul oppgavestand",
-      "TOGGLE_ISSUE_PANEL": "Vis/skjul utgavepanel",
-      "TOGGLE_PLAY": "Start / stopp oppgave",
-      "TOGGLE_SIDE_NAV": "Vis og fokuser/skjul sidenav",
+      "TOGGLE_BACKLOG": "Vis/skjul prosjektets etterslep",
+      "TOGGLE_ISSUE_PANEL": "Vis/skjul problempanelet",
+      "TOGGLE_PLAY": "Start/stopp tidtaking for oppgaven",
+      "TOGGLE_SIDE_NAV": "Fokuser sidemenyen",
       "TOGGLE_SIDE_NAV_MODE": "Bytt mellom kompakt og full visning av sidefeltet",
-      "TOGGLE_TASK_VIEW_CUSTOMIZER_PANEL": "Veksle filter/grupper/sorteringspanel",
-      "TRIGGER_SYNC": "Utløsersynkronisering (hvis konfigurert)",
-      "ZOOM_DEFAULT": "Zoomstandard (bare skrivebord)",
-      "ZOOM_IN": "Zoom inn (bare skrivebordet)",
-      "ZOOM_OUT": "Zoom ut (bare skrivebordet)"
+      "TOGGLE_TASK_VIEW_CUSTOMIZER_PANEL": "Åpne menyen for filter/gruppering/sortering",
+      "TRIGGER_SYNC": "Start synkronisering (hvis konfigurert)",
+      "ZOOM_DEFAULT": "Standard zoom (bare skrivebord)",
+      "ZOOM_IN": "Zoom inn (bare skrivebord)",
+      "ZOOM_OUT": "Zoom ut (bare skrivebord)"
     },
     "LANG": {
       "AR": "عربى",
@@ -2790,6 +2985,7 @@
       "FA": "فارسی",
       "FI": "Suomi",
       "FR": "Fransk",
+      "HE": "עברית",
       "HR": "Hrvatski",
       "ID": "Indonesisk",
       "IT": "Italiano",
@@ -2821,8 +3017,8 @@
       "TIME_LOCALE_KO_KR": "Koreansk - 12-timers AM/PM",
       "TIME_LOCALE_PL_PL": "Polsk: 24-timersformat, DD.MM.YYYY",
       "TIME_LOCALE_PT_BR": "Portugisisk (Brasil) - 24-timers",
-      "TIME_LOCALE_RO_MD": "Romanian (Moldova): 24-hour, DD.MM.YYYY",
-      "TIME_LOCALE_RO_RO": "Romanian: 24-hour, DD.MM.YYYY",
+      "TIME_LOCALE_RO_MD": "Rumensk (Moldova) - 24-timers",
+      "TIME_LOCALE_RO_RO": "Rumensk - 24-timers",
       "TIME_LOCALE_RU_RU": "Russisk - 24-timers",
       "TIME_LOCALE_SK_SK": "Slovakisk - 24-timers",
       "TIME_LOCALE_TR_TR": "Tyrkisk - 24-timers",
@@ -2844,7 +3040,8 @@
       "DARK_MODE_SYSTEM": "System",
       "DEFAULT_START_PAGE": "Standard startside",
       "FIRST_DAY_OF_WEEK": "Første ukedag",
-      "HELP": "<p><strong>Ser du ikke skrivebordsvarsler?</strong> For Windows vil du kanskje sjekke System&gt; Varsler og handlinger og sjekke om de nødvendige varslene er aktivert.</p>",
+      "HELP": "<p><strong>Ser du ikke skrivebordsvarsler?</strong> I Windows kan du sjekke «System» > «Varsler og handlinger» og kontrollere at de nødvendige varslene er aktivert.</p>",
+      "IS_AUTO_START_ON_SYSTEM_STARTUP": "Start når systemet starter",
       "IS_CHECK_FOR_UPDATES": "Se automatisk etter nye versjoner (kun skrivebordsappen)",
       "IS_CHECK_FOR_UPDATES_HINT": "Sjekker den nyeste utgivelsen på GitHub én gang om dagen og viser et varsel når en nyere versjon er tilgjengelig. Kun en vanlig nettforespørsel sendes — ingen personopplysninger sendes.",
       "IS_CONFIRM_BEFORE_EXIT": "Bekreft før du avslutter appen",
@@ -2852,8 +3049,9 @@
       "IS_DARK_MODE": "Mørk modus",
       "IS_DISABLE_ANIMATIONS": "Deaktiver alle animasjoner",
       "IS_DISABLE_CELEBRATION": "Deaktiver feiring i daglig oppsummering",
+      "IS_HIDE_NAV_TASK_COUNT": "Skjul antall oppgaver i sidefeltet",
       "IS_LOCAL_REST_API_ENABLED": "Aktiver lokalt REST-API (bare skrivebordsappen)",
-      "IS_LOCAL_REST_API_ENABLED_HINT": "Lar lokale skript styre appen som kjører, via http://127.0.0.1:3876. Alle programmer som kjører på denne datamaskinen, vil kunne lese og endre oppgavene dine.",
+      "IS_LOCAL_REST_API_ENABLED_HINT": "Lar lokale skript styre appen via http://127.0.0.1:3876. Forespørsler krever tilgangstokenet som vises nedenfor. Hold det hemmelig, og lag et nytt hvis det kan ha blitt kjent for andre. Alle programmer som kjører under brukeren din på denne datamaskinen, kan lese tokenet og endre oppgavene dine. Innstillingen gjelder bare denne datamaskinen og synkroniseres ikke.",
       "LOCAL_REST_API_TOKEN": "Tilgangstoken",
       "LOCAL_REST_API_TOKEN_REGENERATE": "Generer tilgangstoken på nytt",
       "LOCAL_REST_API_TOKEN_ERROR": "Tilgangstokenet kunne ikke lagres, så API-et kjører ikke. Sjekk at Super Productivity kan skrive til datamappen sin, og bruk deretter Generer på nytt for å prøve igjen.",
@@ -2869,6 +3067,7 @@
       "ASSISTANT_ACCESS_SCOPE_READ": "Lese oppgaver: titler, status, datoer, prosjekter og merker",
       "ASSISTANT_ACCESS_SCOPE_READ_NOTES": "Også lese oppgavenotater",
       "ASSISTANT_ACCESS_SCOPE_CAPTURE": "Legge til nye oppgaver i innboksen",
+      "ASSISTANT_ACCESS_SCOPE_TRACK": "Starte, bytte og stoppe tidtakingen",
       "ASSISTANT_ACCESS_KEY": "Tilgangsnøkkel",
       "ASSISTANT_ACCESS_KEY_GENERATE": "Generer tilgangsnøkkel",
       "ASSISTANT_ACCESS_KEY_REPLACE": "Erstatt tilgangsnøkkel",
@@ -2879,7 +3078,7 @@
       "ASSISTANT_ACCESS_SETUP_CLAUDE_DESKTOP": "Claude Desktop: last ned utvidelsen, åpne den og lim inn tilgangsnøkkelen når du blir bedt om det",
       "ASSISTANT_ACCESS_SETUP_JSON": "Andre MCP-klienter som støtter HTTP-servere:",
       "ASSISTANT_ACCESS_SAVE_ERROR": "Kunne ikke lagre innstillingen for assistenttilgang.",
-      "IS_MINIMIZE_TO_TRAY": "Minimere til skuffen (kun på skrivebordet)",
+      "IS_MINIMIZE_TO_TRAY": "Minimer til systemstatusfeltet (bare skrivebord)",
       "IS_SHOW_TIP_LONGER": "Vis produktivitetstips på appstart litt lenger",
       "IS_TRAY_SHOW_CURRENT_COUNTDOWN": "Vis nåværende nedtelling i systemstatusmenyen (kun desktop mac)",
       "IS_SHOW_DUE_TASK_BADGE": "Vis antall oppgaver som forfaller i dag eller er forfalt, på appikonet (skrivebord)",
@@ -2888,7 +3087,7 @@
       "IS_VERTICAL_ACTION_BAR": "Loddrett handlingslinje på siden (eksperimentell)",
       "IS_VERTICAL_ACTION_BAR_HINT": "Flytter handlingsknappene i toppteksten til en loddrett stripe langs høyre kant av vinduet. Bare skrivebordsappen.",
       "START_OF_NEXT_DAY": "Starttidspunkt neste dag",
-      "START_OF_NEXT_DAY_HINT": "fra når (i timer) du ønsker å telle neste dag har startet. standard er midnatt, som er 0.",
+      "START_OF_NEXT_DAY_HINT": "Klokkeslettet dagen din begynner (format: HH:mm, f.eks. 02:30)",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (eksperimentell)",
       "THEME_INSTALL_BUTTON": "Installer tema …",
@@ -2905,22 +3104,22 @@
       "WALLPAPER_HINT": "Vises på sider uten egen bakgrunn (Planlegger, Tidsplan, Visninger, Innstillinger …). Merker og prosjekter med eget bilde overstyrer det."
     },
     "POMODORO": {
-      "BREAK_DURATION": "Varighet av korte pauser",
-      "CYCLES_BEFORE_LONGER_BREAK": "Start lengre pause etter X-arbeidsøkter",
-      "DURATION": "Varigheten av arbeidsøktene",
-      "LONGER_BREAK_DURATION": "Varighet av lengre pauser"
+      "BREAK_DURATION": "Varighet på kort pause",
+      "CYCLES_BEFORE_LONGER_BREAK": "Start lang pause etter X arbeidsøkter",
+      "DURATION": "Arbeidsvarighet",
+      "LONGER_BREAK_DURATION": "Varighet på lang pause"
     },
     "REMINDER": {
       "COUNTDOWN_DURATION": "Vis banner X før den faktiske påminnelsen",
       "DEFAULT_TASK_REMIND_OPTION": "Standard påminnelsesvalg valgt ved oppretting av oppgaver",
       "DISABLE_REMINDERS": "Deaktiver alle påminnelser",
-      "DUE_DATE_NOTIFICATION_HOUR": "Time for visning av forfallsdatovarslinger (0-23)",
+      "DUE_DATE_NOTIFICATION_HOUR": "Time for varsler om planlagte oppgaver (0-23)",
       "HELP": "<p><strong>Viktig:</strong> Påminnelser bruker <strong>lokale varslinger</strong>, ikke push-varslinger. Dette betyr at appen må ha vært åpnet minst én gang på enheten din for at påminnelser skal bli planlagt. Påminnelser satt på en annen enhet vil bare vises etter at appen synkroniserer på målenheten.</p><p>På <strong>iOS</strong>, sørg for at varslinger er aktivert for Super Productivity i enhetsinnstillingene under «Innstillinger» > «Varslinger».</p>",
       "IS_COUNTDOWN_BANNER_ENABLED": "Vis nedtellingsbanner før påminnelser forfaller",
       "IS_FOCUS_WINDOW": "Fokuser appvinduet når påminnelse utløses",
-      "NOTIFY_ON_DUE_DATE": "Vis varslinger for oppgaver som forfaller i dag",
+      "NOTIFY_ON_DUE_DATE": "Vis varsler for oppgaver som er planlagt i dag",
       "TITLE": "Påminnelser",
-      "USE_ALARM_STYLE_REMINDERS": "Bruk alarmstil-varslinger (kun Android)",
+      "USE_ALARM_STYLE_REMINDERS": "Bruk påminnelser i alarmstil",
       "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Når aktivert, bruker påminnelser høyere alarmlyder og mer påtrengende varslinger. På datamaskinen ringer en bjelle til du handler på påminnelsen (maks 10 minutter), og vinduet kommer til forgrunnen. På Android spilles alarmlyden én gang; du kan endre den i appens varslingsinnstillinger under \"Reminders (Alarm)\". Anbefalt for kritiske påminnelser."
     },
     "SCHEDULE": {
@@ -2928,30 +3127,30 @@
       "L_IS_LUNCH_BREAK_ENABLED": "Aktiver lunsjpause",
       "L_IS_WORK_START_END_ENABLED": "Begrens uplanlagt oppgaveflyt til bestemte arbeidstider",
       "L_LUNCH_BREAK_END": "Slutt på lunsjpausen",
-      "L_LUNCH_BREAK_START": "Lunsjpausen starter",
+      "L_LUNCH_BREAK_START": "Start på lunsjpausen",
       "L_UNTIMED_TASK_PLACEMENT": "Oppgaver uten tidspunkt",
       "L_WORK_END": "Arbeidsdagens slutt",
       "L_WORK_START": "Start på arbeidsdagen",
       "LUNCH_BREAK_START_END_DESCRIPTION": "f.eks. 13:00",
       "MONTH": "Måned",
-      "TITLE": "Planlegge",
+      "TITLE": "Tidsplan",
       "UNTIMED_TASK_PLACEMENT_AUTO": "Plassert automatisk",
-      "UNTIMED_TASK_PLACEMENT_TRAY": "Holdt i et brett",
+      "UNTIMED_TASK_PLACEMENT_TRAY": "Samlet i en skuff",
       "WORK_END_DESCRIPTION": "f.eks. 17:00",
       "WORK_START_DESCRIPTION": "f.eks. 9:00"
     },
     "SHORT_SYNTAX": {
-      "HELP": "<p>Her kan du kontrollere korte syntaksalternativer når du oppretter en oppgave</p>",
+      "HELP": "<p>Skriv <strong>#etikett</strong>, <strong>+prosjekt</strong>, <strong>@dato</strong> eller en tid som <strong>30m</strong> i en oppgavetittel for å angi det når du legger til oppgaven.</p>",
       "IS_ENABLE_DEADLINE": "Aktiver kortsyntax for frist (!<deadline time>)",
       "IS_ENABLE_DUE": "Aktiver kort syntaks (@<Due time>)",
       "IS_ENABLE_PRIORITY": "Aktiver kortsyntaks for prioritet (p1 = Høy, p2 = Middels, p3 = Lav)",
       "IS_ENABLE_PROJECT": "Aktiver kort prosjektsyntaks (+<Project name>)",
-      "IS_ENABLE_TAG": "Aktiver kort tagg-syntaks (#<Tag>)",
+      "IS_ENABLE_TAG": "Slå på kort syntaks for merker (#<tag>)",
       "TITLE": "Kort syntaks",
-      "URL_BEHAVIOR_EXTRACT": "Trekk ut URL til vedlegg",
+      "URL_BEHAVIOR_EXTRACT": "Flytt URL til vedlegg",
       "URL_BEHAVIOR_KEEP": "Behold URL i oppgavetittelen",
       "URL_BEHAVIOR_KEEP_AND_ATTACH": "Behold URL i oppgavetittelen og legg til i vedlegg",
-      "URL_BEHAVIOR_LABEL": "URL-oppførsel ved tillegging av oppgaver"
+      "URL_BEHAVIOR_LABEL": "Håndtering av URL-er når du legger til oppgaver"
     },
     "SOUND": {
       "BREAK_REMINDER_SOUND": "Ta en pause-påminnelseslyd",
@@ -2973,14 +3172,14 @@
     "TAKE_A_BREAK": {
       "ADD_NEW_IMG": "Legg til motivasjonsbilde",
       "FULL_SCREEN_BLOCKER_DURATION": "Varighet for å vise fullskjermvinduet (kun på skrivebordet)",
-      "HELP": "<div><p>Lar deg konfigurere en påminnelse som kommer igjen når du har jobbet i en spesifisert tid uten å ta en pause.</p><p> Du kan endre meldingen som vises. $ {duration} blir erstattet med tiden brukt uten pause.</p></div>",
+      "HELP": "<p>Minner deg på å ta en pause når du har jobbet en viss tid uten. I meldingen står ${duration} for tiden du har jobbet uten pause.</p>",
       "IS_ENABLED": "Aktiver påminnelse om å ta en pause",
       "IS_FOCUS_WINDOW": "Fokuser appvinduet når påminnelsen er aktiv (kun på skrivebordet)",
       "IS_FULL_SCREEN_BLOCKER": "Vis melding i fullskjermvindu (kun på skrivebordet)",
       "IS_LOCK_SCREEN": "Låseskjerm når en pause er forfalt (kun på skrivebordet)",
-      "MESSAGE": "Ta en pause-melding",
+      "MESSAGE": "Pausemelding",
       "MIN_WORKING_TIME": "Trigger ta en pause varsel etter X arbeider uten en",
-      "MOTIVATIONAL_IMGS": "Motiverende bilde (nettadresse)",
+      "MOTIVATIONAL_IMGS": "Motiverende bilder (bruk nettadresser)",
       "NOTIFICATION_TITLE": "Ta en pause!",
       "SNOOZE_TIME": "Snooze-tid når du blir bedt om å ta en pause",
       "TITLE": "Pausepåminnelse"
@@ -3003,11 +3202,11 @@
       "L_DEFAULT_ESTIMATE": "Standard tidsestimat for nye oppgaver",
       "L_DEFAULT_ESTIMATE_SUB_TASKS": "Standard tidsestimat for nye deloppgaver",
       "L_IS_AUTO_START_NEXT_TASK": "Start sporing av neste oppgave når du markerer den nåværende som utført",
-      "L_IS_NOTIFY_WHEN_TIME_ESTIMATE_EXCEEDED": "Varsle når tidsestimatet ble overskredet",
-      "L_IS_TRACKING_REMINDER_ENABLED": "Påminnelse om sporing aktivert",
+      "L_IS_NOTIFY_WHEN_TIME_ESTIMATE_EXCEEDED": "Varsle når tidsestimatet er overskredet",
+      "L_IS_TRACKING_REMINDER_ENABLED": "Slå på påminnelse om tidtaking",
       "L_IS_TRACKING_REMINDER_FOCUS_WINDOW": "Fokus-appvindu når påminnelsen er aktiv (kun datamaskin)",
       "L_IS_TRACKING_REMINDER_NOTIFY": "Varsle når påminnelse om tidssporing vises",
-      "L_IS_TRACKING_REMINDER_SHOW_ON_MOBILE": "Vis påminnelse om sporing i mobilappen",
+      "L_IS_TRACKING_REMINDER_SHOW_ON_MOBILE": "Vis påminnelse om tidtaking i mobilappen",
       "L_TRACKING_REMINDER_MIN_TIME": "Tid til å vente før sporingspåminnelse vises Banner",
       "TITLE": "Tidsregistrering"
     }
@@ -3047,7 +3246,7 @@
     "ACTION_REJECTED": "Endringen møtte en intern feil og ble ikke tatt i bruk. Ingenting gikk tapt; hvis det fortsetter å skje, last inn på nytt.",
     "COPY_TO_CLIPPBOARD": "Kopiert til utklippstavlen",
     "DUPLICATE_PROJECT_ERROR": "Prosjektet kunne ikke dupliseres",
-    "DUPLICATE_PROJECT_SUCCESS": "Prosjekt duplisert vellykket",
+    "DUPLICATE_PROJECT_SUCCESS": "Prosjektet er duplisert",
     "FILE_DOWNLOADED": "{{fileName}} lastet ned",
     "FILE_DOWNLOADED_BTN": "Åpne mappe",
     "NAVIGATE_TO_TASK_ERR": "Kunne ikke fokusere på oppgaven. Har du slettet den?",
@@ -3056,14 +3255,16 @@
     "NO_TASKS_TO_COPY": "Ingen oppgaver å kopiere",
     "NO_TASKS_TO_UNPLAN": "Ingen oppgaver å fjerne planlegging for",
     "OPEN_SETTINGS_ERROR": "Kunne ikke åpne innstillinger",
-    "PERSISTENCE_DISALLOWED": "Data vil ikke vedvares permanent. Vær oppmerksom på at dette kan føre til tap av data !!",
+    "PERSISTENCE_DISALLOWED": "Nettleseren kan slette dataene til denne appen når det er lite lagringsplass. Sett opp synkronisering eller eksporter en sikkerhetskopi for å ta vare på dem.",
     "PERSISTENCE_DISALLOWED_SET_UP_SYNC": "Sett opp synkronisering",
     "PERSISTENCE_ERROR": "Feil ved forespørsel om å lagre data: {{err}}",
     "SAVE_BLOCKED_DURING_SYNC": "Synkronisering pågår – noen endringer kan måtte lagres på nytt",
+    "SHARED": "Delt!",
     "SHARE_FAILED": "Deling mislyktes. Vennligst kopier manuelt.",
     "SHARE_FAILED_FALLBACK": "Deling mislyktes. Kopiert til utklippstavlen i stedet.",
+    "SHARE_OPENING": "Åpner delingsvinduet...",
     "SHARE_UNAVAILABLE_FALLBACK": "Kopiert til utklippstavlen.",
-    "UNPLANNED_TODAY_TASKS": "Uplanlagte alle oppgaver fra i dag"
+    "UNPLANNED_TODAY_TASKS": "Fjernet planleggingen av alle oppgaver i dag"
   },
   "HEATMAP": {
     "DAY_TOOLTIP": {
@@ -3078,20 +3279,21 @@
     "ADD_SECTION": "Legg til seksjon",
     "BOARDS": "Visninger",
     "COPY_TASK_LIST_MARKDOWN": "Kopier til utklippstavle",
-    "CREATE_PROJECT": "Lag prosjekt",
-    "CREATE_TAG": "Opprett tag",
+    "CREATE_PROJECT": "Opprett prosjekt",
+    "CREATE_TAG": "Opprett merke",
     "ARCHIVE_PROJECT": "Arkiver prosjekt",
     "COMPLETE_PROJECT": "Fullfør prosjekt",
     "DELETE_PROJECT": "Slett prosjekt",
-    "DELETE_TAG": "Slett tag",
+    "DELETE_TAG": "Slett merke",
     "DISABLE_FEATURE": "Deaktiver funksjon",
     "DONATE": "Støtt oss",
-    "DUPLICATE_PROJECT": "Duplikat",
+    "DUPLICATE_PROJECT": "Dupliser",
     "EML_EMPTY": "E-posten som ble sluppet, mangler avsender eller emne",
     "EML_PARSE_ERROR": "Beklager, vi kunne ikke lese denne e-postfilen. Den kan være skadet eller ha et format som ikke støttes.",
     "EML_TOO_LARGE": "Denne e-postfilen er for stor til å importeres.",
     "ENTER_FOCUS_MODE": "Gå inn i fokusmodus",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" deaktivert. Aktiver på nytt i appfunksjonsinnstillingene.",
+    "FEATURE_OFF_SNACK": "{{featureName}} er slått av.",
     "GO_TO_TASK_LIST": "Gå til oppgavelisten",
     "HABITS": "Vaner",
     "HELP": "Hjelp",
@@ -3101,7 +3303,7 @@
       "CONTRIBUTE": "Bidra",
       "CREATE_TASK": "Slik gjør du det: Opprett en oppgave",
       "GET_HELP_ONLINE": "Få hjelp på nettet",
-      "KEYBOARD": "Slik gjør du det: Avansert tastatur",
+      "KEYBOARD": "Slik gjør du det: Navigering med tastatur",
       "QUICK_TOUR": "Hurtigtur",
       "REDDIT_COMMUNITY": "Reddit-fellesskapet",
       "REPORT_A_PROBLEM": "Rapporter et problem",
@@ -3110,7 +3312,9 @@
       "SYNC": "Slik gjør du det: Konfigurere synkronisering"
     },
     "HISTORY": "Historikk",
-    "METRICS": "Beregninger",
+    "METRICS": "Statistikk",
+    "NAV_COMPACT_MODE": "Bytt til kompakt modus",
+    "NAV_FULL_MODE": "Bytt til full modus",
     "NO_PROJECT_INFO": "Ingen prosjekter tilgjengelige. Du kan opprette et nytt prosjekt ved å klikke på «Opprett prosjekt»-knappen.",
     "NO_TAG_INFO": "Det er for øyeblikket ingen etiketter. Du kan legge til etiketter ved å skrive `#dittEtikettNavn` når du legger til eller redigerer oppgaver.",
     "NO_TASKS_TO_TRACK": "Legg til en oppgave først for å begynne å spore tid",
@@ -3122,12 +3326,12 @@
     "PROJECT_MENU": "Prosjektmeny",
     "PROJECT_SETTINGS": "Prosjektinnstillinger",
     "PROJECTS": "Prosjekter",
-    "SCHEDULE": "Planlegge",
+    "SCHEDULE": "Tidsplan",
     "SEARCH": "Søk",
     "SETTINGS": "Innstillinger",
     "SHARE_TASK_LIST_MARKDOWN": "Del oppgaveliste",
-    "SHOW_TRACKED_TASK": "Vis sporet oppgave",
-    "SIDE_PANEL_MENU": "Sidepanelmeny",
+    "SHOW_TRACKED_TASK": "Vis oppgaven det tas tid på",
+    "SWITCH_FEATURE_ON": "Slå på",
     "SYNC_STATE": {
       "ERROR": "Synkroniseringsproblem — klikk for å prøve igjen",
       "IN_SYNC": "Synkronisert — klikk for å synkronisere nå",
@@ -3139,12 +3343,13 @@
     "TASK_LIST": "Oppgaveliste",
     "TASKS": "Oppgaver",
     "TOGGLE_SHOW_BOOKMARKS": "Vis/skjul bokmerker",
-    "TOGGLE_SHOW_ISSUE_PANEL": "Vis/Gjem problempanel",
+    "TOGGLE_SHOW_ISSUE_PANEL": "Vis/skjul problempanel",
     "TOGGLE_SHOW_NOTES": "Vis / skjul prosjektnotater",
-    "TOGGLE_TRACK_TIME": "Start / stopp sporingstid",
-    "TRIGGER_SYNC": "Utløs synkronisering manuelt",
-    "UNPLAN_ALL_TASKS": "Uplanlegg alle oppgaver",
-    "ARCHIVED_PROJECTS": "Arkiverte prosjekter"
+    "TOGGLE_TRACK_TIME": "Start/stopp tidtaking",
+    "TRIGGER_SYNC": "Synkroniser!",
+    "UNPLAN_ALL_TASKS": "Fjern planleggingen av alle oppgaver",
+    "ARCHIVED_PROJECTS": "Arkiverte prosjekter",
+    "APPEARANCE": "Utseende"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Vil du laste ned en sikkerhetskopi av dine eldre data (kan brukes med eldre versjoner av Super Productivity)?",
@@ -3153,7 +3358,7 @@
     "DIALOG_MESSAGE": "Vi oppdaterer hvordan dataene dine lagres for forbedret synkroniseringspålitelighet. En sikkerhetskopi vil bli lastet ned automatisk.",
     "DIALOG_TITLE": "Migrerer dataene dine",
     "DIALOG_TITLE_ERROR": "Migreringen mislyktes",
-    "E_MIGRATION_FAILED": "Migrasjonen mislyktes! med feil:",
+    "E_MIGRATION_FAILED": "Migreringen mislyktes med feilen:",
     "E_MIGRATION_FAILED_MSG": "De gamle dataene dine kunne ikke migreres. De ligger fortsatt på denne enheten og er ikke endret, og en sikkerhetskopifil ble tilbudt for nedlasting. En omstart vil møte det samme problemet, så du kan i stedet fortsette med en tom app og importere sikkerhetskopien etterpå. Appen vil da ikke spørre om disse gamle dataene igjen.",
     "E_RESTART_FAILED": "Automatisk omstart mislyktes. Start appen på nytt manuelt!",
     "START_FRESH": "Fortsett uten gamle data",
@@ -3169,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klikk + for å legge til din første oppgave",
-      "CREATE_TASK_TOUCH": "Trykk + for å legge til din første oppgave",
       "DECLINED": "Ikke noe problem. Du finner den under Hjelp → Hurtigtur når du vil.",
       "INBOX_CHIP": "Oppgaver uten et eget prosjekt havner i {{inboxIcon}} <b>Innboks</b>. Denne er planlagt for i dag, så den vises også her.",
       "INBOX_CHIP_PHONE": "Oppgaver uten et eget prosjekt havner i {{inboxIcon}} <b>Innboks</b>, under ☰. Denne er planlagt for i dag, så den vises også her.",
@@ -3178,6 +3381,7 @@
       "NO_THANKS": "Nei takk",
       "SHOW_ME_MORE": "Vis meg mer ›",
       "TASK_SWIPE_LEFT_TOUCH": "Sveip oppgaven mot venstre for flere handlinger",
+      "OR_IMPORT": "eller importer fra en annen app",
       "OR_PRESS": "eller trykk",
       "SKIP_ARIA": "Lukk hint"
     },
@@ -3197,40 +3401,42 @@
     },
     "WANT_MORE": {
       "DONE": "Ferdig",
-      "INTRO": "Super Productivity starter rolig. Mer finnes når du trenger det:",
+      "INTRO": "Slått av foreløpig, så det holder seg rolig:",
       "OPEN_SETTINGS": "Åpne innstillinger ›",
-      "SYNC": "Dataene dine blir på denne enheten. Synkronisering og sikkerhetskopier finner du i innstillinger.",
+      "SYNC": "Dataene dine blir på denne enheten. Synkronisering, sikkerhetskopier og import fra Todoist, Microsoft To Do eller TickTick finner du i innstillingene.",
       "TITLE": "Vil du ha mer?"
     }
   },
   "PDS": {
+    "ADD_NOTE": "Legg til et notat om rutinen din på slutten av dagen",
     "ADD_OPEN_TASKS_FROM_WEEK": "Legg til åpne oppgaver fra denne uken",
     "ADD_TASKS_FROM_TODAY": "Legg til oppgaver fra i dag",
     "ARCHIVED_TASKS": {
       "ONE": "{{count}} fullført overordnet oppgave er arkivert",
       "OTHER": "{{count}} fullførte overordnede oppgaver er arkivert"
     },
-    "BREAK_LABEL": "Pause (nr / tid)",
+    "BREAK_LABEL": "Pauser (antall / tid)",
     "CELEBRATE": "Ta deg tid til å <i>feire!</i>",
-    "CLEAR_ALL_CONTINUE": "Fjern alt ferdig og fortsett",
+    "CLEAR_ALL_CONTINUE": "Fjern alle fullførte oppgaver og fortsett",
     "D_CONFIRM_APP_CLOSE": {
       "CANCEL": "Nei, bare fjern oppgavene",
-      "MSG": "Avslutte applikasjonen?",
+      "MSG": "Avslutte appen?",
       "OK": "Avslutt"
     },
     "END_OF_DAYS_RITUALS_PLACEHOLDER": "Du kan bruke dette området til å skrive ned dine egne avslutningsritualer for dagen, som du vil bli minnet på.",
     "ESTIMATE_TOTAL": "Totalt estimat:",
-    "EVALUATE_DAY": "Evaluer",
+    "EVALUATE_DAY": "Evaluer dagen",
     "EXPORT_TASK_LIST": "Eksporter oppgaveliste",
     "FINISH_WEEK": "Avslutt uken",
-    "FOCUS_SUMMARY": "Fokus (nr / tid)",
+    "FOCUS_SUMMARY": "Fokusøkter",
     "NO_TASKS": "Det er ingen oppgaver for denne dagen",
-    "PLAN_TOMORROW": "Plan",
-    "REVIEW_TASKS": "Anmeldelse",
+    "PLAN_TOMORROW": "Planlegg",
+    "REMOVE_NOTE": "Fjern notatet",
+    "REVIEW_TASKS": "Gjennomgang",
     "ROUND_5M": "Avrund alle oppgavene til 5 minutter",
     "ROUND_15M": "Avrund alle oppgavene til 15 minutter",
     "ROUND_30M": "Avrund alle oppgavene til 30 minutter",
-    "ROUND_TIME_SPENT": "Avrund tid brukt",
+    "ROUND_TIME_SPENT": "Rund av brukt tid",
     "ROUND_TIME_SPENT_TITLE": "Avrund tid brukt på alle oppgaver. Vær forsiktig! Du kan ikke angre dette!",
     "ROUND_TIME_WARNING": "!!! Vær forsiktig, dette kan ikke angres !!!",
     "ROUND_UP_5M": "Avrund opp alle oppgavene til 5 minutter",
@@ -3238,20 +3444,24 @@
     "ROUND_UP_30M": "Avrund opp alle oppgavene til 30 minutter",
     "SAVE_AND_GO_HOME": "Avslutt dagen",
     "SAVE_AND_GO_HOME_TOOLTIP": "Flytt alle utførte oppgaver til arkivet (arbeidsloggen), og synkroniser eventuelt alle data og lukk appen.",
+    "SEE_WEEK_IN_HISTORY": "Se denne uken i Historikk",
     "START_END": "Start - Slutt",
     "SUMMARY_FOR": "Daglig sammendrag for {{dayStr}}",
     "TASKS_COMPLETED": "Oppgaver fullført",
     "THIS_WEEK": "Denne uken",
     "TIME_SPENT_AND_ESTIMATE_LABEL": "Tid brukt / estimert",
     "TIME_SPENT_ESTIMATE_TITLE": "Tidsbruk: Total tid brukt i dag. Arkiverte oppgaver er ikke inkludert. - Beregnet tid: Anslått tid for oppgaver som jobbes med i dag minus tiden som allerede er brukt sammen med dem andre dager.",
-    "TIME_SPENT_TODAY_BY_TAG": "Tid brukt i dag etter Tag",
-    "WEEK": "Uke"
+    "TIME_SPENT_TODAY_BY_TAG": "Tid brukt i dag per merke"
   },
   "PLAINSPACE": {
+    "ADD_UNASSIGNED_TASK": "Legg til oppgave uten ansvarlig",
     "CLAIM": "Ta oppgaven",
-    "CLAIM_FAILED": "Kunne ikke ta denne oppgaven — den kan nettopp ha blitt tatt av noen andre, eller du er frakoblet.",
+    "CLAIM_ALREADY_TAKEN": "Noen andre har allerede tatt denne oppgaven.",
+    "CLAIM_IMPORT_FAILED": "Oppgaven er tatt i Plainspace. Super Productivity kunne ikke legge den til i listen din.",
     "CLAIM_POOL_TITLE": "Tilgjengelige oppgaver",
+    "CLAIM_REQUEST_FAILED": "Kunne ikke ta denne oppgaven. Sjekk tilkoblingen og prøv igjen.",
     "CLAIM_SUCCESS": "Oppgaven ble tatt og lagt til i listen din.",
+    "CLAIM_UNAVAILABLE": "Denne oppgaven er ikke lenger ledig.",
     "CONNECT": {
       "ALREADY_CONNECTED": "{{email}} har allerede en aktiv Plainspace-nøkkel i en annen app eller på en annen enhet.",
       "BACK": "Tilbake",
@@ -3359,7 +3569,23 @@
       "ERR_TITLE_TOO_LONG": "Plainspace tar titler på opptil 500 tegn.",
       "NOT_IN_LIST": "Ikke lenger i Plainspace-listen din: den ble tildelt på nytt eller slettet, eller du mistet tilgangen til Spacet. Den blir værende her, men synkroniseres ikke lenger.",
       "SERVER_TOO_OLD": "Denne Plainspace-serveren er for gammel til å synkronisere titler og tidspunkter. Ferdigstatus synkroniseres fortsatt; titler og tidspunkter synkroniseres når serveren er oppdatert."
-    }
+    },
+    "EVERYONE": "Alle",
+    "LOCAL_COPY": "Lokal kopi",
+    "YOU": "Du",
+    "NO_OPEN_TASKS": "Ingen åpne oppgaver i dette prosjektet.",
+    "NO_OPEN_TASKS_MINE": "Du har ingen åpne oppgaver i dette prosjektet.",
+    "ONLY_MINE": "Bare mine",
+    "SPACE_GONE": {
+      "ACTION": "Fjern kobling",
+      "MSG": "Plainspace finner ikke lenger dette Space. Det kan være slettet, eller du har ikke lenger tilgang. Fjern koblingen for å beholde oppgavene som dine egne."
+    },
+    "TEAM_LOADING": "Laster inn teamoppgaver…",
+    "TEAM_OVERVIEW": "Teamoversikt",
+    "TEAM_SAVE_FAILED": "Kunne ikke lagre oppgaven i Plainspace. Sjekk den delte listen før du prøver igjen.",
+    "TEAM_TASKS": "Plainspace-oppgaver",
+    "TEAM_UNAVAILABLE": "Teamtildelinger er ikke tilgjengelige for øyeblikket.",
+    "UNASSIGNED": "Ikke tildelt"
   },
   "PLUGINS": {
     "ACTION_TYPE_NOT_ALLOWED": "Handlingstype '{{type}}' er ikke tillatt",
@@ -3367,7 +3593,6 @@
     "AUTHORED_BY": "av {{author}}",
     "CANNOT_DELETE_INBOX": "Prosjektet Innboks kan ikke slettes",
     "CANNOT_NEST_SUBTASKS": "Kan ikke nøste deloppgaver: den overordnede oppgaven er selv en deloppgave",
-    "CHOOSE_PLUGIN_FILE": "Velg plugin-fil",
     "CODE_TOO_LARGE": "Plugin-koden er for stor (maks {{maxSize}}MB)",
     "CONFIGURATION": "Konfigurasjon",
     "CONFIGURE": "Konfigurer",
@@ -3396,6 +3621,7 @@
     "ICON_TOO_LARGE": "Plugin-ikonet er for stort (maks {{maxSize}}KB)",
     "INDEX_HTML_NOT_LOADED": "Plugin index.html ikke lastet",
     "INDEX_HTML_TOO_LARGE": "Pluginens index.html-fil er for stor (maks {{maxSize}}KB)",
+    "INSTALL_FROM_FILE": "Installer fra fil",
     "INSTALL_PLUGIN": "Installer plugin",
     "INSTALLING": "Installerer...",
     "LANGUAGES": "Språk:",
@@ -3430,6 +3656,7 @@
     "PLUGIN_INSTALLED": "Pluginen «{{name}}» ble installert",
     "PLUGIN_JS_NOT_FOUND": "Plugin JavaScript-fil (plugin.js) ikke funnet i ZIP-filen",
     "PROJECT_DOES_NOT_EXIST": "Prosjekt eksisterer ikke",
+    "PROJECT_NAVIGATION_BLOCKED": "Kunne ikke åpne prosjektet akkurat nå",
     "PROJECT_NOT_FOUND": "Prosjekt '{{contextId}}' ikke funnet",
     "RECOMMENDATION": "Installer kun plugins fra pålitelige kilder og gjennomgå koden deres hvis mulig. Ta alltid sikkerhetskopi av dataene dine før du installerer nye plugins.",
     "REMOVE": "Fjern",
@@ -3451,7 +3678,6 @@
     "TYPE": "Type: {{type}}",
     "UNABLE_TO_PERSIST_DATA": "Kan ikke lagre data til plugin-lagring",
     "UNKNOWN_ERROR": "En ukjent feil oppstod",
-    "UPLOAD_PLUGIN_INSTRUCTION": "Last opp en plugin ZIP-fil for å installere den:",
     "BUILD_YOUR_OWN": "Vil du lage din egen?",
     "BUILD_YOUR_OWN_LINK": "Les plugin-veiledningen",
     "BUILD_WITH_AI": "Lag en med AI",
@@ -3490,9 +3716,6 @@
     "VALIDATION_FAILED": "Validering mislyktes: {{errors}}",
     "NODE_EXECUTION_BRIDGE_UNAVAILABLE": "Kunne ikke koble til broen for kjøring av Node.js. Prøv å deaktivere og aktivere pluginen på nytt.",
     "PLUGIN_LOAD_FAILED": "Pluginen «{{pluginName}}» kunne ikke lastes inn: {{error}}",
-    "INTRO": "Plugins kjører i appen uten sandkasse. Innebygde plugins vedlikeholdes av Super Productivity-teamet; plugins du laster opp, blir ikke gjennomgått og kan få tilgang til alle dataene dine, så installer bare dem du stoler på.",
-    "THIRD_PARTY": "Tredjepart",
-    "DETAILS": "Detaljer",
     "COMMUNITY_PLUGINS": "Fellesskapsplugins",
     "COMMUNITY_WARNING": "Fellesskapsplugins blir ikke gjennomgått av Super Productivity-teamet. Installer dem på egen risiko.",
     "COMMUNITY_GET_LISTED": "Få pluginen din vist her",
@@ -3504,9 +3727,10 @@
     "COMMUNITY_DOWNLOAD_TOO_LARGE": "Nedlastingen av «{{name}}» er større enn {{maxSize}} MB og ble ikke installert.",
     "COMMUNITY_HASH_MISMATCH": "Nedlastingen av «{{name}}» samsvarer ikke med den oppførte versjonen og ble ikke installert.",
     "COMMUNITY_MANIFEST_MISMATCH": "Nedlastingen av «{{name}}» er ikke den oppførte plugin-versjonen og ble ikke installert.",
+    "TAB_FEATURES": "Funksjoner",
+    "TAB_COMMUNITY": "Fellesskap",
     "GROUP_UPLOADED": "Opplastede plugins",
     "GROUP_INTEGRATIONS": "Integrasjoner",
-    "GROUP_OTHER": "Andre plugins",
     "DECLARED_ACCESS": "Kontrollerte tillatelser",
     "CAN_RUN_SYSTEM_COMMANDS": "Kjøre systemkommandoer og få tilgang til filene dine (bare skrivebordsappen)",
     "CAN_REQUEST_HOSTS": "Sende plugin-API-forespørsler til {{hosts}}",
@@ -3542,20 +3766,21 @@
     "DIALOG_TITLE": "Systemoppdatering"
   },
   "PS": {
+    "CHANGELOG": "Endringslogg",
     "CHECK_FOR_UPDATES": "Se etter oppdateringer",
     "CLICK_TO_COPY_VERSION": "Klikk for å kopiere versjonen",
     "FAILED_TO_COPY_TO_CLIPBOARD": "Kunne ikke kopiere til utklippstavlen",
     "GLOBAL_SETTINGS": "Globale innstillinger",
     "NO_PLUGINS_INSTALLED": "Ingen plugins er installert for øyeblikket",
     "PLUGINS": "Plugins",
-    "PRIVACY_POLICY": "Privat policy",
+    "PRIVACY_POLICY": "Personvernerklæring",
     "PROJECT_SETTINGS": "Prosjektspesifikke innstillinger",
     "PROVIDE_FEEDBACK": "Gi tilbakemelding",
     "RELOAD": "Last inn på nytt",
     "SEARCH_NO_RESULTS": "Fant ingen innstillinger",
     "SEARCH_PLACEHOLDER": "Søk i innstillinger",
     "SYNC": {
-      "CONFIGURE": "Konfigurer",
+      "CONFIGURE": "Sett opp",
       "EMPTY_STATE_HINT": "Synkroniser dataene dine med Dropbox, WebDAV, Nextcloud eller en lokal fil.",
       "ENCRYPTED": "Kryptert",
       "NEEDS_AUTH": "Autentisering kreves",
@@ -3568,7 +3793,7 @@
       "PRODUCTIVITY": "Produktivitet",
       "SYNC_BACKUP": "Synk og sikkerhetskopi",
       "TASKS": "Oppgaver",
-      "TIME_TRACKING": "Tid og sporing"
+      "TIME_TRACKING": "Tid og tidtaking"
     },
     "TAG_SETTINGS": "Merk spesifikke innstillinger",
     "TOGGLE_DARK_MODE": "Veksle mørk modus",
@@ -3578,7 +3803,7 @@
     "LAST": "Sist:",
     "NEXT": "Neste",
     "NO_DEADLINES": "Det er for øyeblikket ingen oppgaver med frister. Du kan sette en frist via oppgavens kontekstmeny eller detaljpanel.",
-    "NO_REPEATABLE_TASKS": "Det finnes for øyeblikket ingen gjentatte oppgaver. Du kan planlegge en oppgave ved å velge \"Gjenta oppgave\" i sidepanelet for oppgaven. Du åpner det ved å klikke på ikonet lengst til høyre som vises når du holder musepekeren over en oppgave (eller bare trykke på oppgaven på mobilen).",
+    "NO_REPEATABLE_TASKS": "Ingen gjentakende oppgaver ennå. For å lage en åpner du sidepanelet til en oppgave, klikker på «Planlegg oppgave» eller «Planlagt til» og angir «Gjenta».",
     "NO_SCHEDULED": "Det er for øyeblikket ingen planlagte oppgaver. Du kan planlegge en oppgave ved å velge \"Planlegg oppgave\" i oppgavens kontekstmeny. For å åpne den, klikk på de tre små prikkene til høyre for en oppgave.",
     "SCHEDULED_TASKS": "Planlagte oppgaver",
     "START_TASK": "Start oppgave og fjern påminnelse"
@@ -3603,40 +3828,45 @@
     "yellow": "gul"
   },
   "V": {
-    "E_DATETIME": "Den angitte verdien er ikke en datotid!",
+    "E_DATETIME": "Verdien du skrev inn, er ikke dato og klokkeslett!",
     "E_DURATION": "Vennligst angi en gyldig varighet (f.eks. 1 time)",
-    "E_MAX": "Bør ikke være større enn {{val}}",
-    "E_MAX_LENGTH": "Bør være maks {{val}} tegn lang",
-    "E_MIN": "Bør være mindre enn {{val}}",
+    "E_MAX": "Kan ikke være større enn {{val}}",
+    "E_MAX_LENGTH": "Kan ha maks. {{val}} tegn",
+    "E_MIN": "Kan ikke være mindre enn {{val}}",
     "E_MIN_LENGTH": "Bør ha minst {{val}} tegn",
+    "E_PATTERN": "Ugyldig verdi",
     "E_REQUIRED": "Dette feltet er obligatorisk"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Legg til din første oppgave",
     "ADD_MORE": "Legg til mer",
     "ADD_SECTION_TITLE": "Legg til seksjon",
     "SECTION_OPTIONS": "Seksjonsalternativer",
-    "DONE_TASKS": "Utførte oppgaver",
+    "DONE_TASKS": "Fullførte oppgaver",
     "DONE_TASKS_IN_ARCHIVE": "Det er for øyeblikket ingen fullførte oppgaver her, men det er noen som allerede er arkivert.",
-    "EMPTY_HINT_INBOX": "Oppgaver uten prosjekt havner vanligvis her. Flytt dem til et prosjekt når du vet hvor de hører hjemme.",
+    "EMPTY_HINT_INBOX": "Skriv ned alt du har i tankene her, og sorter det i prosjekter senere. Oppgaver uten prosjekt havner også her.",
     "EMPTY_HINT_PROJECT": "Oppgaver du legger til her, hører til dette prosjektet.",
     "EMPTY_HINT_TAG": "Oppgaver med dette merket vises her. Oppgaver du legger til her, får dette merket automatisk.",
-    "EMPTY_HINT_TODAY": "I dag viser det du planlegger å gjøre i dag. Legg til en oppgave her, eller planlegg en fra innboksen eller Planleggeren.",
-    "ESTIMATE_REMAINING": "Anslått gjenværende:",
+    "EMPTY_PROJECT_TITLE": "Hva er det første steget?",
+    "EMPTY_TODAY_HINT": "Begynn med én ting. Du kan alltid legge til mer senere.",
+    "EMPTY_TODAY_TITLE": "Hva vil du få gjort i dag?",
+    "ESTIMATE_REMAINING": "Gjenstående estimat:",
     "FINISH_DAY": "Avslutt dagen",
     "FINISH_DAY_TOOLTIP": "Evaluer dagen, flytt alle utførte oppgaver til arkivet (valgfritt) og/eller planlegg neste dag.",
     "LATER_TODAY": "Senere i dag",
-    "MOVE_DONE_TO_ARCHIVE": "Flytt ferdig til arkiv",
-    "NO_DONE_TASKS": "Det er for øyeblikket ingen utførte oppgaver",
-    "NO_PLANNED_TASK_ALL_DONE": "alle oppgaver fullført",
+    "MOVE_DONE_TO_ARCHIVE": "Flytt fullførte til arkivet",
+    "NO_DONE_TASKS": "Det er ingen fullførte oppgaver ennå",
+    "NO_INBOX_TASKS": "Innboksen din er tom",
+    "NO_PLANNED_TASK_ALL_DONE": "alle oppgaver er fullført",
     "NO_PLANNED_TASKS": "Ingen planlagte oppgaver",
     "NO_TASKS_IN_MAIN_LIST": "Alle oppgaver er organisert i seksjoner",
     "RECURRING_TASKS": "Gjentakende oppgaver",
     "RESET_BREAK_TIMER": "Tilbakestill uten pausetimer",
     "SHOW_ALL_RECURRING_TASKS": "Alle gjentakende oppgaver",
     "TIME_ESTIMATED": "Anslått tid:",
-    "TODAY_REMAINING": "I dag gjenstår:",
+    "TODAY_REMAINING": "Gjenstår i dag:",
     "WITHOUT_BREAK": "Uten pause:",
-    "WORKING_TODAY": "Jobber i dag:",
-    "WORKING_TODAY_ARCHIVED": "Dagens arbeidstid på arkiverte oppgaver"
+    "WORKING_TODAY": "Arbeidet i dag:",
+    "WORKING_TODAY_ARCHIVED": "Tid du har jobbet i dag med arkiverte oppgaver"
   }
 }

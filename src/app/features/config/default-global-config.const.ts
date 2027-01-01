@@ -184,6 +184,9 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     taskUnschedule: 'U',
     taskToggleDone: 'D',
     taskAddSubTask: 'A',
+    taskAddSubTaskUnder: 'Alt+A',
+    taskIndent: 'Alt+Shift+ArrowRight',
+    taskOutdent: 'Alt+Shift+ArrowLeft',
     taskDuplicate: 'Ctrl+D',
     taskAddAttachment: 'L',
     taskDelete: 'Backspace',
@@ -212,6 +215,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     doneSound: 'ding-small-bell.mp3',
     breakReminderSound: null,
     trackTimeSound: null,
+    habitGoalSound: null,
   },
   timeTracking: {
     defaultEstimate: 0,

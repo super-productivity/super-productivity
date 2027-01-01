@@ -203,6 +203,50 @@ class RepeatCfgSyncTest {
     }
 
     @Test
+    fun `a pause until a day keeps the occurrences from that day until a pause without one`() {
+        val created = provider.parseResponse(page(createOp(daily))).nextRepeatState
+        val until = provider.parseResponse(
+            page(updateOp("cfg", JSONObject().put("isPaused", true).put("resumeOnDay", "2026-06-20"))),
+            created,
+        )
+        val cfg = until.nextRepeatState.byId("cfg")!!
+        assertTrue(cfg.isArmable())
+        assertTrue(cfg.isPausedOn("2026-06-19"))
+        assertFalse(cfg.isPausedOn("2026-06-20"))
+        // An alarm armed before the pause must still be dropped when it fires.
+        assertTrue(until.isAlarmStale("rpt_cfg_2026-06-16", 1L, "TASK"))
+        // One for a day after the pause is still due.
+        assertFalse(until.isAlarmStale("rpt_cfg_2026-06-20", 1L, "TASK"))
+
+        val indefinite = provider.parseResponse(
+            page(updateOp("cfg", JSONObject().put("isPaused", true))),
+            until.nextRepeatState,
+        )
+        val indefiniteCfg = indefinite.nextRepeatState.byId("cfg")!!
+        assertFalse(indefiniteCfg.isArmable())
+        assertTrue(indefiniteCfg.isPausedOn("2026-06-20"))
+        assertTrue(indefinite.isAlarmStale("rpt_cfg_2026-06-20", 1L, "TASK"))
+    }
+
+    @Test
+    fun `archiving the project drops the occurrences after a pause as well`() {
+        val pausedUntil = JSONObject(daily.toString()).put("isPaused", true).put("resumeOnDay", "2026-06-20")
+        val archived = provider.parseResponse(
+            page(
+                op(
+                    "UPD",
+                    "[Project] Archive Project",
+                    "p1",
+                    action(JSONObject().put("id", "p1")),
+                    entityType = "PROJECT",
+                ),
+            ),
+            provider.parseResponse(page(createOp(pausedUntil))).nextRepeatState,
+        )
+        assertTrue(archived.isAlarmStale("rpt_cfg_2026-06-20", 1L, "TASK"))
+    }
+
+    @Test
     fun `a full-state import keeps cached configs armed`() {
         val created = provider.parseResponse(page(createOp(daily))).nextRepeatState
         val imported = provider.parseResponse(

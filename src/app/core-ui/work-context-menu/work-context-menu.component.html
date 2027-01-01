@@ -6,6 +6,18 @@
   class="work-context-menu-panel mat-menu-grouped"
 >
   <ng-template matMenuContent>
+    @if (hasFilterItem()) {
+      <button
+        (click)="filterItemClick.emit()"
+        mat-menu-item
+      >
+        <mat-icon>filter_list</mat-icon>
+        <span class="text">{{
+          T.GCF.KEYBOARD.TOGGLE_TASK_VIEW_CUSTOMIZER_PANEL | translate
+        }}</span>
+      </button>
+    }
+
     @if (isForProject || contextId === TODAY_TAG_ID) {
       <button
         (click)="addSection()"

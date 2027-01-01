@@ -430,7 +430,7 @@ export class FocusModeMainComponent {
         Log.warn('changeTaskNotes: displayedTask is null, skipping update');
         return;
       }
-      this.taskService.update(t.id, { notes: $event });
+      this.taskService.updateNotes(t, $event);
     }
   }
 

@@ -7,6 +7,7 @@ import { MarkdownPasteService } from './markdown-paste.service';
 import { TaskService } from './task.service';
 import { GlobalConfigService } from '../config/global-config.service';
 import { DEFAULT_TASK, Task } from './task.model';
+import { DateService } from '../../core/date/date.service';
 import { getDbDateStr } from '../../util/get-db-date-str';
 
 describe('MarkdownPasteService', () => {
@@ -100,5 +101,16 @@ describe('MarkdownPasteService', () => {
     expect(action.task.timeSpentOnDay).toEqual({ [getDbDateStr()]: 600000 });
     expect(action.task.timeSpent).toBe(600000);
     expect(action.isIgnoreParentTimes).toBe(true);
+  });
+
+  it('books pasted time on the logical day, not on the calendar day', async () => {
+    spyOn(TestBed.inject(DateService), 'todayStr').and.returnValue('2026-03-14');
+
+    await service.handleMarkdownPaste('- Child 10m/1h', 'parent-1', 'Parent');
+
+    const { task } = store.dispatch.calls.mostRecent().args[0] as unknown as {
+      task: Task;
+    };
+    expect(task.timeSpentOnDay).toEqual({ ['2026-03-14']: 600000 });
   });
 });

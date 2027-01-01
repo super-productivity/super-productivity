@@ -17,7 +17,10 @@ import type { NativeHttpExecutor, NativeHttpResponse } from '../../../src/http';
 import type { SyncCredentialStorePort } from '../../../src/credential-store';
 import { DropboxApi } from '../../../src/file-based/dropbox/dropbox-api';
 import { createMockSyncLogger } from '../../helpers/sync-logger';
-import { createMockCredentialStore } from '../../helpers/credential-store';
+import {
+  createMockCredentialStore,
+  createStatefulCredentialStore,
+} from '../../helpers/credential-store';
 
 type DropboxCredentialStore = SyncCredentialStorePort<
   typeof PROVIDER_ID_DROPBOX,
@@ -99,9 +102,7 @@ describe('DropboxApi', () => {
 
       await dropboxApi.updateAccessTokenFromRefreshTokenIfAvailable();
 
-      expect(fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1][0]).toBe(
-        'https://api.dropboxapi.com/oauth2/token',
-      );
+      expect(fetchSpy.mock.calls[0][0]).toBe('https://api.dropboxapi.com/oauth2/token');
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
@@ -204,6 +205,85 @@ describe('DropboxApi', () => {
       ).rejects.toBeDefined();
 
       expect(credentialStore.updatePartial).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('account of the sign-in (#12731)', () => {
+    const ACCOUNT_URL = 'https://api.dropboxapi.com/2/users/get_current_account';
+    const jsonResponse = (body: unknown, status = 200): Response =>
+      new Response(JSON.stringify(body), { status });
+
+    const setup = (
+      cfg: Partial<DropboxPrivateCfg>,
+      onAccount: (store: DropboxCredentialStore) => Promise<Response> = async () =>
+        jsonResponse({ account_id: 'acc' }),
+    ): { api: DropboxApi; store: DropboxCredentialStore; urls: () => string[] } => {
+      const store = createStatefulCredentialStore<
+        typeof PROVIDER_ID_DROPBOX,
+        DropboxPrivateCfg
+      >({ accessToken: 'old', refreshToken: 'refresh', ...cfg });
+      const built = makeDeps({ credentialStore: store });
+      built.fetchSpy.mockImplementation(async (url: string) =>
+        url === ACCOUNT_URL
+          ? onAccount(store)
+          : jsonResponse({ access_token: 'new', expires_in: 14400 }),
+      );
+      return {
+        api: new DropboxApi('test-app-key', built.deps),
+        store,
+        urls: () => built.fetchSpy.mock.calls.map(([url]) => url as string),
+      };
+    };
+
+    it('adds a missing account at a token refresh', async () => {
+      const { api, store } = setup({ encryptKey: 'key' });
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect(await store.load()).toEqual({
+        accessToken: 'new',
+        refreshToken: 'refresh',
+        encryptKey: 'key',
+        accountId: 'acc',
+      });
+    });
+
+    it('corrects an account left behind by an older app version', async () => {
+      const { api, store } = setup({ accountId: 'previous' });
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect((await store.load())?.accountId).toBe('acc');
+    });
+
+    it('refreshes the token once even if the account request fails', async () => {
+      const { api, store, urls } = setup({}, async () => jsonResponse({}, 401));
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect((await store.load())?.accessToken).toBe('new');
+      expect((await store.load())?.accountId).toBeUndefined();
+      expect(urls()).toHaveLength(2);
+    });
+
+    it('does not add the account to a sign-in made meanwhile', async () => {
+      const { api, store } = setup({}, async (s) => {
+        await s.setComplete({ accessToken: 'other', refreshToken: 'other' });
+        return jsonResponse({ account_id: 'acc' });
+      });
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect((await store.load())?.accountId).toBeUndefined();
+    });
+
+    it.each(['acc', undefined])('returns account %s with the tokens', async (id) => {
+      const { api } = setup({});
+      vi.spyOn(
+        (api as unknown as { _deps: DropboxDeps })._deps,
+        'webFetch',
+      ).mockReturnValue((async () =>
+        jsonResponse({
+          access_token: 'a',
+          refresh_token: 'r',
+          expires_in: 1,
+          account_id: id,
+        })) as unknown as typeof fetch);
+      const result = await api.getTokensFromAuthCode('code', 'verifier', null);
+      // Must be present even when unknown: the caller merges it over the old config.
+      expect(result).toHaveProperty('accountId', id);
     });
   });
 
@@ -347,6 +427,9 @@ describe('DropboxApi', () => {
 
       let callCount = 0;
       fetchSpy.mockImplementation(async (url: string) => {
+        if (url.includes('get_current_account')) {
+          return new Response('{}');
+        }
         callCount++;
 
         if (callCount === 1) {
@@ -779,7 +862,7 @@ describe('DropboxApi Native Platform Routing', () => {
       await dropboxApi.updateAccessTokenFromRefreshTokenIfAvailable();
 
       expect(nativeExecutor).toHaveBeenCalled();
-      const callArgs = nativeExecutor.mock.calls[nativeExecutor.mock.calls.length - 1][0];
+      const callArgs = nativeExecutor.mock.calls[0][0];
       expect(callArgs.url).toBe('https://api.dropboxapi.com/oauth2/token');
       expect(callArgs.method).toBe('POST');
       expect(callArgs.headers['Content-Type']).toBe(
@@ -816,7 +899,7 @@ describe('DropboxApi Native Platform Routing', () => {
       await api.updateAccessTokenFromRefreshTokenIfAvailable();
 
       expect(built.fetchSpy).toHaveBeenCalled();
-      expect(built.fetchSpy.mock.calls[built.fetchSpy.mock.calls.length - 1][0]).toBe(
+      expect(built.fetchSpy.mock.calls[0][0]).toBe(
         'https://api.dropboxapi.com/oauth2/token',
       );
       expect(built.nativeExecutor).not.toHaveBeenCalled();

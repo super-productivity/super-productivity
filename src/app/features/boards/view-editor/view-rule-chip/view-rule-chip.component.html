@@ -132,7 +132,7 @@
             (click)="$event.stopPropagation(); toggleProject(row.project.id)"
           >
             <select-option-row
-              [title]="row.project.title"
+              [title]="row.project | projectTitle"
               [icon]="row.project.icon ?? undefined"
               [defaultIcon]="DEFAULT_PROJECT_ICON"
               [color]="row.project.theme?.primary"

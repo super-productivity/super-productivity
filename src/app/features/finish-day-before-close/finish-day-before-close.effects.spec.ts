@@ -36,6 +36,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
       'schedule',
       'unschedule',
       'setDone',
+      'cancel',
     ]);
     execBeforeCloseServiceSpy.onBeforeClose$ = EMPTY;
 
@@ -104,6 +105,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
       expect(execBeforeCloseService.setDone).toHaveBeenCalledWith(
         'FINISH_DAY_BEFORE_CLOSE_EFFECT',
       );
+      expect(execBeforeCloseService.cancel).not.toHaveBeenCalled();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
 
@@ -113,6 +115,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
       await effects._handleCloseDecision([doneTask, undoneTask]);
 
       expect(execBeforeCloseService.setDone).not.toHaveBeenCalled();
+      expect(execBeforeCloseService.cancel).toHaveBeenCalledTimes(1);
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
 
@@ -125,6 +128,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
       // `/daily-summary` has no matching route and redirects to the start page.
       expect(router.navigateByUrl).toHaveBeenCalledWith('/active/daily-summary');
       expect(execBeforeCloseService.setDone).not.toHaveBeenCalled();
+      expect(execBeforeCloseService.cancel).toHaveBeenCalledTimes(1);
     });
   });
 

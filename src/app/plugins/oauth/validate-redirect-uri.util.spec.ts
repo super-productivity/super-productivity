@@ -1,5 +1,6 @@
 import {
   getWebOAuthCallbackPath,
+  NATIVE_OAUTH_REDIRECT_URI,
   validateOAuthRedirectUri,
   RedirectUriPlatform,
   WEB_OAUTH_CALLBACK_PATH,
@@ -86,6 +87,12 @@ describe('validateOAuthRedirectUri', () => {
       isNative: true,
       origin: 'irrelevant',
     };
+
+    it("should accept the app's own callback", () => {
+      expect(() =>
+        validateOAuthRedirectUri(NATIVE_OAUTH_REDIRECT_URI, nativePlatform),
+      ).not.toThrow();
+    });
 
     it('should reject custom scheme override', () => {
       expect(() =>

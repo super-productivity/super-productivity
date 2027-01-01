@@ -1,4 +1,4 @@
-import { Component, ElementRef, viewChild } from '@angular/core';
+import { Component, ElementRef, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,6 +12,11 @@ import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model
 import { DialogEditTaskRepeatCfgComponent } from '../dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { ProjectService } from '../../project/project.service';
+import { DEFAULT_PROJECT } from '../../project/project.const';
+import { Project } from '../../project/project.model';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.service';
 
 @Component({
   standalone: true,
@@ -55,6 +60,14 @@ describe('RepeatCfgContextMenuComponent', () => {
   let matDialog: jasmine.SpyObj<MatDialog>;
   let repeatCfgService: jasmine.SpyObj<TaskRepeatCfgService>;
   let writeService: jasmine.SpyObj<TaskRepeatCfgWriteService>;
+  let moveToProjectService: jasmine.SpyObj<TaskMoveToProjectService>;
+  let projectsSignal: ReturnType<typeof signal<Project[]>>;
+
+  const project = (id: string, title: string): Project => ({
+    ...DEFAULT_PROJECT,
+    id,
+    title,
+  });
 
   const openMenu = (): void => {
     fixture.componentInstance
@@ -81,10 +94,19 @@ describe('RepeatCfgContextMenuComponent', () => {
       'deleteTaskRepeatCfgWithDialog',
       'deleteTaskRepeatCfgInstance',
       'detachTaskRepeatCfgInstance',
+      'completeTaskRepeatCfgInstance',
+      'isInstanceCompletable',
     ]);
+    repeatCfgService.completeTaskRepeatCfgInstance.and.resolveTo();
+    repeatCfgService.isInstanceCompletable.and.returnValue(true);
     repeatCfgService.detachTaskRepeatCfgInstance.and.resolveTo();
     writeService = jasmine.createSpyObj('TaskRepeatCfgWriteService', ['update']);
     writeService.update.and.resolveTo({ ok: true, value: undefined });
+    moveToProjectService = jasmine.createSpyObj('TaskMoveToProjectService', [
+      'moveRepeatCfgToProject',
+    ]);
+    moveToProjectService.moveRepeatCfgToProject.and.resolveTo(true);
+    projectsSignal = signal<Project[]>([]);
 
     TestBed.configureTestingModule({
       imports: [HostComponent, NoopAnimationsModule],
@@ -93,8 +115,23 @@ describe('RepeatCfgContextMenuComponent', () => {
         { provide: MatDialog, useValue: matDialog },
         { provide: TaskRepeatCfgService, useValue: repeatCfgService },
         { provide: TaskRepeatCfgWriteService, useValue: writeService },
-        { provide: DateService, useValue: { todayStr: () => '2026-12-18' } },
-        { provide: DateTimeFormatService, useValue: { currentLocale: () => 'en-US' } },
+        { provide: ProjectService, useValue: { listInTreeOrder: projectsSignal } },
+        {
+          provide: MenuTreeService,
+          useValue: { projectFolderMap: signal(new Map<string, string>()) },
+        },
+        { provide: TaskMoveToProjectService, useValue: moveToProjectService },
+        {
+          provide: DateService,
+          useValue: {
+            todayStr: () => '2026-12-18',
+            getLogicalTodayDate: () => new Date(2026, 11, 18),
+          },
+        },
+        {
+          provide: DateTimeFormatService,
+          useValue: { currentLocale: () => 'en-US', monthDayLocale: () => 'en-US' },
+        },
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -102,6 +139,7 @@ describe('RepeatCfgContextMenuComponent', () => {
       F: {
         TASK_REPEAT: {
           F: {
+            COMPLETE_FOR_DATE: 'Mark {{date}} done',
             SKIP_FOR_DATE: 'Skip for {{date}}',
             DETACH_FOR_DATE: 'Separate task for {{date}}',
           },
@@ -180,10 +218,11 @@ describe('RepeatCfgContextMenuComponent', () => {
 
   describe('for a day of the series', () => {
     // Day actions first and set apart, so "Delete" can't be read as "this day".
-    it('offers to skip or separate a future day, above the series actions', () => {
+    it('offers to finish, skip or separate a future day, above the series actions', () => {
       createHost({}, '2026-12-20');
       openMenu();
       expect(menuItemLabels()).toEqual([
+        'check Mark 12/20 done',
         'event_busy Skip for 12/20',
         'call_split Separate task for 12/20',
         'edit G.EDIT',
@@ -199,6 +238,7 @@ describe('RepeatCfgContextMenuComponent', () => {
       expect(entries).toEqual([
         'button',
         'button',
+        'button',
         'mat-divider',
         'button',
         'button',
@@ -206,7 +246,21 @@ describe('RepeatCfgContextMenuComponent', () => {
       ]);
     });
 
-    it('offers neither for today, which already has its task', () => {
+    it('names the year of a day outside the current one', () => {
+      // A wall clock in another year than the app's today proves it isn't used.
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2027, 0, 1, 2, 0));
+      createHost({}, '2027-01-05');
+      openMenu();
+      jasmine.clock().uninstall();
+      expect(menuItemLabels().slice(0, 3)).toEqual([
+        'check Mark 1/5/27 done',
+        'event_busy Skip for 1/5/27',
+        'call_split Separate task for 1/5/27',
+      ]);
+    });
+
+    it('offers none of them for today, which already has its task', () => {
       createHost({}, '2026-12-18');
       openMenu();
       expect(menuItemLabels()).toEqual([
@@ -222,6 +276,25 @@ describe('RepeatCfgContextMenuComponent', () => {
       openMenu();
       expect(menuItemLabels()).toContain('event_busy Skip for 12/20');
       expect(menuItemLabels()).not.toContain('call_split Separate task for 12/20');
+    });
+
+    it('finishes the day without asking', fakeAsync(() => {
+      createHost({}, '2026-12-20');
+      openMenu();
+      clickMenuItem('check Mark 12/20 done');
+      flush();
+      expect(repeatCfgService.completeTaskRepeatCfgInstance).toHaveBeenCalledOnceWith(
+        'cfg1',
+        '2026-12-20',
+      );
+    }));
+
+    it('does not offer to finish a day that cannot be finished early', () => {
+      repeatCfgService.isInstanceCompletable.and.returnValue(false);
+      createHost({}, '2026-12-20');
+      openMenu();
+      expect(menuItemLabels()).not.toContain('check Mark 12/20 done');
+      expect(menuItemLabels()).toContain('event_busy Skip for 12/20');
     });
 
     it('skips the day after the user confirms', fakeAsync(() => {
@@ -262,6 +335,93 @@ describe('RepeatCfgContextMenuComponent', () => {
         'cfg1',
         '2026-12-20',
       );
+    }));
+  });
+
+  describe('move to project', () => {
+    it('hides the move item when no other projects exist', () => {
+      projectsSignal.set([project('p1', 'Inbox')]);
+      createHost({ projectId: 'p1' });
+      openMenu();
+      expect(menuItemLabels()).toEqual([
+        'edit G.EDIT',
+        'pause F.TASK_REPEAT.PAUSE',
+        'delete_forever G.DELETE',
+      ]);
+    });
+
+    it('shows Move to project and lists only other projects when projectId is set', fakeAsync(() => {
+      projectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: 'p1' });
+      openMenu();
+      expect(menuItemLabels()).toContain('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+
+      clickMenuItem('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const submenuItems = Array.from(
+        panels[panels.length - 1].querySelectorAll('[mat-menu-item]'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      expect(submenuItems).toEqual(['Work']);
+    }));
+
+    it('shows Add to a project and lists all projects when projectId is null', fakeAsync(() => {
+      projectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: null });
+      openMenu();
+      expect(menuItemLabels()).toContain('forward F.TASK.CMP.ADD_TO_PROJECT');
+
+      clickMenuItem('forward F.TASK.CMP.ADD_TO_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const submenuItems = Array.from(
+        panels[panels.length - 1].querySelectorAll('[mat-menu-item]'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      expect(submenuItems).toEqual(['Inbox', 'Work']);
+    }));
+
+    it('moves the series when a target project is clicked', fakeAsync(() => {
+      projectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: 'p1' });
+      openMenu();
+
+      clickMenuItem('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const workItem = Array.from(
+        panels[panels.length - 1].querySelectorAll<HTMLElement>('[mat-menu-item]'),
+      ).find((el) => el.textContent?.trim() === 'Work');
+      expect(workItem).toBeDefined();
+      workItem!.click();
+      flush();
+
+      expect(moveToProjectService.moveRepeatCfgToProject).toHaveBeenCalledOnceWith(
+        'cfg1',
+        'p2',
+      );
+    }));
+
+    it('translates the default Inbox project title via ProjectTitlePipe', fakeAsync(() => {
+      TestBed.inject(TranslateService).setTranslation(
+        'en',
+        { G: { INBOX_PROJECT_TITLE: 'Eingang' } },
+        true,
+      );
+      projectsSignal.set([project('INBOX_PROJECT', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: 'p2' });
+      openMenu();
+
+      clickMenuItem('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const submenuItems = Array.from(
+        panels[panels.length - 1].querySelectorAll('[mat-menu-item]'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      expect(submenuItems).toEqual(['Eingang']);
     }));
   });
 });

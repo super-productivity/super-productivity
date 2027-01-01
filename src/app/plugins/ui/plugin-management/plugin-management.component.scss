@@ -6,6 +6,13 @@
   padding: var(--s2) var(--s2) var(--s);
 }
 
+.plugin-search {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin-bottom: var(--s2);
+}
+
 th {
   text-align: left;
   vertical-align: top;
@@ -273,17 +280,18 @@ mat-error {
 }
 
 // Most plugins load in a blink; the icon only fades in when loading takes longer,
-// so a quick toggle does not flash it.
+// so a quick toggle does not flash it. Hidden by the animation alone, so it shows
+// when animations are off.
 .loading-icon {
-  opacity: 0;
   animation:
-    loading-icon-appear var(--transition-duration-s) var(--transition-duration-l) forwards,
+    loading-icon-appear var(--transition-duration-s) var(--transition-duration-l)
+      backwards,
     spin 1s linear infinite;
 }
 
 @keyframes loading-icon-appear {
-  to {
-    opacity: 1;
+  from {
+    opacity: 0;
   }
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { waitForMenuSettled } from '../../utils/waits';
 
-test('group header "+" adds a task into that group, expanding it first', async ({
+test('group header shows its task count while collapsed and "+" adds into it, expanding it first', async ({
   page,
   workViewPage,
   projectPage,
@@ -33,9 +33,12 @@ test('group header "+" adds a task into that group, expanding it first', async (
   const header = errandsGroup.locator(':scope > .collapsible-header');
   await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'false');
+  const title = header.locator('.collapsible-title');
+  await expect(title).toHaveText(/Errands \(1\)$/);
 
   await header.getByRole('button', { name: /^Add task to .*Errands$/ }).click();
   await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(title).toHaveText(/Errands$/);
   const input = errandsGroup.locator('add-task-bar .main-input');
   await input.fill('Added via group');
   await input.press('Enter');
@@ -44,4 +47,8 @@ test('group header "+" adds a task into that group, expanding it first', async (
     /Added via group/,
     /Errand task/,
   ]);
+
+  await page.keyboard.press('Escape');
+  await header.click();
+  await expect(title).toHaveText(/Errands \(2\)$/);
 });

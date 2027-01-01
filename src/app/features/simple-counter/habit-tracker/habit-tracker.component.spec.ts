@@ -5,7 +5,7 @@ import localeSv from '@angular/common/locales/sv';
 import { HabitTrackerComponent } from './habit-tracker.component';
 import { SimpleCounterService } from '../simple-counter.service';
 import { DateService } from '../../../core/date/date.service';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -13,12 +13,14 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { Subject } from 'rxjs';
 
 describe('HabitTrackerComponent', () => {
   let component: HabitTrackerComponent;
   let fixture: ComponentFixture<HabitTrackerComponent>;
   let simpleCounterService: jasmine.SpyObj<SimpleCounterService>;
   let matDialog: jasmine.SpyObj<MatDialog>;
+  let afterClosed$: Subject<void>;
   let logicalToday: Date;
   let todayDateStr: WritableSignal<string>;
 
@@ -43,7 +45,11 @@ describe('HabitTrackerComponent', () => {
       'updateSimpleCounter',
       'deleteSimpleCounter',
     ]);
+    afterClosed$ = new Subject();
     matDialog = jasmine.createSpyObj('MatDialog', ['open']);
+    matDialog.open.and.returnValue({
+      afterClosed: () => afterClosed$,
+    } as unknown as MatDialogRef<unknown>);
     logicalToday = new Date('2026-05-18T10:00:00');
     todayDateStr = signal(getDbDateStr(logicalToday));
 
@@ -203,6 +209,30 @@ describe('HabitTrackerComponent', () => {
     expect(matDialog.open).toHaveBeenCalled();
   }));
 
+  it('opens one edit dialog when a long press also fires a context menu', fakeAsync(() => {
+    const monday = '2026-05-18';
+    const mondayDow = 1;
+    const press = (): void => {
+      component.onPressStart(mockCounter, monday, mondayDow);
+      tick(500);
+      component.onCellContextMenu(
+        new MouseEvent('contextmenu'),
+        mockCounter,
+        monday,
+        mondayDow,
+      );
+      tick(300);
+      component.onPressEnd();
+    };
+
+    press();
+    expect(matDialog.open).toHaveBeenCalledTimes(1);
+
+    afterClosed$.next();
+    press();
+    expect(matDialog.open).toHaveBeenCalledTimes(2);
+  }));
+
   describe('onCellClick', () => {
     const mondayDow = 1;
     const monday = '2026-05-18';
@@ -245,6 +275,7 @@ describe('HabitTrackerComponent', () => {
         'c1',
         monday,
         4,
+        1,
       );
     });
 
@@ -261,6 +292,7 @@ describe('HabitTrackerComponent', () => {
         'c1',
         monday,
         4,
+        1,
       );
     });
   });
@@ -290,7 +322,12 @@ describe('HabitTrackerComponent', () => {
     it('counts a slip from the first entry on', () => {
       component.onCellClick(avoid, today, mondayDow);
 
-      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith('c1', today, 1);
+      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith(
+        'c1',
+        today,
+        1,
+        1,
+      );
     });
 
     it('counts any day once streaks are off', () => {
@@ -301,6 +338,7 @@ describe('HabitTrackerComponent', () => {
       expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith(
         'c1',
         lastMonday,
+        1,
         1,
       );
     });

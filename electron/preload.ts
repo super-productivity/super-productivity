@@ -202,9 +202,13 @@ const ea: ElectronAPI = {
       success: boolean;
       error?: string;
     }>,
+  isSelfUpdateSupported: () => _invoke('SELF_UPDATE_IS_SUPPORTED') as Promise<boolean>,
+  downloadUpdate: () => _invoke('SELF_UPDATE_DOWNLOAD') as Promise<string | null>,
+  installUpdate: () => _invoke('SELF_UPDATE_INSTALL') as Promise<boolean>,
   scheduleRegisterBeforeClose: (id) => _send('REGISTER_BEFORE_CLOSE', { id }),
   unscheduleRegisterBeforeClose: (id) => _send('UNREGISTER_BEFORE_CLOSE', { id }),
   setDoneRegisterBeforeClose: (id) => _send('BEFORE_CLOSE_DONE', { id }),
+  cancelBeforeClose: () => _send('BEFORE_CLOSE_CANCELLED'),
 
   setProgressBar: (args) => _send('SET_PROGRESS_BAR', args),
   setDueTaskBadge: (count, iconDataUrl) =>
@@ -229,9 +233,11 @@ const ea: ElectronAPI = {
     task,
     isPomodoroEnabled,
     currentPomodoroSessionTime,
-    isFocusModeEnabled?,
-    currentFocusSessionTime?,
-    focusModeMode?,
+    isFocusModeEnabled,
+    currentFocusSessionTime,
+    focusModeMode,
+    focusTimerProgress,
+    isFocusTimerRunning,
   ) =>
     _send(
       'CURRENT_TASK_UPDATED',
@@ -241,6 +247,8 @@ const ea: ElectronAPI = {
       isFocusModeEnabled,
       currentFocusSessionTime,
       focusModeMode,
+      focusTimerProgress,
+      isFocusTimerRunning,
     ),
 
   updateTodayTasks: (tasks: any[]) => _send('TODAY_TASKS_UPDATED', tasks),

@@ -44,6 +44,17 @@ export const toggleViewLayout = async (page: Page): Promise<void> => {
   }
 };
 
+/**
+ * Creates the tags that a default view misses on a fresh profile, and waits until
+ * the prompt is gone: the columns move up while it closes, so a click on one can
+ * be pressed there and released beside it, and nothing happens.
+ */
+export const createMissingTags = async (page: Page): Promise<void> => {
+  const prompt = page.locator('.missing-tags');
+  await prompt.getByRole('button', { name: /^Create Tags?$/ }).click();
+  await expect(prompt).toHaveCount(0);
+};
+
 /** A stored view (board), as the store holds it. */
 export type BoardState = {
   id: string;
@@ -242,11 +253,17 @@ const renameTitle = async (
   openBtn: Locator,
   title: string,
 ): Promise<void> => {
+  // A new view or section starts with its field open. Which of the two there is
+  // shows only once the title is drawn.
+  await expect(field.or(openBtn)).toBeVisible();
   if (!(await field.isVisible())) {
     await openBtn.click();
   }
   await field.fill(title);
   if (title) {
+    // Enter keeps the field as long as the app still counts it as empty, which
+    // it does until it has drawn the new title.
+    await expect(field).toHaveClass(/ng-valid/);
     await field.press('Enter');
     await expect(field).toBeHidden();
   }

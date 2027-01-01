@@ -576,7 +576,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (!t) return;
 
     this._matDialog.open(DialogTimeEstimateComponent, {
-      data: { task: t, isFocusEstimateOnMousePrimaryDevice: true },
+      data: { task: t },
     });
   }
 
@@ -694,7 +694,10 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       const rowHeight = gridHeight / (24 * FH);
       const rowsChanged = Math.round(deltaY / rowHeight);
       const snappedDelta = rowsChanged * rowHeight;
-      const newHeight = Math.max(rowHeight, this._startHeight + snappedDelta);
+      // One row is the minimum. A one-row block is a gap smaller than its row,
+      // which must not count as growing it.
+      const minHeight = Math.min(rowHeight, this._startHeight);
+      const newHeight = Math.max(minHeight, this._startHeight + snappedDelta);
 
       // Update the element height temporarily for visual feedback
       this._heightDelta = newHeight - this._startHeight;
@@ -712,12 +715,6 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     this._endResizeGesture?.();
 
-    // Set cooldown flag to prevent immediate click events
-    this._justFinishedResizing.set(true);
-    setTimeout(() => {
-      this._justFinishedResizing.set(false);
-    }, 200); // 200ms cooldown
-
     // Convert height change to time change (based on grid row height)
     // Each row represents a time slice (FH rows per hour)
     const timeChangeInMs = this._calculateTimeFromHeightDelta(this._heightDelta);
@@ -732,6 +729,13 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       );
 
       if (roundedEstimate !== t.timeEstimate) {
+        // Set cooldown flag to prevent immediate click events. Without a change it
+        // was a click: on a 5 minute task the handle is a good part of the block.
+        this._justFinishedResizing.set(true);
+        setTimeout(() => {
+          this._justFinishedResizing.set(false);
+        }, 200); // 200ms cooldown
+
         this._store.dispatch(
           TaskSharedActions.updateTask({
             task: {

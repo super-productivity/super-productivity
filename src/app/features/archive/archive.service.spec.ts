@@ -5,6 +5,7 @@ import { flushYoungToOld } from './store/archive.actions';
 import { TimeTrackingActions } from '../time-tracking/store/time-tracking.actions';
 import { TaskWithSubTasks } from '../tasks/task.model';
 import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
+import { DateService } from '../../core/date/date.service';
 import { of } from 'rxjs';
 import { ArchiveModel } from './archive.model';
 
@@ -496,6 +497,48 @@ describe('ArchiveService', () => {
       const savedParent = savedData.task.entities['task-1'];
       expect(savedParent).toBeDefined();
       expect(savedParent!.subTaskIds).toEqual(['sub-ok']);
+    });
+  });
+
+  // Between midnight and a later start of the next day, the app is still on the
+  // day before. Archiving that day while it is being tracked made the next tick
+  // start it again, which replaced the real start time.
+  describe('time tracking after midnight, before the next day starts', () => {
+    const LOGICAL_TODAY = '2026-12-21';
+    const DAY_BEFORE = '2026-12-20';
+    const entry = { s: 1, e: 2 };
+
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 11, 22, 0, 30));
+      TestBed.inject(DateService).setStartOfNextDayDiff('04:00');
+      const days = { [LOGICAL_TODAY]: entry, [DAY_BEFORE]: entry };
+      mockStore.select.and.returnValue(of({ project: { p1: days }, tag: { t1: days } }));
+    });
+
+    afterEach(() => jasmine.clock().uninstall());
+
+    const expectOnlyDayBeforeArchived = (): void => {
+      const kept = { [LOGICAL_TODAY]: entry };
+      const moved = { [DAY_BEFORE]: entry };
+      expect(
+        mockArchiveDbAdapter.saveArchiveYoung.calls.first().args[0].timeTracking,
+      ).toEqual({ project: { p1: moved }, tag: { t1: moved } });
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        TimeTrackingActions.updateWholeState({
+          newState: { project: { p1: kept }, tag: { t1: kept } },
+        }),
+      );
+    };
+
+    it('should keep the logical day active when finishing the day', async () => {
+      await service.moveTasksToArchiveAndFlushArchiveIfDue([createMockTask('task-1')]);
+      expectOnlyDayBeforeArchived();
+    });
+
+    it('should keep the logical day active when receiving a finished day', async () => {
+      await service.writeTasksToArchiveForRemoteSync([createMockTask('task-1')]);
+      expectOnlyDayBeforeArchived();
     });
   });
 });

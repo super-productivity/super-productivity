@@ -4,6 +4,7 @@ import { selectTaskEntities } from '../store/task.selectors';
 import { By } from '@angular/platform-browser';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { provideTranslateService } from '@ngx-translate/core';
+import { ReplaySubject } from 'rxjs';
 import { DialogViewArchivedTaskComponent } from './dialog-view-archived-task.component';
 import { RestoreArchivedTaskService } from '../restore-archived-task.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
@@ -11,6 +12,7 @@ import { TaskArchiveService } from '../../archive/task-archive.service';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
 import { IssueService } from '../../issue/issue.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { OPEN_TASK_FROM_APP_URI } from '../../../core-ui/app-uri-actions/app-uri-quick-actions.service';
 import { DEFAULT_TASK, Task } from '../task.model';
 
 const RESTORE_BTN = '.e2e-restore-archived-task';
@@ -18,6 +20,7 @@ const RESTORE_BTN = '.e2e-restore-archived-task';
 describe('DialogViewArchivedTaskComponent', () => {
   let fixture: ComponentFixture<DialogViewArchivedTaskComponent>;
   let confirmAndRestore: jasmine.Spy<RestoreArchivedTaskService['confirmAndRestore']>;
+  let openTask$: ReplaySubject<string>;
   let navigateToTaskService: jasmine.SpyObj<NavigateToTaskService>;
   let dialogRef: jasmine.SpyObj<MatDialogRef<DialogViewArchivedTaskComponent>>;
 
@@ -53,6 +56,8 @@ describe('DialogViewArchivedTaskComponent', () => {
     fixture.debugElement.query(By.css(RESTORE_BTN))?.nativeElement;
 
   beforeEach(async () => {
+    // Replays like the real IPC stream does.
+    openTask$ = new ReplaySubject<string>(1);
     loadArchive = jasmine.createSpy('load').and.resolveTo(archive);
     navigateToTaskService = jasmine.createSpyObj<NavigateToTaskService>(
       'NavigateToTaskService',
@@ -71,6 +76,7 @@ describe('DialogViewArchivedTaskComponent', () => {
         { provide: MAT_DIALOG_DATA, useValue: { task } },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: {} },
+        { provide: OPEN_TASK_FROM_APP_URI, useValue: openTask$ },
         provideMockStore({ selectors: [{ selector: selectTaskEntities, value: {} }] }),
         { provide: NavigateToTaskService, useValue: navigateToTaskService },
         { provide: TaskArchiveService, useValue: { load: loadArchive } },
@@ -112,6 +118,26 @@ describe('DialogViewArchivedTaskComponent', () => {
     expect(loadArchive).toHaveBeenCalledTimes(1);
     expect(fixture.componentInstance.subTasks()).toEqual([task]);
     expect(restoreBtn()).toBeDefined();
+  });
+
+  it('closes, along with Search below it, when a task link is opened', async () => {
+    await createDialog();
+    // A click cannot come in the tick that creates the dialog.
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(dialogRef.close).not.toHaveBeenCalled();
+
+    openTask$.next('other');
+
+    expect(dialogRef.close).toHaveBeenCalledOnceWith(true);
+  });
+
+  it('stays open when a task link was opened earlier', async () => {
+    openTask$.next('earlier');
+
+    await createDialog();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(dialogRef.close).not.toHaveBeenCalled();
   });
 
   it('offers restore as a regular, focusable button', async () => {

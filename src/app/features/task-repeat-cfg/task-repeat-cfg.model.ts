@@ -119,6 +119,7 @@ export type TaskRepeatCfgState = EntityState<TaskRepeatCfg>;
 
 export const DEFAULT_TASK_REPEAT_CFG: Omit<TaskRepeatCfgCopy, 'id'> = {
   lastTaskCreation: Date.now(),
+  // eslint-disable-next-line local-rules/no-calendar-today -- evaluated once at load, before the config is known
   lastTaskCreationDay: getDbDateStr(),
   title: null,
   defaultEstimate: undefined,

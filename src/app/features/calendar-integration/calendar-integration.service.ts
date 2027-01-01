@@ -405,6 +405,9 @@ export class CalendarIntegrationService {
   public readonly skippedEventIds$ = new BehaviorSubject<string[]>([]);
 
   constructor() {
+    // The calendar day here and when saving below: this can run before the config,
+    // and with it the start of the next day, is loaded.
+    // eslint-disable-next-line local-rules/no-calendar-today -- see above
     if (localStorage.getItem(LS.CALENDER_EVENTS_LAST_SKIP_DAY) === getDbDateStr()) {
       try {
         const skippedEvIds = JSON.parse(
@@ -489,6 +492,7 @@ export class CalendarIntegrationService {
     }
     this.skippedEventIds$.next(updated);
     localStorage.setItem(LS.CALENDER_EVENTS_SKIPPED_TODAY, JSON.stringify(updated));
+    // eslint-disable-next-line local-rules/no-calendar-today -- compared in the constructor
     localStorage.setItem(LS.CALENDER_EVENTS_LAST_SKIP_DAY, getDbDateStr());
   }
 

@@ -52,8 +52,8 @@ const hasPlainNumericDate = (locale: string): boolean =>
  * Locale used when no explicit dateTimeLocale is set. A non-English UI language
  * that differs from the browser's wins, otherwise a German UI on an en-US
  * browser shows 12h AM/PM (#8565). An English UI keeps the browser locale: it
- * is also what LanguageService falls back to for untranslated and auto-switched
- * languages (da-DK, ru-RU), so it says nothing about the preferred formats.
+ * is also what LanguageService falls back to for untranslated languages (da-DK),
+ * so it says nothing about the preferred formats.
  * A UI language whose dates the app cannot read keeps the browser locale too.
  */
 const resolveFallbackLocale = (

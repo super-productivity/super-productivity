@@ -38,6 +38,22 @@ A task without an estimate takes 15 minutes on the grid.
 To pick a time while you type, add it to the title with `@`, such as `Call the bank @16:00`.
 On a phone, the grid opens over the list, so pick the time in the task's details with **Schedule Task** instead.
 
+## Add a task at a free time
+
+> [!NOTE]
+> Not released yet: drawing a task's length by dragging ships in the first stable release after v20.4.0.
+
+1. On the time grid, press on the free time where the task should start.
+2. Drag down or up over the time the task should take.
+   The block follows in 15-minute steps and shows its start and end.
+   Press `Esc` to drop it.
+3. Release the mouse, then type the title and press `Enter`, or pick an existing task.
+
+The task starts at the top of the block, and the drawn length becomes the time it has left: a new task gets it as its estimate, and a task with tracked time gets it on top of that time.
+A task with subtasks keeps the sum of their estimates.
+A click instead of a drag adds a 30-minute block.
+On a touch device, dragging scrolls the grid, so tap a free time instead.
+
 ## Let the app place the rest
 
 The app places today's tasks without a start time into the free time of the grid.

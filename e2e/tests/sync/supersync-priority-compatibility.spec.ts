@@ -13,6 +13,7 @@ import {
   navigateToWorkView,
 } from '../../utils/supersync-helpers';
 import { waitForAppReady } from '../../utils/waits';
+import { restoreFromArchive } from '../../utils/history-helpers';
 
 type Priority = 'high' | 'medium' | 'low' | 1 | 2 | 3 | null;
 interface Backup {
@@ -237,15 +238,7 @@ test('@supersync preserves mixed priority encodings through import, both sync di
       }
     }
     for (const i of [0, 3]) {
-      await a.page.goto('/#/tag/TODAY/history');
-      await a.page.locator('history .week-row .day-toggle').first().click();
-      await a.page
-        .locator('.task-summary-table tr', { hasText: `Priority ${i}` })
-        .locator('td.title button')
-        .click();
-      await a.page.locator('.e2e-restore-archived-task').click();
-      await a.page.getByRole('button', { name: 'Do it!' }).click();
-      await waitForTask(a.page, `Priority ${i}`);
+      await restoreFromArchive(a.page, `Priority ${i}`);
     }
     await a.sync.syncAndWait();
     await navigateToWorkView(b);

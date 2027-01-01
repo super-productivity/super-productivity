@@ -248,6 +248,57 @@ test('accepts multiple document file inputs', () => {
   );
 });
 
+test('checks links to the docs on the website against their source pages', () => {
+  const site = 'https://super-productivity.com/docs';
+  const wiki = (name) => path.join('docs', 'wiki', name);
+  withDocs(
+    {
+      '.git/HEAD': 'ref: refs/heads/master',
+      'README.md': [
+        `[Docs](${site}/)`,
+        `[Section](${site}/how-to/)`,
+        `[Wiki page](${site}/explanation/subtasks/#limits)`,
+        `[Lettered wiki page](${site}/explanation/tags-eat-the-frog/)`,
+        `[Contributor guide](${site}/contributing/build-for-android/)`,
+        `[Rewritten page](${site}/how-to/nest-subtasks)`,
+        `[Sidebar label instead of the path](${site}/concepts/subtasks/)`,
+        `[Wrong section](${site}/reference/subtasks/)`,
+        `[Missing anchor](${site}/how-to/nest-subtasks/#unknown)`,
+        '[Another page of the site](https://super-productivity.com/download/)',
+      ].join('\n'),
+      [wiki('Home.md')]: '# Home',
+      [wiki('2.00-How_To.md')]: '# How-To',
+      [wiki('2.12-Build-for-Android.md')]: '# Build for Android',
+      [wiki('2.24-Nest-Subtasks.md')]: ['# Nest', '## Unknown'].join('\n'),
+      [wiki('4.07a-Tags_Eat-the-Frog.md')]: '# Eat the Frog',
+      [wiki('4.11-Subtasks.md')]: ['# Subtasks', '## Limits'].join('\n'),
+      'docs/public/how-to/nest-subtasks.md': '# Nest subtasks',
+    },
+    (root) => {
+      assert.deepEqual(findBrokenLinks(root), [
+        {
+          file: 'README.md',
+          issue: 'no such page on the website',
+          line: 7,
+          target: `${site}/concepts/subtasks/`,
+        },
+        {
+          file: 'README.md',
+          issue: 'no such page on the website',
+          line: 8,
+          target: `${site}/reference/subtasks/`,
+        },
+        {
+          file: 'README.md',
+          issue: 'missing anchor',
+          line: 9,
+          target: `${site}/how-to/nest-subtasks/#unknown`,
+        },
+      ]);
+    },
+  );
+});
+
 test('ignores external, inline-code, and fenced-code links', () => {
   withDocs(
     {

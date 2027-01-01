@@ -33,7 +33,7 @@ import {
   MatMenuTrigger,
 } from '@angular/material/menu';
 import { AsyncPipe, Location } from '@angular/common';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DEFAULT_PROJECT_COLOR } from '../../work-context/work-context.const';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
@@ -44,6 +44,8 @@ import {
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { RenderLinksPipe } from '../../../ui/pipes/render-links.pipe';
 import { isPathSafeToOpen } from '../../../../../electron/shared-with-frontend/is-external-url-allowed';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Component({
   selector: 'note',
@@ -51,6 +53,7 @@ import { isPathSafeToOpen } from '../../../../../electron/shared-with-frontend/i
   styleUrls: ['./note.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProjectTitlePipe,
     EnlargeImgDirective,
     LongPressDirective,
     MarkdownComponent,
@@ -68,6 +71,7 @@ import { isPathSafeToOpen } from '../../../../../electron/shared-with-frontend/i
 })
 export class NoteComponent implements OnChanges {
   private readonly _matDialog = inject(MatDialog);
+  private readonly _translateService = inject(TranslateService);
   private readonly _location = inject(Location);
   private readonly _noteService = inject(NoteService);
   private readonly _projectService = inject(ProjectService);
@@ -121,7 +125,7 @@ export class NoteComponent implements OnChanges {
                       map((project) =>
                         project
                           ? {
-                              ...project,
+                              ...withProjectDisplayTitle(project, this._translateService),
                               color: project.theme?.primary || DEFAULT_PROJECT_COLOR,
                               icon: project.icon || DEFAULT_PROJECT_ICON,
                               theme: {

@@ -12,9 +12,6 @@ domain: super-productivity
 The stack runs SuperSync, PostgreSQL, and Caddy, and generates its own secrets.
 It needs no email server.
 
-> [!NOTE]
-> Not released yet: the single-file self-host stack ships in the first stable release after v20.3.2.
-
 ## What you need
 
 - A 64-bit Linux host with Docker Compose v2, with ports 80 and 443 free.

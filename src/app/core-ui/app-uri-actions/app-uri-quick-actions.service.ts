@@ -1,4 +1,5 @@
 import { Injectable, InjectionToken, OnDestroy, inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subscription, merge } from 'rxjs';
@@ -16,7 +17,10 @@ import { PENDING_CAPACITOR_QUICK_ACTION } from '../../core/app-uri-actions/pendi
 import { NavigateToTaskService } from '../navigate-to-task/navigate-to-task.service';
 import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
 import { setSelectedTask } from '../../features/tasks/store/task.actions';
+import { hideFocusOverlay } from '../../features/focus-mode/store/focus-mode.actions';
+import { selectIsOverlayShown } from '../../features/focus-mode/store/focus-mode.selectors';
 import { TaskDetailTargetPanel } from '../../features/tasks/task.model';
+import { saveAndCloseFullscreenMarkdownDialogs } from '../../ui/dialog-fullscreen-markdown/open-fullscreen-markdown-dialog';
 
 /**
  * Composed from the work-context consts the same way ShortcutService,
@@ -82,8 +86,10 @@ export class AppUriQuickActionsService implements OnDestroy {
   private _pendingQuickAction$ = inject(PENDING_CAPACITOR_QUICK_ACTION);
   private _openTaskFromAppUri$ = inject(OPEN_TASK_FROM_APP_URI);
   private _navigateToTaskService = inject(NavigateToTaskService);
+  private _matDialog = inject(MatDialog);
   private _store = inject(Store);
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
+  private _isFocusOverlayShown = this._store.selectSignal(selectIsOverlayShown);
 
   private _subs = new Subscription();
 
@@ -139,6 +145,13 @@ export class AppUriQuickActionsService implements OnDestroy {
    * show, so it only gets the worklog jump.
    */
   private async _openTask(taskId: string): Promise<void> {
+    // The link may have been clicked in a fullscreen note editor or in the focus
+    // mode notes. Both would keep covering the task, and the focus overlay also
+    // blocks route changes (FocusOverlayOpenGuard).
+    await saveAndCloseFullscreenMarkdownDialogs(this._matDialog);
+    if (this._isFocusOverlayShown()) {
+      this._store.dispatch(hideFocusOverlay());
+    }
     // Entity dictionaries inherit from Object.prototype — require the stored
     // entity to identify itself, so `id=constructor` is not taken as live.
     const isLive = this._taskEntities()[taskId]?.id === taskId;

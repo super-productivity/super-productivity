@@ -4,6 +4,16 @@ enum WidgetLayout {
     /// Apple's minimum hit target for dense controls. Widget rows cannot fit
     /// the preferred 44-point target without hiding nearly all useful content.
     static let taskToggleHitTarget: CGFloat = 28
+
+    static let addTaskHitTarget: CGFloat = 44
+    /// How far the add button's tap target extends past its 20-point layout box.
+    static let addTaskHitTargetOverlap: CGFloat = 12
+}
+
+enum WidgetLinks {
+    /// Same URL as the "New Task" quick action in the app's Info.plist; handled
+    /// by `parse-app-uri-quick-action.ts`.
+    static let addTask = URL(string: "com.super-productivity.app://add-task")!
 }
 
 /// Native widget strings generated from the canonical English translation
@@ -12,6 +22,10 @@ enum WidgetLayout {
 enum WidgetStrings {
     static var today: String {
         localized("WIDGET.IOS.TODAY")
+    }
+
+    static var addTask: String {
+        localized("WIDGET.IOS.ADD_TASK")
     }
 
     static var empty: String {
