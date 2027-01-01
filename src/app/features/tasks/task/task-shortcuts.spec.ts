@@ -52,6 +52,7 @@ describe('TaskComponent shortcut handling', () => {
   let addSubtaskInputServiceSpy: jasmine.SpyObj<AddSubtaskInputService>;
   let storeSpy: jasmine.SpyObj<Store>;
   let activeWorkContext$: BehaviorSubject<{ isEnableBacklog: boolean }>;
+  let taskSettings: WritableSignal<{ isOverdueByDeadlineOnly?: boolean }>;
   const nestedChildrenById = signal<Record<string, TaskWithSubTasks[]>>({});
   const nestedTargetById = signal<Record<string, string>>({});
 
@@ -87,6 +88,7 @@ describe('TaskComponent shortcut handling', () => {
     });
     nestedChildrenById.set({});
     nestedTargetById.set({});
+    taskSettings = signal({});
     taskServiceSpy = jasmine.createSpyObj<TaskService>(
       'TaskService',
       [
@@ -179,9 +181,10 @@ describe('TaskComponent shortcut handling', () => {
         { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
         {
           provide: GlobalConfigService,
-          useValue: jasmine.createSpyObj('GlobalConfigService', ['cfg'], {
+          useValue: {
             cfg: () => ({ keyboard: {}, tasks: {}, reminder: {} }),
-          }),
+            tasks: taskSettings,
+          },
         },
         {
           provide: TaskAttachmentService,
@@ -338,6 +341,28 @@ describe('TaskComponent shortcut handling', () => {
       expect(component.scheduledDateColor()).toBe('');
       (clock.clockTimestamp as WritableSignal<number>).set(scheduled);
       (clock.clockMinute as WritableSignal<number>).set(scheduled / 60000);
+      expect(component.scheduledDateColor()).toBe('overdue');
+    });
+
+    it('uses the missed deadline rather than a past plan for overdue state when enabled', () => {
+      const clock = TestBed.inject(GlobalTrackingIntervalService);
+      (clock.todayDateStr as WritableSignal<string>).set('2026-05-06');
+      taskSettings.set({ isOverdueByDeadlineOnly: true });
+      fixture.componentRef.setInput('task', {
+        ...createTopLevelTask('Task'),
+        dueDay: '2026-05-05',
+      });
+
+      expect(component.isOverdue()).toBe(false);
+      expect(component.scheduledDateColor()).toBe('');
+
+      fixture.componentRef.setInput('task', {
+        ...createTopLevelTask('Task'),
+        dueDay: '2026-05-05',
+        deadlineDay: '2026-05-05',
+      });
+
+      expect(component.isOverdue()).toBe(true);
       expect(component.scheduledDateColor()).toBe('overdue');
     });
 

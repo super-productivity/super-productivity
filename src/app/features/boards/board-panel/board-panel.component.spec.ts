@@ -71,6 +71,7 @@ const TEST_TAG_IDS = [
   'y',
   TODAY_TAG.id,
 ];
+const taskSettings = signal<{ isOverdueByDeadlineOnly?: boolean }>({});
 
 // The panel reads the logical day from the store for its due-date rule, and
 // the existing tags.
@@ -88,6 +89,7 @@ const PLANNER_TASK_PROVIDERS = [
       cfg: () => null,
       localization: () => ({}),
       appFeatures: () => ({ isTimeTrackingEnabled: false }),
+      tasks: taskSettings,
     },
   },
   {
@@ -236,6 +238,20 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     const icon = button!.querySelector('mat-icon') as HTMLElement;
     const badge = button!.querySelector('.time-badge') as HTMLElement;
     expect(getComputedStyle(badge).color).toBe(getComputedStyle(icon).color);
+  });
+
+  it('uses missed deadlines for schedule colors in deadline-only mode', () => {
+    taskSettings.set({ isOverdueByDeadlineOnly: true });
+    const task = {
+      ...component.tasks()[0],
+      dueDay: '2026-09-11',
+      deadlineDay: undefined,
+    };
+    expect(cards().scheduledDateColor(task)).toBe('');
+    expect(cards().scheduledDateColor({ ...task, deadlineDay: '2026-09-11' })).toBe(
+      'overdue',
+    );
+    taskSettings.set({});
   });
 
   it('refreshes timed Board colors at expiry and suppresses them while tracking', () => {
