@@ -19,7 +19,6 @@ for MODEL in "${MODELS[@]}"; do
 
   opencode run --auto --model "$MODEL" "$PROMPT"
 
-  # Check if actual file contents changed (ignoring chmod permission changes) AND typecheck passes
   if [[ -n $(git diff --name-only) || -n $(git ls-files --others --exclude-standard) ]] && npm run typecheck; then
     echo ">>> Passed typecheck with $MODEL! Committing..."
     git add -A
