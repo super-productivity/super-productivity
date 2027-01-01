@@ -1,0 +1,47 @@
+name: 24/7 Cloud AI Builder
+
+on:
+  schedule:
+    - cron: '0 * * * *' # Runs every hour, 24/7
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  models: read
+
+jobs:
+  autonomous-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout ai-dev branch
+        uses: actions/checkout@v4
+        with:
+          ref: ai-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies & OpenCode
+        run: |
+          npm ci --legacy-peer-deps
+          npm install -g @opencode/cli
+
+      - name: Run Auto-Cycling OpenCode
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "The-GOAT AI Builder"
+          git config user.email "bot@https://github.com"
+          chmod +x cycle_opencode.sh
+          ./cycle_opencode.sh
+          git push origin ai-dev
