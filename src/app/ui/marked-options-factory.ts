@@ -123,6 +123,7 @@ export const preprocessMarkdown = (markdown: string): string => {
 };
 
 const WEBEX_TEAMS_URI_PREFIX = 'webexteams://';
+const JIRA_HEADING_PREFIX_RE = /^h([1-6])\.(?=\s|$)/;
 const WEBEX_TEAMS_URI_RE = /^webexteams:\/\/\S{1,2000}/i;
 const WEBEX_TRAILING_PUNCT_RE = /[.,;!?]+$/;
 
@@ -270,23 +271,40 @@ export const markedOptionsFactory = (): MarkedOptions => {
     return `<img alt="${escapeHtmlAttr(text)}"${srcAttr}${titleAttr}${widthAttr}${heightAttr} loading="lazy">`;
   };
 
-  // In marked v17, paragraph renderer receives tokens that need to be parsed
+  // In marked v17, paragraph renderer receives tokens that need to be parsed.
+  // Match Jira-style `h1.`–`h6.` only at the start of a line (followed by
+  // whitespace or end-of-line) so URLs/filenames like `auth0.com` or
+  // `graph1.png` are never rewritten. With `breaks: true`, soft line breaks
+  // arrive as `<br>` rather than `\n`, so split on both and keep `<p>` tags
+  // balanced across heading boundaries.
   renderer.paragraph = function ({ tokens }: { tokens: Token[] }) {
     const text = tokens ? this.parser.parseInline(tokens) : '';
-    const split = text.split('\n');
-    return split.reduce((acc, p, i) => {
-      const result = /h(\d)\./.exec(p);
+    const parts = text.split(/(<br\s*\/?>|\n)/i);
+    let html = '';
+    let paraParts: string[] = [];
+    const flushPara = (): void => {
+      if (paraParts.length > 0) {
+        html += `<p>${paraParts.join('')}</p>`;
+        paraParts = [];
+      }
+    };
+    for (let i = 0; i < parts.length; i += 2) {
+      const line = parts[i];
+      const sep = parts[i + 1] ?? '';
+      const result = JIRA_HEADING_PREFIX_RE.exec(line);
       if (result !== null) {
-        const h = `h${result[1]}`;
-        return acc + `<${h}>${p.replace(result[0], '')}</${h}>`;
+        flushPara();
+        html += `<h${result[1]}>${line.slice(result[0].length)}</h${result[1]}>`;
+      } else {
+        paraParts.push(line);
+        const nextLine = parts[i + 2];
+        if (sep && nextLine !== undefined && !JIRA_HEADING_PREFIX_RE.test(nextLine)) {
+          paraParts.push(sep);
+        }
       }
-
-      if (split.length === 1) {
-        return `<p>` + p + `</p>`;
-      }
-
-      return acc ? (split.length - 1 === i ? acc + p + `</p>` : acc + p) : `<p>` + p;
-    }, '');
+    }
+    flushPara();
+    return html;
   };
 
   // NOTE: We intentionally do NOT override renderer.text for URL auto-linking.
