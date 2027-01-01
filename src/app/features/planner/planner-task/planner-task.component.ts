@@ -5,6 +5,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   HostListener,
   inject,
@@ -127,6 +128,15 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   };
 
   readonly task = input.required<TaskCopy>();
+
+  // Moving the completed card below the open ones takes the focus away from it.
+  private readonly _focusNextAfterCompletion = effect(() => {
+    if (this.task().isDone && !this._cardList && this._completionFocusFallback) {
+      const { id, element } = this._completionFocusFallback;
+      this._completionFocusFallback = undefined;
+      this._restoreFocus(id, this.task().id, element);
+    }
+  });
 
   readonly titleHasLinks = computed<boolean>(() => {
     const title = this.task().title;
@@ -685,6 +695,10 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
           scope.querySelectorAll<HTMLElement>(
             '.normal-tasks planner-task[data-task-selectable="true"]',
           ),
+        ).filter(
+          (row) =>
+            !this._isDoneTasksLast() ||
+            row.classList.contains('isDone') === this.task().isDone,
         )
       : [];
     const fromIndex = rows.indexOf(host);
@@ -754,7 +768,12 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
 
   private _runCompletionWithFocus(): void {
     const host = this._elementRef.nativeElement as HTMLElement;
-    if (this.task().isDone || (!this._cardList && !host.closest('planner-day-overdue'))) {
+    if (
+      this.task().isDone ||
+      (!this._cardList &&
+        !host.closest('planner-day-overdue') &&
+        !this._isDoneTasksLast())
+    ) {
       this._runMutationWithFocus(() => this.toggleTaskDone());
       return;
     }
@@ -768,6 +787,10 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       element: this._localAddButton(),
     };
     this.toggleTaskDone();
+  }
+
+  private _isDoneTasksLast(): boolean {
+    return !!this._configService.cfg()?.tasks?.isPlannerDoneTasksLast;
   }
 
   private _restoreFocus(

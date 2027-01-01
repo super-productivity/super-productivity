@@ -19,6 +19,7 @@ import {
 import { TaskCopy } from '../../tasks/task.model';
 import { PlannerActions } from '../store/planner.actions';
 import { selectPlannerState } from '../store/planner.selectors';
+import { selectTasksConfig } from '../../config/store/global-config.reducer';
 import { getPlannerDayIndex } from '../util/get-planner-day-index';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
@@ -94,6 +95,7 @@ export class PlannerDayComponent {
   protected readonly multiDrag = inject(TaskMultiDragService);
   private _groupDrop = inject(PlannerGroupDropService);
   private readonly _plannerState = this._store.selectSignal(selectPlannerState);
+  private readonly _tasksConfig = this._store.selectSignal(selectTasksConfig);
 
   // TODO: Skipped for migration because:
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
@@ -197,11 +199,16 @@ export class PlannerDayComponent {
       // card entered (or its own): the group must stay where it was, not
       // gather on that day.
       if (targetList === 'TODO' && this._isReleasedOverList(ev)) {
-        const currentIds = (allItems as TaskCopy[]).map((item) => item.id);
+        const currentCards = allItems as TaskCopy[];
         // Where CDK put the leader alone, in this list or coming from another.
-        const orderedIds = currentIds.filter((id) => id !== task.id);
-        orderedIds.splice(ev.currentIndex, 0, task.id);
-        this._groupDrop.drop(newDay, task.id, orderedIds, currentIds);
+        const orderedCards = currentCards.filter(({ id }) => id !== task.id);
+        orderedCards.splice(ev.currentIndex, 0, task);
+        this._groupDrop.drop(
+          newDay,
+          task.id,
+          this._cardsOrderedWith(task, orderedCards).map(({ id }) => id),
+          this._cardsOrderedWith(task, currentCards).map(({ id }) => id),
+        );
       }
       return;
     }
@@ -221,9 +228,12 @@ export class PlannerDayComponent {
         return;
       }
 
-      const cardsAbove = (allItems as TaskCopy[])
-        .filter(({ id }) => id !== task.id)
-        .slice(0, ev.currentIndex);
+      const cardsAbove = this._cardsOrderedWith(
+        task,
+        (allItems as TaskCopy[])
+          .filter(({ id }) => id !== task.id)
+          .slice(0, ev.currentIndex),
+      );
       const afterTaskId = cardsAbove.at(-1)?.id ?? null;
       const isToday = this.day.isToday;
       const dayIds = this._plannerState().days[newDay] ?? [];
@@ -262,6 +272,14 @@ export class PlannerDayComponent {
         );
       }
     }
+  }
+
+  // With completed tasks shown last, the stored order still mixes them with the open
+  // ones, so a card can only be placed relative to cards of its own group.
+  private _cardsOrderedWith(task: TaskCopy, cards: TaskCopy[]): TaskCopy[] {
+    return this._tasksConfig()?.isPlannerDoneTasksLast
+      ? cards.filter(({ isDone }) => isDone === task.isDone)
+      : cards;
   }
 
   // CDK checks the list bounds cached before its placeholder grew the list;

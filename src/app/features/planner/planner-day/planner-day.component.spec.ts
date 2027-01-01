@@ -15,6 +15,11 @@ import {
 } from '../store/planner.reducer';
 import { selectPlannerState } from '../store/planner.selectors';
 import { TAG_FEATURE_NAME, tagReducer } from '../../tag/store/tag.reducer';
+import {
+  CONFIG_FEATURE_NAME,
+  selectTasksConfig,
+} from '../../config/store/global-config.reducer';
+import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { RootState } from '../../../root-store/root-state';
 import { plannerSharedMetaReducer } from '../../../root-store/meta/task-shared-meta-reducers/planner-shared.reducer';
@@ -325,6 +330,26 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
+    it('places the group among the open cards when completed ones show last', () => {
+      store.overrideSelector(selectTasksConfig, {
+        ...DEFAULT_GLOBAL_CONFIG.tasks,
+        isPlannerDoneTasksLast: true,
+      });
+      store.refreshState();
+      const open = { ...task, isDone: false };
+      const items = [
+        { id: 'x', isDone: false },
+        { id: 'done', isDone: true },
+      ] as TaskCopy[];
+      component.drop('TODO', items, {
+        ...groupDropEvent(2, false),
+        item: { data: open },
+      } as CdkDragDrop<string, string, TaskCopy>);
+
+      expect(groupDrop.drop).toHaveBeenCalledWith('2026-05-11', 't1', ['x', 't1'], ['x']);
+      store.resetSelectors();
+    });
+
     it('hands a reorder within the day to the group drop', () => {
       const items = [{ id: 'x' }, task, { id: 'y' }] as TaskCopy[];
       component.drop('TODO', items, groupDropEvent(2, true, 1));
@@ -405,7 +430,13 @@ describe('PlannerDayComponent place of a dropped card', () => {
   };
 
   /** The day's cards after a drop at an index, from this list or from another one. */
-  const drop = (task: Task, currentIndex: number, prevDay?: string): string => {
+  const drop = (
+    task: Task,
+    currentIndex: number,
+    prevDay?: string,
+    shown: TaskCopy[] = cards,
+    isPlannerDoneTasksLast = false,
+  ): string => {
     const isToday = component.day.isToday;
     state = createStateWithExistingTasks([], [], [], isToday ? storedIds : []);
     state = {
@@ -414,14 +445,18 @@ describe('PlannerDayComponent place of a dropped card', () => {
         ...plannerInitialState,
         days: isToday ? {} : { [DAY]: storedIds },
       },
+      [CONFIG_FEATURE_NAME]: {
+        ...DEFAULT_GLOBAL_CONFIG,
+        tasks: { ...DEFAULT_GLOBAL_CONFIG.tasks, isPlannerDoneTasksLast },
+      },
     };
     TestBed.inject(MockStore).setState(state);
 
-    component.drop('TODO', cards, {
+    component.drop('TODO', shown, {
       container,
       previousContainer: prevDay ? { data: prevDay } : container,
       item: { data: task },
-      previousIndex: cards.findIndex(({ id }) => id === task.id),
+      previousIndex: shown.findIndex(({ id }) => id === task.id),
       currentIndex,
     } as unknown as CdkDragDrop<string, string, TaskCopy>);
 
@@ -447,6 +482,23 @@ describe('PlannerDayComponent place of a dropped card', () => {
           [2, 1, 'a c b'],
         ] as const) {
           expect(drop(cards[from], to)).withContext(`${from} to ${to}`).toBe(expected);
+        }
+      });
+
+      it('keeps open and completed cards apart when completed ones show last', () => {
+        const [a, b, c] = cards.map(({ id }) => ({ id, isDone: id === 'a' }) as TaskCopy);
+        const shown = [b, c, a];
+        for (const [task, to, prevDay, expected] of [
+          [b, 2, undefined, 'a c b'],
+          [b, 1, undefined, 'a c b'],
+          [a, 0, undefined, 'a b c'],
+          [createMockTask({ id: 'new' }), 3, OTHER_DAY, 'a b c new'],
+          [createMockTask({ id: 'new' }), 0, OTHER_DAY, 'new a b c'],
+          [createMockTask({ id: 'new', isDone: true }), 3, OTHER_DAY, 'a new b c'],
+        ] as const) {
+          expect(drop(task, to, prevDay, shown, true))
+            .withContext(`${task.id} to ${to}`)
+            .toBe(expected);
         }
       });
 

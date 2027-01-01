@@ -395,6 +395,24 @@ describe('Planner Selectors - selectPlannerDays', () => {
     expect(result[0].tasks[0].id).toBe('t1');
   });
 
+  for (const day of [today, '2099-12-31']) {
+    it(`should show done tasks last only when configured on ${day}`, () => {
+      const ids = ['done1', 'open1', 'done2', 'open2'];
+      const tasks = createTasksMapFromTasksArray(
+        ids.map((id) => createMockTask({ id, isDone: id.startsWith('done') })),
+      );
+      const plannerState: PlannerState = { ...emptyPlannerState, days: { [day]: ids } };
+      const getIds = (isDoneTasksLast: boolean): string[] =>
+        fromSelectors
+          .selectPlannerDays([day], [], ids, [], [], today, isDoneTasksLast)
+          .projector(tasks, plannerState, defaultScheduleConfig, 0)[0]
+          .tasks.map(({ id }) => id);
+
+      expect(getIds(false)).toEqual(ids);
+      expect(getIds(true)).toEqual(['open1', 'open2', 'done1', 'done2']);
+    });
+  }
+
   it('should include unplanned today tasks passed to factory', () => {
     const task = createMockTask({ id: 't1', title: 'Today task' });
 

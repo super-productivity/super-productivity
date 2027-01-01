@@ -847,6 +847,7 @@ describe('PlannerTaskComponent', () => {
           const row = document.createElement('planner-task');
           row.setAttribute('data-task-id', id);
           row.setAttribute('data-task-selectable', 'true');
+          row.classList.toggle('isDone', id === 'done');
           scope.firstElementChild!.appendChild(row);
           if (id === 't1') {
             (
@@ -878,6 +879,26 @@ describe('PlannerTaskComponent', () => {
           );
         });
       }
+
+      it('stays among the open cards when completed ones show last', () => {
+        config = {
+          ...DEFAULT_GLOBAL_CONFIG,
+          tasks: { ...DEFAULT_GLOBAL_CONFIG.tasks, isPlannerDoneTasksLast: true },
+        };
+        const storedIds = ['done', 't1', 'a', 'b'];
+        const state = { ...plannerInitialState, days: { [TOMORROW]: storedIds } };
+        storeMock.selectSignal.and.returnValue(signal(state));
+
+        reorder(TOMORROW, ['t1', 'a', 'b', 'done'], 'bottom');
+
+        const action = storeMock.dispatch.calls.mostRecent().args[0] as unknown;
+        expect(plannerReducer(state, action as Action).days[TOMORROW]).toEqual([
+          'done',
+          'a',
+          'b',
+          't1',
+        ]);
+      });
 
       // The stored list also has tasks that the day doesn't show.
       for (const [name, expected] of [
