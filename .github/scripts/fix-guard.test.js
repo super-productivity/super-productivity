@@ -195,7 +195,7 @@ test('a large, untested or unreadable fix goes to the maintainer', () => {
   assertHeld(check([appChange]), /adds no test/);
   assertHeld(check([newTest]), /no app code/);
   // GitHub counts no line and shows no patch if the file holds a NUL byte.
-  for (const filename of ['src/app/util/a.ts', SPEC, 'docs/wiki/a.md']) {
+  for (const filename of ['src/app/util/a.ts', SPEC, 'docs/wiki/3.04-Short-Syntax.md']) {
     const hidden = { filename, status: 'modified', additions: 0, deletions: 0 };
     assertHeld(reasonsWith(hidden), /does not show/);
   }
