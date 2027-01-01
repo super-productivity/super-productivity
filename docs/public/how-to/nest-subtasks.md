@@ -12,9 +12,6 @@ domain: super-productivity
 You need a task with at least one subtask.
 Tasks nest up to three levels: a task, its subtasks, and the subtasks nested under those.
 
-> [!NOTE]
-> Not released yet: nested subtasks ship in the first stable release after v20.4.0.
-
 ## Add a subtask under a subtask
 
 1. Focus the subtask and press `Alt`+`A`, or right-click it and click **Add subtask**.

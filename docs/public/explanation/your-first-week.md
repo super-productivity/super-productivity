@@ -104,9 +104,6 @@ To find one, open the ⋮ menu in the header of Today, a project, or a tag and c
 
 ## A task opens in two ways
 
-> [!NOTE]
-> Not released yet: tapping the triangle to pause tracking ships in the first stable release after v20.4.0.
-
 A task has a details panel and a menu, and each opens with a different gesture.[^task-open]
 
 | To                                       | With mouse and keyboard                       | On a touch screen         |
