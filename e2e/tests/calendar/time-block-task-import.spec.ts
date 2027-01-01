@@ -18,6 +18,16 @@ const TODOIST_TASKS = [
   { content: 'Thursday at 10', date: '2026-06-18T10:00:00' },
 ];
 
+/** The local day (YYYYMMDD) of an event's start: a day, or a time in UTC. */
+const localDay = (start: string): string => {
+  const [, y, mo, d, h, mi] = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(start) ?? [];
+  if (!y) return start;
+  const date = new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi));
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n) => `${n}`.padStart(2, '0'))
+    .join('');
+};
+
 /** Todoist's sync API: all tasks at first, then no changes. */
 const stubTodoist = async (page: Page): Promise<void> => {
   let isFullSync = true;
@@ -82,8 +92,8 @@ test('importing tasks adds calendar events only from today on', async ({
     [...events.values()]
       .map((ics) => {
         const title = /^SUMMARY:(.*)$/m.exec(ics)?.[1].trim();
-        const day = /^DTSTART.*:(\d{8})/m.exec(ics)?.[1];
-        return `${day} ${title}`;
+        const start = /^DTSTART.*:(\w+)/m.exec(ics)?.[1] ?? '';
+        return `${localDay(start)} ${title}`;
       })
       .sort();
   const lastEvent = `20260615 ${testPrefix}-Added last`;
