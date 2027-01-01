@@ -42,9 +42,6 @@ The tag's view in the side menu lists its tasks from every project.
 
 ## See only one side in Today
 
-> [!NOTE]
-> Not released yet: the project folder filter and the ⋮ menu entry on phones ship in the first stable release after v20.4.0.
-
 1. Open **Today**.
 2. Click **Open filter/group/sort menu** in the header, or press `C`.
    On a phone, it is the first entry of the ⋮ menu in the header.
