@@ -5,7 +5,7 @@
     "nvidia": {
       "npm": "@ai-sdk/openai-compatible",
       "options": {
-        "baseURL": "https://nvidia.com",
+        "baseURL": "https://integrate.api.nvidia.com/v1",
         "apiKey": "{env:NVIDIA_API_KEY}"
       },
       "models": {
@@ -16,7 +16,7 @@
     "github-models": {
       "npm": "@ai-sdk/openai-compatible",
       "options": {
-        "baseURL": "https://github.ai",
+        "baseURL": "https://models.github.ai/inference",
         "apiKey": "{env:GITHUB_TOKEN}"
       },
       "models": {
