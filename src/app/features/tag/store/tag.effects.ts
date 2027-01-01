@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import {
+  debounceTime,
   distinctUntilChanged,
   filter,
   first,
@@ -9,15 +10,18 @@ import {
   switchMap,
   take,
   tap,
+  withLatestFrom,
 } from 'rxjs/operators';
 import { Store } from '@ngrx/store';
 import {
+  selectCarriedOverIdsWithoutOrder,
   selectTodayTagRepair,
   selectTodayTaskIds,
 } from '../../work-context/store/work-context.selectors';
 import { T } from '../../../t.const';
 import { SnackService } from '../../../core/snack/snack.service';
 import { deleteTag, deleteTags, updateTag } from './tag.actions';
+import { selectTodayTagTaskIds } from './tag.reducer';
 import { TagService } from '../tag.service';
 import { EMPTY, Observable, of } from 'rxjs';
 import { WorkContextType } from '../../work-context/work-context.model';
@@ -33,6 +37,10 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { Log } from '../../../core/log';
 import { skipDuringSyncWindow } from '../../../util/skip-during-sync-window.operator';
 import { skipWhileApplyingRemoteOps } from '../../../util/skip-during-sync.operator';
+import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
+import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
+import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
+import { selectIsOverdueByDeadlineOnly } from '../../config/store/global-config.reducer';
 import { alertDialog, confirmDialog } from '../../../util/native-dialogs';
 
 @Injectable()
@@ -46,6 +54,8 @@ export class TagEffects {
   private _translateService = inject(TranslateService);
   private _plannerService = inject(PlannerService);
   private _dateService = inject(DateService);
+  private _hydrationState = inject(HydrationStateService);
+  private _syncTriggerService = inject(SyncTriggerService);
 
   snackUpdateBaseSettings$ = createEffect(
     () =>
@@ -274,6 +284,45 @@ export class TagEffects {
           isSkipSnack: true,
         }),
       ),
+    ),
+  );
+
+  /**
+   * Gives the tasks that the deadline-only setting carries over to Today a place in
+   * its stored order, so that they can be sorted and counted like the others.
+   *
+   * Each task only once per start: an app version without the setting takes it out
+   * again (repairTodayTagConsistency$), and two devices would keep writing in turns.
+   */
+  orderCarriedOverTasks$ = createEffect(() =>
+    this._syncTriggerService.afterInitialSyncDoneStrict$.pipe(
+      first(),
+      switchMap(() => this._store$.select(selectIsOverdueByDeadlineOnly)),
+      switchMap((isOverdueByDeadlineOnly) => {
+        if (!isOverdueByDeadlineOnly) {
+          return EMPTY;
+        }
+        const handledIds = new Set<string>();
+        return this._store$.select(selectCarriedOverIdsWithoutOrder).pipe(
+          // let the other repairs of the same change go first
+          debounceTime(0),
+          // wait instead of skip: a skipped emission would not come again
+          waitForSyncWindow(this._hydrationState, 'TagEffects:orderCarriedOverTasks$'),
+          map((ids) => ids.filter((id) => !handledIds.has(id))),
+          filter((newIds) => newIds.length > 0),
+          withLatestFrom(this._store$.select(selectTodayTagTaskIds)),
+          map(([newIds, storedIds]) => {
+            newIds.forEach((id) => handledIds.add(id));
+            return updateTag({
+              tag: {
+                id: TODAY_TAG.id,
+                changes: { taskIds: [...storedIds, ...newIds] },
+              },
+              isSkipSnack: true,
+            });
+          }),
+        );
+      }),
     ),
   );
   // PREVENT LAST TAG DELETION ACTIONS

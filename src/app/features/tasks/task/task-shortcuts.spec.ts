@@ -364,6 +364,16 @@ describe('TaskComponent shortcut handling', () => {
 
       expect(component.isOverdue()).toBe(true);
       expect(component.scheduledDateColor()).toBe('overdue');
+
+      // planned for today: only the deadline itself is late
+      fixture.componentRef.setInput('task', {
+        ...createTopLevelTask('Task'),
+        dueDay: '2026-05-06',
+        deadlineDay: '2026-05-05',
+      });
+
+      expect(component.isOverdue()).toBe(false);
+      expect(component.scheduledDateColor()).toBe('');
     });
 
     it('removes schedule colors while tracking and restores the current state on pause', () => {

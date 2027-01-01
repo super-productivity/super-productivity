@@ -5,7 +5,7 @@ import {
 import { ScheduleItemType } from '../planner.model';
 import * as fromSelectors from './planner.selectors';
 import { plannerFeatureKey, PlannerState } from './planner.reducer';
-import { Task, TaskState } from '../../tasks/task.model';
+import { Task, TaskState, TaskWithDueTime } from '../../tasks/task.model';
 import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
 import { PROJECT_FEATURE_NAME } from '../../project/store/project.reducer';
 import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
@@ -405,6 +405,27 @@ describe('Planner Selectors - selectPlannerDays', () => {
 
     expect(result[0].tasks.length).toBe(1);
     expect(result[0].tasks[0].id).toBe('t1');
+  });
+
+  it('should list a timed task carried over from an earlier day with the tasks of today', () => {
+    const timed = (id: string, dueWithTime: number): TaskWithDueTime =>
+      createMockTask({ id, title: id, dueWithTime }) as TaskWithDueTime;
+    const planned = [
+      timed('yesterday', todayAtHour(10) - DAY_DURATION_MS),
+      timed('today', todayAtHour(10)),
+    ];
+
+    const result = fromSelectors
+      .selectPlannerDays([today], [], ['yesterday', 'today'], [], planned, today)
+      .projector(
+        createTasksMapFromTasksArray(planned),
+        emptyPlannerState,
+        defaultScheduleConfig,
+        0,
+      );
+
+    expect(result[0].tasks.map((t) => t.id)).toEqual(['yesterday']);
+    expect(result[0].scheduledIItems.map((item) => item.id)).toEqual(['today']);
   });
 
   it('should compute availableHours when schedule config is enabled', () => {

@@ -469,7 +469,7 @@ describe('Task Selectors', () => {
       expect(result[0].id).toBe('task6');
     });
 
-    it('uses a missed deadline alone to determine overdue status in deadline-only mode', () => {
+    it('counts an earlier plan as overdue only once its deadline passed in deadline-only mode', () => {
       const result = fromSelectors.selectOverdueTaskIds.projector(
         [
           {
@@ -514,7 +514,20 @@ describe('Task Selectors', () => {
         true,
       );
 
-      expect(result).toEqual(['missedDeadline', 'plannedTodayWithMissedDeadline']);
+      expect(result).toEqual(['missedDeadline']);
+    });
+
+    it('lists earlier plans for the Schedule whether or not deadline-only mode is on', () => {
+      const ids = (isOverdueByDeadlineOnly: boolean): string[] =>
+        fromSelectors
+          .selectUndonePlannedBeforeToday({
+            ...mockState,
+            [CONFIG_FEATURE_NAME]: { tasks: { isOverdueByDeadlineOnly } },
+          })
+          .map((task) => task.id);
+
+      expect(ids(false)).toEqual(['task6']);
+      expect(ids(true)).toEqual(['task6']);
     });
 
     it('keeps missed-deadline tasks and excludes unmissed past plans from Today overdue when enabled', () => {
@@ -561,7 +574,6 @@ describe('Task Selectors', () => {
 
       expect(result.map((task) => task.id).sort()).toEqual([
         'missedDeadlinePlanned',
-        'missedDeadlinePlannedForTomorrow',
         'missedDeadlineUnplanned',
       ]);
     });

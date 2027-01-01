@@ -85,8 +85,11 @@ export class BoardPanelCardsComponent {
     ) {
       return '';
     }
-    if (this._globalConfigService.tasks()?.isOverdueByDeadlineOnly) {
-      return this.deadlineColor(task);
+    if (
+      this._globalConfigService.tasks()?.isOverdueByDeadlineOnly &&
+      !this.deadlineColor(task)
+    ) {
+      return '';
     }
     return getScheduledDateColor(
       task,

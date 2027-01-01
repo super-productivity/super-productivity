@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { EMPTY, Observable, of } from 'rxjs';
@@ -6,9 +6,11 @@ import { TagEffects } from './tag.effects';
 import { updateTag } from './tag.actions';
 import { TODAY_TAG } from '../tag.const';
 import {
+  selectCarriedOverIdsWithoutOrder,
   selectTodayTagRepair,
   selectTodayTaskIds,
 } from '../../work-context/store/work-context.selectors';
+import { selectIsOverdueByDeadlineOnly } from '../../config/store/global-config.reducer';
 import { selectAllTasksDueToday } from '../../planner/store/planner.selectors';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
@@ -25,7 +27,7 @@ import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
 import { PROJECT_FEATURE_NAME } from '../../project/store/project.reducer';
 import { plannerFeatureKey } from '../../planner/store/planner.reducer';
 import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
-import { TAG_FEATURE_NAME } from './tag.reducer';
+import { selectTodayTagTaskIds, TAG_FEATURE_NAME } from './tag.reducer';
 
 /**
  * Tests for TagEffects, specifically the selector-based effects.
@@ -51,9 +53,11 @@ describe('TagEffects', () => {
     hydrationStateServiceSpy.isApplyingRemoteOps.and.returnValue(false);
     hydrationStateServiceSpy.isInSyncWindow.and.returnValue(false);
 
-    syncTriggerServiceSpy = jasmine.createSpyObj('SyncTriggerService', [
-      'isInitialSyncDoneSync',
-    ]);
+    syncTriggerServiceSpy = jasmine.createSpyObj(
+      'SyncTriggerService',
+      ['isInitialSyncDoneSync'],
+      { afterInitialSyncDoneStrict$: of(true) },
+    );
     // Default: initial sync is done (so effect should fire)
     syncTriggerServiceSpy.isInitialSyncDoneSync.and.returnValue(true);
 
@@ -113,6 +117,48 @@ describe('TagEffects', () => {
 
   afterEach(() => {
     store.resetSelectors();
+  });
+
+  describe('orderCarriedOverTasks$', () => {
+    const setState = (stored: string[], withoutOrder: string[], isOn = true): void => {
+      store.overrideSelector(selectIsOverdueByDeadlineOnly, isOn);
+      store.overrideSelector(selectTodayTagTaskIds, stored);
+      store.overrideSelector(selectCarriedOverIdsWithoutOrder, withoutOrder);
+      store.refreshState();
+      tick();
+    };
+    const collect = (): string[][] => {
+      const orders: string[][] = [];
+      effects.orderCarriedOverTasks$.subscribe(({ tag }) =>
+        orders.push(tag.changes.taskIds as string[]),
+      );
+      return orders;
+    };
+
+    it('should put them behind the tasks that already have a place', fakeAsync(() => {
+      const orders = collect();
+      setState(['today'], ['past1', 'past2']);
+
+      expect(orders).toEqual([['today', 'past1', 'past2']]);
+    }));
+
+    it('should not add one again that another device took out', fakeAsync(() => {
+      const orders = collect();
+      setState(['today'], ['past1']);
+      setState(['today', 'past1'], []);
+      setState(['today'], ['past1']);
+      expect(orders.length).toBe(1);
+
+      setState(['today'], ['past1', 'past2']);
+      expect(orders[1]).toEqual(['today', 'past2']);
+    }));
+
+    it('should do nothing while the setting is off', fakeAsync(() => {
+      const orders = collect();
+      setState(['today'], ['past1'], false);
+
+      expect(orders).toEqual([]);
+    }));
   });
 
   describe('repairTodayTagConsistency$', () => {
@@ -441,9 +487,11 @@ describe('TagEffects', () => {
       // Tear down the spy-based TestBed and rebuild with the real service.
       TestBed.resetTestingModule();
 
-      const syncTriggerSpy = jasmine.createSpyObj('SyncTriggerService', [
-        'isInitialSyncDoneSync',
-      ]);
+      const syncTriggerSpy = jasmine.createSpyObj(
+        'SyncTriggerService',
+        ['isInitialSyncDoneSync'],
+        { afterInitialSyncDoneStrict$: of(true) },
+      );
       syncTriggerSpy.isInitialSyncDoneSync.and.returnValue(true);
 
       const snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);

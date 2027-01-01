@@ -28,7 +28,7 @@ import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
 import { TaskReminderOptionId, TaskWithSubTasks } from '../../tasks/task.model';
-import { selectUndoneOverdue } from '../../tasks/store/task.selectors';
+import { selectUndonePlannedBeforeToday } from '../../tasks/store/task.selectors';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Log } from '../../../core/log';
 import { Subscription } from 'rxjs';
@@ -199,8 +199,9 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     initialValue: {},
   });
 
-  // Same list as the Planner's "From previous days" column.
-  overdueTasks = toSignal(this._store.select(selectUndoneOverdue), {
+  // The grid has no slot for tasks from earlier days, so they are all listed here,
+  // also those the deadline-only setting keeps in Today.
+  overdueTasks = toSignal(this._store.select(selectUndonePlannedBeforeToday), {
     initialValue: [],
   });
   // Kept here, so the list stays open while paging to the day to place a task on.

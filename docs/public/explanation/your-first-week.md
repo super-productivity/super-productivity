@@ -60,6 +60,10 @@ With **Only mark tasks overdue if their deadline has passed** enabled under **Se
 The setting is off by default.[^overdue-setting]
 Only a missed deadline makes a task overdue. The setting changes list membership and overdue indicators, but never planned dates.[^deadline-only-overdue]
 Repeating tasks still follow their own **If you fall behind** setting.[^repeat-fallbehind]
+
+> [!NOTE]
+> Not released yet: the setting **Only mark tasks overdue if their deadline has passed** ships in the first stable release after v21.0.0.
+
 [Today, Planner and Schedule compared](https://super-productivity.com/docs/explanation/planner-view/#today-planner-and-schedule-compared) describes the three views side by side.
 
 ## A task has a planned date and can have a deadline
@@ -178,11 +182,11 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^inbox-protected]: `src/app/core-ui/work-context-menu/work-context-menu.component.html:L114-L153` — no delete or archive entry for the Inbox.
 
-[^today]: `src/app/features/work-context/store/work-context.selectors.ts:L45-L132` — Today membership comes from planned dates and the overdue setting.
+[^today]: `src/app/features/work-context/store/work-context.selectors.ts:L58-L145` — Today membership comes from planned dates and the overdue setting.
 
-[^overdue]: `src/app/features/tasks/store/task.selectors.ts:L433-L637` — selectors derive overdue lists, including Today’s previous-day list.
+[^overdue]: `src/app/features/tasks/store/task.selectors.ts:L433-L662` — selectors derive overdue lists, including Today’s previous-day list.
 
-[^deadline-only-overdue]: `src/app/features/work-context/store/work-context.selectors.ts:L45-L139` derives Today membership without changing planned dates.
+[^deadline-only-overdue]: `src/app/features/work-context/store/work-context.selectors.ts:L35-L145` derives Today membership without changing planned dates.
 
 [^overdue-setting]: `src/app/features/config/form-cfgs/tasks-settings-form.const.ts:L22-L28` and `src/app/features/config/default-global-config.const.ts:L44-L54` — the setting and its default.
 

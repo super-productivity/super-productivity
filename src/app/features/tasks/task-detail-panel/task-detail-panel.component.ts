@@ -487,7 +487,8 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
             t.deadlineWithTime,
           )
         : undefined;
-      return isDeadlineOverdueFn(t, todayStr, nowMs);
+      // The setting only takes the overdue mark away, it never adds one.
+      if (!isDeadlineOverdueFn(t, todayStr, nowMs)) return false;
     }
     return (
       getScheduledDateColor(

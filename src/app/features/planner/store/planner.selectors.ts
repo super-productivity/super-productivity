@@ -25,6 +25,7 @@ import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { devError } from '../../../util/dev-error';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { sumSubTaskTimeLeft } from '../../tasks/util/sum-sub-task-time-left';
+import { getLogicalTodayStartMs } from '../../tasks/util/is-task-overdue';
 import { getDbDateStr, getDbDateStrWithOffset } from '../../../util/get-db-date-str';
 import { oneDayInMilliseconds } from '../../../util/month-time-conversion';
 import { ScheduleCalendarMapEntry } from '../../schedule/schedule.model';
@@ -71,7 +72,6 @@ export const selectPlannerDays = (
 ) => {
   // Use Set for O(1) lookup instead of O(n) .includes() in filter
   const allPlannedIdSet = new Set(allPlannedTasks.map((t) => t.id));
-  const unplannedTaskIdsToday = todayListTaskIds.filter((id) => !allPlannedIdSet.has(id));
   const lastDayDate = dayDates.reduce((last, d) => (d > last ? d : last), '');
 
   return createSelector(
@@ -95,6 +95,15 @@ export const selectPlannerDays = (
         calendarEvents,
         startOfNextDayDiffMs,
         lastDayDate,
+      );
+
+      // In deadline-only mode Today also holds timed tasks from earlier days. Their
+      // time slot is in no visible day, so they go with Today's untimed tasks.
+      const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
+      const unplannedTaskIdsToday = todayListTaskIds.filter(
+        (id) =>
+          !allPlannedIdSet.has(id) ||
+          (activeTasks.get(id)?.dueWithTime ?? Infinity) < todayStartMs,
       );
 
       return dayDates.map((dayDate) =>

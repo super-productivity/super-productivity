@@ -431,8 +431,8 @@ export const selectAllTasksWithSubTasks = createSelector(
 );
 
 // selectOverdueTasks (rebased): the decision reads scheduling fields from the
-// snapshot; public re-maps ids to live Task refs. In deadline-only mode, only a
-// missed deadline makes a task overdue, regardless of its planned date.
+// snapshot; public re-maps ids to live Task refs. The deadline-only setting only
+// narrows the plan-date rule: an earlier plan is overdue once its deadline passed.
 export const selectOverdueTaskIds = createSelector(
   selectTaskSchedulingSnapshot,
   selectTodayStr,
@@ -447,9 +447,9 @@ export const selectOverdueTaskIds = createSelector(
     const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
     const ids: string[] = [];
     for (const snap of snapshot) {
-      const isOverdue = isOverdueByDeadlineOnly
-        ? isTaskDeadlineMissed(snap, todayStr, todayStartMs)
-        : isTaskOverdueByThreshold(snap, todayStr, todayStartMs);
+      const isOverdue =
+        isTaskOverdueByThreshold(snap, todayStr, todayStartMs) &&
+        (!isOverdueByDeadlineOnly || isTaskDeadlineMissed(snap, todayStr, todayStartMs));
       if (isOverdue) {
         ids.push(snap.id);
       }
@@ -470,6 +470,31 @@ export const selectUndoneOverdue = createSelector(
   (overdue): Task[] => {
     return overdue.filter((t) => !t.isDone);
   },
+);
+
+const selectUndonePlannedBeforeTodayIds = createSelector(
+  selectTaskSchedulingSnapshot,
+  selectTodayStr,
+  selectStartOfNextDayDiffMs,
+  (snapshot, todayStr, startOfNextDayDiffMs): string[] => {
+    const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
+    return snapshot
+      .filter(
+        (snap) => !snap.isDone && isTaskOverdueByThreshold(snap, todayStr, todayStartMs),
+      )
+      .map((snap) => snap.id);
+  },
+);
+
+const _plannedBeforeTodayMapper = createStableTaskIdMapper();
+/**
+ * Undone tasks planned for an earlier day, also those the deadline-only setting
+ * keeps in Today: the Schedule has no slot for them, so its panel lists them.
+ */
+export const selectUndonePlannedBeforeToday = createSelector(
+  selectUndonePlannedBeforeTodayIds,
+  selectTaskEntities,
+  _plannedBeforeTodayMapper,
 );
 
 export const selectUndoneOverdueDeadlineTasks = createSelector(
@@ -537,8 +562,8 @@ export const selectOverdueTasksOnToday = createSelector(
 );
 
 // Today's overdue panel: plan-date overdue tasks plus unplanned tasks whose
-// deadline passed (#9589). In deadline-only mode, missed deadlines are the only
-// overdue criterion; earlier plans without one move to Today. Derived only.
+// deadline passed (#9589). In deadline-only mode, earlier plans without a missed
+// deadline are in Today instead. Derived only.
 const selectOverdueTaskIdsForToday = createSelector(
   selectTaskSchedulingSnapshot,
   selectTodayStr,
@@ -555,9 +580,9 @@ const selectOverdueTaskIdsForToday = createSelector(
     // built lazily: only needed for missed-deadline subtasks, which are rare
     let byId: Map<string, SchedulingSnapshot> | undefined;
     for (const snap of snapshot) {
-      const isOverdue = isOverdueByDeadlineOnly
-        ? !snap.isDone && isTaskDeadlineMissed(snap, todayStr, todayStartMs)
-        : isTaskOverdueByThreshold(snap, todayStr, todayStartMs);
+      const isOverdue =
+        isTaskOverdueByThreshold(snap, todayStr, todayStartMs) &&
+        (!isOverdueByDeadlineOnly || isTaskDeadlineMissed(snap, todayStr, todayStartMs));
       if (isOverdue) {
         ids.push(snap.id);
         continue;

@@ -330,7 +330,8 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
             t.deadlineWithTime,
           )
         : undefined;
-      return isDeadlineOverdueFn(t, todayStr, nowMs);
+      // The setting only takes the overdue mark away, it never adds one.
+      if (!isDeadlineOverdueFn(t, todayStr, nowMs)) return false;
     }
     return (
       !t.isDone &&

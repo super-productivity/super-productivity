@@ -6,6 +6,7 @@ import {
   selectStartableTasksForActiveContext,
   selectTimelineTasks,
   selectTodayTaskIds,
+  selectCarriedOverIdsWithoutOrder,
   selectTodayTagRepair,
   selectTrackableTasksActiveContextFirst,
   selectTrackableTasksForActiveContext,
@@ -80,7 +81,8 @@ describe('workContext selectors', () => {
         true,
       );
 
-      expect(result).toEqual(['pastDay', 'pastTime', 'today']);
+      // A task planned for today stays in Today, whatever its deadline says.
+      expect(result).toEqual(['pastDay', 'pastTime', 'today', 'todayWithMissedDeadline']);
       expect(tasks.pastDay.dueDay).toBe(yesterdayStr);
       expect(tasks.pastTime.dueWithTime).toBe(yesterdayAtNoon);
     });
@@ -1455,8 +1457,68 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagConsistent]);
       const taskState = fakeEntityStateFromArray([task1, task2]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toBeNull();
+    });
+
+    describe('with tasks carried over from earlier days (deadline-only overdue)', () => {
+      const task = (id: string, changes: Partial<TaskCopy>): TaskCopy =>
+        ({ id, tagIds: [], subTaskIds: [], isDone: false, ...changes }) as TaskCopy;
+      const taskState = fakeEntityStateFromArray([
+        task('today', { dueDay: todayStr }),
+        task('carriedOver', { dueDay: yesterdayStr }),
+        task('finished', { dueDay: yesterdayStr, isDone: true }),
+        task('missedDeadline', { dueDay: yesterdayStr, deadlineDay: yesterdayStr }),
+      ]) as any;
+      const repair = (
+        taskIds: string[],
+        isOverdueByDeadlineOnly: boolean,
+      ): { needsRepair: boolean; repairedTaskIds: string[] } | null =>
+        selectTodayTagRepair.projector(
+          fakeEntityStateFromArray([{ ...TODAY_TAG, taskIds }]),
+          taskState,
+          todayStr,
+          0,
+          isOverdueByDeadlineOnly,
+        );
+
+      it('should keep the position the user gave them', () => {
+        expect(repair(['carriedOver', 'today'], true)).toBeNull();
+      });
+
+      it('should keep the place of a finished one in case it is reopened', () => {
+        expect(repair(['finished', 'today'], true)).toBeNull();
+      });
+
+      it('should not add them, so an older app version cannot start a write loop', () => {
+        expect(repair(['today'], true)).toBeNull();
+      });
+
+      it('should tell which of them have no place in the stored order yet', () => {
+        const idsWithoutOrder = (taskIds: string[]): string[] =>
+          selectCarriedOverIdsWithoutOrder.projector(
+            ['today', 'carriedOver'],
+            fakeEntityStateFromArray([{ ...TODAY_TAG, taskIds }]),
+            taskState.entities,
+            todayStr,
+            0,
+          );
+
+        expect(idsWithoutOrder([])).toEqual(['carriedOver']);
+        expect(idsWithoutOrder(['carriedOver', 'today'])).toEqual([]);
+      });
+
+      it('should still remove them when the setting is off or their deadline passed', () => {
+        const repaired = { needsRepair: true, repairedTaskIds: ['today'] };
+        expect(repair(['carriedOver', 'today'], false)).toEqual(repaired);
+        expect(repair(['missedDeadline', 'today'], true)).toEqual(repaired);
+      });
     });
 
     it('should return null when TODAY_TAG does not exist', () => {
@@ -1475,6 +1537,7 @@ describe('workContext selectors', () => {
         taskState,
         todayStr,
         0,
+        false,
       );
       expect(result).toBeNull();
     });
@@ -1501,7 +1564,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithStaleIds]);
       const taskState = fakeEntityStateFromArray([task1, task2]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['task1'], // task2 removed
@@ -1530,7 +1599,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagMissingTask2]);
       const taskState = fakeEntityStateFromArray([task1, task2]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['task1', 'task2'], // task2 added
@@ -1565,7 +1640,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithIssues]);
       const taskState = fakeEntityStateFromArray([task1, task2, task3]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['task1', 'task3'], // task2 removed, task3 added, order preserved for task1
@@ -1601,7 +1682,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagMissingOne]);
       const taskState = fakeEntityStateFromArray([task1, task2, task3]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['task3', 'task1', 'task2'], // Preserve task3, task1 order; append task2
@@ -1632,7 +1719,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithSubtask]);
       const taskState = fakeEntityStateFromArray([parentTask, subtask]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['parent'], // subtask removed - it will appear nested under parent
@@ -1663,7 +1756,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithSubtaskAsTopLevel]);
       const taskState = fakeEntityStateFromArray([parentTask, subtask]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       // No repair needed - subtask should be included because parent is not in Today
       expect(result).toBeNull();
     });
@@ -1702,7 +1801,13 @@ describe('workContext selectors', () => {
         regularTask,
       ]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['task1', 'subtask1'], // subtask added because parent not in Today
@@ -1718,7 +1823,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toBeNull();
     });
 
@@ -1739,7 +1850,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithDuplicates]);
       const taskState = fakeEntityStateFromArray([task1]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       // All duplicates are valid (task1 has dueDay === today), so no repair needed
       // The repair logic filters by tasksForTodaySet.has(id), which returns true for all
       expect(result).toBeNull();
@@ -1763,7 +1880,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithOrphan]);
       const taskState = fakeEntityStateFromArray([orphanSubtask]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       // Orphan subtask's parent is not in allTasksWithDueToday, so subtask IS valid
       expect(result).toBeNull();
     });
@@ -1811,7 +1934,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTag]);
       const taskState = fakeEntityStateFromArray([parent, sub1, parent2, sub2]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       // No repair needed - parent is valid, sub2 is valid (parent2 not in today)
       expect(result).toBeNull();
     });
@@ -1841,7 +1970,13 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagIncorrect]);
       const taskState = fakeEntityStateFromArray([parent, sub1]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['parent'], // sub1 removed - it will appear nested under parent
@@ -1894,7 +2029,13 @@ describe('workContext selectors', () => {
         regularTask,
       ]) as any;
 
-      const result = selectTodayTagRepair.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTagRepair.projector(
+        tagState,
+        taskState,
+        todayStr,
+        0,
+        false,
+      );
       expect(result).toEqual({
         needsRepair: true,
         repairedTaskIds: ['sub2', 'task1', 'sub1'], // Preserve order, append missing sub1
@@ -1930,6 +2071,7 @@ describe('workContext selectors', () => {
           taskState,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toBeNull();
       });
@@ -1960,6 +2102,7 @@ describe('workContext selectors', () => {
           taskState,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual({
           needsRepair: true,
@@ -1993,6 +2136,7 @@ describe('workContext selectors', () => {
           taskState,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual({
           needsRepair: true,
@@ -2022,6 +2166,7 @@ describe('workContext selectors', () => {
           taskState,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toBeNull();
       });
@@ -2073,6 +2218,7 @@ describe('workContext selectors', () => {
           taskState,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual({
           needsRepair: true,

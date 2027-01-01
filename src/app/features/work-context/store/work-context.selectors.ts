@@ -33,6 +33,19 @@ import {
 export const WORK_CONTEXT_FEATURE_NAME = 'workContext';
 
 /**
+ * Deadline-only mode: a task planned for an earlier day belongs to Today until its
+ * deadline has passed. Today only shows it while it is unfinished; a finished one
+ * just keeps its place in the stored order in case it is reopened.
+ */
+const isCarriedOverToToday = (
+  task: Pick<Task, 'dueDay' | 'dueWithTime' | 'deadlineDay' | 'deadlineWithTime'>,
+  todayStr: string,
+  todayStartMs: number,
+): boolean =>
+  isTaskOverdueByThreshold(task, todayStr, todayStartMs) &&
+  !isTaskDeadlineMissed(task, todayStr, todayStartMs);
+
+/**
  * Computes ordered task IDs for TODAY_TAG from the planned date.
  *
  * TODAY_TAG is a "virtual tag" - membership is determined by planned dates,
@@ -76,22 +89,15 @@ export const computeOrderedTaskIdsForToday = (
   for (const taskId of Object.keys(taskEntities)) {
     const task = taskEntities[taskId];
     if (task) {
+      // Check dueWithTime first (takes priority - mutual exclusivity)
       const isPlannedToday = task.dueWithTime
         ? isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)
         : task.dueDay === todayStr;
-      const isDeadlineMissed =
-        isOverdueByDeadlineOnly && isTaskDeadlineMissed(task, todayStr, todayStartMs);
-      const isUnfinishedPastPlanWithoutMissedDeadline =
-        isOverdueByDeadlineOnly &&
-        !task.isDone &&
-        isTaskOverdueByThreshold(task, todayStr, todayStartMs) &&
-        !isDeadlineMissed;
-      const isPlannedTodayWithoutMissedDeadline =
-        isPlannedToday && (!isOverdueByDeadlineOnly || task.isDone || !isDeadlineMissed);
-      // Check dueWithTime first (takes priority - mutual exclusivity)
       if (
-        isPlannedTodayWithoutMissedDeadline ||
-        isUnfinishedPastPlanWithoutMissedDeadline
+        isPlannedToday ||
+        (isOverdueByDeadlineOnly &&
+          !task.isDone &&
+          isCarriedOverToToday(task, todayStr, todayStartMs))
       ) {
         tasksForToday.push(taskId);
       }
@@ -513,11 +519,13 @@ export const selectTodayTagRepair = createSelector(
   selectTaskFeatureState,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
+  selectIsOverdueByDeadlineOnly,
   (
     tagState,
     taskState,
     todayStr,
     startOfNextDayDiffMs,
+    isOverdueByDeadlineOnly = false,
   ): { needsRepair: boolean; repairedTaskIds: string[] } | null => {
     const todayTag = tagState.entities[TODAY_TAG.id];
     if (!todayTag) {
@@ -525,9 +533,6 @@ export const selectTodayTagRepair = createSelector(
     }
     const storedTaskIds = todayTag.taskIds;
 
-    // Repair stored ordering only for tasks actually planned for today. The
-    // deadline-only carryover is display-only and must not cause synced order
-    // writes on each device.
     // First pass: find all tasks (including subtasks) that are "due today"
     // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity pattern)
     const allTasksWithDueToday = new Set<string>();
@@ -569,10 +574,25 @@ export const selectTodayTagRepair = createSelector(
       }
     }
 
+    // Tasks carried over from earlier days keep their place, but are not added
+    // here: see TagEffects.orderCarriedOverTasks$.
+    const todayStartMs = isOverdueByDeadlineOnly
+      ? getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs)
+      : 0;
+    const isValidInStored = (id: string): boolean => {
+      const task = taskState.entities[id];
+      return (
+        tasksForTodaySet.has(id) ||
+        (isOverdueByDeadlineOnly &&
+          !!task &&
+          isCarriedOverToToday(task, todayStr, todayStartMs))
+      );
+    };
+
     // Check for inconsistencies:
     // 1. storedTaskIds contains IDs where task is not valid for today (invalid)
     // 2. tasksForTodaySet contains IDs not in storedTaskIds (missing)
-    const invalidInStored = storedTaskIds.filter((id) => !tasksForTodaySet.has(id));
+    const invalidInStored = storedTaskIds.filter((id) => !isValidInStored(id));
     // Use Set for O(1) lookup instead of O(n) .includes()
     const storedTaskIdSet = new Set(storedTaskIds);
     const missingFromStored = [...tasksForTodaySet].filter(
@@ -585,10 +605,38 @@ export const selectTodayTagRepair = createSelector(
 
     // Repair: keep valid IDs in their original order, append missing IDs
     const repairedTaskIds = [
-      ...storedTaskIds.filter((id) => tasksForTodaySet.has(id)),
+      ...storedTaskIds.filter(isValidInStored),
       ...missingFromStored,
     ];
 
     return { needsRepair: true, repairedTaskIds };
+  },
+);
+
+/**
+ * Ids of the tasks that deadline-only mode carries over to Today and that have no
+ * place in its stored order yet, for example right after the setting was turned on.
+ */
+export const selectCarriedOverIdsWithoutOrder = createSelector(
+  selectTodayTaskIds,
+  selectTagFeatureState,
+  selectTaskSchedulingSnapshotRecord,
+  selectTodayStr,
+  selectStartOfNextDayDiffMs,
+  (
+    todayTaskIds,
+    tagState,
+    activeTaskEntities,
+    todayStr,
+    startOfNextDayDiffMs,
+  ): string[] => {
+    const storedIds = new Set(tagState.entities[TODAY_TAG.id]?.taskIds);
+    const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
+    return todayTaskIds.filter((id) => {
+      const task = activeTaskEntities[id];
+      return (
+        !storedIds.has(id) && !!task && isCarriedOverToToday(task, todayStr, todayStartMs)
+      );
+    });
   },
 );
