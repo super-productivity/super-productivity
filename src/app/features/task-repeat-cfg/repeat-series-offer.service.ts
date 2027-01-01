@@ -31,6 +31,7 @@ type OccurrenceRef = Pick<Task, 'id' | 'repeatCfgId' | 'parentId' | 'tagIds'>;
 // Longer than a regular snack: a missed offer means the edit is "lost" on the
 // next occurrence again, the very complaint of #12135 / #12089.
 const OFFER_DURATION_MS = 8000;
+const OFFER_TAGS_MSG = T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE;
 
 interface Offer {
   msg: string;
@@ -75,7 +76,7 @@ export class RepeatSeriesOfferService {
   // offer expired unanswered stay one-offs.
   private _tagChanges?: { taskId: string; change: SeriesTagDelta; at: number };
 
-  /** Call before dispatching a tag change on `task`. */
+  /** Call with `task` as it was before the tag change. */
   offerTagChange(task: OccurrenceRef, newTagIds: string[]): void {
     const cfg = this._getCfgFor(task);
     if (!cfg) {
@@ -90,10 +91,14 @@ export class RepeatSeriesOfferService {
     this._tagChanges = { taskId: task.id, change, at: now };
     const delta = toSeriesTagDelta(change, cfg.tagIds);
     if (!delta) {
+      if (prev) {
+        // undone while its offer is still up: a click would apply the undone change
+        this._injector.get(SnackService).closeIfShowing(OFFER_TAGS_MSG);
+      }
       return;
     }
     this._offer({
-      msg: T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE,
+      msg: OFFER_TAGS_MSG,
       translateParams: { tags: this._describeTagDelta(delta) },
       cfgId: cfg.id,
       // fresh, not offer-time, tags: a stale full array would overwrite

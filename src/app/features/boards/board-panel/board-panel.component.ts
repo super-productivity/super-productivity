@@ -568,6 +568,9 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
       } finally {
         this.multiSelect.setBulkFeedbackSuppressed(false);
       }
+      // Only now: the offer stays silent while bulk feedback is suppressed.
+      const changes = tasks.length === 1 && changesById.get(tasks[0].id);
+      if (changes) this._changes.offerToSeries(tasks[0], changes);
       return true;
     } finally {
       this.isMoving.set(false);

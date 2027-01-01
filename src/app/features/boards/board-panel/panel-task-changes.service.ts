@@ -17,6 +17,12 @@ import { TaskBulkActionService } from '../../tasks/task-bulk-action.service';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getDeadlineAutoPlanFields } from '../../tasks/util/get-deadline-auto-plan-fields';
 import { DateService } from '../../../core/date/date.service';
+import { IMPORTANT_TAG, URGENT_TAG } from '../../tag/tag.const';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
+import { getTagChange } from '../../task-repeat-cfg/repeat-series-tag-delta.util';
+
+// What a task is, not how far this copy got: these belong to the whole series.
+const SERIES_TAG_IDS: readonly string[] = [URGENT_TAG.id, IMPORTANT_TAG.id];
 
 /**
  * Writes what a task needs to match a board panel (`TaskMatchChanges`) with
@@ -27,6 +33,7 @@ export class PanelTaskChangesService {
   private readonly _store = inject(Store);
   private readonly _injector = inject(Injector);
   private readonly _dateService = inject(DateService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
 
   /**
    * Applies the per-task part, in the order the changes depend on: project
@@ -60,8 +67,8 @@ export class PanelTaskChangesService {
       );
     }
     const updates: Partial<TaskCopy> = {
-      // Not TaskService.updateTags: a column is the state of this copy (e.g.
-      // "In Progress"), so the move makes no offer to the repeat series.
+      // Not TaskService.updateTags: a column is mostly the state of this copy
+      // (e.g. "In Progress"). `offerToSeries` handles urgent and important.
       ...(changes.tagIds ? { tagIds: unique(changes.tagIds) } : {}),
       ...(changes.isDone !== undefined ? { isDone: changes.isDone } : {}),
       // `null` clears it; `undefined` would be dropped from the synced op (#9776).
@@ -80,6 +87,18 @@ export class PanelTaskChangesService {
           isIndirectDateChange: true,
         }),
       );
+    }
+  }
+
+  /**
+   * After a move that changed only urgent/important (the Eisenhower Matrix):
+   * offers the change to the task's repeat series. `task` is as it was before.
+   */
+  offerToSeries(task: TaskCopy, changes: TaskMatchChanges): void {
+    if (!changes.tagIds) return;
+    const { added, removed } = getTagChange(task.tagIds, changes.tagIds);
+    if ([...added, ...removed].every((id) => SERIES_TAG_IDS.includes(id))) {
+      this._repeatSeriesOffer.offerTagChange(task, changes.tagIds);
     }
   }
 

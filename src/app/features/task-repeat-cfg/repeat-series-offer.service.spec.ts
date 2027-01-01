@@ -60,7 +60,7 @@ describe('RepeatSeriesOfferService', () => {
 
   beforeEach(() => {
     isSuppressed = false;
-    snackService = jasmine.createSpyObj('SnackService', ['open']);
+    snackService = jasmine.createSpyObj('SnackService', ['open', 'closeIfShowing']);
     dateTimeFormat = jasmine.createSpyObj('DateTimeFormatService', ['formatTime']);
     dateTimeFormat.formatTime.and.returnValue('9:30 AM');
     TestBed.configureTestingModule({
@@ -198,12 +198,16 @@ describe('RepeatSeriesOfferService', () => {
       );
     });
 
-    it('offers nothing new after a tag is added and removed again', () => {
+    it('withdraws the offer after a tag is added and removed again', () => {
       setup(cfg({ tagIds: [] }));
       service.offerTagChange(task({ tagIds: [] }), ['a']);
       snackService.open.calls.reset();
+      expect(snackService.closeIfShowing).not.toHaveBeenCalled();
       service.offerTagChange(task({ tagIds: ['a'] }), []);
       expect(snackService.open).not.toHaveBeenCalled();
+      expect(snackService.closeIfShowing).toHaveBeenCalledOnceWith(
+        T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE,
+      );
     });
 
     it('stays silent when the series already has the change', () => {

@@ -36,7 +36,8 @@ import { TaskListComponent } from '../../tasks/task-list/task-list.component';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import type { Signal, WritableSignal } from '@angular/core';
 import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
-import { TODAY_TAG } from '../../tag/tag.const';
+import { IMPORTANT_TAG, TODAY_TAG, URGENT_TAG } from '../../tag/tag.const';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DateService } from '../../../core/date/date.service';
 import { DateAdapter } from '@angular/material/core';
@@ -891,6 +892,7 @@ describe('BoardPanelComponent - drop()', () => {
   let scheduleForSpy: jasmine.Spy;
   let snackOpenSpy: jasmine.Spy;
   let updateTagsSpy: jasmine.Spy;
+  let offerTagChangeSpy: jasmine.Spy;
   // The ids of the tags that exist; a test may remove one before `setup`.
   let existingTagIds: WritableSignal<string[]>;
 
@@ -954,6 +956,7 @@ describe('BoardPanelComponent - drop()', () => {
     scheduleForSpy = jasmine.createSpy('scheduleFor').and.resolveTo();
     snackOpenSpy = jasmine.createSpy('open');
     updateTagsSpy = jasmine.createSpy('updateTags');
+    offerTagChangeSpy = jasmine.createSpy('offerTagChange');
 
     const storeMock = {
       // The list layout builds rows from the task entities.
@@ -995,6 +998,10 @@ describe('BoardPanelComponent - drop()', () => {
         { provide: ProjectService, useValue: { getProjectsWithoutId$: () => of([]) } },
         { provide: TaskBulkActionService, useValue: { scheduleFor: scheduleForSpy } },
         { provide: SnackService, useValue: { open: snackOpenSpy } },
+        {
+          provide: RepeatSeriesOfferService,
+          useValue: { offerTagChange: offerTagChangeSpy },
+        },
       ],
     })
       // The list layout's rows are covered by the task-list and task specs,
@@ -1294,6 +1301,56 @@ describe('BoardPanelComponent - drop()', () => {
     );
     // updateTags is the user tag edit that offers the change to the series
     expect(updateTagsSpy).not.toHaveBeenCalled();
+    expect(offerTagChangeSpy).not.toHaveBeenCalled();
+  });
+
+  describe('series offer for urgent and important', () => {
+    const setupQuadrant = async (
+      tasks: TaskCopy[],
+      includedTagIds: string[],
+    ): Promise<void> => {
+      await setup(tasks);
+      existingTagIds.set([...existingTagIds(), URGENT_TAG.id, IMPORTANT_TAG.id]);
+      fixture.componentRef.setInput('panelCfg', {
+        ...DEFAULT_PANEL_CFG,
+        id: 'p',
+        includedTagIds,
+      });
+      fixture.detectChanges();
+    };
+
+    it('offers the change after a single move, once bulk feedback is back on', async () => {
+      const task = mkTask({ id: 'a', repeatCfgId: 'cfg1', tagIds: ['keep'] });
+      await setupQuadrant([task], [URGENT_TAG.id, IMPORTANT_TAG.id]);
+      offerTagChangeSpy.and.callFake(() =>
+        // the real service stays silent while this is on
+        expect(component.multiSelect.isBulkFeedbackSuppressed()).toBe(false),
+      );
+      await component.moveTasks(['a']);
+      expect(offerTagChangeSpy).toHaveBeenCalledOnceWith(task, [
+        'keep',
+        URGENT_TAG.id,
+        IMPORTANT_TAG.id,
+      ]);
+    });
+
+    it('stays silent when the move also changes another tag', async () => {
+      await setupQuadrant(
+        [mkTask({ id: 'a', repeatCfgId: 'cfg1' })],
+        [URGENT_TAG.id, 'in-progress'],
+      );
+      await component.moveTasks(['a']);
+      expect(offerTagChangeSpy).not.toHaveBeenCalled();
+    });
+
+    it('stays silent when several tasks move', async () => {
+      await setupQuadrant(
+        ['a', 'b'].map((id) => mkTask({ id, repeatCfgId: 'cfg1' })),
+        [URGENT_TAG.id],
+      );
+      await component.moveTasks(['a', 'b']);
+      expect(offerTagChangeSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('asks for one schedule before mutations and cancels the whole placement', async () => {
