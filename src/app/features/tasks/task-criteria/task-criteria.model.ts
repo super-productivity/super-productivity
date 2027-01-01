@@ -29,11 +29,17 @@ export const TASK_DATE_RULES: readonly TaskDateRule[] = [
   'none',
 ];
 
-/** Planned dates can also include unscheduled tasks along with today and overdue. */
-export type TaskPlannedDateRule = TaskDateRule | 'todayOrOverdueOrUnscheduled';
+/** Planned dates also support rules for time and unscheduled tasks. */
+export type TaskPlannedDateRule =
+  | TaskDateRule
+  | 'withTime'
+  | 'withoutTime'
+  | 'todayOrOverdueOrUnscheduled';
 
 export const TASK_PLANNED_DATE_RULES: readonly TaskPlannedDateRule[] = [
   ...TASK_DATE_RULES,
+  'withTime',
+  'withoutTime',
   'todayOrOverdueOrUnscheduled',
 ];
 

@@ -76,6 +76,12 @@ const matchesDateRule = (
   if (rule === 'none') {
     return !day && !withTime;
   }
+  if (rule === 'withTime') {
+    return !!withTime;
+  }
+  if (rule === 'withoutTime') {
+    return !!day && !withTime;
+  }
   if (rule === 'todayOrOverdueOrUnscheduled' && !day && !withTime) {
     return true;
   }
@@ -348,7 +354,11 @@ export const getChangesToMatch = (
     criteria.plannedDate &&
     !matchesDateRule(task.dueDay, task.dueWithTime, criteria.plannedDate, ctx)
   ) {
-    if (criteria.plannedDate === 'overdue') return null;
+    if (criteria.plannedDate === 'overdue' || criteria.plannedDate === 'withTime') {
+      return null;
+    }
+    // scheduleFor can keep the existing time even though simulateChanges clears it.
+    if (criteria.plannedDate === 'withoutTime' && task.dueWithTime) return null;
     if (criteria.plannedDate === 'none') {
       changes.isUnschedule = true;
     } else {
@@ -440,6 +450,7 @@ const simulateChanges = (
 export const isCriteriaUnreachableForNewTasks = (criteria: TaskCriteria): boolean =>
   !!criteria.isNoMatch ||
   criteria.plannedDate === 'overdue' ||
+  criteria.plannedDate === 'withTime' ||
   criteria.deadline === 'overdue' ||
   typeof criteria.estimate === 'number' ||
   typeof criteria.timeSpent === 'number';
