@@ -40,8 +40,8 @@ describe('AndroidReminderTextsEffects', () => {
       deadline: 'Deadline Reminder',
       summary: 'Task Reminders',
       done: 'Done',
-      snooze10m: 'Snooze 10m',
-      snooze1h: 'Snooze 60m',
+      snooze10m: '10m',
+      snooze1h: '60m',
     });
 
     translate.use('de');
