@@ -1,11 +1,6 @@
 {
   "$schema": "https://opencode.ai",
-  "permissions": [
-    { "action": "read", "resource": "*", "effect": "allow" },
-    { "action": "edit", "resource": "*", "effect": "allow" },
-    { "action": "shell", "resource": "*", "effect": "allow" },
-    { "action": "shell", "resource": "rm -rf /*", "effect": "deny" }
-  ],
+  "permission": "allow",
   "provider": {
     "nvidia": {
       "npm": "@ai-sdk/openai-compatible",
