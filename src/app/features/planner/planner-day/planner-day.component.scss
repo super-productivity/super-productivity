@@ -266,3 +266,97 @@
 .all-day-event {
   opacity: 0.8;
 }
+
+// The Planner's week and month have columns much narrower than its list of days.
+@container planner-day (max-width: 220px) {
+  .scheduled-item {
+    .time {
+      flex-shrink: 0;
+      width: auto;
+      min-width: 0;
+      margin-right: 0;
+    }
+
+    .time-time {
+      max-width: none;
+    }
+  }
+}
+
+// A cell of the month: the same cards as in a column, but dense.
+:host(.isCompact) {
+  --planner-item-height: 28px;
+  --planner-item-ico-size: 16px;
+  --planner-font-size: var(--font-size-sm);
+  // The grid of the month has lines enough, so flat rows go without theirs. Themes
+  // with boxed tasks keep the box.
+  --task-separator: none;
+  --task-row-edge: var(--task-border);
+
+  position: relative;
+  min-width: 0;
+  width: auto;
+  margin-bottom: 0;
+  padding: 0;
+
+  // On top of the list instead of above it: a card released between two lists goes to
+  // the one it was over last, which here is another day.
+  header {
+    position: absolute;
+    inset: var(--s-half) var(--s-half) auto;
+    margin-top: 0;
+    padding: 0;
+    gap: 0 var(--s-half);
+    pointer-events: none;
+  }
+
+  .normal-tasks-items,
+  .scheduled-items {
+    padding-inline: var(--s-half);
+  }
+
+  .normal-tasks-items {
+    padding-top: var(--s4);
+  }
+
+  .day-title {
+    justify-content: flex-start;
+    font-size: var(--font-size-md);
+  }
+
+  .isToday .day-of-month {
+    padding-inline: var(--s);
+    border-radius: var(--card-border-radius);
+    background: var(--c-primary);
+    color: var(--palette-primary-contrast-500);
+  }
+
+  .day-counts {
+    grid-column: auto;
+  }
+
+  .progress-container {
+    margin-top: var(--s-half);
+  }
+
+  .normal-tasks,
+  .scheduled,
+  .deadlines {
+    margin-top: 0;
+  }
+
+  .section-title {
+    display: none;
+  }
+
+  // One per cell would be all one sees. Its place stays free, to drop a task there.
+  add-task-inline {
+    transition: opacity var(--transition-duration-s);
+  }
+
+  @media (hover: hover) {
+    &:not(:hover, :focus-within) add-task-inline {
+      opacity: 0;
+    }
+  }
+}

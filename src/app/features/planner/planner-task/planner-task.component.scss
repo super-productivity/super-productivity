@@ -189,3 +189,30 @@ task-priority-indicator {
 :host ::ng-deep .due-date + .planner-time-remaining-shared {
   display: none;
 }
+
+// In a narrow day the title gets the whole width and the estimate goes below it.
+@container planner-day (max-width: 220px) {
+  .no-drag {
+    flex-wrap: wrap;
+  }
+
+  .wrap {
+    flex-basis: 100%;
+  }
+
+  .planner-time-remaining-shared {
+    align-items: flex-start;
+    min-width: 0;
+    margin-left: 0;
+    padding-left: var(--s-half);
+
+    &.hasNoTimeSpentOrEstimate {
+      display: none;
+    }
+
+    inline-input {
+      min-width: 0;
+      text-align: left;
+    }
+  }
+}

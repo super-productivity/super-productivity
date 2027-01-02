@@ -1,0 +1,114 @@
+@use '../../../../styles/_globals.scss' as *;
+
+// The form to add a task doesn't get smaller than this.
+$add-task-form-width: 264px;
+
+:host {
+  display: flex;
+  height: 100%;
+  overflow: auto;
+}
+
+planner-day-overdue {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 240px;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+
+.days {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  // The days reach the page's end, and with them the area that takes a drop.
+  height: fit-content;
+  min-height: 100%;
+
+  // Cards rearrange in a narrow day (planner-task, planner-day).
+  > planner-day {
+    container: planner-day / inline-size;
+  }
+}
+
+.past-day {
+  color: var(--text-color-muted);
+  opacity: 0.6;
+}
+
+.week {
+  display: flex;
+  min-width: min-content;
+  padding-inline: var(--s);
+
+  > planner-day {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 130px;
+    margin-bottom: 0;
+
+    &:has(::ng-deep add-task-bar) {
+      min-width: $add-task-form-width;
+    }
+  }
+
+  // Slim, which leaves the room to the days one can still plan for.
+  > .past-day {
+    flex-shrink: 0;
+    padding: var(--s2) var(--s);
+    border-inline-start: 1px solid var(--divider-color);
+    text-align: center;
+
+    &:first-child {
+      border-inline-start: none;
+    }
+  }
+}
+
+.month {
+  display: grid;
+  min-width: min-content;
+  grid-template-columns: repeat(7, minmax(112px, 1fr));
+  // The weekdays and the weeks that are over take only the height they need; the
+  // other weeks grow with their tasks and share what is left of the page.
+  grid-template-rows: repeat(calc(1 + var(--nr-of-past-weeks)), max-content);
+  grid-auto-rows: auto;
+  border-inline-start: 1px solid var(--divider-color);
+
+  > .weekday {
+    padding: var(--s-half);
+    color: var(--text-color-muted);
+    font-size: var(--font-size-sm);
+    text-align: center;
+  }
+
+  > planner-day,
+  > .past-day {
+    border: 1px solid var(--divider-color);
+    border-width: 1px 1px 0 0;
+  }
+
+  > planner-day {
+    min-height: 104px;
+
+    // Over the next day, or the previous one at the end of the week.
+    &:has(::ng-deep add-task-bar) {
+      z-index: 1;
+      min-width: $add-task-form-width;
+      background: var(--bg);
+    }
+
+    &:nth-child(7n),
+    &:nth-child(7n - 1) {
+      justify-self: end;
+      width: 100%;
+    }
+  }
+
+  > .past-day {
+    padding: var(--s-half);
+  }
+
+  > .isOtherMonth {
+    background: color-mix(in srgb, var(--text-color) 4%, transparent);
+  }
+}

@@ -8,6 +8,18 @@ export enum ScheduleItemType {
   RepeatProjection = 'RepeatProjection',
 }
 
+/** Calendar ranges of the Planner, next to its open-ended list of upcoming days. */
+export type PlannerRangeView = 'week' | 'month';
+export type PlannerView = 'days' | PlannerRangeView;
+
+export interface PlannerRange {
+  view: PlannerRangeView;
+  /** A day of the week or month shown, never before today. */
+  anchorDay: string;
+  /** Whole weeks, so they can start before today and, for a month, before its first. */
+  dayDates: string[];
+}
+
 export interface PlannerDay {
   isToday?: boolean;
   dayDate: string;
