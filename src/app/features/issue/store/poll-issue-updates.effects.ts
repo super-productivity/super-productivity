@@ -3,14 +3,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { combineLatest, EMPTY, from, merge, Observable, of, timer } from 'rxjs';
-import { catchError, first, map, switchMap } from 'rxjs/operators';
+import { catchError, concatMap, filter, first, map, switchMap } from 'rxjs/operators';
 import { IssueService } from '../issue.service';
 import { Task, TaskWithSubTasks } from '../../tasks/task.model';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { setActiveWorkContext } from '../../work-context/store/work-context.actions';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { Store } from '@ngrx/store';
-import { IssueProvider } from '../issue.model';
+import { IssueProvider, IssueProviderPluginType } from '../issue.model';
+import { IssueProviderActions } from './issue-provider.actions';
 import { selectEnabledIssueProviders } from './issue-provider.selectors';
 import { DELAY_BEFORE_ISSUE_POLLING, ICAL_TYPE } from '../issue.const';
 import { isPluginIssueProvider } from '../issue.model';
@@ -25,6 +26,7 @@ import { IS_ONLINE$ } from '../../../util/is-online.token';
 import { isLocalProvider } from './is-local-provider';
 import { pollWhileOnline } from '../../../util/poll-while-online';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { getSyncDirectionMapping } from '../../../plugins/issue-provider/plugin-sync-direction.util';
 
 // A calendar refresh covers its tasks in every project and downloads and
 // parses the whole feed, so restarting it on each context switch only
@@ -122,6 +124,105 @@ export class PollIssueUpdatesEffects {
             }),
           ),
         ),
+      ),
+    { dispatch: false },
+  );
+
+  /**
+   * When a plugin issue provider's settings are saved with a pulling `tagIds`
+   * direction, immediately refresh linked tasks that have no baseline for that
+   * tag field yet so tags backfill even if `isAutoPoll` is off or the tasks are
+   * outside the active work context (#12205).
+   */
+  backfillTagsOnPullEnabled$: Observable<unknown> = createEffect(
+    () =>
+      this._actions$.pipe(
+        ofType(IssueProviderActions.updateIssueProvider),
+        filter((action) => 'pluginConfig' in (action.issueProvider.changes ?? {})),
+        concatMap((action) => {
+          const providerId = String(action.issueProvider.id);
+          return this._store.select(selectEnabledIssueProviders).pipe(
+            first(),
+            map((providers) => providers.find((p) => p.id === providerId)),
+            concatMap((provider) => {
+              if (!provider) {
+                return EMPTY;
+              }
+              const registered = this._pluginRegistry.getProvider(
+                provider.issueProviderKey,
+              );
+              const fieldMappings = registered?.definition.fieldMappings;
+              if (!fieldMappings?.length) {
+                return EMPTY;
+              }
+              const pluginCfg = provider as IssueProviderPluginType;
+              const twoWaySync =
+                (pluginCfg.pluginConfig?.['twoWaySync'] as Record<string, string>) ?? {};
+              const pullTagIssueFields = fieldMappings
+                .filter((mapping) => {
+                  if (mapping.taskField !== 'tagIds') {
+                    return false;
+                  }
+                  const directionMapping = getSyncDirectionMapping(
+                    mapping,
+                    fieldMappings,
+                  );
+                  const dir =
+                    twoWaySync[directionMapping.taskField] ??
+                    directionMapping.defaultDirection;
+                  return dir === 'pullOnly' || dir === 'both';
+                })
+                .map((mapping) => mapping.issueField);
+
+              if (pullTagIssueFields.length === 0) {
+                return EMPTY;
+              }
+
+              return (isLocalProvider(provider) ? of(true) : this._isOnline$).pipe(
+                first(),
+                filter((isOnline) => isOnline),
+                concatMap(() =>
+                  this._store.select(selectAllTasks).pipe(
+                    first(),
+                    map((tasks: Task[]) =>
+                      tasks.filter((task) => {
+                        if (task.issueProviderId !== provider.id || !task.issueId) {
+                          return false;
+                        }
+                        const lastSyncedValues = task.issueLastSyncedValues ?? {};
+                        return pullTagIssueFields.some(
+                          (issueField) =>
+                            !Object.prototype.hasOwnProperty.call(
+                              lastSyncedValues,
+                              issueField,
+                            ),
+                        );
+                      }),
+                    ),
+                    concatMap((tasksToBackfill) => {
+                      if (tasksToBackfill.length === 0) {
+                        return EMPTY;
+                      }
+                      return from(
+                        this._issueService.refreshIssueTasks(tasksToBackfill, provider),
+                      ).pipe(
+                        catchError((err) => {
+                          IssueLog.error(
+                            'Error backfilling issue tags for ' + provider.id,
+                            err instanceof HttpErrorResponse
+                              ? { status: err.status }
+                              : err,
+                          );
+                          return EMPTY;
+                        }),
+                      );
+                    }),
+                  ),
+                ),
+              );
+            }),
+          );
+        }),
       ),
     { dispatch: false },
   );

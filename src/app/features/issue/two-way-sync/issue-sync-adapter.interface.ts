@@ -19,7 +19,7 @@ export interface IssueSyncAdapter<TCfg> {
     changes: Record<string, unknown>,
     cfg: TCfg,
   ): Promise<void | Record<string, unknown>>;
-  extractSyncValues(issue: Record<string, unknown>): Record<string, unknown>;
+  extractSyncValues(issue: Record<string, unknown>, cfg?: TCfg): Record<string, unknown>;
   /** Extract the provider-specific last-updated marker (e.g. timestamp or etag hash) */
   getIssueLastUpdated?(issue: Record<string, unknown>): number;
   /**

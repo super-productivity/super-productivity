@@ -9,6 +9,7 @@ import { WorkContextType } from '../../work-context/work-context.model';
 import { setActiveWorkContext } from '../../work-context/store/work-context.actions';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { selectEnabledIssueProviders } from './issue-provider.selectors';
+import { IssueProviderActions } from './issue-provider.actions';
 import {
   selectAllCalendarIssueTasks,
   selectAllTasks,
@@ -31,6 +32,7 @@ describe('PollIssueUpdatesEffects', () => {
   let initialSyncDone$: Subject<boolean>;
   let isOnline$: BehaviorSubject<boolean>;
   let registrationChanges$: BehaviorSubject<number>;
+  let getProviderSpy: jasmine.Spy;
 
   const createMockTask = (overrides: Partial<Task> = {}): Task =>
     ({
@@ -67,6 +69,7 @@ describe('PollIssueUpdatesEffects', () => {
     initialSyncDone$ = new Subject<boolean>();
     isOnline$ = new BehaviorSubject<boolean>(true);
     registrationChanges$ = new BehaviorSubject(0);
+    getProviderSpy = jasmine.createSpy('getProvider').and.returnValue(undefined);
     issueServiceSpy = jasmine.createSpyObj('IssueService', [
       'getPollInterval',
       'refreshIssueTasks',
@@ -103,7 +106,7 @@ describe('PollIssueUpdatesEffects', () => {
         { provide: IS_ONLINE$, useValue: isOnline$ },
         {
           provide: PluginIssueProviderRegistryService,
-          useValue: { registrationChanges$ },
+          useValue: { registrationChanges$, getProvider: getProviderSpy },
         },
       ],
     });
@@ -1162,5 +1165,142 @@ describe('PollIssueUpdatesEffects', () => {
         expect(issueServiceSpy.refreshIssueTasks).toHaveBeenCalledTimes(1);
       }));
     });
+  });
+
+  describe('backfillTagsOnPullEnabled$', () => {
+    const createTagPluginProvider = (
+      tagDir: 'off' | 'pullOnly' | 'pushOnly' | 'both',
+      overrides: Partial<IssueProvider> = {},
+    ): IssueProvider =>
+      createMockIssueProvider({
+        id: 'gitlab-1',
+        issueProviderKey: 'GITLAB' as any,
+        isAutoPoll: false,
+        pollingMode: 'whenProjectOpen',
+        pluginConfig: { twoWaySync: { tagIds: tagDir } },
+        ...overrides,
+      } as any);
+
+    const registerTagProviderDef = (
+      defaultDirection: 'off' | 'pullOnly' = 'off',
+    ): void => {
+      getProviderSpy.and.returnValue({
+        definition: {
+          fieldMappings: [
+            {
+              taskField: 'tagIds',
+              issueField: 'labels',
+              defaultDirection,
+              toIssueValue: (v: unknown) => v,
+              toTaskValue: (v: unknown) => v,
+            },
+          ],
+        },
+      });
+    };
+
+    it('refreshes linked tasks missing the labels baseline when tagIds switches to pullOnly', fakeAsync(() => {
+      registerTagProviderDef('off');
+      const provider = createTagPluginProvider('pullOnly');
+      const missingBaselineTask = createMockTask({
+        id: 'task-missing',
+        projectId: 'other-project',
+        issueProviderId: provider.id,
+        issueId: '10',
+        issueLastSyncedValues: { title: 'Existing' },
+      });
+      const seededTask = createMockTask({
+        id: 'task-seeded',
+        issueProviderId: provider.id,
+        issueId: '11',
+        issueLastSyncedValues: { title: 'Existing', labels: ['bug'] },
+      });
+      store.overrideSelector(selectEnabledIssueProviders, [provider]);
+      store.overrideSelector(selectAllTasks, [missingBaselineTask, seededTask]);
+      store.refreshState();
+
+      const actionsSubject = new Subject<any>();
+      actions$ = actionsSubject.asObservable();
+      const sub = effects.backfillTagsOnPullEnabled$.subscribe();
+
+      actionsSubject.next(
+        IssueProviderActions.updateIssueProvider({
+          issueProvider: {
+            id: provider.id,
+            changes: { pluginConfig: { twoWaySync: { tagIds: 'pullOnly' } } } as any,
+          },
+        }),
+      );
+      tick();
+
+      expect(issueServiceSpy.refreshIssueTasks).toHaveBeenCalledTimes(1);
+      expect(issueServiceSpy.refreshIssueTasks).toHaveBeenCalledWith(
+        [missingBaselineTask],
+        provider,
+      );
+      sub.unsubscribe();
+    }));
+
+    it('does not refresh when tagIds direction is off or pushOnly', fakeAsync(() => {
+      registerTagProviderDef('off');
+      const provider = createTagPluginProvider('pushOnly');
+      const task = createMockTask({
+        id: 'task-missing',
+        issueProviderId: provider.id,
+        issueId: '10',
+        issueLastSyncedValues: {},
+      });
+      store.overrideSelector(selectEnabledIssueProviders, [provider]);
+      store.overrideSelector(selectAllTasks, [task]);
+      store.refreshState();
+
+      const actionsSubject = new Subject<any>();
+      actions$ = actionsSubject.asObservable();
+      const sub = effects.backfillTagsOnPullEnabled$.subscribe();
+
+      actionsSubject.next(
+        IssueProviderActions.updateIssueProvider({
+          issueProvider: {
+            id: provider.id,
+            changes: { pluginConfig: { twoWaySync: { tagIds: 'pushOnly' } } } as any,
+          },
+        }),
+      );
+      tick();
+
+      expect(issueServiceSpy.refreshIssueTasks).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    }));
+
+    it('does not refresh when all linked tasks already have a labels baseline', fakeAsync(() => {
+      registerTagProviderDef('off');
+      const provider = createTagPluginProvider('both');
+      const seededTask = createMockTask({
+        id: 'task-seeded',
+        issueProviderId: provider.id,
+        issueId: '11',
+        issueLastSyncedValues: { labels: [] },
+      });
+      store.overrideSelector(selectEnabledIssueProviders, [provider]);
+      store.overrideSelector(selectAllTasks, [seededTask]);
+      store.refreshState();
+
+      const actionsSubject = new Subject<any>();
+      actions$ = actionsSubject.asObservable();
+      const sub = effects.backfillTagsOnPullEnabled$.subscribe();
+
+      actionsSubject.next(
+        IssueProviderActions.updateIssueProvider({
+          issueProvider: {
+            id: provider.id,
+            changes: { pluginConfig: { twoWaySync: { tagIds: 'both' } } } as any,
+          },
+        }),
+      );
+      tick();
+
+      expect(issueServiceSpy.refreshIssueTasks).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    }));
   });
 });
