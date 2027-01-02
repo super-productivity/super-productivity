@@ -252,7 +252,7 @@ describe('ReminderModule dialog opening', () => {
   }));
 });
 
-describe('ReminderModule iOS notification actions', () => {
+describe('ReminderModule notification actions', () => {
   let module: ReminderModule;
   let storeSpy: jasmine.SpyObj<Store>;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
@@ -786,6 +786,51 @@ describe('ReminderModule iOS notification actions', () => {
         jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED }),
       );
     }));
+  });
+
+  const markAndroidDone = (taskId: string): Promise<string> =>
+    (
+      module as unknown as {
+        _markDone(id: string, operationId: string): Promise<string>;
+      }
+    )._markDone(taskId, 'native-tap');
+
+  it('uses the Android tap ID for the completion of a past repeat copy', async () => {
+    const id = getRepeatableTaskId('cfg-1', YESTERDAY_STR);
+    taskServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Task));
+    taskRepeatCfgServiceSpy.getTaskRepeatCfgByIdAllowUndefined$.and.returnValue(
+      of(DAILY_CFG),
+    );
+    taskRepeatCfgServiceSpy.addCopyOfPastOccurrence.and.resolveTo(true);
+
+    expect(await markAndroidDone(id)).toBe('completed');
+    expect(taskRepeatCfgServiceSpy.addCopyOfPastOccurrence).toHaveBeenCalledOnceWith(
+      'cfg-1',
+      YESTERDAY_STR,
+    );
+    expect(storeSpy.dispatch).toHaveBeenCalledOnceWith(
+      TaskSharedActions.updateTask({
+        task: { id, changes: { isDone: true } },
+        localOperationId: 'native-tap',
+      }),
+    );
+    expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
+  });
+
+  it('retries missing Android tasks but respects a refused copy of a known series', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Task));
+    const id = getRepeatableTaskId('cfg-1', YESTERDAY_STR);
+    expect(await markAndroidDone('pending-download')).toBe('missing');
+    taskRepeatCfgServiceSpy.getTaskRepeatCfgByIdAllowUndefined$.and.returnValue(
+      of(undefined),
+    );
+    expect(await markAndroidDone(id)).toBe('missing');
+    taskRepeatCfgServiceSpy.getTaskRepeatCfgByIdAllowUndefined$.and.returnValue(
+      of(DAILY_CFG),
+    );
+    expect(await markAndroidDone(id)).toBe('already-done');
+    expect(storeSpy.dispatch).not.toHaveBeenCalled();
+    expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
   });
 
   // #12243: lazy creation never adds a copy for a past day once a newer

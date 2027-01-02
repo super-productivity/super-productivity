@@ -8,6 +8,7 @@
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -231,6 +232,11 @@
       android:name=".receiver.ReminderAlarmReceiver"
       android:enabled="true"
       android:exported="false" />
+
+    <service
+      android:name=".service.ReminderDoneForegroundService"
+      android:exported="false"
+      android:foregroundServiceType="dataSync" />
 
     <receiver
       android:name=".receiver.ReminderActionReceiver"

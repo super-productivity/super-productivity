@@ -35,6 +35,17 @@ import { BatchedTimeSyncEntry } from '../../core/util/batched-time-sync-accumula
   providedIn: 'root',
 })
 export class OperationCaptureService {
+  // The Android recovery service may retire an idle Activity WebView. Keep its
+  // last flush checkpoint current before allowing the next local edit.
+  reminderWriteGuard?: (flushed: boolean) => boolean;
+  allowLocalWrite(): boolean {
+    return this.reminderWriteGuard?.(false) ?? true;
+  }
+
+  reportFlushedForReminderRecovery(): void {
+    this.reminderWriteGuard?.(true);
+  }
+
   /**
    * Warning threshold for the pending counter.
    * If the effect falls far behind the meta-reducer, log a warning.

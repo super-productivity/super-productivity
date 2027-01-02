@@ -416,15 +416,18 @@ export const TaskSharedActions = createActionGroup({
       task: Update<Task>;
       isIgnoreShortSyntax?: boolean;
       projectMoveSubTaskIds?: string[];
+      localOperationId?: string;
     }) => {
-      const entityId = taskProps.task.id as string;
+      const { localOperationId, ...payload } = taskProps;
+      const entityId = payload.task.id as string;
 
       return {
-        ...taskProps,
+        ...payload,
         meta: {
           isPersistent: true,
           entityType: 'TASK',
           entityId,
+          ...(localOperationId && { localOperationId }),
           ...(taskProps.projectMoveSubTaskIds !== undefined && {
             entityIds: Array.from(
               new Set([entityId, ...taskProps.projectMoveSubTaskIds]),

@@ -17,6 +17,10 @@ const rejectedActions = new WeakSet<Action>();
 export const isReducerRejectedAction = (action: Action): boolean =>
   rejectedActions.has(action);
 
+export const markReducerRejectedAction = (action: Action): void => {
+  rejectedActions.add(action);
+};
+
 /**
  * Boxes every reducer pass so one throwing reducer cannot freeze the store
  * (#10195).
@@ -53,7 +57,7 @@ export const reducerFailureGuardMetaReducer = <S>(
         // failure to build the initial state stays fatal.
         throw error;
       }
-      rejectedActions.add(action);
+      markReducerRejectedAction(action);
       // Never log the payload: log history is exportable (no user content).
       Log.err('reducerFailureGuardMetaReducer: reducer threw, action rejected', {
         actionType: action.type,

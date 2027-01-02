@@ -57,37 +57,39 @@ export class BackgroundExitSyncService {
    * {@link BACKGROUND_EXIT_SYNC_BUDGET_MS}. Never throws: the caller is an OS
    * lifecycle callback that must always finish.
    */
-  async flushAndPush(): Promise<void> {
+  async flushAndPush({
+    budgetMs = BACKGROUND_EXIT_SYNC_BUDGET_MS,
+    checkRemote = false,
+  }: { budgetMs?: number; checkRemote?: boolean } = {}): Promise<boolean> {
     // The budget covers the flush too: a hung write must not keep iOS from
     // reaching BackgroundTask.finish().
-    const push$ = defer(() => this._flushThenCanPush()).pipe(
+    const push$ = defer(() => this._flushThenCanPush(checkRemote)).pipe(
       switchMap((canPush) => (canPush ? this._syncWhenIdle$() : of('SKIPPED' as const))),
     );
     try {
       const result = await firstValueFrom(
-        race(
-          push$,
-          timer(BACKGROUND_EXIT_SYNC_BUDGET_MS).pipe(map(() => 'BUDGET' as const)),
-        ),
+        race(push$, timer(budgetMs).pipe(map(() => 'BUDGET' as const))),
       );
       if (result === 'BUDGET') {
         // A started sync keeps running if the OS allows; a suspended one aborts
         // like a crash, and its ops are retried on the next sync.
         SyncLog.log('BackgroundExitSync: budget elapsed before sync settled');
       }
+      return result === SyncStatus.InSync || result === SyncStatus.UpdateRemote;
     } catch (e) {
       SyncLog.err('BackgroundExitSync: sync threw', e);
+      return false;
     }
   }
 
-  private async _flushThenCanPush(): Promise<boolean> {
+  private async _flushThenCanPush(checkRemote: boolean): Promise<boolean> {
     try {
       await this._flushService.flushPendingWrites();
     } catch (e) {
       // Still try to push: ops persisted before the failure are worth sending.
       SyncLog.err('BackgroundExitSync: flush failed', e);
     }
-    return this._canPush();
+    return this._canPush(checkRemote);
   }
 
   /**
@@ -111,7 +113,7 @@ export class BackgroundExitSyncService {
     );
   }
 
-  private async _canPush(): Promise<boolean> {
+  private async _canPush(checkRemote: boolean): Promise<boolean> {
     // E2E tests block automatic sync to drive it by hand.
     if ((globalThis as Record<string, unknown>).__SP_E2E_BLOCK_AUTO_SYNC) {
       return false;
@@ -136,6 +138,6 @@ export class BackgroundExitSyncService {
       (cfg.syncProvider === SyncProviderId.SuperSync || !!cfg.syncInterval);
     // Nothing to push: skip, so a file picker or permission dialog pausing the
     // app costs no sync. Downloads wait for resume, which triggers its own.
-    return isReady && isOnline && isAutoSync && unsynced.length > 0;
+    return isReady && isOnline && isAutoSync && (checkRemote || unsynced.length > 0);
   }
 }

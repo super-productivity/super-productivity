@@ -1,4 +1,4 @@
-import { inject, NgModule } from '@angular/core';
+import { inject, Injector, NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReminderService } from './reminder.service';
 import { MatDialog } from '@angular/material/dialog';
@@ -17,7 +17,10 @@ import {
   mapTo,
   switchMap,
   map,
+  pairwise,
+  startWith,
   take,
+  tap,
 } from 'rxjs/operators';
 import { UiHelperService } from '../ui-helper/ui-helper.service';
 import { NotifyService } from '../../core/notify/notify.service';
@@ -42,6 +45,11 @@ import {
 import { Log } from '../../core/log';
 import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 import { androidInterface } from '../android/android-interface';
+import {
+  AndroidReminderDoneService,
+  REMINDER_DRAIN_BUDGET_MS,
+  ReminderDoneResult,
+} from '../android/android-reminder-done.service';
 import { DateService } from '../../core/date/date.service';
 import { startLoopingAlarm, stopLoopingAlarm } from '../../util/looping-alarm';
 import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
@@ -86,6 +94,7 @@ export class ReminderModule {
   private readonly _dateService = inject(DateService);
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
+  private readonly _injector = inject(Injector);
 
   constructor() {
     // Initialize reminder service (runs migration in background)
@@ -386,17 +395,67 @@ export class ReminderModule {
     // Defer handling until the store is hydrated — see _handleAfterDataLoaded /
     // #8551. On cold start these queued actions are replayed from ReplaySubjects
     // the moment we subscribe, which is before persistence has loaded.
-    this._handleAfterDataLoaded(androidInterface.onReminderTap$, (tap) => {
-      if (typeof tap === 'string') {
-        this._handleTapAction(tap);
+    this._handleAfterDataLoaded(androidInterface.onReminderTap$, (event) => {
+      if (typeof event === 'string') {
+        this._handleTapAction(event);
       } else {
-        this._handleTapAction(tap.taskId, tap.reminderType);
+        this._handleTapAction(event.taskId, event.reminderType);
       }
     });
 
-    this._handleAfterDataLoaded(androidInterface.onReminderDone$, (taskId: string) => {
-      this._handleDoneAction(taskId);
-    });
+    if (
+      androidInterface.peekReminderDoneQueue &&
+      androidInterface.acknowledgeReminderDone
+    ) {
+      const done = this._injector.get(AndroidReminderDoneService);
+      const idle = { synced: false, request: undefined, deadline: undefined };
+      const notification = (
+        request: string | undefined | null,
+      ): { synced: boolean; request: string | undefined | null; deadline?: number } => ({
+        synced: false,
+        request,
+        deadline: request ? performance.now() + REMINDER_DRAIN_BUDGET_MS : undefined,
+      });
+      merge(
+        androidInterface.onResume$.pipe(mapTo(idle)),
+        androidInterface.onReminderDoneDrainRequest$.pipe(map(notification)),
+        this._syncWrapperService.syncState$.pipe(
+          pairwise(),
+          filter(
+            ([previous, current]) => previous === 'SYNCING' && current === 'IN_SYNC',
+          ),
+          mapTo({ ...idle, synced: true }),
+        ),
+      )
+        .pipe(
+          startWith(notification(androidInterface.getActiveReminderDoneRequest?.())),
+          tap(({ request }) => {
+            if (request) void done.checkStorage(androidInterface, request);
+          }),
+          concatMap(async ({ synced, request, deadline }) => {
+            try {
+              await firstValueFrom(
+                this._syncTriggerService.afterInitialSyncDoneAndDataLoadedInitially$,
+              );
+              await done.drain(
+                androidInterface,
+                (taskId, operationId) => this._markDone(taskId, operationId),
+                synced,
+                deadline,
+              );
+            } finally {
+              if (request) {
+                androidInterface.finishReminderDoneDrain?.(request);
+              }
+            }
+          }),
+        )
+        .subscribe();
+    } else {
+      this._handleAfterDataLoaded(androidInterface.onReminderDone$, (taskId: string) => {
+        this._handleDoneAction(taskId);
+      });
+    }
 
     this._handleAfterDataLoaded(androidInterface.onReminderSnooze$, (event) => {
       this._handleSnoozeAction(event.taskId, event.newRemindAt, event.reminderType);
@@ -454,7 +513,7 @@ export class ReminderModule {
       // Continue even if sync fails
     }
 
-    const isMarkedDone = await this._markDone(taskId);
+    const isMarkedDone = (await this._markDone(taskId)) === 'completed';
     this._snackService.open({
       type: 'SUCCESS',
       msg: isMarkedDone
@@ -463,12 +522,14 @@ export class ReminderModule {
     });
   }
 
-  /** @returns false when there is nothing (left) to mark done */
-  private async _markDone(taskId: string): Promise<boolean> {
+  private async _markDone(
+    taskId: string,
+    operationId?: string,
+  ): Promise<ReminderDoneResult> {
     const occurrence = this._getPastOrTodayOccurrence(taskId);
     const task = await this._getDoneActionTask(taskId, occurrence);
     if (task?.isDone) {
-      return false;
+      return 'already-done';
     }
     // #12243: the copy of a past occurrence is not always created (e.g. a
     // daily task opened a day later); then add it first, as the series would.
@@ -480,15 +541,34 @@ export class ReminderModule {
         occurrence.day,
       ));
     if (!task && !isCopyAdded) {
-      return false;
+      // A synced reminder can reach Android before its task or repeat config.
+      // A known series can also reject a skipped, paused or archived copy.
+      if (operationId && occurrence) {
+        const cfg = await firstValueFrom(
+          this._taskRepeatCfgService.getTaskRepeatCfgByIdAllowUndefined$(
+            occurrence.repeatCfgId,
+          ),
+        );
+        if (cfg) return 'already-done';
+      }
+      return 'missing';
     }
-    this._taskService.setDone(taskId);
+    if (operationId) {
+      this._store.dispatch(
+        TaskSharedActions.updateTask({
+          task: { id: taskId, changes: { isDone: true } },
+          localOperationId: operationId,
+        }),
+      );
+    } else {
+      this._taskService.setDone(taskId);
+    }
     if (isCopyAdded) {
       // taskCreatedSnack$ opens its snack one macrotask after addTask; yield
       // so the caller's Done confirmation replaces it, not the other way round.
       await new Promise((resolve) => setTimeout(resolve));
     }
-    return true;
+    return 'completed';
   }
 
   /**

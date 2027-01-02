@@ -62,7 +62,9 @@ describe('operationCaptureMetaReducer', () => {
       'decrementPending',
       'getPendingCount',
       'clear',
+      'allowLocalWrite',
     ]);
+    mockCaptureService.allowLocalWrite.and.returnValue(true);
 
     mockReducer = jasmine.createSpy('reducer').and.returnValue(mockModifiedState);
 
@@ -76,6 +78,17 @@ describe('operationCaptureMetaReducer', () => {
     // Ensure sync state and deferred buffer are reset after each test
     setIsApplyingRemoteOps(false);
     clearDeferredActions();
+  });
+
+  it('keeps local actions out of a WebView that has given up the database', () => {
+    mockCaptureService.allowLocalWrite.and.returnValue(false);
+    const action = createMockAction();
+    const reducer = operationCaptureMetaReducer(mockReducer);
+
+    expect(reducer(mockState, action)).toBe(mockState);
+    expect(mockReducer).not.toHaveBeenCalled();
+    expect(mockCaptureService.incrementPending).not.toHaveBeenCalled();
+    expect(isReducerRejectedAction(action)).toBeTrue();
   });
 
   describe('setOperationCaptureService', () => {

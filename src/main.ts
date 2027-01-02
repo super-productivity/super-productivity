@@ -69,6 +69,7 @@ import { StoreModule, Store } from '@ngrx/store';
 import { META_REDUCERS } from './app/root-store/meta/meta-reducer-registry';
 import { setOperationCaptureService } from './app/root-store/meta/task-shared-meta-reducers';
 import { OperationCaptureService } from './app/op-log/capture/operation-capture.service';
+import { getPhantomChangeRisk } from './app/op-log/capture/phantom-change-guard.util';
 import { LocalDraftService } from './app/core/draft/local-draft.service';
 import { EncryptionPasswordDialogOpenerService } from './app/imex/sync/encryption-password-dialog-opener.service';
 import { DataInitService } from './app/core/data-init/data-init.service';
@@ -350,6 +351,10 @@ bootstrapApplication(AppComponent, {
       useFactory: (captureService: OperationCaptureService) => {
         return () => {
           setOperationCaptureService(captureService);
+          if (androidInterface?.setReminderWritesFlushed) {
+            captureService.reminderWriteGuard =
+              androidInterface.setReminderWritesFlushed.bind(androidInterface);
+          }
         };
       },
       deps: [OperationCaptureService],
@@ -659,6 +664,10 @@ const flushPendingOperations = async (platform: string): Promise<void> => {
   }
   const flushService = appInjector.get(OperationWriteFlushService);
   await flushService.flushPendingWrites();
+  if (platform === 'Android') {
+    const capture = appInjector.get(OperationCaptureService);
+    if (!getPhantomChangeRisk(capture)) capture.reportFlushedForReminderRecovery();
+  }
   Log.log(`${platform} background: operation flush complete`);
 };
 
@@ -710,8 +719,9 @@ if (IS_IOS_NATIVE) {
         // this, so the dispatch, persist and push must happen inside this budget.
         flushAccumulatedTimeSpent: () =>
           appInjector?.get(TaskService).flushAccumulatedTimeSpent(),
-        pushPendingOps: async () =>
-          appInjector?.get(BackgroundExitSyncService).flushAndPush(),
+        pushPendingOps: async () => {
+          await appInjector?.get(BackgroundExitSyncService).flushAndPush();
+        },
         finish: () => BackgroundTask.finish({ taskId }),
       }),
     );
