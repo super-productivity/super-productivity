@@ -388,9 +388,9 @@
     "authorUrl": "https://github.com/ptrckmgl",
     "id": "sp-gamify",
     "release": {
-      "version": "1.1.1",
-      "downloadUrl": "https://github.com/ptrckmgl/sp-gamify/releases/download/v1.1.1/sp-gamify.zip",
-      "sha256": "6471e6b58b6557bf957772aec9afaa0529fc05554a7048fce19bca50845d728e"
+      "version": "1.2.0",
+      "downloadUrl": "https://github.com/ptrckmgl/sp-gamify/releases/download/v1.2.0/sp-gamify.zip",
+      "sha256": "394d0ce94beb900e064747ae10ba1e3281b1d85d2eee5fa327f1558b42bf83f6"
     }
   },
   {
