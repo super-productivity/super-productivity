@@ -12,18 +12,18 @@ test('the buttons of a side menu section come with keyboard focus', async ({
   const header = page
     .locator('magic-side-nav nav-list-tree .g-multi-btn-wrapper')
     .filter({ hasText: 'Projects' });
-  const createFolder = header.getByRole('button', { name: 'Create project folder' });
+  const more = header.getByRole('button', { name: 'More actions' });
   const createProject = header.getByRole('button', {
     name: 'Create project',
     exact: true,
   });
-  await expect(createFolder).toHaveCSS('opacity', '0');
+  await expect(more).toHaveCSS('opacity', '0');
   await expect(createProject).toHaveCSS('opacity', '1');
 
   await createProject.focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(createFolder).toBeFocused();
-  await expect(createFolder).toHaveCSS('opacity', '1');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveCSS('opacity', '1');
   await page.keyboard.press('Tab');
   await expect(createProject).toBeFocused();
   await page.keyboard.press('Enter');
