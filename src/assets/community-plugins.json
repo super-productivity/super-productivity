@@ -486,5 +486,18 @@
     "author": "Khk-NL",
     "authorUrl": "https://github.com/Khk-NL",
     "id": "study-courses"
+  },
+  {
+    "name": "AI Agent — Rity",
+    "shortDescription": "Local-first AI task planner. Turn notes, PDFs, and screenshots into scheduled tasks with plan-diff approval and one-click undo. BYOK only (OpenRouter, Google AI Studio, or custom/Ollama), zero telemetry, MCP support. Requires Super Productivity 20.3.2.",
+    "url": "https://github.com/rity-app/rity-sp",
+    "author": "rity-app",
+    "authorUrl": "https://github.com/rity-app",
+    "id": "rity-sp",
+    "release": {
+      "version": "2.0.2",
+      "downloadUrl": "https://github.com/rity-app/rity-sp/releases/download/v2.0.2/rity-sp.zip",
+      "sha256": "5a4099d4a53a8fd2fd3b839c7be026e7150603f36cc9259fa810cbf9122e968f"
+    }
   }
 ]
