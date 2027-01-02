@@ -124,7 +124,7 @@ test.describe('Schedule: short tasks that follow each other', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
 
-    // Its lower edge resizes it.
+    // Its lower edge resizes it. It has no fixed start, so its length snaps.
     const rowHeight = await rowHeightOf(dayPanel);
     await shortEvent.hover();
     const box = await centeredBoxOf(shortEvent);

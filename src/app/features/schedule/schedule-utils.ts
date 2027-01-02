@@ -1,4 +1,11 @@
-import { FH } from './schedule.const';
+import { FH, SCHEDULE_FINE_SNAP_MINUTES, SCHEDULE_SNAP_MINUTES } from './schedule.const';
+
+/** A resized block is at least this long, like the estimate it saves. */
+export const SCHEDULE_MIN_RESIZE_MINUTES = 5;
+
+export const MINUTES_PER_DAY = 24 * 60;
+const MINUTES_PER_ROW = 60 / FH;
+const ROWS_PER_DAY = 24 * FH;
 
 /** Snap the top of a dragged block to a single grid slot for preview and drop. */
 export const getScheduleGridPosition = (
@@ -55,4 +62,60 @@ export const calculateDropTimeFromEvent = (
   const gridRect = gridElement.getBoundingClientRect();
 
   return calculateTimeFromYPosition(clientY, gridRect, targetDay);
+};
+
+/**
+ * The step a block moves or resizes in: quarter hours, or the 5-minute rows
+ * while Alt is held.
+ */
+export const getScheduleSnapMinutes = (isFineSnap: boolean): number =>
+  isFineSnap ? SCHEDULE_FINE_SNAP_MINUTES : SCHEDULE_SNAP_MINUTES;
+
+/**
+ * The 1-based grid row the top of a block lands on while it is dragged: the
+ * pointer stays `rowOffset` rows below the block's top, and the top snaps to
+ * `snapMinutes`, so by default a block moves in quarter-hour steps.
+ * @param relativeY - Pointer Y relative to the grid's top edge, in px
+ * @param rowHeight - Height of one 5-minute grid row, in px
+ * @param rowOffset - Rows between the block's top and the pointer
+ * @param snapMinutes - Step the top snaps to, a multiple of the 5-minute rows
+ */
+export const getSnappedDragTopRow = (
+  relativeY: number,
+  rowHeight: number,
+  rowOffset: number,
+  snapMinutes: number = SCHEDULE_SNAP_MINUTES,
+): number => {
+  const snapRows = snapMinutes / MINUTES_PER_ROW;
+  const pointerRow = relativeY / rowHeight;
+  const topRow = pointerRow - rowOffset;
+  const snappedTopRow = Math.round(topRow / snapRows) * snapRows;
+  return Math.min(Math.max(snappedTopRow, 0), ROWS_PER_DAY - snapRows) + 1;
+};
+
+/**
+ * Where a block's end lands while its bottom edge is dragged: on a
+ * `snapMinutes` line (by default a quarter hour), at least the first one that
+ * leaves the block SCHEDULE_MIN_RESIZE_MINUTES long, and at most midnight. A
+ * block starting in the last minutes of the day can end no earlier than
+ * midnight, where its first segment already ends.
+ * @param startMinutes - Minute of the day the block starts at
+ * @param draggedEndMinutes - Minute of the day under the dragged edge
+ * @param snapMinutes - Step the end snaps to
+ * @param originMinutes - Where the steps are counted from: midnight, or for a
+ * block without a fixed start the minute that makes its length snap instead
+ */
+export const getSnappedResizeEndMinutes = (
+  startMinutes: number,
+  draggedEndMinutes: number,
+  snapMinutes: number = SCHEDULE_SNAP_MINUTES,
+  originMinutes: number = 0,
+): number => {
+  const toStep = (minutes: number, round: (steps: number) => number): number => {
+    const snappedLength = round((minutes - originMinutes) / snapMinutes) * snapMinutes;
+    return originMinutes + snappedLength;
+  };
+  const snappedEnd = toStep(draggedEndMinutes, Math.round);
+  const minEnd = toStep(startMinutes + SCHEDULE_MIN_RESIZE_MINUTES, Math.ceil);
+  return Math.min(Math.max(snappedEnd, minEnd), MINUTES_PER_DAY);
 };

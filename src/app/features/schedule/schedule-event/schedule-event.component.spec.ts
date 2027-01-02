@@ -1,5 +1,5 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { Component, input, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, input, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
@@ -56,7 +56,13 @@ const makeTaskScheduleEvent = (overlap?: ScheduleEvent['overlap']): ScheduleEven
   startHours: 10,
   timeLeftInHours: 1,
   overlap,
-  data: { id: 'task-1', title: 'Task', timeEstimate: 3600000 } as any,
+  data: {
+    id: 'task-1',
+    title: 'Task',
+    timeEstimate: 3600000,
+    timeSpent: 0,
+    subTaskIds: [],
+  } as any,
 });
 
 describe('ScheduleEventComponent – isReferenceCalendar', () => {
@@ -75,6 +81,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           useValue: {
             setSelectedId: jasmine.createSpy('setSelectedId'),
             remove: jasmine.createSpy('remove'),
+            currentTaskId: signal(null),
           },
         },
         {
@@ -364,7 +371,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY }),
         );
 
-      // rows of 10px, each 5 minutes
+      // rows of 10px, each 5 minutes: 2px per minute
       const placeOnGrid = (): void => {
         const gridContainer = document.createElement('div');
         gridContainer.classList.add('grid-container');
@@ -383,6 +390,27 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         document.dispatchEvent(new MouseEvent('mouseup'));
       });
 
+      it('should show the time tab above an overlapping block while resizing it', () => {
+        placeOnGrid();
+        fixture.componentRef.setInput(
+          'event',
+          makeTaskScheduleEvent({ count: 2, offset: 1 }),
+        );
+        fixture.detectChanges();
+        expect(component.style()).toContain('overflow: hidden');
+
+        fixture.nativeElement.querySelector('.resize-handle').dispatchEvent(
+          new MouseEvent('mousedown', {
+            bubbles: true,
+            cancelable: true,
+            clientY: 100,
+          }),
+        );
+        fixture.detectChanges();
+
+        expect(getComputedStyle(fixture.nativeElement).overflow).toBe('visible');
+      });
+
       it('should render the handle while mouse is the active input', () => {
         // the test env reports mouseOnly, so this pins the non-touch branch only
         expect(isTouchActive()).toBe(false);
@@ -390,7 +418,8 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component.isResizable()).toBe(true);
       });
 
-      it('should follow the mouse while resizing', () => {
+      it('should snap the dragged end to quarter hours and show the new time', () => {
+        placeOnGrid();
         const handle = getHandle();
         const heightAtStart = fixture.nativeElement.offsetHeight;
         handle.dispatchEvent(
@@ -398,17 +427,329 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         );
 
         expect(component.cssClass()).toContain('is-resizing');
+        expect(component.resizeLabel()).toContain('(1h)');
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 160 }));
-
-        // no .grid-container ancestor in the fixture, so the unsnapped fallback applies
+        // +25 min from 11:00 lands on 11:30
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 150 }));
         expect(component._resizeHeight()).toBe(`${heightAtStart + 60}px`);
+        expect(component.resizeLabel()).toContain('(1h\u00a030m)');
+
+        // +20 min lands on 11:15
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 140 }));
+        expect(component._resizeHeight()).toBe(`${heightAtStart + 30}px`);
+
+        // dragged above the start, the block keeps its first quarter hour
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(15m)');
 
         document.dispatchEvent(new MouseEvent('mouseup'));
         expect(component.cssClass()).not.toContain('is-resizing');
+        expect(component.resizeLabel()).toBeNull();
+        expect(component._resizeHeight()).toBe('');
+      });
+
+      it('should snap the dragged end to 5 minutes while Alt is held', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        // +12 min from 11:00: 11:15 in quarter hours, 11:10 with Alt
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 124 }));
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        document.dispatchEvent(
+          new MouseEvent('mousemove', { clientY: 124, altKey: true }),
+        );
+        expect(component.resizeLabel()).toContain('(1h\u00a010m)');
+
+        // releasing Alt without moving goes back to quarter hours, pressing it again
+        // switches back to 5 minutes
+        const keyup = new KeyboardEvent('keyup', { key: 'Alt', cancelable: true });
+        document.dispatchEvent(keyup);
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        expect(keyup.defaultPrevented).toBe(true);
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Alt', altKey: true }),
+        );
+        expect(component.resizeLabel()).toContain('(1h\u00a010m)');
+
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { timeEstimate: 70 * 60000 } },
+          }),
+        );
+      });
+
+      it('should save the duration it shows for a block shrunk to its shortest', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        // a 30-minute task starting off the quarter-hour lines, at 10:13
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          type: SVEType.ScheduledTask,
+          startHours: 613 / 60,
+          timeLeftInHours: 0.5,
+          data: {
+            id: 'task-1',
+            title: 'Task',
+            timeEstimate: 30 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          },
+        });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(17m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { timeEstimate: 17 * 60000 } },
+          }),
+        );
+      });
+
+      const resizeTo = (event: Partial<ScheduleEvent>, clientY: number): jasmine.Spy => {
+        placeOnGrid();
+        const dispatchSpy = spyOn(TestBed.inject(MockStore), 'dispatch');
+        const handle = getHandle();
+        fixture.componentRef.setInput('event', { ...makeTaskScheduleEvent(), ...event });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY }));
+        return dispatchSpy;
+      };
+      const estimateOf = (
+        minutes: number,
+      ): ReturnType<typeof TaskSharedActions.updateTask> =>
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { timeEstimate: minutes * 60000 } },
+        });
+
+      it('should snap the length of a block without a fixed start', () => {
+        // today's first untimed task starts now, at 10:07, and has 30 minutes left
+        const event = {
+          startHours: 607 / 60,
+          timeLeftInHours: 0.5,
+          data: {
+            id: 'task-1',
+            title: 'Task',
+            timeEstimate: 30 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          } as any,
+        };
+        const dispatchSpy = resizeTo(event, 126);
+        expect(component.resizeLabel()).toContain('(45m)');
+
+        // the clock moves on before the block is released
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          ...event,
+          startHours: 608 / 60,
+        });
+        fixture.detectChanges();
+        expect(component.resizeLabel()).toContain('(45m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(45));
+      });
+
+      // 23:00 with an estimate of 2 hours, drawn up to midnight
+      const taskPastMidnight = {
+        type: SVEType.ScheduledTask,
+        startHours: 23,
+        timeLeftInHours: 1,
+        data: {
+          id: 'task-1',
+          title: 'Task',
+          dueWithTime: new Date(2100, 0, 1, 23).getTime(),
+          timeEstimate: 120 * 60000,
+          timeSpent: 0,
+          subTaskIds: [],
+        } as any,
+      };
+
+      it('should save the length a block cut off at midnight is shortened to', () => {
+        const dispatchSpy = resizeTo(taskPastMidnight, 40);
+        expect(component.resizeLabel()).toContain('(30m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(30));
+      });
+
+      it('should count the rest of a task that is split around another block', () => {
+        // 10:07 to a meeting at 10:30, and 37 of its 60 minutes after that
+        const dispatchSpy = resizeTo(
+          {
+            type: SVEType.SplitTaskPlannedForDay,
+            startHours: 607 / 60,
+            timeLeftInHours: 23 / 60,
+            data: {
+              ...taskPastMidnight.data,
+              dueWithTime: undefined,
+              timeEstimate: 3600000,
+            },
+          },
+          76,
+        );
+        expect(component.resizeLabel()).toContain('(45m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(45));
+      });
+
+      it('should end a tracked task where it is dropped', () => {
+        // booked from 9:00 to 10:00 and tracked at 9:37:10, which leaves 22 whole minutes
+        jasmine.clock().install();
+        try {
+          jasmine.clock().mockDate(new Date(2026, 0, 5, 9, 37, 10));
+          (TestBed.inject(TaskService).currentTaskId as any).set('task-1');
+          const dispatchSpy = resizeTo(
+            {
+              type: SVEType.ScheduledTask,
+              startHours: 577 / 60,
+              timeLeftInHours: 22 / 60,
+              data: {
+                ...taskPastMidnight.data,
+                dueWithTime: new Date(2026, 0, 5, 9).getTime(),
+                timeEstimate: 3600000,
+              },
+            },
+            132,
+          );
+          expect(component.resizeLabel()).toContain('(38m)');
+          document.dispatchEvent(new MouseEvent('mouseup'));
+
+          expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(75));
+        } finally {
+          jasmine.clock().uninstall();
+        }
+      });
+
+      it('should not make a short block longer when its end is dragged up', () => {
+        const dispatchSpy = resizeTo(
+          {
+            timeLeftInHours: 10 / 60,
+            data: {
+              ...taskPastMidnight.data,
+              dueWithTime: undefined,
+              timeEstimate: 600000,
+            },
+          },
+          88,
+        );
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('should keep the time past midnight when the end stays there', () => {
+        const dispatchSpy = resizeTo(taskPastMidnight, 200);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      // Without work hours the day ends at 23:59, which cuts off a task of 4 hours
+      const placedUntilEndOfDay = (visibleMinutes: number): Partial<ScheduleEvent> => ({
+        startHours: 1331 / 60,
+        timeLeftInHours: visibleMinutes / 60,
+        data: {
+          ...taskPastMidnight.data,
+          dueWithTime: undefined,
+          timeEstimate: 240 * 60000,
+        },
+      });
+
+      it('should save the shown length of a block cut off at 23:59', () => {
+        // placed at 22:11:18, so 107 whole minutes fit
+        const dispatchSpy = resizeTo(placedUntilEndOfDay(107), 40);
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(75));
+      });
+
+      it('should keep the estimate of a block cut off at 23:59 when dragged down', () => {
+        const dispatchSpy = resizeTo(placedUntilEndOfDay(107), 120);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not make a block shorter when its end is dragged down', () => {
+        // 3.5 minutes past 108 are closest to a length of 105 minutes
+        const dispatchSpy = resizeTo(placedUntilEndOfDay(108), 107);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('should save the shown length of a task whose start has seconds', () => {
+        const dispatchSpy = resizeTo(
+          {
+            type: SVEType.ScheduledTask,
+            startHours: 10,
+            timeLeftInHours: 45 / 60,
+            data: {
+              ...taskPastMidnight.data,
+              dueWithTime: new Date(2100, 0, 1, 10, 0, 40).getTime(),
+              timeEstimate: 45 * 60000,
+            },
+          },
+          130,
+        );
+        expect(component.resizeLabel()).toContain('(1h)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(estimateOf(60));
+      });
+
+      it('should leave the estimate of a block cut off at midnight when shrunk', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        // the first 4 minutes of a 30-minute task starting at 23:56
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          startHours: 1436 / 60,
+          timeLeftInHours: 4 / 60,
+          data: {
+            id: 'task-1',
+            title: 'Task',
+            timeEstimate: 30 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          },
+        });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(4m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).not.toHaveBeenCalled();
       });
 
       it('should drop document listeners once the gesture ends', () => {
+        placeOnGrid();
         mouseDownOnHandle(100);
         document.dispatchEvent(new MouseEvent('mouseup'));
 
@@ -427,6 +768,33 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         document.dispatchEvent(new MouseEvent('mouseup'));
         handle.click();
 
+        expect(taskService.setSelectedId).toHaveBeenCalledOnceWith('task-1');
+      });
+
+      it('should keep a 5 minute block as it is when its handle barely moves', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+        const event = makeTaskScheduleEvent();
+        fixture.componentRef.setInput('event', {
+          ...event,
+          style: 'grid-column: 2;  grid-row: 121 / span 1',
+          timeLeftInHours: 5 / 60,
+          data: { ...event.data, timeEstimate: 5 * 60000 },
+        });
+        fixture.detectChanges();
+        const handle = fixture.nativeElement.querySelector('.resize-handle');
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+        // 2px is a minute: the next quarter hour is 10 minutes below
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 104 }));
+        expect(component.resizeLabel()).toContain('(5m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        handle.click();
+
+        expect(store.dispatch).not.toHaveBeenCalled();
         expect(taskService.setSelectedId).toHaveBeenCalledOnceWith('task-1');
       });
 
