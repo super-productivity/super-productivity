@@ -348,10 +348,11 @@ submission form.
   **Legal review before deploy:** the hosted instance serves it on its next
   deploy.
 
-### 6.3 Local planning tools (M3, deferred)
+### 6.3 Local planning tools (M3, first part built)
 
-This waits for the demand signal in §1. When it returns, the review's findings
-are requirements:
+Changing and finishing tasks was built in December 2026, after requests in
+#11246, #11861, #12630 and #11729 (`src/app/features/tasks/assistant-change/`).
+Logging time is still open. The review's findings are requirements:
 
 1. **Outside effects.** Edits reach outside services:
    - two-way issue sync pushes `isDone`, `title`, `notes`, `dueDay`,
@@ -495,7 +496,7 @@ summary) return with those milestones.
 | M1  | Annotations and titles on all local and hosted tools; `serverInfo.title` and `websiteUrl`                                       | `npm run test:electron` asserts a title and four boolean hints on every tool; server specs check the hosted tool and `serverInfo`                                                                                                     | 0.5 day   | Done (branch) |
 | M2  | Privacy section; `.mcpb` with icon and version, uploaded on tag builds; in-app link; hosted registry entry and publish workflow | `legal-pages.spec.ts` with the connector on and off; the packed file passes `unzip -t` and the MCPB CLI's `validate` (run from a temp directory); `server.json` validates against its schema; component spec for the link's platforms | 1–2 days  | Done (branch) |
 | M2b | Reviewer code                                                                                                                   | pglite specs: approve with the code binds only the demo account, is reusable, refuses a wrong code or a demo account with capture off, and is ignored when unset; config rejects partial or short values                              | 1 day     | Done (branch) |
-| M3  | Local planning tools                                                                                                            | §6.3                                                                                                                                                                                                                                  | 2–3 weeks | Deferred      |
+| M3  | Local planning tools                                                                                                            | §6.3                                                                                                                                                                                                                                  | 2–3 weeks | Partly        |
 | M4  | Time summary                                                                                                                    | §6.4                                                                                                                                                                                                                                  | 1 week    | Deferred      |
 | M5  | Relay                                                                                                                           | §6.5                                                                                                                                                                                                                                  | 4–6 weeks | Gated         |
 | M6  | Submissions                                                                                                                     | Maintainer                                                                                                                                                                                                                            | days      | Next          |

@@ -168,6 +168,25 @@ async function launch() {
     assert.equal((await call('get_current_task')).structuredContent.task.id, id);
     assert.equal((await call('stop_tracking')).isError, undefined);
     assert.equal((await call('get_current_task')).structuredContent.task, null);
+    // Without its permission the tool does not exist.
+    const denied = { name: 'update_task', arguments: { id, title: 'x' } };
+    assert.ok((await rpc('tools/call', denied)).body.error);
+    await page.evaluate(() =>
+      window.ea.setAssistantAccessScopes(['tasks:read', 'tasks:change']),
+    );
+    const { today } = (await call('get_status')).structuredContent;
+    const change = { id, estimateMinutes: 25, dueDate: today, dueTime: '23:45' };
+    assert.deepEqual((await call('update_task', change)).structuredContent, {
+      id,
+      changed: ['estimateMinutes', 'dueTime'],
+    });
+    assert.deepEqual((await call('update_task', change)).structuredContent.changed, []);
+    await call('set_task_done', { id, done: true });
+    const changed = (await call('get_task', { id })).structuredContent.task;
+    assert.equal(changed.timeEstimate, 1500000);
+    assert.equal(new Date(changed.dueWithTime).getHours(), 23);
+    assert.equal(changed.isDone, true);
+    assert.equal((await call('get_task', { id, includeNotes: true })).isError, true);
     await page.evaluate(() => window.ea.setLocalRestApiEnabled(true));
     await app.close();
     app = undefined;
@@ -192,7 +211,7 @@ async function launch() {
     await page.evaluate(() => window.ea.rotateAssistantAccessCredential());
     assert.equal((await rpc('ping', {})).status, 401);
     console.log(
-      'PASS: real Electron capture, tracking, scopes, auth, persisted dual-switch startup, minimize, hide/show, reload and rotation',
+      'PASS: real Electron capture, tracking, changes, scopes, auth, persisted dual-switch startup, minimize, hide/show, reload and rotation',
     );
   } finally {
     if (app) await app.close();

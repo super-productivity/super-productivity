@@ -2,9 +2,11 @@ import {
   AssistantAccessScope,
   ASSISTANT_CAPTURE_PATH,
   ASSISTANT_CAPTURE_TIMEOUT_MS,
+  ASSISTANT_OVERDUE_PATH,
   AssistantCaptureResult,
 } from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
+import { setTaskDone, updateTask } from './mcp-change-tools';
 import {
   DUE_DATE_PATTERN,
   DUE_TIME_PATTERN,
@@ -25,6 +27,7 @@ import {
   ForwardToRenderer,
   RendererReply,
   ToolSpec,
+  SUMMARY_NOTE,
   UNTRUSTED_NOTE,
   READ_ONLY_HINTS,
   describeTool,
@@ -61,12 +64,19 @@ export const MCP_API_VERSION = '1';
 
 // --- tools -----------------------------------------------------------------------
 
+const getWeekday = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  });
+
 const getStatus: ToolSpec = {
   definition: {
     name: 'get_status',
     ...describeTool('Check connection', READ_ONLY_HINTS),
     description:
-      'Reports whether Super Productivity is ready and which permissions this connection has. Returns no task data.',
+      'Reports whether Super Productivity is ready, which permissions this connection has and ' +
+      'which day is today in the app (its day can start later than midnight). Returns no task data.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   run: async (args, scopes, forward) => {
@@ -74,10 +84,17 @@ const getStatus: ToolSpec = {
     if (unknownArg) {
       return invalid(unknownArg);
     }
-    // Only the status code is used; the route's payload is discarded.
+    // Only the status code and the day are used; the rest of the payload is discarded.
     const reply = await forwardSafely(forward, { method: 'GET', path: '/status' });
     const isReady = !isToolResult(reply) && reply.status === 200;
-    return ok({ isReady, apiVersion: MCP_API_VERSION, grantedScopes: [...scopes] });
+    const data = isReady && reply.body.ok ? reply.body.data : undefined;
+    const today = isRecord(data) ? data.todayStr : undefined;
+    return ok({
+      isReady,
+      apiVersion: MCP_API_VERSION,
+      grantedScopes: [...scopes],
+      ...(typeof today === 'string' ? { today, weekday: getWeekday(today) } : {}),
+    });
   },
 };
 
@@ -88,8 +105,10 @@ const listTasks: ToolSpec = {
     ...describeTool('List tasks', READ_ONLY_HINTS),
     description:
       'Lists active (not archived) tasks as summaries, open tasks only unless includeDone is set. ' +
-      'Filter by a title search, a project id or a tag id (use tagId "TODAY" for today\'s tasks). ' +
+      'Filter by a title search, a project id or a tag id (use tagId "TODAY" for today\'s tasks), ' +
+      'or set overdue for open tasks planned for an earlier day. ' +
       `Returns at most ${MAX_LIST_LIMIT} tasks; "truncated" means there are more, so narrow the filter. ` +
+      SUMMARY_NOTE +
       UNTRUSTED_NOTE,
     inputSchema: {
       type: 'object',
@@ -97,11 +116,17 @@ const listTasks: ToolSpec = {
         query: {
           type: 'string',
           maxLength: MAX_FILTER_CHARS,
-          description: 'Case-insensitive text that must appear in the title.',
+          description:
+            'Case-insensitive text that must appear in the title exactly like this; a single word works best.',
         },
         projectId: { type: 'string', description: 'Only tasks of this project.' },
         tagId: { type: 'string', description: 'Only tasks with this tag, or "TODAY".' },
         includeDone: { type: 'boolean', description: 'Also include completed tasks.' },
+        overdue: {
+          type: 'boolean',
+          description:
+            'Only open tasks planned for an earlier day. Not with another filter.',
+        },
         limit: {
           type: 'integer',
           minimum: 1,
@@ -118,6 +143,7 @@ const listTasks: ToolSpec = {
       'projectId',
       'tagId',
       'includeDone',
+      'overdue',
       'limit',
     ]);
     if (unknownArg) {
@@ -127,10 +153,14 @@ const listTasks: ToolSpec = {
     const projectId = optionalId(args, 'projectId');
     const tagId = optionalId(args, 'tagId');
     const includeDone = optionalBoolean(args, 'includeDone');
-    for (const value of [query, projectId, tagId, includeDone]) {
+    const overdue = optionalBoolean(args, 'overdue');
+    for (const value of [query, projectId, tagId, includeDone, overdue]) {
       if (value instanceof Error) {
         return invalid(value.message);
       }
+    }
+    if (overdue && (query || projectId || tagId || includeDone)) {
+      return invalid('overdue cannot be combined with another filter');
     }
     const rawLimit = args.limit;
     if (
@@ -152,11 +182,12 @@ const listTasks: ToolSpec = {
     if (typeof projectId === 'string') routeQuery.projectId = projectId;
     if (typeof tagId === 'string') routeQuery.tagId = tagId;
 
-    const reply = await forwardSafely(forward, {
-      method: 'GET',
-      path: '/tasks',
-      query: routeQuery,
-    });
+    const reply = await forwardSafely(
+      forward,
+      overdue
+        ? { method: 'GET', path: ASSISTANT_OVERDUE_PATH, source: 'mcp' }
+        : { method: 'GET', path: '/tasks', query: routeQuery },
+    );
     if (isToolResult(reply)) {
       return reply;
     }
@@ -178,6 +209,7 @@ const getTask: ToolSpec = {
     description:
       'Returns one active task by id, including its subtask ids. Notes are only included when ' +
       `includeNotes is set and this connection may read notes; they are cut at ${MAX_NOTES_CHARS} characters. ` +
+      SUMMARY_NOTE +
       UNTRUSTED_NOTE,
     inputSchema: {
       type: 'object',
@@ -357,7 +389,7 @@ const createTask: ToolSpec = {
     description:
       "Adds a new task to the user's Inbox with the given title and optional notes, exactly as written. " +
       'It gets the same defaults as a task the user adds to the Inbox by hand; no project comes from ' +
-      'the request, and #tags, +projects and dates in the title or notes are not parsed. ' +
+      'the request (update_task can move it afterwards, if available), and #tags, +projects and dates in the title or notes are not parsed. ' +
       'Pass tagIds (ids from list_tags) to add existing tags. ' +
       'Pass dueDate (and optionally dueTime) to schedule the task, and repeat to make it recurring. ' +
       'Pass deadlineDate (and optionally deadlineTime) when the work is due, and estimateMinutes ' +
@@ -646,6 +678,8 @@ const ALL_TOOLS: ToolSpec[] = [
   createTask,
   setCurrentTask,
   stopTracking,
+  updateTask,
+  setTaskDone,
 ];
 
 const isGranted = (tool: ToolSpec, scopes: readonly AssistantAccessScope[]): boolean =>
