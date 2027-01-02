@@ -6,6 +6,10 @@
 # ABI drift. Only argv works: Electron picks the platform before the app's code
 # runs. A switch appended there only reaches the child processes, and the window
 # never appears (#7270).
+# This is load-bearing: app.commandLine.appendSwitch() runs too late to prevent
+# Chromium from initializing EGL/GBM with incompatible host-vs-snap Mesa
+# libraries. Keep the flag in argv until core24 + gpu-2404 Wayland is verified.
+# See docs/research/snap-wayland-gpu-fix-research.md for removal conditions.
 #
 # Same mechanism used by Signal Desktop and Mattermost Desktop snaps
 # (snapcrafters/signal-desktop, snapcrafters/mattermost-desktop).
@@ -24,9 +28,18 @@
 # revision mount root and is more reliable than $0 resolution through
 # snapd's wrapper chain. Elsewhere, resolve $0 through symlinks — this
 # handles /usr/bin/superproductivity symlinks from .deb/.rpm installs.
+#
+# core22 left the binary at $SNAP/superproductivity-bin. core24's organize
+# step moves the staged app under $SNAP/app/, and the generated command.sh
+# execs $SNAP/app/superproductivity (this wrapper). Looking only at $SNAP
+# then fails with "superproductivity-bin: not found".
 if [ -n "$SNAP" ] && [ "$SNAP_NAME" = "superproductivity" ]; then
   IS_OUR_SNAP=1
-  BIN_DIR="$SNAP"
+  if [ -x "$SNAP/app/superproductivity-bin" ]; then
+    BIN_DIR="$SNAP/app"
+  else
+    BIN_DIR="$SNAP"
+  fi
 else
   IS_OUR_SNAP=
   SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
