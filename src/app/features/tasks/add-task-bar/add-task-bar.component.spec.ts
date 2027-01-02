@@ -1485,19 +1485,31 @@ describe('AddTaskBarComponent', () => {
       expect(focusSpy).toHaveBeenCalled();
     });
 
-    it('should NOT refocus for CUSTOM repeat (it opens a dialog)', async () => {
+    it('opens the custom repeat dialog after adding the task', async () => {
+      const task = { id: 'task-1', title: 'Buy milk' } as TaskCopy;
       mockTaskService.add.and.returnValue('task-1');
+      mockTaskService.getByIdOnce$.and.returnValue(of(task));
+      const dialogOpened = new Promise<void>((resolve) => {
+        mockMatDialog.open.and.callFake(() => {
+          resolve();
+          return jasmine.createSpyObj('MatDialogRef', ['afterClosed']);
+        });
+      });
       component.stateService.updateInputTxt('Buy milk');
       component.stateService.updateRepeatSetting({ type: 'DIALOG' });
       fixture.detectChanges();
       await fixture.whenStable();
       const focusSpy = spyOn(component, 'focusInput');
 
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
       component.onSubmitBtnClick();
-      await Promise.resolve();
+      await dialogOpened;
 
       expect(mockTaskService.add).toHaveBeenCalled();
       expect(focusSpy).not.toHaveBeenCalled();
+      expect(mockMatDialog.open.calls.mostRecent().args[1]?.data).toEqual(
+        jasmine.objectContaining({ task, initialQuickSetting: 'CUSTOM' }),
+      );
     });
   });
 

@@ -32,7 +32,11 @@ import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  RepeatQuickSetting,
+  TaskRepeatCfg,
+} from '../task-repeat-cfg.model';
 import { TaskCopy } from '../../tasks/task.model';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
@@ -91,6 +95,7 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       repeatCfg?: TaskRepeatCfg;
       targetDate?: string;
       initialStartDate?: string;
+      initialQuickSetting?: RepeatQuickSetting;
       isRemoveConfirmationRequired?: boolean;
     },
     getRepeatCfgReturnValue?:
@@ -352,6 +357,16 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       const component = fixture.componentInstance;
 
       expect(component.isLoading()).toBe(false);
+    });
+
+    it('opens on the requested Custom setting for a new task', async () => {
+      const fixture = await setupTestBed({
+        task: mockTask,
+        initialQuickSetting: 'CUSTOM',
+      });
+
+      expect(fixture.componentInstance.repeatCfg().quickSetting).toBe('CUSTOM');
+      expect(fixture.componentInstance.repeatCfg().skipOverdue).toBeFalse();
     });
 
     it('should be true while loading existing repeat config for task with repeatCfgId', fakeAsync(async () => {

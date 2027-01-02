@@ -1325,7 +1325,11 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
             // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
             await import('../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component');
           this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
-            data: { task, defaultRemindOption: remindOption },
+            data: {
+              task,
+              defaultRemindOption: remindOption,
+              initialQuickSetting: 'CUSTOM',
+            },
           });
         },
         error: (err) => {

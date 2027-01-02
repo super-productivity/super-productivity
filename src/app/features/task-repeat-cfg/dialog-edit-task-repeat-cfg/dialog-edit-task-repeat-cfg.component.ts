@@ -351,6 +351,7 @@ export class DialogEditTaskRepeatCfgComponent {
     repeatCfg?: TaskRepeatCfg;
     targetDate?: string;
     initialStartDate?: string;
+    initialQuickSetting?: RepeatQuickSetting;
     defaultRemindOption?: TaskReminderOptionId;
     isRemoveConfirmationRequired?: boolean;
   }>(MAT_DIALOG_DATA);
@@ -757,12 +758,14 @@ export class DialogEditTaskRepeatCfgComponent {
           ? getDbDateStr(this._data.task.dueWithTime - startOfNextDayDiffMs)
           : this._dateService.todayStr());
       const deadlineDay = getTaskDeadlineDay(this._data.task, startOfNextDayDiffMs);
-      return withFallBehind({
+      const initialSchedule = {
         ...DEFAULT_TASK_REPEAT_CFG,
-        // New configs open on the "Daily" quick setting, where collapsing empty
-        // overdue instances is both useful and safe; see getDefaultSkipOverdue.
-        // Re-derived from the final schedule on save in case the user switches.
-        skipOverdue: getDefaultSkipOverdue(DEFAULT_TASK_REPEAT_CFG),
+        quickSetting:
+          this._data.initialQuickSetting ?? DEFAULT_TASK_REPEAT_CFG.quickSetting,
+      };
+      return withFallBehind({
+        ...initialSchedule,
+        skipOverdue: getDefaultSkipOverdue(initialSchedule),
         startDate,
         startTime,
         remindAt: startTime

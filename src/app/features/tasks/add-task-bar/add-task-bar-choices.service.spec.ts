@@ -43,7 +43,12 @@ describe('AddTaskBarChoicesService', () => {
     translateService.setTranslation('en', {
       F: {
         TASK: {
-          ADD_TASK_BAR: { TODAY: 'Today', TOMORROW: 'Tomorrow', OTHER_DAY: 'Other day' },
+          ADD_TASK_BAR: {
+            TODAY: 'Today',
+            TOMORROW: 'Tomorrow',
+            OTHER_DAY: 'Other day',
+            CUSTOM_REPEAT_AFTER_ADD: 'Custom… (opens after adding)',
+          },
         },
         TASK_REPEAT: {
           F: {
@@ -357,6 +362,10 @@ describe('AddTaskBarChoicesService', () => {
     });
 
     it('sets a preset or the custom dialog, and takes it off again', () => {
+      expect(service.getRepeats().find((choice) => choice.id === 'CUSTOM')?.label).toBe(
+        'Custom… (opens after adding)',
+      );
+
       pick(service.getRepeats(), 'DAILY');
       expect(stateService.state().repeat).toEqual({
         type: 'PRESET',
