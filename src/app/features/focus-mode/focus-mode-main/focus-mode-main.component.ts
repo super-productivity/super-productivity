@@ -60,6 +60,7 @@ import {
   FOCUS_MODE_DEFAULTS,
   FocusMainUIState,
   FocusModeMode,
+  getFocusModePreparationDuration,
 } from '../focus-mode.model';
 import { FocusModeCountdownComponent } from '../focus-mode-countdown/focus-mode-countdown.component';
 import { FocusModePreparationRocketComponent } from '../focus-mode-countdown/rocket/focus-mode-preparation-rocket.component';
@@ -153,6 +154,9 @@ export class FocusModeMainComponent {
   readonly focusModeService = inject(FocusModeService);
   readonly isXs = inject(LayoutService).isXs;
   readonly focusModeConfig = this.focusModeService.focusModeConfig;
+  readonly preparationDuration = computed(() =>
+    getFocusModePreparationDuration(this.focusModeConfig()?.preparationDuration),
+  );
 
   readonly FocusModeMode = FocusModeMode;
 

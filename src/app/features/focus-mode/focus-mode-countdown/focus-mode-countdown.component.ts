@@ -4,6 +4,7 @@ import {
   DestroyRef,
   OnInit,
   inject,
+  input,
   output,
   signal,
 } from '@angular/core';
@@ -14,11 +15,13 @@ import { T } from '../../../t.const';
 import { TranslatePipe } from '@ngx-translate/core';
 import { fadeAnimation } from '../../../ui/animations/fade.ani';
 import {
+  DEFAULT_PREPARATION_DURATION_SECONDS,
+  getFocusModePreparationDuration,
+} from '../focus-mode.model';
+import {
   FocusModePreparationRocketComponent,
   type RocketState,
 } from './rocket/focus-mode-preparation-rocket.component';
-
-const COUNTDOWN_DURATION = 5 as const;
 
 @Component({
   selector: 'focus-mode-countdown',
@@ -29,31 +32,40 @@ const COUNTDOWN_DURATION = 5 as const;
   imports: [TranslatePipe, FocusModePreparationRocketComponent],
 })
 export class FocusModeCountdownComponent implements OnInit {
+  readonly duration = input<number>(DEFAULT_PREPARATION_DURATION_SECONDS);
   readonly countdownComplete = output<void>();
 
   readonly T = T;
-  countdownValue = signal<number>(COUNTDOWN_DURATION);
+  countdownValue = signal<number>(DEFAULT_PREPARATION_DURATION_SECONDS);
   rocketState = signal<RocketState>('pulse-5');
 
-  private readonly COUNTDOWN_DURATION = COUNTDOWN_DURATION;
   private readonly _destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {
     this.startCountdown();
   }
 
+  private _getRocketPulseState(remaining: number): RocketState {
+    if (remaining <= 5) {
+      return `pulse-${remaining}` as RocketState;
+    }
+    // Only pulse-0..pulse-5 have CSS; alternating two restarts the bounce each second.
+    return remaining % 2 === 0 ? 'pulse-2' : 'pulse-1';
+  }
+
   private startCountdown(): void {
-    this.countdownValue.set(this.COUNTDOWN_DURATION);
-    this.rocketState.set('pulse-5');
+    const duration = getFocusModePreparationDuration(this.duration());
+    this.countdownValue.set(duration);
+    this.rocketState.set(this._getRocketPulseState(duration));
 
     timer(0, 1000)
-      .pipe(takeUntilDestroyed(this._destroyRef), take(this.COUNTDOWN_DURATION + 1))
+      .pipe(takeUntilDestroyed(this._destroyRef), take(duration + 1))
       .subscribe((tick) => {
-        const remaining = this.COUNTDOWN_DURATION - tick;
+        const remaining = duration - tick;
         this.countdownValue.set(remaining);
 
         if (remaining > 0) {
-          this.rocketState.set(`pulse-${remaining}` as RocketState);
+          this.rocketState.set(this._getRocketPulseState(remaining));
         } else {
           this.rocketState.set('launch');
           window.setTimeout(() => {

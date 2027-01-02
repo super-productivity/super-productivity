@@ -4,6 +4,7 @@
 @if (isShowCountdown()) {
   <focus-mode-countdown
     @fade
+    [duration]="preparationDuration()"
     (countdownComplete)="onCountdownComplete()"
   ></focus-mode-countdown>
 }

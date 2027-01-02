@@ -1,5 +1,8 @@
 import { environment } from '../../../environments/environment';
-import { DEFAULT_FOCUS_MODE_SOUND_VOLUME } from '../focus-mode/focus-mode.model';
+import {
+  DEFAULT_FOCUS_MODE_SOUND_VOLUME,
+  DEFAULT_PREPARATION_DURATION_SECONDS,
+} from '../focus-mode/focus-mode.model';
 import {
   HAS_OFFICIAL_ONEDRIVE_CLIENT_ID,
   OFFICIAL_ONEDRIVE_CLIENT_ID,
@@ -119,6 +122,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
   focusMode: {
     isSkipPreparation: false,
     isShowPreparation: false,
+    preparationDuration: DEFAULT_PREPARATION_DURATION_SECONDS,
     isPlayTick: false,
     focusModeSound: 'off',
     focusModeSoundVolume: DEFAULT_FOCUS_MODE_SOUND_VOLUME,

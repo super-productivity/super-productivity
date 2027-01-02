@@ -1,4 +1,8 @@
 import { DOCS_URL } from '../../../app.constants';
+import {
+  MAX_PREPARATION_DURATION_SECONDS,
+  MIN_PREPARATION_DURATION_SECONDS,
+} from '../../focus-mode/focus-mode.model';
 import { ConfigFormSection, FocusModeConfig } from '../global-config.model';
 import { T } from '../../../t.const';
 
@@ -56,6 +60,24 @@ export const FOCUS_MODE_FORM_CFG: ConfigFormSection<FocusModeConfig> = {
           type: 'checkbox',
           templateOptions: {
             label: T.GCF.FOCUS_MODE.L_SHOW_PREPARATION_SCREEN,
+          },
+        },
+        {
+          key: 'preparationDuration',
+          type: 'input',
+          hideExpression: '!model.isShowPreparation',
+          // keep the chosen duration when the prep screen is switched off and on again
+          resetOnHide: false,
+          expressionProperties: {
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            'templateOptions.required': 'model.isShowPreparation',
+          },
+          templateOptions: {
+            type: 'number',
+            min: MIN_PREPARATION_DURATION_SECONDS,
+            max: MAX_PREPARATION_DURATION_SECONDS,
+            step: 1,
+            label: T.GCF.FOCUS_MODE.L_PREPARATION_DURATION,
           },
         },
         {

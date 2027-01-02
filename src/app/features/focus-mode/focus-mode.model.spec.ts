@@ -10,6 +10,10 @@ import {
   isBreakSession,
   FOCUS_MODE_DEFAULTS,
   getFocusModeSoundVolume,
+  DEFAULT_PREPARATION_DURATION_SECONDS,
+  MIN_PREPARATION_DURATION_SECONDS,
+  MAX_PREPARATION_DURATION_SECONDS,
+  getFocusModePreparationDuration,
 } from './focus-mode.model';
 
 describe('FocusModeModel', () => {
@@ -237,6 +241,30 @@ describe('FocusModeModel', () => {
     it('should clamp out-of-range focus sound volumes', () => {
       expect(getFocusModeSoundVolume(50, 150)).toBe(50);
       expect(getFocusModeSoundVolume(50, -10)).toBe(0);
+    });
+  });
+
+  describe('getFocusModePreparationDuration', () => {
+    it('should default to 5 seconds when unset or not finite', () => {
+      expect(DEFAULT_PREPARATION_DURATION_SECONDS).toBe(5);
+      expect(MIN_PREPARATION_DURATION_SECONDS).toBe(1);
+      expect(MAX_PREPARATION_DURATION_SECONDS).toBe(60);
+      expect(getFocusModePreparationDuration(undefined)).toBe(5);
+      expect(getFocusModePreparationDuration(null)).toBe(5);
+      expect(getFocusModePreparationDuration(NaN)).toBe(5);
+      expect(getFocusModePreparationDuration(Infinity)).toBe(5);
+      expect(getFocusModePreparationDuration(-Infinity)).toBe(5);
+    });
+
+    it('should clamp and round valid values into [1, 60]', () => {
+      expect(getFocusModePreparationDuration(0)).toBe(1);
+      expect(getFocusModePreparationDuration(-10)).toBe(1);
+      expect(getFocusModePreparationDuration(1)).toBe(1);
+      expect(getFocusModePreparationDuration(8)).toBe(8);
+      expect(getFocusModePreparationDuration(8.4)).toBe(8);
+      expect(getFocusModePreparationDuration(8.6)).toBe(9);
+      expect(getFocusModePreparationDuration(60)).toBe(60);
+      expect(getFocusModePreparationDuration(120)).toBe(60);
     });
   });
 
