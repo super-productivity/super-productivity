@@ -29,6 +29,7 @@ describe('OperationLogRecoveryService', () => {
       'setVectorClock',
       'getPendingRemoteOps',
       'recoverLegacyTerminalRemoteFailures',
+      'stampLegacyPendingOriginalSeq',
       'markRejected',
       'markFailed',
       'markApplied',
@@ -39,6 +40,7 @@ describe('OperationLogRecoveryService', () => {
     mockOpLogStore.getLastSeq.and.resolveTo(0);
     mockOpLogStore.loadStateCache.and.resolveTo(null);
     mockOpLogStore.recoverLegacyTerminalRemoteFailures.and.resolveTo(0);
+    mockOpLogStore.stampLegacyPendingOriginalSeq.and.resolveTo(0);
     mockLegacyPfDb = jasmine.createSpyObj('LegacyPfDbService', [
       'hasUsableEntityData',
       'loadAllEntityData',

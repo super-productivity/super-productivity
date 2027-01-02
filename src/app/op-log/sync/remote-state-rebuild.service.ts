@@ -521,9 +521,13 @@ export class RemoteStateRebuildService {
       return;
     }
 
+    // Stamp originalSeq: 0 because these preserved local ops are re-appended
+    // behind the rebuilt remote history with their original vector clocks
+    // unchanged, so reissueCrossedPendingReorders() must scan from seq 0 (#12383).
     const { writtenOps } = await this.opLogStore.appendBatchSkipDuplicates(
       operations,
       'local',
+      { originalSeq: 0 },
     );
     if (writtenOps.length === 0) {
       return;

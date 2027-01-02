@@ -81,6 +81,18 @@ export const LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_META_KEY =
 /** Increment when the legacy terminal remote failure repair needs to run again. */
 export const LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_VERSION = 1;
 
+/**
+ * Versioned marker for the one-time v20.0.0 upgrade stamp that sets
+ * `originalSeq: 0` on pre-existing pending local ops (which may have been
+ * moved past `snapshotIncludedOps` or restored after a rebuild before
+ * `originalSeq` tracking shipped, #12383).
+ */
+export const LEGACY_PENDING_ORIGINAL_SEQ_MIGRATION_META_KEY =
+  'legacy_pending_original_seq_migration' as const;
+
+/** Increment when the legacy pending originalSeq migration needs to run again. */
+export const LEGACY_PENDING_ORIGINAL_SEQ_MIGRATION_VERSION = 1;
+
 /** Index names for ops object store */
 export const OPS_INDEXES = {
   BY_ID: 'byId' as const,
