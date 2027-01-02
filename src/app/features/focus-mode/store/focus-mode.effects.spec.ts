@@ -1006,18 +1006,11 @@ describe('FocusModeEffects', () => {
       });
     });
 
-    it('should dispatch setCurrentTask when pausedTaskId is provided', (done) => {
+    it('should dispatch setCurrentTask when pausedTaskId is provided and next session auto-starts', (done) => {
       const pausedTaskId = 'test-paused-task-id';
       actions$ = of(actions.skipBreak({ pausedTaskId }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
       store.refreshState();
-
-      strategyFactoryMock.getStrategy.and.returnValue({
-        initialSessionDuration: 25 * 60 * 1000,
-        shouldStartBreakAfterSession: false,
-        shouldAutoStartNextSession: false,
-        getBreakDuration: () => null,
-      });
 
       effects.skipBreak$.pipe(take(1)).subscribe((action) => {
         expect(action).toEqual(setCurrentTask({ id: pausedTaskId }));
@@ -1030,23 +1023,13 @@ describe('FocusModeEffects', () => {
       const pausedTaskId = 'test-paused-task-id';
       currentTaskId$.next('different-task-id');
       actions$ = of(actions.skipBreak({ pausedTaskId }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
       store.refreshState();
 
-      strategyFactoryMock.getStrategy.and.returnValue({
-        initialSessionDuration: 25 * 60 * 1000,
-        shouldStartBreakAfterSession: false,
-        shouldAutoStartNextSession: false,
-        getBreakDuration: () => null,
-      });
-
-      const result: any[] = [];
-      effects.skipBreak$.subscribe({
-        next: (action) => result.push(action),
-        complete: () => {
-          expect(result.length).toBe(0);
-          done();
-        },
+      effects.skipBreak$.pipe(toArray()).subscribe((result) => {
+        expect(result.some((action) => action.type === setCurrentTask.type)).toBe(false);
+        expect(result).toEqual([actions.startFocusSession({ duration: 25 * 60 * 1000 })]);
+        done();
       });
     });
   });
