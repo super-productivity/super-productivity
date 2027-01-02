@@ -754,7 +754,9 @@
           }
 
           <ng-template #archiveDone>
-            @if (!isOnTodayList() || !isFinishDayEnabled()) {
+            @if (
+              !isOnTodayList() || (hasArchivableDoneTasks() && !isFinishDayEnabled())
+            ) {
               <div class="finish-day-button-wrapper">
                 <button
                   class="e2e-move-done-to-archive"
