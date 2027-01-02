@@ -42,6 +42,7 @@ import { AddSubtaskInputService } from '../add-subtask-input/add-subtask-input.s
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { getSubTasksTotalTimeSpent } from '../pipes/sub-task-total-time-spent.pipe';
 import { TaskMultiSelectService } from '../task-multi-select.service';
+import { DialogTimeEstimateComponent } from '../dialog-time-estimate/dialog-time-estimate.component';
 
 describe('TaskComponent shortcut handling', () => {
   let fixture: import('@angular/core/testing').ComponentFixture<TaskComponent>;
@@ -1365,6 +1366,22 @@ describe('TaskComponent shortcut handling', () => {
         data: { task: unknown };
       };
       expect(config.data.task).toBe(nestedChild);
+    });
+
+    it('opens the time editor from the tracking button context menu', () => {
+      nestedChildrenById.set({});
+      fixture.componentRef.setInput('task', nestedChild);
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      matDialog.open.and.returnValue({ afterClosed: () => of() } as never);
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+
+      component.openTimeEditorFromTrackingButton(event);
+
+      expect(event.defaultPrevented).toBeTrue();
+      expect(event.cancelBubble).toBeTrue();
+      expect(matDialog.open).toHaveBeenCalledOnceWith(DialogTimeEstimateComponent, {
+        data: { task: nestedChild },
+      });
     });
 
     // Deleting a middle task leaves its nested children as plain subtasks (plan §14).
