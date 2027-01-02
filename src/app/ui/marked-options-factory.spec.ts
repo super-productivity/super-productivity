@@ -697,6 +697,45 @@ describe('markedOptionsFactory', () => {
       } as any);
       expect(result).toBe('<h2> Subheading</h2>');
     });
+
+    it('should not corrupt URLs or image srcs containing h<digit>.', () => {
+      expect(parseWithFactory('https://auth0.com/docs')).toBe(
+        '<p><a target="_blank" rel="noopener noreferrer" href="https://auth0.com/docs" title="">https://auth0.com/docs</a></p>',
+      );
+      expect(parseWithFactory('![chart](https://example.com/graph1.png)')).toBe(
+        '<p><img alt="chart" src="https://example.com/graph1.png" loading="lazy"></p>',
+      );
+      expect(parseWithFactory('[doc](https://example.com/path1.html)')).toBe(
+        '<p><a target="_blank" rel="noopener noreferrer" href="https://example.com/path1.html" title="">doc</a></p>',
+      );
+    });
+
+    it('should not convert inline hN., filenames, or h0. into headings', () => {
+      expect(parseWithFactory('See h1. details')).toBe('<p>See h1. details</p>');
+      expect(parseWithFactory('h1.png')).toBe('<p>h1.png</p>');
+      expect(parseWithFactory('h0. Not a heading')).toBe('<p>h0. Not a heading</p>');
+    });
+
+    it('should keep heading separate from following lines with breaks: true', () => {
+      expect(parseWithFactory('h1. Title\nBody')).toBe('<h1> Title</h1><p>Body</p>');
+      expect(parseWithFactory('Intro\nh1. Title\nBody')).toBe(
+        '<p>Intro</p><h1> Title</h1><p>Body</p>',
+      );
+    });
+
+    it('should emit balanced HTML when parseInline contains a literal newline', () => {
+      const mockParser = {
+        parseInline: (tokens: any[]) =>
+          tokens.map((t: any) => t.raw || t.text || '').join(''),
+      };
+      const paragraphRenderer = options.renderer!.paragraph.bind({ parser: mockParser });
+
+      expect(
+        paragraphRenderer({
+          tokens: [{ type: 'text', raw: 'h1. Title\nBody', text: 'h1. Title\nBody' }],
+        } as any),
+      ).toBe('<h1> Title</h1><p>Body</p>');
+    });
   });
 
   // Note: URL auto-linking is handled automatically by marked v17 with gfm: true.
