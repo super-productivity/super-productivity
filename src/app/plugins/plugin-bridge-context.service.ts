@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
@@ -16,6 +16,10 @@ import { T } from '../t.const';
 import { selectProjectFeatureState } from '../features/project/store/project.selectors';
 import { toActiveWorkContext } from './util/active-work-context.util';
 import { pluginAssert } from './plugin-bridge-asserts';
+import {
+  PluginBridgeSectionsService,
+  PluginSectionBoundMethods,
+} from './plugin-bridge-sections.service';
 
 // A type literal, not an interface: the iframe bridge indexes bound methods
 // as Record<string, unknown>, which interfaces are not assignable to.
@@ -25,7 +29,7 @@ export type PluginContextBoundMethods = {
   startTracking: (taskId: string) => Promise<void>;
   stopTracking: () => Promise<void>;
   openProject: (projectId: string) => Promise<void>;
-};
+} & PluginSectionBoundMethods;
 
 /**
  * Plugin API methods about "where and when the user is": the open work
@@ -40,6 +44,7 @@ export class PluginBridgeContextService {
   private _dateService = inject(DateService);
   private _translateService = inject(TranslateService);
   private _router = inject(Router);
+  private _injector = inject(Injector);
 
   createBoundMethods(): PluginContextBoundMethods {
     return {
@@ -48,6 +53,7 @@ export class PluginBridgeContextService {
       startTracking: (taskId: string) => this.startTracking(taskId),
       stopTracking: () => this.stopTracking(),
       openProject: (projectId: string) => this.openProject(projectId),
+      ...PluginBridgeSectionsService.createBoundMethods(this._injector),
     };
   }
 

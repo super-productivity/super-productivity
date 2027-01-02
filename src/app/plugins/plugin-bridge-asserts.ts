@@ -12,6 +12,10 @@ import {
   BatchUpdateRequest,
   ProjectFolderMove,
   SnackCfg,
+  PluginSectionContext,
+  PluginCreateSection,
+  PluginSectionUpdate,
+  PluginSectionTaskMove,
 } from '@super-productivity/plugin-api';
 import { TaskCopy } from '../features/tasks/task.model';
 import { ProjectCopy } from '../features/project/project.model';
@@ -32,6 +36,11 @@ interface CreateTaskData extends PluginCreateTaskData {
  */
 export const pluginAssert = {
   string: typia.createAssert<string>(),
+  nullableString: typia.createAssert<string | null>(),
+  sectionContext: typia.createAssert<PluginSectionContext>(),
+  createSection: typia.createAssert<PluginCreateSection>(),
+  sectionUpdate: typia.createAssert<PluginSectionUpdate>(),
+  sectionTaskMove: typia.createAssert<PluginSectionTaskMove>(),
   number: typia.createAssert<number>(),
   stringArray: typia.createAssert<string[]>(),
   contextType: typia.createAssert<'project' | 'task'>(),
