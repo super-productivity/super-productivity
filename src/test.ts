@@ -31,9 +31,9 @@ import { MockStore } from '@ngrx/store/testing';
 
 import { getTestBed, TestBed } from '@angular/core/testing';
 import {
-  BrowserDynamicTestingModule,
-  platformBrowserDynamicTesting,
-} from '@angular/platform-browser-dynamic/testing';
+  BrowserTestingModule,
+  platformBrowserTesting,
+} from '@angular/platform-browser/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 // Type definitions for window.ea are in ./app/core/window-ea.d.ts
 
@@ -210,17 +210,13 @@ TestBed.configureTestingModule = function (
 };
 
 // First, initialize the Angular testing environment.
-getTestBed().initTestEnvironment(
-  BrowserDynamicTestingModule,
-  platformBrowserDynamicTesting(),
-  {
-    // Destroy each spec's module: root services' timers and subscriptions,
-    // component styles and overlay containers otherwise pile up, and the gaps
-    // between specs grew ~3x over the run (measured 2026-12: full Berlin run
-    // 6m01s → 3m30s on 4 cores). A spec that needs state to survive a
-    // simulated restart opts out on its own module.
-    teardown: { destroyAfterEach: true },
-    errorOnUnknownElements: true,
-    errorOnUnknownProperties: true,
-  },
-);
+getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting(), {
+  // Destroy each spec's module: root services' timers and subscriptions,
+  // component styles and overlay containers otherwise pile up, and the gaps
+  // between specs grew ~3x over the run (measured 2026-12: full Berlin run
+  // 6m01s → 3m30s on 4 cores). A spec that needs state to survive a
+  // simulated restart opts out on its own module.
+  teardown: { destroyAfterEach: true },
+  errorOnUnknownElements: true,
+  errorOnUnknownProperties: true,
+});
