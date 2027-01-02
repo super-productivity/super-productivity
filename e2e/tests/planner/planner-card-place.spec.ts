@@ -24,8 +24,16 @@ const openPlanner = async (page: Page): Promise<void> => {
   await plannerPage.waitForPlannerView();
 };
 
-/** Releases a card on the lower edge of the last one, which puts it below. */
-const dragBelow = async (page: Page, card: Locator, last: Locator): Promise<void> => {
+/**
+ * Releases a card on the lower edge of the last one, which puts it below. The timed
+ * cards follow right after it: a card of the same list must not go on into theirs.
+ */
+const dragBelow = async (
+  page: Page,
+  card: Locator,
+  last: Locator,
+  isSameList = false,
+): Promise<void> => {
   const from = (await card.boundingBox())!;
   const to = (await last.boundingBox())!;
   const halfHeight = from.height / 2;
@@ -36,7 +44,8 @@ const dragBelow = async (page: Page, card: Locator, last: Locator): Promise<void
   await page.mouse.move(from.x + 70, startY + 10, { steps: 5 });
   await expect(page.locator('.cdk-drag-preview')).toBeVisible();
   await page.mouse.move(to.x + 60, lowerEdge, { steps: 15 });
-  await page.mouse.move(to.x + 60, lowerEdge + 8, { steps: 5 });
+  // From another list it enters above the last card and has to pass it.
+  if (!isSameList) await page.mouse.move(to.x + 60, lowerEdge + 8, { steps: 5 });
   await page.mouse.up();
   await expect(page.locator('.cdk-drag-preview')).toBeHidden();
 };
@@ -64,7 +73,7 @@ test.describe('Place of a card in the Planner', () => {
     const today = cardsOfDay(page, 0);
     await expectOrder(today, ['First', 'Second', 'Third']);
 
-    await dragBelow(page, today.first(), today.last());
+    await dragBelow(page, today.first(), today.last(), true);
     await expectOrder(today, ['Second', 'Third', 'First']);
 
     await dragBelow(page, cardsOfDay(page, 1).first(), today.last());

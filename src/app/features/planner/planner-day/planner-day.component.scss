@@ -120,39 +120,29 @@
 .normal-tasks,
 .scheduled,
 .deadlines {
-  margin-top: var(--s-half);
   display: flex;
   flex-direction: column;
 }
 
-.scheduled,
+.normal-tasks {
+  margin-top: var(--s-half);
+}
+
 .deadlines {
   margin-top: var(--s);
 }
 
-// The day's last list takes the rest of the column.
-.scheduled,
-.normal-tasks:has(+ .no-items) {
-  flex-grow: 1;
-}
-
 .scheduled.no-items {
-  flex-grow: 0;
-  margin-top: var(--s-half);
-
-  @include mq(xs, max) {
-    display: none;
-  }
+  display: none;
 }
 
-.normal-tasks-items,
+// Without untimed tasks the list is only the gap below the header.
+.normal-tasks-items {
+  min-height: var(--s);
+}
+
 .deadline-items {
   min-height: var(--planner-item-height);
-  flex-grow: 1;
-}
-
-.scheduled-items {
-  min-height: calc(var(--planner-item-height) * 0.5);
   flex-grow: 1;
 }
 
@@ -161,6 +151,11 @@
 .day-end {
   display: flex;
   flex-direction: column;
+}
+
+// The day's last list takes the rest of the column.
+.day-end {
+  flex-grow: 1;
 
   // CDK appends the placeholder of a dragged task behind these.
   > add-task-inline,
@@ -173,13 +168,12 @@
 // default; boxed themes set --task-list-row-gap and --task-separator: none.
 // The item components draw their own box border, so their top/bottom edge
 // goes through --task-row-edge (separator when flat, box border when boxed).
-.normal-tasks-items > :not(.empty, add-task-inline, .deadlines),
+.normal-tasks-items > :not(.empty),
 .deadline-items > :not(.empty) {
   margin-bottom: var(--task-list-row-gap);
   border-top: var(--task-row-edge);
 
-  &:last-child,
-  &:has(+ add-task-inline) {
+  &:last-child {
     border-bottom: var(--task-row-edge);
   }
 }
@@ -189,86 +183,51 @@
   margin-bottom: var(--task-list-row-gap);
   border-top: var(--task-separator);
 
-  &:last-child,
-  &:has(+ .deadlines) {
+  &:last-child {
     border-bottom: var(--task-separator);
   }
 }
 
+// The timed rows go on with the list of the untimed ones.
+.normal-tasks:has(.normal-tasks-items > *)
+  + .scheduled
+  > .scheduled-items
+  > .scheduled-item:first-child {
+  border-top: none;
+}
+
 .scheduled-item {
+  position: relative;
   display: flex;
   align-items: center;
 
-  &.Task .time {
-    cursor: pointer;
-    border-radius: 50%;
-    background: var(--task-c-bg);
-  }
-
-  .time {
-    text-align: center;
-    border-radius: 50%;
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    margin-right: var(--s-half);
-    flex-grow: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-    font-size: var(--planner-font-size-smaller-mobile);
-
-    @include mq(xs) {
-      font-size: var(--planner-font-size-smaller);
-    }
-
-    mat-icon {
-      display: none;
-    }
-
-    &:hover {
-      mat-icon {
-        display: block;
-      }
-
-      span {
-        display: none;
-      }
-    }
-  }
-
-  .time-time {
-    line-height: 1;
-    text-align: center;
-    white-space: wrap;
-    display: inline-flex;
-    max-width: 30px;
-
-    ::ng-deep span {
-      text-align: center;
-      font-size: 9px;
-    }
-  }
-
-  > :nth-child(2) {
+  > :first-child {
     flex-grow: 1;
     min-width: 0;
   }
+
+  // A column is too narrow for both side by side: the time goes below the estimate.
+  ::ng-deep .planner-time-remaining-shared {
+    min-width: 72px;
+    margin-bottom: 14px;
+  }
 }
 
+// Placed over the row, which leaves room for it.
 .row-time {
   position: absolute;
-  inset-block: 0;
+  bottom: 0;
   inset-inline-end: 0;
   // above the background of a card that is ready to be dragged
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--s-half);
+  gap: var(--s-quarter);
+  padding-block: var(--s-half);
   padding-inline-end: var(--s);
   color: var(--text-color-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--planner-font-size-smaller);
+  line-height: 1;
   white-space: nowrap;
 
   .Task > & {
@@ -280,13 +239,13 @@
   }
 
   mat-icon {
-    width: 16px;
-    height: 16px;
-    font-size: 16px;
+    width: 12px;
+    height: 12px;
+    font-size: 12px;
   }
 
   ::ng-deep span span {
-    font-size: 10px;
+    font-size: 9px;
   }
 }
 
@@ -307,39 +266,26 @@
 
 @include verticalDay;
 
-// Vertical layout: the timed rows go on with the list of the untimed ones.
+// Vertical layout: the rows have room for the time beside the estimate.
 :host-context(planner-plan-view.isVertical) {
-  // Without untimed tasks the list is only the gap below the heading.
-  .normal-tasks-items {
-    min-height: var(--s);
+  .scheduled-item ::ng-deep .planner-time-remaining-shared {
+    min-width: 44px;
+    margin-bottom: 0;
   }
 
-  .scheduled {
-    margin-top: 0;
-  }
+  .row-time {
+    top: 0;
+    gap: var(--s-half);
+    font-size: var(--font-size-sm);
 
-  .scheduled-items {
-    min-height: 0;
-  }
-
-  .normal-tasks:has(.normal-tasks-items > *)
-    + .scheduled
-    > .scheduled-items
-    > .scheduled-item:first-child {
-    border-top: none;
-  }
-
-  .scheduled-item {
-    position: relative;
-
-    > :first-child {
-      flex-grow: 1;
-      min-width: 0;
+    mat-icon {
+      width: 16px;
+      height: 16px;
+      font-size: 16px;
     }
 
-    // placed over the row, so it must not take space beside it
-    > .row-time {
-      flex-grow: 0;
+    ::ng-deep span span {
+      font-size: 10px;
     }
   }
 

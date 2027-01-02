@@ -4,7 +4,6 @@ import {
   computed,
   HostBinding,
   inject,
-  input,
   Input,
 } from '@angular/core';
 import { T } from '../../../t.const';
@@ -38,7 +37,7 @@ import { PlannerTaskComponent } from '../planner-task/planner-task.component';
 import { PlannerRepeatProjectionComponent } from '../planner-repeat-projection/planner-repeat-projection.component';
 import { PlannerDeadlineTaskComponent } from '../planner-deadline-task/planner-deadline-task.component';
 import { AddTaskInlineComponent } from '../add-task-inline/add-task-inline.component';
-import { NgClass, NgTemplateOutlet } from '@angular/common';
+import { NgClass } from '@angular/common';
 import { PlannerCalendarEventComponent } from '../planner-calendar-event/planner-calendar-event.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { RoundDurationPipe } from '../../../ui/pipes/round-duration.pipe';
@@ -72,7 +71,6 @@ import { PlannerGroupDropService } from '../planner-group-drop.service';
     PlannerDeadlineTaskComponent,
     AddTaskInlineComponent,
     NgClass,
-    NgTemplateOutlet,
     PlannerCalendarEventComponent,
     MsToStringPipe,
     RoundDurationPipe,
@@ -100,9 +98,6 @@ export class PlannerDayComponent {
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
   //  and migrating would break narrowing currently.
   @Input() day!: PlannerDay;
-
-  // One list of rows, with the time of a timed one at its end.
-  readonly isVertical = input(false);
 
   @HostBinding('attr.data-day') get dataDayAttr(): string | undefined {
     return this.day?.dayDate;
@@ -235,10 +230,6 @@ export class PlannerDayComponent {
       if (isSameList && ev.previousIndex === currentIndex) {
         return;
       }
-      if (!isSameList && task.dueWithTime && this._isReleasedBelowTasks(ev)) {
-        this._rescheduleTask(task, dateStrToUtcDate(newDay));
-        return;
-      }
 
       const afterTaskId = otherCards.slice(0, currentIndex).at(-1)?.id ?? null;
       const isToday = this.day.isToday;
@@ -290,17 +281,6 @@ export class PlannerDayComponent {
       ev.dropPoint.x <= bounds.right &&
       ev.dropPoint.y >= bounds.top &&
       ev.dropPoint.y <= bounds.bottom
-    );
-  }
-
-  // Only a drop among the untimed tasks takes a card's time away. A day without a
-  // timed list has free space below them instead, where the card keeps its time.
-  private _isReleasedBelowTasks(ev: CdkDragDrop<string, string, TaskCopy>): boolean {
-    const addBtn = ev.container.element.nativeElement.querySelector('add-task-inline');
-    return (
-      !this.day.scheduledIItems.length &&
-      !!addBtn &&
-      ev.dropPoint.y > addBtn.getBoundingClientRect().top
     );
   }
 

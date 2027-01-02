@@ -26,8 +26,8 @@
       justify-content: flex-end;
     }
 
-    // The day's last list takes what is dropped below its tasks.
-    .scheduled.no-items {
+    // The add button alone says it, and short empty days leave room for others.
+    .empty {
       display: none;
     }
 
