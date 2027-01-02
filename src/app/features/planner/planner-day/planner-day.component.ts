@@ -4,6 +4,7 @@ import {
   computed,
   HostBinding,
   inject,
+  input,
   Input,
 } from '@angular/core';
 import { T } from '../../../t.const';
@@ -100,6 +101,9 @@ export class PlannerDayComponent {
   //  and migrating would break narrowing currently.
   @Input() day!: PlannerDay;
 
+  // One list of rows, with the time of a timed one at its end.
+  readonly isVertical = input(false);
+
   @HostBinding('attr.data-day') get dataDayAttr(): string | undefined {
     return this.day?.dayDate;
   }
@@ -112,8 +116,8 @@ export class PlannerDayComponent {
   protected readonly T = T;
   protected readonly SCHEDULE_ITEM_TYPE = ScheduleItemType;
   protected readonly dragDelayForTouch = dragDelayForTouch;
-  // Lock Y-axis on small screens only — on wider screens the planner uses a
-  // multi-column grid where cross-column dragging requires horizontal movement.
+  // Lock Y-axis on small screens only — on wider screens cards also move sideways,
+  // to another day's column, the side nav or the schedule panel.
   protected readonly isXs = this._layoutService.isXs;
 
   // Precompute the weekday ('EEE') header label, keyed on the current locale.
@@ -175,7 +179,7 @@ export class PlannerDayComponent {
 
   // TODO correct type
   drop(
-    targetList: 'TODO' | 'SCHEDULED',
+    targetList: 'TODO' | 'SCHEDULED' | 'END',
     allItems: TaskCopy[] | ScheduleItem[],
     ev: CdkDragDrop<string, string, TaskCopy>,
   ): void {
@@ -196,11 +200,12 @@ export class PlannerDayComponent {
       // Released outside every list, CDK still drops into the last list the
       // card entered (or its own): the group must stay where it was, not
       // gather on that day.
-      if (targetList === 'TODO' && this._isReleasedOverList(ev)) {
+      if (targetList !== 'SCHEDULED' && this._isReleasedOverList(ev)) {
         const currentIds = (allItems as TaskCopy[]).map((item) => item.id);
         // Where CDK put the leader alone, in this list or coming from another.
         const orderedIds = currentIds.filter((id) => id !== task.id);
-        orderedIds.splice(ev.currentIndex, 0, task.id);
+        const index = targetList === 'END' ? orderedIds.length : ev.currentIndex;
+        orderedIds.splice(index, 0, task.id);
         this._groupDrop.drop(newDay, task.id, orderedIds, currentIds);
       }
       return;
@@ -211,9 +216,23 @@ export class PlannerDayComponent {
         this.editTaskReminderOrReScheduleIfPossible(task, ev.container.data);
       }
       return;
-    } else if (targetList === 'TODO') {
-      const isSameList = ev.previousContainer === ev.container;
-      if (isSameList && ev.previousIndex === ev.currentIndex) {
+    } else {
+      // Below all tasks of the day: a timed one keeps its time, an untimed one
+      // becomes the last of the untimed ones.
+      const isAtEnd = targetList === 'END';
+      if (isAtEnd && task.dueWithTime) {
+        if (ev.previousContainer.data !== newDay) {
+          this._rescheduleTask(task, dateStrToUtcDate(newDay));
+        }
+        return;
+      }
+
+      const otherCards = (allItems as TaskCopy[]).filter(({ id }) => id !== task.id);
+      const currentIndex = isAtEnd ? otherCards.length : ev.currentIndex;
+      const isSameList = isAtEnd
+        ? ev.previousContainer.data === newDay
+        : ev.previousContainer === ev.container;
+      if (isSameList && ev.previousIndex === currentIndex) {
         return;
       }
       if (!isSameList && task.dueWithTime && this._isReleasedBelowTasks(ev)) {
@@ -221,10 +240,7 @@ export class PlannerDayComponent {
         return;
       }
 
-      const cardsAbove = (allItems as TaskCopy[])
-        .filter(({ id }) => id !== task.id)
-        .slice(0, ev.currentIndex);
-      const afterTaskId = cardsAbove.at(-1)?.id ?? null;
+      const afterTaskId = otherCards.slice(0, currentIndex).at(-1)?.id ?? null;
       const isToday = this.day.isToday;
       const dayIds = this._plannerState().days[newDay] ?? [];
       const targetIndex = isToday ? 0 : getPlannerDayIndex(dayIds, task.id, afterTaskId);

@@ -99,6 +99,7 @@
 
     <!-- -->
     @if (
+      !isVertical() &&
       day.tasks.length === 0 &&
       day.noStartTimeRepeatProjections.length === 0 &&
       day.allDayEvents.length === 0
@@ -108,9 +109,11 @@
 
     <!-- The day's last list holds all that follows its tasks and the free space
          below, so that a task can be dropped anywhere in the day. -->
-    <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
-    @if (day.scheduledIItems.length === 0) {
-      <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+    @if (!isVertical()) {
+      <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
+      @if (day.scheduledIItems.length === 0) {
+        <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+      }
     }
   </div>
 </div>
@@ -119,7 +122,7 @@
   class="scheduled"
   [class.no-items]="day.scheduledIItems.length === 0"
 >
-  @if (day.scheduledIItems.length > 0) {
+  @if (!isVertical() && day.scheduledIItems.length > 0) {
     <div class="section-title">
       <mat-icon>alarm</mat-icon>
     </div>
@@ -139,22 +142,24 @@
         class="scheduled-item"
         [ngClass]="scheduledItem.type"
       >
-        @if (scheduledItem.type === SCHEDULE_ITEM_TYPE.Task) {
-          <div
-            class="time"
-            (click)="editTaskReminderOrReScheduleIfPossible(scheduledItem.task)"
-          >
-            <span
-              class="time-time"
+        @if (!isVertical()) {
+          @if (scheduledItem.type === SCHEDULE_ITEM_TYPE.Task) {
+            <div
+              class="time"
+              (click)="editTaskReminderOrReScheduleIfPossible(scheduledItem.task)"
+            >
+              <span
+                class="time-time"
+                [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
+              ></span>
+              <mat-icon>alarm</mat-icon>
+            </div>
+          } @else {
+            <div
+              class="time time-time"
               [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
-            ></span>
-            <mat-icon>alarm</mat-icon>
-          </div>
-        } @else {
-          <div
-            class="time time-time"
-            [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
-          ></div>
+            ></div>
+          }
         }
 
         <!-- -->
@@ -197,14 +202,44 @@
             ></planner-repeat-projection>
           }
         }
+
+        @if (isVertical()) {
+          <div
+            class="row-time"
+            (click)="
+              scheduledItem.type === SCHEDULE_ITEM_TYPE.Task &&
+                editTaskReminderOrReScheduleIfPossible(scheduledItem.task)
+            "
+          >
+            <mat-icon>alarm</mat-icon>
+            <span
+              [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
+            ></span>
+          </div>
+        }
       </div>
     }
 
-    @if (day.scheduledIItems.length > 0) {
+    @if (!isVertical() && day.scheduledIItems.length > 0) {
       <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
     }
   </div>
 </div>
+
+@if (isVertical()) {
+  <!-- Untimed and timed tasks read as one list here, so what follows them has a
+       list of its own. -->
+  <div
+    class="day-end"
+    cdkDropList
+    [cdkDropListData]="day.dayDate"
+    [cdkDropListAutoScrollStep]="8"
+    (cdkDropListDropped)="drop('END', day.tasks, $event)"
+  >
+    <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
+    <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+  </div>
+}
 
 <ng-template #deadlines>
   @if (day.deadlineTasks.length > 0) {

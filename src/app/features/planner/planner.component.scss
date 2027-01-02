@@ -3,6 +3,13 @@
   flex-direction: column;
   height: 100%;
 
+  compact-segmented-control {
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-inline-start: var(--s2);
+    margin-block-end: var(--s);
+  }
+
   planner-plan-view {
     flex: 1;
     min-height: 0;

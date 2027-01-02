@@ -180,6 +180,21 @@ describe('PlannerDayComponent', () => {
 
     expect(dayLoad?.textContent.trim()).toBe('Planned: 0m / Available: 7h');
   });
+
+  it('says that a column is empty, but not a vertical day', () => {
+    const fixture = createRenderedComponent();
+    const query = (selector: string): Element | null =>
+      fixture.nativeElement.querySelector(selector);
+    expect(query('.empty')).not.toBeNull();
+    expect(query('.normal-tasks-items > add-task-inline')).not.toBeNull();
+
+    fixture.componentRef.setInput('isVertical', true);
+    fixture.detectChanges();
+
+    expect(query('.empty')).toBeNull();
+    expect(query('.day-end > add-task-inline')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('add-task-inline').length).toBe(1);
+  });
 });
 
 describe('PlannerDayComponent side nav drag (#11210)', () => {
@@ -345,6 +360,18 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
+    it('puts a group released at the end of the day after its untimed tasks', () => {
+      const items = [task, { id: 'x' }, { id: 'y' }] as TaskCopy[];
+      component.drop('END', items, groupDropEvent(0, false));
+
+      expect(groupDrop.drop).toHaveBeenCalledWith(
+        '2026-05-11',
+        't1',
+        ['x', 'y', 't1'],
+        ['t1', 'x', 'y'],
+      );
+    });
+
     it('never reschedules a group through the timed list', () => {
       component.drop('SCHEDULED', [], groupDropEvent(0, false));
 
@@ -405,7 +432,12 @@ describe('PlannerDayComponent place of a dropped card', () => {
   };
 
   /** The day's cards after a drop at an index, from this list or from another one. */
-  const drop = (task: Task, currentIndex: number, prevDay?: string): string => {
+  const drop = (
+    task: Task,
+    currentIndex: number,
+    prevDay?: string,
+    list: 'TODO' | 'END' = 'TODO',
+  ): string => {
     const isToday = component.day.isToday;
     state = createStateWithExistingTasks([], [], [], isToday ? storedIds : []);
     state = {
@@ -417,7 +449,7 @@ describe('PlannerDayComponent place of a dropped card', () => {
     };
     TestBed.inject(MockStore).setState(state);
 
-    component.drop('TODO', cards, {
+    component.drop(list, cards, {
       container,
       previousContainer: prevDay ? { data: prevDay } : container,
       item: { data: task },
@@ -448,6 +480,20 @@ describe('PlannerDayComponent place of a dropped card', () => {
         ] as const) {
           expect(drop(cards[from], to)).withContext(`${from} to ${to}`).toBe(expected);
         }
+      });
+
+      it('is after the untimed cards when released at the end of the day', () => {
+        expect(drop(cards[0], 0, DAY, 'END')).toBe('b c a');
+        expect(drop(cards[1], 0, DAY, 'END')).toBe('a c b');
+        expect(drop(createMockTask({ id: 'new' }), 0, OTHER_DAY, 'END')).toBe(
+          'a b c new',
+        );
+      });
+
+      it('stays the same when the last card is released at the end of the day', () => {
+        drop(cards[2], 0, DAY, 'END');
+
+        expect(TestBed.inject(MockStore).dispatch).not.toHaveBeenCalled();
       });
 
       const fromOtherLists: [string, Partial<Task>, string][] = [
@@ -572,5 +618,35 @@ describe('PlannerDayComponent drop of a task with a time', () => {
     dropAt(ADD_BTN_TOP + 1);
 
     expectTimeTaken();
+  });
+
+  const dropAtEnd = (prevDay: string): void =>
+    component.drop('END', [], {
+      container: { data: '2026-05-11' },
+      previousContainer: { data: prevDay },
+      item: { data: task },
+      currentIndex: 0,
+      previousIndex: 0,
+    } as unknown as CdkDragDrop<string, string, TaskCopy>);
+
+  it('keeps the time at the end of another day, below its timed tasks', () => {
+    component.day.scheduledIItems = [{ id: 'other' } as ScheduleItem];
+    dropAtEnd('2026-05-10');
+
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(scheduling.scheduleTask).toHaveBeenCalledOnceWith(
+      task,
+      new Date(2026, 4, 11, 15).getTime(),
+      jasmine.anything(),
+      false,
+      true,
+    );
+  });
+
+  it('changes nothing at the end of its own day', () => {
+    dropAtEnd('2026-05-11');
+
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(scheduling.scheduleTask).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,7 @@ import { signal } from '@angular/core';
 import { PlannerDay } from './planner.model';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { PlannerActions } from './store/planner.actions';
+import { LS } from '../../core/persistence/storage-keys.const';
 
 describe('PlannerComponent', () => {
   let fixture: ComponentFixture<PlannerComponent>;
@@ -87,6 +88,44 @@ describe('PlannerComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('layout', () => {
+    afterEach(() => localStorage.removeItem(LS.PLANNER_LAYOUT));
+
+    const recreate = (): PlannerComponent =>
+      TestBed.createComponent(PlannerComponent).componentInstance;
+
+    it('shows columns by default and for an unknown saved value', () => {
+      expect(component.layout()).toBe('columns');
+      expect(component.isVertical()).toBeFalse();
+
+      localStorage.setItem(LS.PLANNER_LAYOUT, 'not-a-layout');
+
+      expect(recreate().layout()).toBe('columns');
+    });
+
+    it('remembers the chosen layout', () => {
+      component.setLayout('vertical');
+
+      expect(component.isVertical()).toBeTrue();
+      expect(recreate().isVertical()).toBeTrue();
+
+      component.setLayout('columns');
+
+      expect(component.isVertical()).toBeFalse();
+      expect(recreate().isVertical()).toBeFalse();
+    });
+
+    it('leaves small screens their own layout but keeps the choice', () => {
+      component.setLayout('vertical');
+
+      mockLayoutService.isXs.set(true);
+      expect(component.isVertical()).toBeFalse();
+
+      mockLayoutService.isXs.set(false);
+      expect(component.isVertical()).toBeTrue();
+    });
   });
 
   describe('planner cleanup dispatch', () => {

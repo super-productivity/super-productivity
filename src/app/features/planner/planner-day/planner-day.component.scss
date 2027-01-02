@@ -1,5 +1,6 @@
 @use '../../../../styles/_globals.scss' as *;
 @use '../../tasks/task/task.component.mixins' as *;
+@use '../planner-vertical-day.mixin' as *;
 
 :host {
   display: flex;
@@ -156,7 +157,8 @@
 }
 
 .normal-tasks-items,
-.scheduled-items {
+.scheduled-items,
+.day-end {
   display: flex;
   flex-direction: column;
 
@@ -255,6 +257,39 @@
   }
 }
 
+.row-time {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  // above the background of a card that is ready to be dragged
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  padding-inline-end: var(--s);
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+
+  .Task > & {
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text-color);
+    }
+  }
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+
+  ::ng-deep span span {
+    font-size: 10px;
+  }
+}
+
 .empty {
   display: flex;
   align-items: center;
@@ -268,4 +303,51 @@
 
 .all-day-event {
   opacity: 0.8;
+}
+
+@include verticalDay;
+
+// Vertical layout: the timed rows go on with the list of the untimed ones.
+:host-context(planner-plan-view.isVertical) {
+  // Without untimed tasks the list is only the gap below the heading.
+  .normal-tasks-items {
+    min-height: var(--s);
+  }
+
+  .scheduled {
+    margin-top: 0;
+  }
+
+  .scheduled-items {
+    min-height: 0;
+  }
+
+  .normal-tasks:has(.normal-tasks-items > *)
+    + .scheduled
+    > .scheduled-items
+    > .scheduled-item:first-child {
+    border-top: none;
+  }
+
+  .scheduled-item {
+    position: relative;
+
+    > :first-child {
+      flex-grow: 1;
+      min-width: 0;
+    }
+
+    // placed over the row, so it must not take space beside it
+    > .row-time {
+      flex-grow: 0;
+    }
+  }
+
+  // All rows of a day with timed ones leave room for the time, so that their
+  // estimates stay in line.
+  .scheduled-item > :first-child,
+  .normal-tasks:has(+ .scheduled:not(.no-items)) > .normal-tasks-items > *,
+  .scheduled:not(.no-items) + .day-end planner-deadline-task {
+    padding-inline-end: 88px;
+  }
 }
