@@ -309,11 +309,29 @@ registerIssueProvider({
       config: Record<string, unknown>,
       http: PluginHttp,
     ): Promise<number> {
-      const res = await http.get<{ time_entries?: { hours: number }[] }>(
-        `${getHost(asCfg(config))}/time_entries.json`,
-        { params: { limit: LIMIT, issue_id: issueId, user_id: 'me' } },
-      );
-      const hours = (res?.time_entries || []).reduce((sum, e) => sum + e.hours, 0);
+      const url = `${getHost(asCfg(config))}/time_entries.json`;
+      let hours = 0;
+      let offset = 0;
+      let hasMore = true;
+      // Redmine returns at most 100 entries per request
+      while (hasMore) {
+        const res = await http.get<{
+          time_entries?: { hours: number }[];
+          total_count?: number;
+        }>(url, {
+          params: {
+            limit: LIMIT,
+            offset: String(offset),
+            issue_id: issueId,
+            user_id: 'me',
+          },
+        });
+        const entries = res?.time_entries || [];
+        hours = entries.reduce((sum, e) => sum + e.hours, hours);
+        offset += entries.length;
+        // an empty page ends it too: entries can be deleted between two requests
+        hasMore = entries.length > 0 && offset < (res?.total_count ?? 0);
+      }
       return hours * MS_PER_HOUR;
     },
 
