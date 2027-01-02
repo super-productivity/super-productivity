@@ -49,6 +49,7 @@
 		DD10CA0000000000000000B3 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A3 /* WidgetPresentation.swift */; };
 		DD10CA0000000000000000B4 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A3 /* WidgetPresentation.swift */; };
 		DD1A9C0000000000000000B1 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */; };
+		FA9057000000000000000001 /* AddTaskIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA9057000000000000000002 /* AddTaskIntent.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -123,6 +124,7 @@
 		DD10CA0000000000000000A2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		DD10CA0000000000000000A3 /* WidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPresentation.swift; sourceTree = "<group>"; };
 		DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		FA9057000000000000000002 /* AddTaskIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTaskIntent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -204,6 +206,7 @@
 				DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */,
 				DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */,
 				DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */,
+				FA9057000000000000000002 /* AddTaskIntent.swift */,
 				DDCAFE0000000000000000A9 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -484,6 +487,7 @@
 				DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */,
 				DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */,
 				DDA7F1C00000000000000002 /* HapticFeedbackPlugin.swift in Sources */,
+				FA9057000000000000000001 /* AddTaskIntent.swift in Sources */,
 				DDCAFE0000000000000000B3 /* WidgetShared.swift in Sources */,
 				DDCAFE0000000000000000B4 /* DoneQueue.swift in Sources */,
 			);

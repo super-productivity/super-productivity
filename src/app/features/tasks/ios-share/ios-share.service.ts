@@ -125,7 +125,8 @@ export class IosShareService {
       getPending: async () => (await plugin.getPending()).shares,
       // The native extension enforces the same existing external-input limits.
       // Check again before a bridge payload becomes a synced task.
-      isValid: (share) => !!share.text.trim() && share.text.length <= 100_000,
+      isValid: (share) =>
+        !!(share.title.trim() || share.text.trim()) && share.text.length <= 100_000,
       createTask: (share) => this._store.dispatch(addInboxTaskAction(share)),
       acknowledge: (id) => plugin.acknowledge({ id }),
     };
