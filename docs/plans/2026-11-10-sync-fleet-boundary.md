@@ -97,15 +97,13 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   If the prefix before it still holds an op inside retention, it falls back to
   an older boundary whose whole prefix has aged out (lines 621-634). A user
   whose only boundary is the initial import at sequence 1 is skipped.
-- **Quota recovery needs two boundaries and frees only the older prefix.**
-  `freeStorageForUpload` stops when one restore point or none remains (lines
-  1059-1071). Otherwise it deletes the oldest restore point and everything up
-  to it (`deleteOldestRestorePointAndOps`, lines 835-865). An account with the
-  initial import and one later checkpoint therefore frees only sequence 1,
-  the import itself. The branch that deletes everything before a single
-  restore point exists (lines 862-868) but cannot be reached from here. The
-  only other path that frees more is a clean-slate upload, which wipes the
-  account.
+- **Quota recovery frees only history before the newest restore point.**
+  `freeStorageForUpload` deletes the oldest restore point and everything up
+  to it while two or more remain (`deleteOldestRestorePointAndOps`). With one
+  left it deletes the ops before it, since 2026-12-18
+  (`2026-12-18-quota-cleanup-single-restore-point.md`); before that the loop
+  stopped there. History after the newest restore point is never freed. The
+  only path that frees it is a clean-slate upload, which wipes the account.
 - **A checkpoint upload passes the same quota check**
   (`sync.routes.snapshot-handler.ts:404`). A full account cannot write the
   checkpoint that would relieve it.
@@ -434,6 +432,7 @@ cursor behind a checkpoint is treated as behind an import.
   quota recovery could delete everything before it by making the existing
   single-restore-point branch reachable. That trades restore points inside
   the window for staying under quota (F7).
+  Done 2026-12-18 (`2026-12-18-quota-cleanup-single-restore-point.md`).
 - The checkpoint upload itself must pass the quota check, so the request has
   to come well before the account is full. An account that is already full
   gains nothing from checkpoints as designed here.
@@ -526,7 +525,8 @@ is its only protection.
    stopping devices for.
 6. **Then build checkpoints as (K1) with a server-requested trigger**, and
    decide on (K2)'s marker from the measured cost per device. Change the quota
-   path and settle the fence exception in the same work. Delete the diagnostic
+   path (done early, 2026-12-18) and settle the fence exception in the same
+   work. Delete the diagnostic
    gate (P1) afterwards.
 7. **Do not start (V2) or (V3).** (V2) removes one write path at the price of
    stopping every older file device, with no report asking for it. (V3) needs

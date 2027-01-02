@@ -717,6 +717,94 @@ describe('Storage Quota Cleanup', () => {
       expect(result.deletedRestorePoints).toBe(0);
     });
 
+    // Production 2026-12-18: an over-quota account whose only restore point is a
+    // causal REPAIR got 413 on every upload because cleanup refused to touch the
+    // single restore point's prefix, which that snapshot already contains.
+    it('should free the prefix of the only restore point and keep it plus everything after it', async () => {
+      const { initSyncService, getSyncService } =
+        await import('../src/sync/sync.service');
+      initSyncService();
+      const service = getSyncService();
+
+      const quota = 100 * 1024 * 1024;
+      testUsers.set(userId, {
+        id: userId,
+        email: 'test@test.com',
+        storageUsedBytes: BigInt(quota + 3000),
+        storageQuotaBytes: BigInt(quota),
+      });
+
+      for (let i = 0; i < 5; i++) createOp(clientId, userId); // seq 1-5: prefix
+      const repair = createRestorePoint(clientId, userId, 'REPAIR'); // seq 6
+      const after1 = createOp(clientId, userId); // seq 7
+      const after2 = createOp(clientId, userId); // seq 8
+
+      const result = await service.freeStorageForUpload(userId, 1000);
+
+      expect(result.success).toBe(true);
+      expect(result.deletedRestorePoints).toBe(0);
+      expect(result.deletedOps).toBe(5);
+      // The restore point is now the lowest row, so a client behind it is
+      // fast-forwarded to it and replay starts from a full state.
+      const remaining = Array.from(testOperations.values())
+        .sort((a, b) => a.serverSeq - b.serverSeq)
+        .map((op) => op.id);
+      expect(remaining).toEqual([repair.id, after1.id, after2.id]);
+    });
+
+    it('should report failure without deleting anything past the only restore point when its prefix is not enough', async () => {
+      const { initSyncService, getSyncService } =
+        await import('../src/sync/sync.service');
+      initSyncService();
+      const service = getSyncService();
+
+      testUsers.set(userId, {
+        id: userId,
+        email: 'test@test.com',
+        storageUsedBytes: BigInt(500 * 1024 * 1024),
+        storageQuotaBytes: BigInt(100 * 1024 * 1024),
+      });
+
+      createOp(clientId, userId); // seq 1
+      createOp(clientId, userId); // seq 2
+      createRestorePoint(clientId, userId, 'REPAIR'); // seq 3
+      createOp(clientId, userId); // seq 4
+
+      const result = await service.freeStorageForUpload(userId, 1000);
+
+      expect(result.success).toBe(false);
+      expect(result.deletedRestorePoints).toBe(0);
+      expect(result.deletedOps).toBe(2);
+      expect(
+        Array.from(testOperations.values())
+          .map((op) => op.serverSeq)
+          .sort((a, b) => a - b),
+      ).toEqual([3, 4]);
+    });
+
+    it('should not prune behind a sole legacy REPAIR without a causal base', async () => {
+      const { initSyncService, getSyncService } =
+        await import('../src/sync/sync.service');
+      initSyncService();
+      const service = getSyncService();
+
+      testUsers.set(userId, {
+        id: userId,
+        email: 'test@test.com',
+        storageUsedBytes: BigInt(150 * 1024 * 1024),
+        storageQuotaBytes: BigInt(100 * 1024 * 1024),
+      });
+
+      createOp(clientId, userId); // seq 1
+      createOp(clientId, userId, { opType: 'REPAIR', entityType: 'ALL' }); // seq 2, no base
+
+      const result = await service.freeStorageForUpload(userId, 1000);
+
+      expect(result.success).toBe(false);
+      expect(result.deletedOps).toBe(0);
+      expect(testOperations.size).toBe(2);
+    });
+
     it('should delete restore points iteratively until quota is satisfied', async () => {
       // Counter is now decremented incrementally by deleteOldestRestorePointAndOps
       // via $executeRaw (mocked above to mutate testUsers), so the loop can
@@ -825,10 +913,9 @@ describe('Storage Quota Cleanup', () => {
       });
 
       // Create: op1, RESTORE1 (seq 2), op3, RESTORE2 (seq 4)
-      // This way when we delete RESTORE1 and ops <= seq 2, we delete ops 1 and 2
       createOp(clientId, userId); // seq 1 - will be deleted
       createRestorePoint(clientId, userId); // seq 2 - oldest restore point, will be deleted
-      createOp(clientId, userId); // seq 3 - remains
+      createOp(clientId, userId); // seq 3 - prefix of the last restore point, will be deleted
       createRestorePoint(clientId, userId); // seq 4 - must keep (only one left)
 
       const result = await service.freeStorageForUpload(userId, 1000);
@@ -836,16 +923,15 @@ describe('Storage Quota Cleanup', () => {
       // Should fail because we can only delete down to 1 restore point
       expect(result.success).toBe(false);
       expect(result.deletedRestorePoints).toBe(1);
-      expect(result.deletedOps).toBe(2); // ops 1 and 2 (restore point at seq 2)
+      // ops 1 and 2 (restore point at seq 2), then op 3: the remaining
+      // restore point's snapshot contains it
+      expect(result.deletedOps).toBe(3);
 
-      // Verify only the newer restore point and the op after the deleted one remain
-      expect(testOperations.size).toBe(2);
-      const remainingOps = Array.from(testOperations.values()).sort(
-        (a, b) => a.serverSeq - b.serverSeq,
-      );
-      expect(remainingOps[0].serverSeq).toBe(3);
-      expect(remainingOps[1].serverSeq).toBe(4);
-      expect(remainingOps[1].opType).toBe('SYNC_IMPORT');
+      // Only the newest restore point survives
+      expect(testOperations.size).toBe(1);
+      const remainingOps = Array.from(testOperations.values());
+      expect(remainingOps[0].serverSeq).toBe(4);
+      expect(remainingOps[0].opType).toBe('SYNC_IMPORT');
     });
 
     it('should return stats even when cleanup fails', async () => {
