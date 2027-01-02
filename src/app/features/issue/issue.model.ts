@@ -1,4 +1,5 @@
 import { JiraIssue, JiraIssueReduced } from './providers/jira/jira-issue.model';
+import type { TaskPriority } from '../tasks/task.model';
 import { JiraCfg } from './providers/jira/jira.model';
 // CalDAV, GitLab, OpenProject and Redmine are now plugins — no built-in Cfg/Issue types needed
 // Trello is now a plugin — no built-in Cfg/Issue types needed
@@ -165,6 +166,7 @@ export interface IssueProviderBase extends BaseIssueProviderCfg {
   pollingMode?: IssueProviderPollingMode;
   defaultTagIds?: string[];
   defaultNote?: string | null;
+  defaultTaskPriority?: TaskPriority | null;
 }
 
 export interface IssueProviderJira extends IssueProviderBase, JiraCfg {

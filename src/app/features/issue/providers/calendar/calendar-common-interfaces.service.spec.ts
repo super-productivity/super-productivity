@@ -301,6 +301,24 @@ describe('CalendarCommonInterfacesService', () => {
       expect(result).toBeNull();
     });
 
+    it('preserves a manually changed priority when a calendar event is rescheduled', async () => {
+      const task = createMockTask({ priority: 1 });
+      const calendarEvent = createMockCalendarEvent({
+        start: new Date('2025-01-16T10:00:00Z').getTime(),
+      });
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(
+        of({ ...mockCalendarCfg, defaultTaskPriority: 3 } as any),
+      );
+      calendarIntegrationServiceSpy.requestEventsForSchedule$.and.returnValue(
+        of([calendarEvent]),
+      );
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(result).not.toBeNull();
+      expect(result!.taskChanges.priority).toBeUndefined();
+    });
+
     it('does not include notes in a poll update for a rescheduled event', async () => {
       const task = createMockTask({ notes: 'Local meeting notes' });
       const calendarEvent = createMockCalendarEvent({

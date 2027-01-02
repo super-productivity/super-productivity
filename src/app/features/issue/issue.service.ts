@@ -625,6 +625,10 @@ export class IssueService {
       ) {
         result.notes = defaultNote;
       }
+      const { priority } = additionalFromProviderIssueService as Partial<TaskCopy>;
+      if (providerCfg.defaultTaskPriority != null && priority === undefined) {
+        result.priority = providerCfg.defaultTaskPriority;
+      }
 
       if (
         this._workContextService.activeWorkContextType === WorkContextType.PROJECT &&
