@@ -37,6 +37,9 @@ import {
   updateTaskUi,
 } from './store/task.actions';
 import { createAddSubTaskAction } from './util/create-add-sub-task-action';
+import { calcAppliedTimeRemoval } from './util/calc-applied-time-removal';
+import { calcAbsoluteTimeSpentReductions } from './util/calc-absolute-time-spent-reductions';
+import { manualTimeSpentEditRemovedTime } from '../focus-mode/store/focus-mode.actions';
 import { getIdsShownWithRow } from './util/get-ids-shown-with-row';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
 import { withStoredSubTasks } from './util/with-stored-sub-tasks';
@@ -227,7 +230,7 @@ export class TaskService {
       .subscribe(([tick, currentTask, isImportInProgress]) => {
         if (currentTask?.id && !isImportInProgress) {
           // Update local state immediately (existing behavior)
-          this.addTimeSpent(currentTask, tick.duration, tick.date);
+          this.addTimeSpent(currentTask, tick.duration, tick.date, false, false, true);
 
           // Accumulate for batch sync
           this._taskTimeSync.accumulate(currentTask.id, tick.duration, tick.date);
@@ -528,6 +531,43 @@ export class TaskService {
               .map((subTask) => subTask.id),
           ])
         : undefined;
+
+    // An absolute timeSpentOnDay edit (the time-estimate dialog) replaces
+    // a day's total outright. Lowering it removes that much time from the
+    // task, so a focus session discarded afterwards must not remove it
+    // again from pre-existing or hand-logged time (#13052). The entities
+    // above were read after flushOne, so pending tracking-tick credits
+    // are already in the previous totals. Report each day's reduction to
+    // the session ledger, which debits only its own same task/day entry;
+    // raising a total reports nothing, because the session credit is
+    // still in there for discard to remove. The report goes out before
+    // the updateTask below, carrying the new total: the focus reducer
+    // also debits absolute replacements it sees with no report (a synced
+    // remote updateTask, a worklog edit), and reporting first is what
+    // stops it debiting this edit's reduction a second time.
+    const absoluteTimeReductions = Object.prototype.hasOwnProperty.call(
+      changedFields,
+      'timeSpentOnDay',
+    )
+      ? calcAbsoluteTimeSpentReductions(
+          task?.timeSpentOnDay,
+          changedFields.timeSpentOnDay,
+        )
+      : [];
+
+    absoluteTimeReductions.forEach(({ date, appliedDurationMs }) =>
+      this._store.dispatch(
+        manualTimeSpentEditRemovedTime({
+          taskId: id,
+          date,
+          appliedDurationMs,
+          newDayTotalMs: Math.max(
+            +(changedFields.timeSpentOnDay?.[date] ?? 0) || 0,
+            0,
+          ),
+        }),
+      ),
+    );
 
     this._store.dispatch(
       TaskSharedActions.updateTask({
@@ -865,8 +905,16 @@ export class TaskService {
     date: string = this._dateService.todayStr(),
     isFromTrackingReminder = false,
     isBackfill = false,
+    isFromTrackingTick = false,
   ): void {
-    const props = { task, date, duration, isFromTrackingReminder, isBackfill };
+    const props = {
+      task,
+      date,
+      duration,
+      isFromTrackingReminder,
+      isBackfill,
+      isFromTrackingTick,
+    };
     this._store.dispatch(TimeTrackingActions.addTimeSpent(props));
   }
 
@@ -887,13 +935,29 @@ export class TaskService {
     this._store.dispatch(syncTimeSpent({ taskId: task.id, date: day, duration }));
   }
 
+  /**
+   * Removes tracked time from one task on one day. The task reducer clamps
+   * the removal to what that day actually holds, so the amount that really
+   * comes off can be less than `duration` — after midnight, for example,
+   * an idle removal attributed to today applies nothing to a session that
+   * credited yesterday. Returns the applied amount, computed from the
+   * task's current day balance, so callers that account for the removal
+   * (the idle correction's focus-session ledger, #13052) debit only what
+   * was actually removed, never the requested amount.
+   */
   removeTimeSpent(
     id: string,
     duration: number,
     date: string = this._dateService.todayStr(),
-  ): void {
+  ): number {
     this._taskTimeSync.flushOne(id);
+    const appliedDuration = calcAppliedTimeRemoval(
+      this._taskEntities()[id]?.timeSpentOnDay,
+      date,
+      duration,
+    );
     this._store.dispatch(removeTimeSpent({ id, date, duration }));
+    return appliedDuration;
   }
 
   focusTask(id: string): void {

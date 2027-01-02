@@ -55,6 +55,7 @@ import { GlobalTrackingIntervalService } from '../../../core/global-tracking-int
 import { selectIsSessionRunning } from '../../focus-mode/store/focus-mode.selectors';
 import {
   completeFocusSession,
+  idleCorrectionRemovedTime,
   showFocusOverlay,
   unPauseFocusSession,
 } from '../../focus-mode/store/focus-mode.actions';
@@ -223,8 +224,27 @@ export class IdleEffects {
           const tid = taskIdAtIdleStart;
           if (tid) {
             lastCurrentTaskId = tid;
-            // remove idle time already tracked
-            this._taskService.removeTimeSpent(tid, idleTime);
+            // remove idle time already tracked. The removal is attributed
+            // to today and the task reducer clamps it to today's balance,
+            // so after midnight it may apply less than the idle time (or
+            // nothing, if the session credited yesterday). Report only the
+            // applied amount to the focus-session ledger, on the same date,
+            // so a later discard debits exactly what came off (#13052).
+            const idleDate = this._dateService.todayStr();
+            const appliedIdleMs = this._taskService.removeTimeSpent(
+              tid,
+              idleTime,
+              idleDate,
+            );
+            if (appliedIdleMs > 0) {
+              this._store.dispatch(
+                idleCorrectionRemovedTime({
+                  taskId: tid,
+                  date: idleDate,
+                  appliedDurationMs: appliedIdleMs,
+                }),
+              );
+            }
             this._taskService.setCurrentId(null);
           } else {
             lastCurrentTaskId = null;

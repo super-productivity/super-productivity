@@ -41,6 +41,48 @@ export const completeFocusSession = createAction(
 );
 export const cancelFocusSession = createAction('[FocusMode] Cancel Session');
 
+// The cancel effect has removed the discarded session's tracked time from
+// its tasks; drop the pending entries so they are not removed twice.
+export const clearDiscardedSessionTime = createAction(
+  '[FocusMode] Clear Discarded Session Time',
+);
+
+// The idle correction removed tracked time from a task. Local-only, and
+// dispatched only by the idle effect, with the amount the task reducer
+// actually applied on that day (see TaskService.removeTimeSpent). The
+// session ledger debits exactly that amount from the same task/day entry
+// and nothing else (#13052): a removal attributed to today must not drain
+// yesterday's session credit, and a manual removal must not shrink the
+// ledger at all.
+export const idleCorrectionRemovedTime = createAction(
+  '[FocusMode] Idle Correction Removed Time',
+  props<{ taskId: string; date: string; appliedDurationMs: number }>(),
+);
+
+// A manual absolute edit of a task's time spent on a day (the
+// time-estimate dialog, through TaskService.update) is replacing that
+// day's total with a lower one, so that much time is about to come off
+// the task. Local-only, dispatched by TaskService.update -- before the
+// updateTask itself, so the reducer's own absolute-replacement handling
+// sees the ledger already debited and the day's new total already known,
+// and does not debit the same reduction a second time -- with the
+// reduction it computed against the day's previous total and the new
+// total. The session ledger debits the same task/day entry by that
+// amount, so discarding the session afterwards does not remove the same
+// time a second time from pre-existing or hand-logged time (#13052).
+// Absolute replacements with no such report (a synced remote updateTask,
+// a worklog edit, rounding) are debited by the focus reducer itself
+// against the total it last saw for the entry.
+export const manualTimeSpentEditRemovedTime = createAction(
+  '[FocusMode] Manual Time Spent Edit Removed Time',
+  props<{
+    taskId: string;
+    date: string;
+    appliedDurationMs: number;
+    newDayTotalMs?: number;
+  }>(),
+);
+
 export const endFlowtimeSession = createAction(
   '[FocusMode] End Flowtime Session',
   props<{ pausedTaskId?: string | null }>(),

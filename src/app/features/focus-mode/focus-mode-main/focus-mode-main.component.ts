@@ -608,6 +608,9 @@ export class FocusModeMainComponent {
   cancelSession(): void {
     // Ends the session without logging it: unlike completing, it advances no
     // Pomodoro cycle and starts no break. Clears tracking and hides the overlay.
+    // Discarding a work session also gives back the tracked time it credited
+    // to its tasks; the reducer/effect handle that from the session ledger
+    // (#13052), so no duration is passed from here.
     this._store.dispatch(cancelFocusSession());
   }
 

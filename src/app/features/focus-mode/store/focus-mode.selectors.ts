@@ -117,6 +117,13 @@ export const selectIsSessionCompleted = createSelector(
   (currentScreen) => currentScreen === 'SessionDone',
 );
 
+// Tracked time of a just-discarded work session, still to be removed from
+// its tasks by the cancel effect (#13052).
+export const selectDiscardedSessionTimeEntries = createSelector(
+  selectFocusModeState,
+  (state) => state.discardedSessionTimeEntries ?? [],
+);
+
 // Paused task during breaks
 export const selectPausedTaskId = createSelector(
   selectFocusModeState,
