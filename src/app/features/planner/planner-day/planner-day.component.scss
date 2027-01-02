@@ -94,9 +94,12 @@
 
 .progress-container {
   grid-column: 1 / -1;
-  width: 100%;
-  height: var(--s-half);
-  position: relative;
+  // progress-bar draws itself 5px above and 2px beside its own box. Standing at
+  // the bottom of this one, it stays clear of the text above.
+  display: flex;
+  align-items: flex-end;
+  height: var(--s);
+  margin-left: -2px;
 }
 
 .section-title {
