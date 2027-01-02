@@ -41,7 +41,8 @@ posts it and decides what happens with the pull request.
 - `findings`: each with `where` (`path:line`), `text` (what goes wrong, and for whom)
   and `isBlocking`. Leave out praise and taste.
 - `changes`: one entry for each difference from check 4.
-  - `before` and `after`: what a user sees, without code terms.
+  - `before` and `after`: what a user sees, without code terms, each in one short
+    sentence of at most 200 characters. They become two cells of a table.
   - `isReportedBug`: true only if this exact difference is the reported bug.
   - `proof`: a `path` on `master` and a `quote`, copied exactly from one or two lines
     of that file, that show the old behavior was not intended: a sentence in

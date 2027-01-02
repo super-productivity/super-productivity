@@ -45,16 +45,17 @@ const parseAuthors = (value) =>
     .filter(Boolean);
 
 /** Model text for a public comment: no links, HTML, mentions or line breaks. */
-const plain = (value, max = 400) =>
-  String(value ?? '')
+const plain = (value, max = 400) => {
+  const text = String(value ?? '')
     .replace(/\p{C}+/gu, ' ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\b(https?:\/\/|www\.)\S+/gi, '(link removed)')
     .replace(/[<>]/g, (char) => (char === '<' ? '‹' : '›'))
     .replace(/@(?=\w)/g, '@\u200b')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max);
+    .trim();
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+};
 
 /** Whether `text` holds a piece of `secret`. Encoded pieces are not recognized. */
 const leaks = (text, secret) => {
@@ -110,8 +111,8 @@ const parseReview = (raw) => {
       text: plain(f?.text, 700),
     })),
     changes: list(json.changes, 12).map((c) => ({
-      before: plain(c?.before, 240),
-      after: plain(c?.after, 240),
+      before: plain(c?.before, 400),
+      after: plain(c?.after, 400),
       isReportedBug: c?.isReportedBug === true,
       proof: { path: c?.proof?.path, quote: c?.proof?.quote },
     })),
@@ -170,8 +171,11 @@ const needsSecondReading = (input) =>
 
 const cell = (text) => text.replace(/[\\|]/g, '\\$&');
 
-const proofText = ({ path, quote }) =>
-  path && quote ? `${plain(path, 160)}: “${plain(quote, 200)}”` : 'no source found';
+const proofText = ({ path, quote }) => {
+  if (!path || !quote) return 'no source found';
+  const text = /\.ts$/.test(path) ? withoutCommentSigns(String(quote)) : quote;
+  return `${plain(path, 160)}: “${plain(text, 300)}”`;
+};
 
 const buildComment = ({ review, route, reasons, sha, isAutoMergeOn }) => {
   const title = {
