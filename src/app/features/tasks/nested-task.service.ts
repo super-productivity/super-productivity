@@ -15,7 +15,8 @@ import {
 import { selectNestIndex } from './store/nested-task.selectors';
 import { moveSubTask } from './store/task.actions';
 import { selectTaskEntities } from './store/task.selectors';
-import { HideSubTasksMode } from './task.model';
+import { SubTaskVisibilityService } from './sub-task-visibility.service';
+import { HideSubTasksMode, Task } from './task.model';
 import { TaskService } from './task.service';
 import { ViewTaskListRegistry } from './view-task-list-registry.service';
 import { ViewTaskListHost } from './view-task-list.token';
@@ -40,6 +41,7 @@ const isInSubTaskList = (row: HTMLElement | null): boolean =>
 export class NestedTaskService {
   private readonly _store = inject(Store);
   private readonly _taskService = inject(TaskService);
+  private readonly _subTaskVisibility = inject(SubTaskVisibilityService);
   private readonly _snackService = inject(SnackService);
   private readonly _viewTaskListRegistry = inject(ViewTaskListRegistry);
   private readonly _index = toSignal(this._store.select(selectNestIndex), {
@@ -78,7 +80,7 @@ export class NestedTaskService {
 
   /** Opens the group of a middle task, so a row that joins it is visible. */
   expandGroup(middleId: string): void {
-    if (this._entities()[middleId]?._hideSubTasksMode === HideSubTasksMode.HideAll) {
+    if (this._modeOf(this._entities()[middleId]) === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(middleId);
     }
   }
@@ -126,7 +128,7 @@ export class NestedTaskService {
     const holderId = holder && toTaskId(holder);
     const entities = this._entities();
     const move: DisplayedMove | null =
-      holderId && entities[holderId]?._hideSubTasksMode === HideSubTasksMode.HideAll
+      holderId && this._modeOf(entities[holderId]) === HideSubTasksMode.HideAll
         ? { kind: 'moveShownUnder', shownUnderId: holderId }
         : getDisplayedMove(taskId, { isUp, isHidden }, entities);
     if (!move) {
@@ -209,9 +211,13 @@ export class NestedTaskService {
     return (
       !!task &&
       !!holderId &&
-      entities[holderId]?._hideSubTasksMode === HideSubTasksMode.HideDone &&
+      this._modeOf(entities[holderId]) === HideSubTasksMode.HideDone &&
       isHiddenAsDone(task, this.childrenById()[taskId])
     );
+  }
+
+  private _modeOf(task: Task | undefined): HideSubTasksMode | undefined {
+    return task && this._subTaskVisibility.modeOf(task);
   }
 
   private _showInfo(msg: string): void {

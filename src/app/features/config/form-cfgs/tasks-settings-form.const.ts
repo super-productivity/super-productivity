@@ -27,6 +27,13 @@ export const TASKS_SETTINGS_FORM_CFG: ConfigFormSection<TasksConfig> = {
       },
     },
     {
+      key: 'isCollapseSubTasksOnStart',
+      type: 'checkbox',
+      templateOptions: {
+        label: T.GCF.TASKS.IS_COLLAPSE_SUB_TASKS_ON_START,
+      },
+    },
+    {
       key: 'isTrayShowCurrent',
       type: 'checkbox',
       templateOptions: {

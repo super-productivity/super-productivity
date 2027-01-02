@@ -45,6 +45,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isConfirmBeforeDelete: true,
     isAutoAddWorkedOnToToday: true,
     isAutoMarkParentAsDone: false,
+    isCollapseSubTasksOnStart: false,
     isTrayShowCurrent: true,
     defaultProjectId: INBOX_PROJECT.id,
     isMarkdownFormattingInNotesEnabled: true,

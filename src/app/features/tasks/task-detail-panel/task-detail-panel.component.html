@@ -449,7 +449,7 @@
           @if (childTasks().length && subtasksExpanded()) {
             <task-list
               class="sub-tasks"
-              [isHideDone]="task()._hideSubTasksMode === ShowSubTasksMode.HideDone"
+              [isHideDone]="isHideDoneSubTasks()"
               [isSubTaskList]="true"
               [isNestedList]="isNestedParent()"
               [listModelId]="task().id || ''"
