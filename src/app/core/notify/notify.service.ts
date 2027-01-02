@@ -129,9 +129,11 @@ export class NotifyService {
             this._uiHelperService.focusApp();
           }
         };
-        setTimeout(() => {
-          instance.close();
-        }, options.duration || 10000);
+        if (!options.requireInteraction) {
+          setTimeout(() => {
+            instance.close();
+          }, options.duration || 10000);
+        }
         return instance;
       }
     } else {

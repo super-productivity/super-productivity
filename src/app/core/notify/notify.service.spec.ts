@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { NotifyService } from './notify.service';
 import { CapacitorNotificationService } from '../platform/capacitor-notification.service';
@@ -102,5 +102,60 @@ describe('NotifyService', () => {
         jasmine.objectContaining({ title: 'A title', body: 'A body' }),
       );
     });
+  });
+
+  describe('basic notification lifetime (#12008)', () => {
+    let service: NotifyService;
+    let notification: jasmine.SpyObj<Notification>;
+
+    beforeEach(() => {
+      service = setupPlatform({ isLegacyAndroidWebView: false, isNative: false });
+      notification = jasmine.createSpyObj<Notification>('Notification', ['close']);
+      Object.assign(spyOn(window, 'Notification').and.returnValue(notification), {
+        requestPermission: jasmine
+          .createSpy('requestPermission')
+          .and.resolveTo('granted'),
+      });
+      spyOn(navigator.serviceWorker, 'getRegistration').and.resolveTo(undefined);
+    });
+
+    it('closes ordinary notifications after ten seconds', fakeAsync(() => {
+      void service.notify({ title: 'Information' });
+      flushMicrotasks();
+
+      tick(9999);
+      expect(notification.close).not.toHaveBeenCalled();
+      tick(1);
+      expect(notification.close).toHaveBeenCalledTimes(1);
+    }));
+
+    it('respects an explicit duration for ordinary notifications', fakeAsync(() => {
+      void service.notify({ title: 'Information', duration: 2000 });
+      flushMicrotasks();
+
+      tick(1999);
+      expect(notification.close).not.toHaveBeenCalled();
+      tick(1);
+      expect(notification.close).toHaveBeenCalledTimes(1);
+    }));
+
+    for (const duration of [undefined, 2000]) {
+      it(`keeps an interaction-required notification open with duration ${duration}`, fakeAsync(() => {
+        void service.notify({ title: 'Reminder', requireInteraction: true, duration });
+        flushMicrotasks();
+
+        tick(60000);
+        expect(notification.close).not.toHaveBeenCalled();
+      }));
+    }
+
+    it('still closes an interaction-required notification when clicked', fakeAsync(() => {
+      void service.notify({ title: 'Reminder', requireInteraction: true });
+      flushMicrotasks();
+
+      notification.onclick?.call(notification, new Event('click'));
+      expect(notification.close).toHaveBeenCalledTimes(1);
+      tick(60000);
+    }));
   });
 });
