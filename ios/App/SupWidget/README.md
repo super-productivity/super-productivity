@@ -6,6 +6,11 @@ Shows today's tasks with an interactive done-checkbox; taps are queued and
 applied by the app on next resume. The header's add button opens the app's add
 task bar (`com.super-productivity.app://add-task`).
 
+The extension also hosts the tracked-task Live Activity. ActivityKit renders its
+elapsed timer from the start date while the app is suspended; the app target's
+`TrackedTaskActivityPlugin` starts, updates, and ends it from the local task
+state. The task-list widget remains available only on iOS 17 and later.
+
 ## Architecture (mirrors Android, same `v: 1` contract)
 
 - Angular (`src/app/features/widget/`) is the ONLY writer of the `widget_data`
@@ -31,8 +36,9 @@ task bar (`com.super-productivity.app://add-task`).
   `TaskListWidget.swift`, and `WidgetPresentation.swift` are extension-only.
 
 Known v1 limitations: the new day's tasks stay empty until the app next opens,
-taps while the app is alive apply on next resume, and the widget requires iOS
-17+ while the app itself stays at iOS 16.
+taps while the app is alive apply on next resume, and the task-list widget
+requires iOS 17+ while the app itself stays at iOS 16. Live Activities require
+iOS 16.1 or later and can be disabled in iOS Settings.
 
 The shared snapshot retains Android's `dayStr` field so Android can label an
 expired snapshot with its original date. The iOS widget deliberately does not
