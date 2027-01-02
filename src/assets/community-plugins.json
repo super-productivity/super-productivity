@@ -486,5 +486,18 @@
     "author": "Khk-NL",
     "authorUrl": "https://github.com/Khk-NL",
     "id": "study-courses"
+  },
+  {
+    "name": "Rule-Based Task Colors",
+    "shortDescription": "Color tasks automatically with your own rules for title, tag, project, priority, due date or deadline, or by hand. A fork of Task Colors; requires Super Productivity 19.3.1.",
+    "url": "https://github.com/eclix2/sp-rule-based-task-colors",
+    "author": "eclix2",
+    "authorUrl": "https://github.com/eclix2",
+    "id": "rule-based-task-colors",
+    "release": {
+      "version": "0.10.1",
+      "downloadUrl": "https://github.com/eclix2/sp-rule-based-task-colors/releases/download/v0.10.1/sp-rule-based-task-colors-0.10.1.zip",
+      "sha256": "e6199e588034f5b527f7b982ae7ede2fed7f380bed49b112a030e161eb4a7c9d"
+    }
   }
 ]
