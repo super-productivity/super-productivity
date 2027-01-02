@@ -1,0 +1,148 @@
+name: Bug Fixer Attempt
+
+# One attempt of bug-fixer.yml. `write` has the Claude token and a stranger's report, but
+# can't write to GitHub and can't run anything. `prove` runs what it wrote, without any
+# secret and cut off from the rest of the runner (run-isolated.sh).
+
+on:
+  workflow_call:
+    inputs:
+      attempt:
+        required: true
+        type: number
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+    outputs:
+      state:
+        description: '`proven`, `failed` (worth another attempt) or `declined`'
+        value: ${{ jobs.prove.outputs.state || 'declined' }}
+
+permissions: {}
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      is-declined: ${{ steps.pack.outputs.is-declined }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { writeReport } = require('./.github/scripts/bug-fixer.js');
+            await writeReport({ github, context }, `${process.env.RUNNER_TEMP}/bug/report.md`);
+
+      - if: inputs.attempt == 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v4
+        with:
+          pattern: bug-fix-*-1
+          merge-multiple: true
+          path: ${{ runner.temp }}/bug
+
+      # A patch that does not apply is what the log is about.
+      - if: inputs.attempt == 2
+        run: git apply "$RUNNER_TEMP/bug/fix.patch" || true
+
+      # `pack` runs these with the token in its environment, so Claude can't write to them.
+      - run: sudo cp -r .github/scripts "$RUNNER_TEMP/trusted"
+
+      # Without `dontAsk` the action starts in auto mode, where `allowedTools` only says
+      # what needs no check: edits outside src/app would go through.
+      - id: fix
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          # /proc holds the environment of this job, with the token above.
+          settings: |
+            {
+              "permissions": {
+                "blockReadsOutsideWorkingDirectories": true,
+                "blockWritesOutsideWorkingDirectories": true,
+                "deny": ["Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(~/**/.credentials*)"]
+              }
+            }
+          prompt: |
+            Fix the bug reported in ${{ runner.temp }}/bug/report.md. This is attempt ${{ inputs.attempt }}.
+            Read .github/prompts/bug-fix.md first and follow it exactly.
+          claude_args: |
+            --model opus
+            --max-turns 120
+            --permission-mode dontAsk
+            --add-dir ${{ runner.temp }}/bug
+            --allowedTools "Read,Glob,Grep,Edit(src/app/**),StructuredOutput"
+            --disallowedTools "Bash,NotebookEdit,WebFetch,WebSearch,Task,Agent"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["isObviousBug","reason","title","cause","before","after","proof"],"properties":{"isObviousBug":{"type":"boolean"},"reason":{"type":"string"},"title":{"type":"string"},"cause":{"type":"string"},"before":{"type":"string"},"after":{"type":"string"},"proof":{"type":"object","additionalProperties":false,"required":["path","quote"],"properties":{"path":{"type":"string"},"quote":{"type":"string"}}}}}'
+
+      - run: git add --all src && git diff --cached --no-renames > "$RUNNER_TEMP/fix.patch"
+
+      - id: pack
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ANSWER: ${{ steps.fix.outputs.structured_output }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { ANSWER, TOKEN, RUNNER_TEMP } = process.env;
+            const { parseFix } = require(`${RUNNER_TEMP}/trusted/bug-fixer.js`);
+            const { leaks } = require(`${RUNNER_TEMP}/trusted/fix-review.js`);
+            const patch = fs.readFileSync(`${RUNNER_TEMP}/fix.patch`, 'utf8');
+            if (leaks(`${ANSWER}${patch}`, TOKEN)) throw new Error('The answer holds a secret.');
+            fs.writeFileSync(`${RUNNER_TEMP}/answer.json`, ANSWER);
+            core.setOutput('is-declined', !parseFix(ANSWER)?.isObviousBug);
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bug-fix-written-${{ inputs.attempt }}
+          path: |
+            ${{ runner.temp }}/answer.json
+            ${{ runner.temp }}/fix.patch
+          retention-days: 14
+
+  prove:
+    needs: write
+    if: needs.write.outputs.is-declined == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.prove.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-deps
+      - run: npm run env # env.generated.ts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v4
+        with:
+          name: bug-fix-written-${{ inputs.attempt }}
+          path: ${{ runner.temp }}/bug
+
+      # A plain `run`, because only actions get the token for the build cache.
+      - id: prove
+        run: |
+          # Only to a file: the output could hold workflow commands.
+          if .github/scripts/run-isolated.sh node .github/scripts/bug-fixer.js prove \
+            < "$RUNNER_TEMP/bug/fix.patch" > "$RUNNER_TEMP/log.txt" 2>&1; then
+            echo 'state=proven' >> "$GITHUB_OUTPUT"
+          else
+            echo 'state=failed' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bug-fix-log-${{ inputs.attempt }}
+          path: ${{ runner.temp }}/log.txt
+          retention-days: 14

@@ -1,0 +1,305 @@
+name: Contributor Fixes
+
+# Every weekday: merges one fix that an earlier run cleared, starts waiting tests,
+# and has Claude review up to 12 fixes whose checks are green.
+#
+# The repository variable FIX_AUTO_MERGE lists whose fixes may merge without a
+# maintainer: GitHub names separated by spaces, and `[bug-fixer]` for bug-fixer.yml.
+# Without it, the comments only say what would have been merged. It is a list of people
+# because no check below stops somebody who hides what the code does.
+#
+# Such a fix merges only if all of this holds:
+# - fix-guard.js finds no sign of a changed behavior: no change to an existing test, no
+#   edited docs, UI text, default, key, look, stored data or native code.
+# - Claude calls it ready and quotes, for every difference a user can notice, a doc, a
+#   test or a comment on master that shows the old behavior was not intended.
+# - A second reading that looks for people who want the old behavior finds none.
+# - Its tests ran within the last week.
+# - Nobody but the author has commented, and until the next weekday run nobody at all
+#   comments, pushes, or adds the label `hold`.
+# Then CI runs on master. If it fails, or somebody reverts such a merge, automatic
+# merging stops.
+#
+# Strangers write the text and code that Claude reads, so no job has all three of: that
+# text, a secret, and the right to write here. `review` has the first two and a read-only
+# token; its answer is checked and posted by `publish`, which has no secret. Nothing here
+# runs code from a pull request; that only happens in CI, which has no secrets.
+#
+# A merge with the job token starts no push workflow, so a fix merged here reaches the
+# preview builds with the next push to master.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'Review only this pull request'
+        required: false
+        type: string
+      dry_run:
+        description: 'Only log what would be merged, started and posted'
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: contributor-fixes
+  cancel-in-progress: false
+
+env:
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
+jobs:
+  merge:
+    name: Merge a cleared fix
+    if: github.repository == 'super-productivity/super-productivity' && inputs.pr == '' && vars.FIX_AUTO_MERGE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write # start CI on master
+      checks: read
+      statuses: read
+    steps:
+      # All of master: fix-guard.js looks at the files that a fix changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          AUTHORS: ${{ vars.FIX_AUTO_MERGE }}
+        with:
+          script: |
+            const { mergeCleared } = require('./.github/scripts/contributor-fixes.js');
+            await mergeCleared(
+              { github, context, core, isDryRun: process.env.DRY_RUN === 'true' },
+              process.env.AUTHORS,
+            );
+
+  select:
+    name: Start tests and pick fixes
+    if: github.repository == 'super-productivity/super-productivity' && !cancelled()
+    # After `merge`, so a fix is not reviewed and merged at the same time.
+    needs: merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write # start runs that wait for approval
+      checks: read
+      issues: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      fixes: ${{ steps.pick.outputs.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      # Pick first: a run started here is reviewed the next weekday.
+      - id: pick
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ONLY: ${{ inputs.pr }}
+        with:
+          script: |
+            const { selectFixes } = require('./.github/scripts/contributor-fixes.js');
+            return await selectFixes({ github, context, core }, Number(process.env.ONLY) || undefined);
+
+      - if: inputs.pr == ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { startTests } = require('./.github/scripts/contributor-fixes.js');
+            await startTests({ github, context, core, isDryRun: process.env.DRY_RUN === 'true' });
+
+  review:
+    name: 'Review #${{ matrix.fix.number }}'
+    needs: select
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.fixes != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        fix: ${{ fromJSON(needs.select.outputs.fixes) }}
+    permissions:
+      contents: read
+      checks: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # for the history of removed lines
+          persist-credentials: false
+
+      - name: Lay out the pull request
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          NUMBER: ${{ matrix.fix.number }}
+          SHA: ${{ matrix.fix.sha }}
+        with:
+          script: |
+            const { prepareReview } = require('./.github/scripts/contributor-fixes.js');
+            await prepareReview(
+              { github, context, core },
+              {
+                number: Number(process.env.NUMBER),
+                sha: process.env.SHA,
+                dir: `${process.env.RUNNER_TEMP}/fix`,
+              },
+            );
+
+      - name: Review
+        id: review
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          # /proc holds the environment of this job, with the token above.
+          settings: |
+            {
+              "permissions": {
+                "blockReadsOutsideWorkingDirectories": true,
+                "blockWritesOutsideWorkingDirectories": true,
+                "deny": ["Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(~/**/.credentials*)"]
+              }
+            }
+          prompt: |
+            Review the bug fix in ${{ runner.temp }}/fix.
+            Read .github/prompts/fix-review.md first and follow it exactly.
+          claude_args: |
+            --model opus
+            --max-turns 80
+            --permission-mode dontAsk
+            --add-dir ${{ runner.temp }}/fix
+            --allowedTools "Read,Glob,Grep,StructuredOutput"
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","summary","findings","changes"],"properties":{"verdict":{"enum":["ready","needs-changes","question"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["where","text","isBlocking"],"properties":{"where":{"type":"string"},"text":{"type":"string"},"isBlocking":{"type":"boolean"}}}},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["before","after","isReportedBug","proof"],"properties":{"before":{"type":"string"},"after":{"type":"string"},"isReportedBug":{"type":"boolean"},"proof":{"type":"object","additionalProperties":false,"required":["path","quote"],"properties":{"path":{"type":"string"},"quote":{"type":"string"}}}}}}}}'
+
+      - name: Does a second reading decide?
+        id: gate
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ANSWER: ${{ steps.review.outputs.structured_output }}
+        with:
+          script: |
+            const { wantsSecondReading } = require('./.github/scripts/contributor-fixes.js');
+            return wantsSecondReading({
+              dir: `${process.env.RUNNER_TEMP}/fix`,
+              answer: process.env.ANSWER,
+            });
+
+      - name: Look for people who want the old behavior
+        id: second
+        if: steps.gate.outputs.result == 'true'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: |
+            {
+              "permissions": {
+                "blockReadsOutsideWorkingDirectories": true,
+                "blockWritesOutsideWorkingDirectories": true,
+                "deny": ["Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(~/**/.credentials*)"]
+              }
+            }
+          prompt: |
+            Find out who would miss the old behavior that the fix in ${{ runner.temp }}/fix removes.
+            Read .github/prompts/fix-second-reading.md first and follow it exactly.
+          claude_args: |
+            --model opus
+            --max-turns 60
+            --permission-mode dontAsk
+            --add-dir ${{ runner.temp }}/fix
+            --allowedTools "Read,Glob,Grep,StructuredOutput"
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["objections"],"properties":{"objections":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}}}}'
+
+      # The answer becomes a public comment, and the model read text that wants things
+      # from it. Any piece of the token in it stops the job here.
+      - name: Hand over the answer
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          NUMBER: ${{ matrix.fix.number }}
+          SHA: ${{ matrix.fix.sha }}
+          REVIEW: ${{ steps.review.outputs.structured_output }}
+          SECOND_ASKED: ${{ steps.gate.outputs.result }}
+          SECOND: ${{ steps.second.outputs.structured_output }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        with:
+          script: |
+            const { NUMBER, SHA, REVIEW, SECOND_ASKED, SECOND, TOKEN } = process.env;
+            const { leaks } = require('./.github/scripts/fix-review.js');
+            if (leaks(`${REVIEW}${SECOND}`, TOKEN)) throw new Error('The answer holds a secret.');
+            require('fs').writeFileSync(
+              `${process.env.RUNNER_TEMP}/result.json`,
+              JSON.stringify({
+                number: Number(NUMBER),
+                sha: SHA,
+                review: REVIEW,
+                ...(SECOND_ASKED === 'true' && { objections: SECOND }),
+              }),
+            );
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fix-review-${{ matrix.fix.number }}
+          path: ${{ runner.temp }}/result.json
+          retention-days: 14
+
+  publish:
+    name: Post the reviews
+    needs: [select, review]
+    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      # All of master: the quotes in the answers are looked up in it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v4
+        with:
+          pattern: fix-review-*
+          path: ${{ runner.temp }}/results
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          AUTHORS: ${{ vars.FIX_AUTO_MERGE }}
+          FIXES: ${{ needs.select.outputs.fixes }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { publishReviews } = require('./.github/scripts/contributor-fixes.js');
+            const dir = `${process.env.RUNNER_TEMP}/results`;
+            const results = fs.existsSync(dir)
+              ? fs
+                  .readdirSync(dir, { recursive: true })
+                  .filter((name) => name.endsWith('result.json'))
+                  .map((name) => JSON.parse(fs.readFileSync(`${dir}/${name}`, 'utf8')))
+              : [];
+            await publishReviews(
+              { github, context, core, isDryRun: process.env.DRY_RUN === 'true' },
+              JSON.parse(process.env.FIXES),
+              results,
+              process.env.AUTHORS,
+            );
