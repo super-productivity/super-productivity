@@ -307,7 +307,12 @@ export class AddTaskBarChoicesService {
           : repeat?.type === 'PRESET' && value === repeat.quickSetting;
       return {
         id: value,
-        label,
+        label:
+          value === 'CUSTOM'
+            ? this._translateService.instant(
+                T.F.TASK.ADD_TASK_BAR.CUSTOM_REPEAT_AFTER_ADD,
+              )
+            : label,
         icon,
         isSet,
         pick: () =>
