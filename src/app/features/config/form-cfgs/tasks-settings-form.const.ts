@@ -27,6 +27,13 @@ export const TASKS_SETTINGS_FORM_CFG: ConfigFormSection<TasksConfig> = {
       },
     },
     {
+      key: 'isPlannerDoneTasksLast',
+      type: 'checkbox',
+      templateOptions: {
+        label: T.GCF.TASKS.IS_PLANNER_DONE_TASKS_LAST,
+      },
+    },
+    {
       key: 'isTrayShowCurrent',
       type: 'checkbox',
       templateOptions: {

@@ -67,6 +67,7 @@ export const selectPlannerDays = (
   calendarEvents: ScheduleCalendarMapEntry[],
   allPlannedTasks: TaskWithDueTime[],
   todayStr: string,
+  isDoneTasksLast: boolean = false,
   // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 ) => {
   // Use Set for O(1) lookup instead of O(n) .includes() in filter
@@ -111,6 +112,7 @@ export const selectPlannerDays = (
           deadlineMap,
           scheduleConfig,
           startOfNextDayDiffMs,
+          isDoneTasksLast,
         ),
       );
     },
@@ -149,6 +151,7 @@ const getPlannerDay = (
   deadlineTasksByDay: Record<string, TaskCopy[]>,
   scheduleConfig?: ScheduleConfig,
   startOfNextDayDiffMs: number = 0,
+  isDoneTasksLast: boolean = false,
 ): PlannerDay => {
   const isTodayI = dayDate === todayStr;
   const currentDayDate = dateStrToUtcDate(dayDate);
@@ -261,7 +264,9 @@ const getPlannerDay = (
       ...timedEvents,
       ...scheduledTaskItems,
     ].sort((a, b) => a.start - b.start),
-    tasks: normalTasks,
+    tasks: isDoneTasksLast
+      ? [...normalTasks].sort((a, b) => Number(a.isDone) - Number(b.isDone))
+      : normalTasks,
     deadlineTasks,
     noStartTimeRepeatProjections,
     allDayEvents,

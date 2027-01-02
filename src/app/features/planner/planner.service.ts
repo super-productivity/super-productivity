@@ -1,11 +1,19 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
 import { BehaviorSubject, combineLatest, Observable, of } from 'rxjs';
-import { first, map, shareReplay, switchMap, tap } from 'rxjs/operators';
+import {
+  distinctUntilChanged,
+  first,
+  map,
+  shareReplay,
+  switchMap,
+  tap,
+} from 'rxjs/operators';
 import { selectAllTasksWithDueTimeSorted } from '../tasks/store/task.selectors';
 import { Store } from '@ngrx/store';
 import { CalendarIntegrationService } from '../calendar-integration/calendar-integration.service';
 import { PlannerDay } from './planner.model';
 import { selectPlannerDays } from './store/planner.selectors';
+import { selectTasksConfig } from '../config/store/global-config.reducer';
 import { TaskWithDueTime } from '../tasks/task.model';
 import { DateService } from '../../core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
@@ -89,6 +97,11 @@ export class PlannerService {
     selectAllTasksWithDueTimeSorted,
   );
 
+  private _isDoneTasksLast$ = this._store.select(selectTasksConfig).pipe(
+    map((cfg) => !!cfg?.isPlannerDoneTasksLast),
+    distinctUntilChanged(),
+  );
+
   // TODO this needs to be more performant
   private _selectPlannerDaysFor$(
     dayDates$: Observable<string[]>,
@@ -101,6 +114,7 @@ export class PlannerService {
           this._calendarIntegrationService.calendarEvents$,
           this.allDueWithTimeTasks$,
           this._globalTrackingIntervalService.todayDateStr$,
+          this._isDoneTasksLast$,
         ]).pipe(
           switchMap(
             ([
@@ -109,6 +123,7 @@ export class PlannerService {
               calendarEvents,
               allTasksPlanned,
               todayStr,
+              isDoneTasksLast,
             ]) =>
               this._store.select(
                 selectPlannerDays(
@@ -118,6 +133,7 @@ export class PlannerService {
                   calendarEvents,
                   allTasksPlanned,
                   todayStr,
+                  isDoneTasksLast,
                 ),
               ),
           ),

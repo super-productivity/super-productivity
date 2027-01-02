@@ -84,6 +84,8 @@ export type TasksConfig = Readonly<{
   isAutoMarkParentAsDone: boolean;
   isAutoAddWorkedOnToToday: boolean;
   isConfirmBeforeDelete?: boolean;
+  // Optional because it was added later; a missing key means off.
+  isPlannerDoneTasksLast?: boolean;
   isTrayShowCurrent: boolean;
   isMarkdownFormattingInNotesEnabled: boolean;
   defaultProjectId?: string | null | false; // allow 'false' because of #569
