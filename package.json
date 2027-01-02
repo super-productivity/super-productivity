@@ -371,9 +371,9 @@
     "@lmdb/lmdb-darwin-x64": "^3.5.4",
     "@lmdb/lmdb-linux-x64": "^3.5.9",
     "@lmdb/lmdb-win32-x64": "^3.5.4",
-    "@rollup/rollup-darwin-x64": "4.68.9",
-    "@rollup/rollup-linux-x64-gnu": "4.68.9",
-    "@rollup/rollup-win32-x64-msvc": "4.68.9"
+    "@rollup/rollup-darwin-x64": "5.2.1",
+    "@rollup/rollup-linux-x64-gnu": "5.2.1",
+    "@rollup/rollup-win32-x64-msvc": "5.2.1"
   },
   "workspaces": [
     "packages/*",
