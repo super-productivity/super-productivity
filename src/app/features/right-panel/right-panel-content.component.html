@@ -31,5 +31,10 @@
         [task]="task"
       ></task-detail-panel>
     }
+  } @else if (isPinnedInWorkView()) {
+    <div class="pinned-empty-state">
+      <mat-icon>toc</mat-icon>
+      <p>{{ T.F.TASK.ADDITIONAL_INFO.SELECT_TASK_TO_VIEW_DETAILS | translate }}</p>
+    </div>
   }
 }

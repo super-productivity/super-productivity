@@ -131,6 +131,11 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
       },
     },
     {
+      // Keyless: device-local (stored in localStorage, never synced), because
+      // whether the pinned panel fits depends on the device's screen size.
+      type: 'pin-task-detail-panel-setting',
+    },
+    {
       key: 'isDisableCelebration',
       type: 'checkbox',
       templateOptions: {
