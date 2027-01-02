@@ -45,3 +45,34 @@ tag-list.planner-tag-list-shared .tag-title {
   // NOTE bg color is set in material overwrite file since otherwise it does not seem to work
   background: var(--c-light-05) !important;
 }
+
+// A cell of the Planner's month has room for little more than titles.
+planner-day.isCompact {
+  .planner-time-remaining-shared,
+  .planner-tag-list-shared {
+    display: none;
+  }
+
+  .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .parent-title {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-block: var(--s-quarter) 0;
+  }
+
+  done-toggle {
+    --done-toggle-size: 20px;
+  }
+}
+
+@container planner-day (max-width: 220px) {
+  :is(planner-repeat-projection, planner-calendar-event, planner-deadline-task)
+    .planner-time-remaining-shared {
+    display: none;
+  }
+}

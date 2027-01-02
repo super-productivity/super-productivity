@@ -91,7 +91,10 @@ describe('PlannerDayComponent', () => {
       }
     ).dayLabel();
 
-  const createRenderedComponent = (): ComponentFixture<PlannerDayComponent> => {
+  const createRenderedComponent = ({
+    isCompact = false,
+    timeEstimate = 0,
+  } = {}): ComponentFixture<PlannerDayComponent> => {
     TestBed.configureTestingModule({
       imports: [PlannerDayComponent],
       providers: [
@@ -118,6 +121,7 @@ describe('PlannerDayComponent', () => {
       F: {
         PLANNER: {
           DAY_LOAD: 'Planned: {{planned}} / Available: {{available}}',
+          PLANNED_LOAD: 'Planned: {{planned}}',
           NO_TASKS: 'No tasks',
         },
       },
@@ -126,9 +130,10 @@ describe('PlannerDayComponent', () => {
     translateService.use('en');
 
     const fixture = TestBed.createComponent(PlannerDayComponent);
+    fixture.componentRef.setInput('isCompact', isCompact);
     fixture.componentInstance.day = {
-      dayDate: '2026-05-11',
-      timeEstimate: 0,
+      dayDate: '2026-05-07',
+      timeEstimate,
       timeLimit: 0,
       itemsTotal: 0,
       tasks: [],
@@ -179,6 +184,26 @@ describe('PlannerDayComponent', () => {
     const dayLoad = fixture.nativeElement.querySelector('.day-load');
 
     expect(dayLoad?.textContent.trim()).toBe('Planned: 0m / Available: 7h');
+    expect(fixture.nativeElement.textContent).toContain('No tasks');
+  });
+
+  it('shows no more than the day of the month in an empty cell of the month', () => {
+    const host: HTMLElement = createRenderedComponent({ isCompact: true }).nativeElement;
+
+    expect(host.querySelector('.day-title')?.textContent?.trim()).toBe('7');
+    expect(host.querySelector('.day-load')).toBeNull();
+    expect(host.textContent).not.toContain('No tasks');
+  });
+
+  it('shows just the planned time in a cell of the month', () => {
+    const fixture = createRenderedComponent({
+      isCompact: true,
+      timeEstimate: 90 * 60 * 1000,
+    });
+    const dayLoad: HTMLElement = fixture.nativeElement.querySelector('.day-load');
+
+    expect(dayLoad.textContent?.trim()).toBe('1h 30m');
+    expect(dayLoad.title).toBe('Planned: 1h 30m');
   });
 });
 
@@ -231,6 +256,7 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
       previousContainer: container,
       item: { data: task },
       currentIndex: 0,
+      dropPoint: { x: 0, y: 0 },
       previousIndex: 0,
     } as unknown as CdkDragDrop<string, string, TaskCopy>;
   };
@@ -423,6 +449,7 @@ describe('PlannerDayComponent place of a dropped card', () => {
       item: { data: task },
       previousIndex: cards.findIndex(({ id }) => id === task.id),
       currentIndex,
+      dropPoint: { x: 0, y: 0 },
     } as unknown as CdkDragDrop<string, string, TaskCopy>);
 
     const ids = isToday
@@ -559,6 +586,19 @@ describe('PlannerDayComponent drop of a task with a time', () => {
       false,
       true,
     );
+  });
+
+  it('leaves the card where it was over a day that is over', () => {
+    const pastDay = document.createElement('div');
+    pastDay.dataset['pastDay'] = '2026-05-09';
+    const dayOfMonth = pastDay.appendChild(document.createElement('span'));
+    spyOn(document, 'elementsFromPoint').and.returnValue([dayOfMonth, document.body]);
+
+    dropAt(ADD_BTN_TOP - 1);
+
+    expect(document.elementsFromPoint).toHaveBeenCalledWith(50, ADD_BTN_TOP - 1);
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(scheduling.scheduleTask).not.toHaveBeenCalled();
   });
 
   it('takes the time away among the untimed tasks', () => {

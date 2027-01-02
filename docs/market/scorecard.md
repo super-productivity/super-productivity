@@ -120,7 +120,8 @@ app's section below gives the reasons.
      (#10965).
 5. **Planning:**
    - A planner that opens with 15 days on desktop (5 on phones), loads more on
-     scroll, and shows each day's capacity against work hours.
+     scroll, and shows each day's capacity against work hours. Calendar week and
+     month views on desktop (#12983).
    - The schedule fits tasks around fixed blocks. Group drag in Today, tag views
      and the planner (#11635).
    - "Finish day" review, and on Fridays "Finish the week": time per day, a weekly

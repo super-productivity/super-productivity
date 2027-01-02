@@ -1,17 +1,32 @@
 <header>
-  <div class="day-title">
-    @if (day.isToday) {
-      <mat-icon inline="true">wb_sunny</mat-icon>
+  <div
+    class="day-title"
+    [class.isToday]="day.isToday"
+  >
+    @if (isCompact()) {
+      <span class="day-of-month">{{ +day.dayDate.slice(8) }}</span>
+    } @else {
+      @if (day.isToday) {
+        <mat-icon inline="true">wb_sunny</mat-icon>
+      }
+      {{ dayLabel() }}
+      <span class="date">{{ day.dayDate | shortDate2 }}</span>
     }
-    {{ dayLabel() }}
-    <span class="date">{{ day.dayDate | shortDate2 }}</span>
   </div>
   <!--<div class="day-estimate">{{ day.timeEstimate |roundDuration|msToString }}</div>-->
 
   <div class="day-counts">
     @let plannedDuration = day.timeEstimate | roundDuration | msToString;
     @let planned = plannedDuration === '-' ? '0m' : plannedDuration;
-    @if (day.availableHours !== undefined) {
+    @if (isCompact()) {
+      @if (plannedDuration !== '-') {
+        <span
+          class="day-load"
+          [title]="T.F.PLANNER.PLANNED_LOAD | translate: { planned }"
+          >{{ planned }}</span
+        >
+      }
+    } @else if (day.availableHours !== undefined) {
       @let availableDuration = day.availableHours | roundDuration | msToString;
       @let available = availableDuration === '-' ? '0m' : availableDuration;
       <span class="day-load">
@@ -30,7 +45,7 @@
       </span>
     }
 
-    @if (day.itemsTotal > 5) {
+    @if (day.itemsTotal > 5 && !isCompact()) {
       <mat-icon inline="true">task_alt</mat-icon>
       <span>{{ day.itemsTotal }}</span>
     }
@@ -99,6 +114,7 @@
 
     <!-- -->
     @if (
+      !isCompact() &&
       day.tasks.length === 0 &&
       day.noStartTimeRepeatProjections.length === 0 &&
       day.allDayEvents.length === 0

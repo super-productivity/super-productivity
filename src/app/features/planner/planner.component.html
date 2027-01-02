@@ -1,12 +1,84 @@
-@if (layoutService.isXs()) {
-  <planner-calendar-nav
-    [visibleDayDate]="planView.visibleDayDate()"
-    [daysWithTasks]="daysWithTasks()"
-    (dayTapped)="planView.scrollToDay($event)"
+@if (!layoutService.isXs()) {
+  <div class="planner-nav-controls">
+    <div class="time-view-selector">
+      @for (option of VIEW_OPTIONS; track option.view) {
+        <button
+          mat-icon-button
+          class="time-view-btn e2e-planner-{{ option.view }}-view-btn"
+          [class.active]="view() === option.view"
+          [attr.aria-pressed]="view() === option.view"
+          (click)="selectView(option.view)"
+          [matTooltip]="option.label | translate"
+          [attr.aria-label]="option.label | translate"
+        >
+          <mat-icon>{{ option.icon }}</mat-icon>
+        </button>
+      }
+    </div>
+
+    @if (range(); as range) {
+      @let previousLabel =
+        range.view === 'month' ? T.F.SCHEDULE.PREVIOUS_MONTH : T.F.SCHEDULE.PREVIOUS_WEEK;
+      @let nextLabel =
+        range.view === 'month' ? T.F.SCHEDULE.NEXT_MONTH : T.F.SCHEDULE.NEXT_WEEK;
+      <div class="date-nav-group">
+        <button
+          mat-icon-button
+          class="e2e-planner-previous-btn"
+          (click)="navigate(-1)"
+          [disabled]="isCurrentRange()"
+          [matTooltip]="previousLabel | translate"
+          [attr.aria-label]="previousLabel | translate"
+        >
+          <mat-icon>chevron_left</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          (click)="goToToday()"
+          [disabled]="isCurrentRange()"
+          [matTooltip]="T.G.TODAY_TAG_TITLE | translate"
+          [attr.aria-label]="T.G.TODAY_TAG_TITLE | translate"
+        >
+          <mat-icon>wb_sunny</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          class="e2e-planner-next-btn"
+          (click)="navigate(1)"
+          [matTooltip]="nextLabel | translate"
+          [attr.aria-label]="nextLabel | translate"
+        >
+          <mat-icon>chevron_right</mat-icon>
+        </button>
+      </div>
+
+      <div
+        class="title"
+        aria-live="polite"
+      >
+        {{ rangeTitle() }}
+      </div>
+    }
+  </div>
+}
+
+@if (range(); as range) {
+  <planner-range-view
+    [range]="range"
+    cdkDropListGroup
+    cdkScrollable
+  />
+} @else {
+  @if (layoutService.isXs()) {
+    <planner-calendar-nav
+      [visibleDayDate]="planView.visibleDayDate()"
+      [daysWithTasks]="daysWithTasks()"
+      (dayTapped)="planView.scrollToDay($event)"
+    />
+  }
+  <planner-plan-view
+    #planView
+    cdkDropListGroup
+    cdkScrollable
   />
 }
-<planner-plan-view
-  #planView
-  cdkDropListGroup
-  cdkScrollable
-/>

@@ -4,6 +4,7 @@ import {
   computed,
   HostBinding,
   inject,
+  input,
   Input,
 } from '@angular/core';
 import { T } from '../../../t.const';
@@ -48,9 +49,8 @@ import { ProgressBarComponent } from '../../../ui/progress-bar/progress-bar.comp
 import { dragDelayForTouch } from '../../../util/input-intent';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import { formatPlannerWeekday } from '../util/format-planner-weekday';
 import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedule-external-drag.service';
-import { safeFormatDate } from '../../../util/safe-format-date';
 import { TaskMultiDragService } from '../../tasks/task-multi-drag.service';
 import { TaskGroupDragPreviewComponent } from '../../tasks/task-group-drag-preview/task-group-drag-preview.component';
 import { PlannerGroupDropService } from '../planner-group-drop.service';
@@ -60,6 +60,8 @@ import { PlannerGroupDropService } from '../planner-group-drop.service';
   templateUrl: './planner-day.component.html',
   styleUrl: './planner-day.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  host: { '[class.isCompact]': 'isCompact()' },
   imports: [
     MatIcon,
     CdkDropList,
@@ -100,6 +102,9 @@ export class PlannerDayComponent {
   //  and migrating would break narrowing currently.
   @Input() day!: PlannerDay;
 
+  /** A cell of the month: the day of the month as header, and dense rows. */
+  readonly isCompact = input(false);
+
   @HostBinding('attr.data-day') get dataDayAttr(): string | undefined {
     return this.day?.dayDate;
   }
@@ -120,18 +125,13 @@ export class PlannerDayComponent {
   // Replaces a per-CD `| localeDate: 'EEE'` pipe. The parent tracks planner-day
   // by `day.dayDate`, so the instance (and thus `this.day.dayDate`) is stable
   // for its lifetime; only a locale change needs to recompute the label.
-  protected readonly dayLabel = computed(() => {
-    const isoTextLocale = this._dateTimeFormatService.isoTextLocale();
-    return isoTextLocale
-      ? parseDbDateStr(this.day.dayDate).toLocaleDateString(isoTextLocale, {
-          weekday: 'short',
-        })
-      : safeFormatDate(
-          this.day.dayDate,
-          'EEE',
-          this._dateTimeFormatService.currentLocale(),
-        );
-  });
+  protected readonly dayLabel = computed(() =>
+    formatPlannerWeekday(
+      this.day.dayDate,
+      this._dateTimeFormatService.isoTextLocale(),
+      this._dateTimeFormatService.currentLocale(),
+    ),
+  );
 
   getProgressBarClass(percentage: number | undefined): string {
     if (!percentage) return 'bg-success';
@@ -186,6 +186,9 @@ export class PlannerDayComponent {
     }
     // CDK also drops when the system takes the touch over (a call, a gesture).
     if (ev.event?.type === 'touchcancel') {
+      return;
+    }
+    if (this._isReleasedOverPastDay(ev)) {
       return;
     }
 
@@ -275,6 +278,14 @@ export class PlannerDayComponent {
       ev.dropPoint.y >= bounds.top &&
       ev.dropPoint.y <= bounds.bottom
     );
+  }
+
+  // The week and month show days that are over, which take no drop. CDK would give the
+  // card to the last day it crossed on the way there.
+  private _isReleasedOverPastDay(ev: CdkDragDrop<string, string, TaskCopy>): boolean {
+    return document
+      .elementsFromPoint(ev.dropPoint.x, ev.dropPoint.y)
+      .some((el) => !!el.closest('[data-past-day]'));
   }
 
   // Only a drop among the untimed tasks takes a card's time away. A day without a

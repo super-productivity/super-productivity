@@ -1,10 +1,17 @@
+@use '../../../styles/_globals.scss' as *;
+
 :host {
   display: flex;
   flex-direction: column;
   height: 100%;
 
-  planner-plan-view {
+  planner-plan-view,
+  planner-range-view {
     flex: 1;
     min-height: 0;
   }
+}
+
+.planner-nav-controls {
+  @include timeViewNav;
 }

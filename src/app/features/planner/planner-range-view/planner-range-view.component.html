@@ -1,0 +1,39 @@
+@let overdueTasks = overdue();
+@let overdueDeadlineTasks = overdueDeadlines();
+@if (overdueTasks.length || overdueDeadlineTasks.length) {
+  <planner-day-overdue
+    [overdueTasks]="overdueTasks"
+    [overdueDeadlineTasks]="overdueDeadlineTasks"
+  ></planner-day-overdue>
+}
+<div
+  class="days"
+  [class]="range().view"
+  [style.--nr-of-past-weeks]="nrOfPastWeeks()"
+>
+  @if (isMonth()) {
+    @for (weekday of weekdays(); track $index) {
+      <div class="weekday">{{ weekday }}</div>
+    }
+  }
+  @for (cell of cells(); track cell.dayDate) {
+    @if (cell.day; as day) {
+      <planner-day
+        [day]="day"
+        [isCompact]="isMonth()"
+        [class.isOtherMonth]="cell.isOtherMonth"
+      ></planner-day>
+    } @else {
+      <!-- Over already, so nothing can be planned for it. -->
+      <div
+        class="past-day"
+        [attr.data-past-day]="cell.dayDate"
+      >
+        @if (!isMonth()) {
+          <div class="weekday">{{ cell.weekday }}</div>
+        }
+        {{ cell.dayOfMonth }}
+      </div>
+    }
+  }
+</div>

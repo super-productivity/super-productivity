@@ -1,0 +1,71 @@
+@use '_media-queries' as *;
+@use '_theming' as *;
+
+// The row above a calendar page (Schedule, Planner): a selector for the time view,
+// buttons to page through it, and the title of what is shown.
+@mixin timeViewNav {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+  min-height: 48px;
+  color: var(--text-color);
+  background: transparent;
+  // the page's vertical scrollbar starts below this row
+  padding-right: 11px;
+  @include extraBorder('-top');
+  @include extraBorder('-bottom');
+
+  .title {
+    margin-left: auto;
+    padding-right: var(--s);
+    font-weight: 600;
+    font-size: 18px;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    @include mq(xs, max) {
+      font-size: 14px;
+    }
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+
+  mat-icon {
+    flex-shrink: 0;
+  }
+
+  .date-nav-group {
+    display: flex;
+    align-items: center;
+  }
+
+  // Tonal selection: the active view is marked without becoming the loudest
+  // thing on screen.
+  .time-view-selector {
+    display: flex;
+    gap: var(--s-quarter);
+    margin-left: var(--s);
+  }
+
+  .time-view-btn {
+    border: none;
+    border-radius: var(--card-border-radius);
+    transition: var(--transition-standard);
+    background: transparent;
+    color: var(--text-color-muted);
+    box-shadow: none;
+
+    &:hover:not(.active) {
+      background: var(--state-hover);
+    }
+
+    &.active {
+      background: color-mix(in srgb, var(--c-primary) 18%, transparent);
+      color: var(--c-primary);
+    }
+  }
+}
