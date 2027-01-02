@@ -1,0 +1,14 @@
+{
+  "CFG": {
+    "HOST": "Host (e.g. https://code.example.com)",
+    "TOKEN": "Access Token",
+    "PROJECT_PATH": "Project path (e.g. group/project)",
+    "HOW_TO_GET_TOKEN": "How to get a token?"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Summary",
+    "STATE": "State",
+    "DESCRIPTION": "Description"
+  },
+  "FORM_HELP": "<p>Lists open (not Closed) issues of a OneDev project as suggestions in the task creation panel, with a link to the issue and its comments. Issues can also be imported to the backlog automatically.</p><p>This provider is read-only. Use an access token that can read the project; comment authors appear as \"User #id\" unless the token has admin rights. Only the default \"Closed\" state marks a task as done.</p>"
+}
