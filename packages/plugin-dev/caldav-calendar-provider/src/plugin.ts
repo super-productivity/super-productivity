@@ -313,6 +313,17 @@ const ymdToIsoDate = (ymd: string): string =>
 /** Format a timestamp as UTC ISO 8601 */
 const toUTCISO = (timestamp: number): string => new Date(timestamp).toISOString();
 
+/** Drop nested components (e.g. VALARM), whose properties share names with the event's own */
+const withoutNestedComponents = (veventLines: string[]): string[] => {
+  let depth = 0;
+  return veventLines.filter((line) => {
+    if (line.startsWith('BEGIN:')) depth++;
+    const isOwnLine = depth <= 1;
+    if (line.startsWith('END:')) depth--;
+    return isOwnLine;
+  });
+};
+
 /** Parse VEVENT blocks from unfolded iCal data */
 const parseVEvents = (icalData: string): ParsedVEvent[] => {
   const unfolded = unfoldIcal(icalData);
@@ -324,7 +335,9 @@ const parseVEvents = (icalData: string): ParsedVEvent[] => {
     const end = unfolded.indexOf('END:VEVENT', start);
     if (end === -1) break;
     const block = unfolded.slice(start, end + 'END:VEVENT'.length);
-    const lines = block.split(/\r?\n/).filter((l) => l.length > 0);
+    const lines = withoutNestedComponents(
+      block.split(/\r?\n/).filter((l) => l.length > 0),
+    );
     const dtstartRaw = getIcalProp(lines, 'DTSTART');
     const dtendRaw = getIcalProp(lines, 'DTEND');
     events.push({
@@ -420,16 +433,24 @@ const modifyICalEvent = (icalData: string, changes: Record<string, string>): str
   const result: string[] = [];
   let seqBumped = false;
   let inVevent = false;
+  let nestedDepth = 0;
+  // End of the first VEVENT's own properties, which precede its nested components
+  let insertIdx = -1;
 
   for (const line of lines) {
     const baseName = line.split(/[;:]/)[0];
 
     if (line === 'BEGIN:VEVENT') inVevent = true;
+    else if (inVevent && baseName === 'BEGIN') nestedDepth++;
+    if (insertIdx === -1 && (nestedDepth > 0 || line === 'END:VEVENT')) {
+      insertIdx = result.length;
+    }
     if (line === 'END:VEVENT') inVevent = false;
 
-    // Only modify properties inside the VEVENT block to avoid
-    // corrupting VTIMEZONE or other component blocks.
-    if (!inVevent) {
+    // Only modify the VEVENT's own properties to avoid corrupting
+    // VTIMEZONE, nested VALARM or other component blocks.
+    if (!inVevent || nestedDepth > 0) {
+      if (nestedDepth > 0 && baseName === 'END') nestedDepth--;
       result.push(line);
       continue;
     }
@@ -459,14 +480,13 @@ const modifyICalEvent = (icalData: string, changes: Record<string, string>): str
   }
 
   // Insert any changes that didn't replace existing lines
-  const endIdx = result.findIndex((l) => l === 'END:VEVENT');
-  if (endIdx !== -1) {
+  if (insertIdx !== -1) {
     const toInsert: string[] = [];
     for (const [baseName, newLine] of changesByBase) {
       if (!replaced.has(baseName)) toInsert.push(newLine);
     }
     if (!seqBumped) toInsert.push('SEQUENCE:1');
-    result.splice(endIdx, 0, ...toInsert);
+    result.splice(insertIdx, 0, ...toInsert);
   }
 
   return result.join('\r\n') + '\r\n';

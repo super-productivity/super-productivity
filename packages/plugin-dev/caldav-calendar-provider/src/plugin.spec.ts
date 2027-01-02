@@ -422,6 +422,69 @@ describe('CalDAV Calendar Plugin', () => {
       const [, body] = mockHttp.put.mock.calls[0];
       expect(body).toContain('SEQUENCE:1');
     });
+
+    describe('with a reminder', () => {
+      const alarm = [
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:Reminder',
+        'TRIGGER:-PT15M',
+        'REPEAT:2',
+        'DURATION:PT5M',
+        'END:VALARM',
+      ].join('\r\n');
+
+      it('should keep the reminder unchanged when the event changes', async () => {
+        mockHttp.get.mockResolvedValue(
+          sampleIcal.replace('END:VEVENT', `${alarm}\r\nEND:VEVENT`),
+        );
+
+        await definition.updateIssue!(
+          'event-1',
+          {
+            description: 'New notes',
+            start_dateTime: '2026-03-20T14:00:00.000Z',
+            duration_ms: 3600000,
+          },
+          cfg as any,
+          mockHttp as any,
+        );
+
+        const [, body] = mockHttp.put.mock.calls[0];
+        expect(body).toContain('DESCRIPTION:New notes');
+        expect(body).toContain(alarm);
+      });
+
+      it('should add notes to the event when only the reminder has a description', async () => {
+        mockHttp.get.mockResolvedValue(
+          sampleIcal
+            .replace('DESCRIPTION:Original notes\r\n', '')
+            .replace('END:VEVENT', `${alarm}\r\nEND:VEVENT`),
+        );
+
+        await definition.updateIssue!(
+          'event-1',
+          { description: 'New notes' },
+          cfg as any,
+          mockHttp as any,
+        );
+
+        const [, body] = mockHttp.put.mock.calls[0];
+        expect(body).toContain(`DESCRIPTION:New notes\r\n${alarm}\r\nEND:VEVENT`);
+      });
+
+      it('should not read the reminder text as the event description', async () => {
+        mockHttp.get.mockResolvedValue(
+          sampleIcal
+            .replace('DESCRIPTION:Original notes\r\n', '')
+            .replace('END:VEVENT', `${alarm}\r\nEND:VEVENT`),
+        );
+
+        const event = await definition.getById!('event-1', cfg as any, mockHttp as any);
+
+        expect(event.body).toBe('');
+      });
+    });
   });
 
   describe('createIssue', () => {
