@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
+import { TranslateService } from '@ngx-translate/core';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import {
   concatMap,
@@ -40,6 +41,7 @@ import { AppStateActions } from '../../../root-store/app-state/app-state.actions
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { selectAllTasks } from '../../tasks/store/task.selectors';
 import { normalizeStartOfNextDayConfig } from '../normalize-start-of-next-day-config';
+import { getGlobalConfigSectionTitleKey } from '../global-config-form-config.const';
 import { Log } from '../../../core/log';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { FULL_STATE_OP_TYPES } from '../../../op-log/core/operation.types';
@@ -49,6 +51,7 @@ const LAYOUT_DETECTION_TIMEOUT_MS = 1000;
 @Injectable()
 export class GlobalConfigEffects {
   private _actions$ = inject(LOCAL_ACTIONS);
+  private _translateService = inject(TranslateService);
   private _languageService = inject(LanguageService);
   private _dateService = inject(DateService);
   private _snackService = inject(SnackService);
@@ -74,10 +77,15 @@ export class GlobalConfigEffects {
             !isSkipSnack &&
             !isAppFeatureSwitch
           ) {
+            const sectionTitleKey = getGlobalConfigSectionTitleKey(sectionKey);
             this._snackService.open({
               type: 'SUCCESS',
               msg: T.F.CONFIG.S.UPDATE_SECTION,
-              translateParams: { sectionKey },
+              translateParams: {
+                sectionKey: sectionTitleKey
+                  ? this._translateService.instant(sectionTitleKey)
+                  : sectionKey,
+              },
             });
           }
         }),

@@ -15,6 +15,7 @@ import {
 import { DateService } from 'src/app/core/date/date.service';
 import { LanguageService } from '../../../core/language/language.service';
 import { LanguageCode } from '../../../core/locale.constants';
+import { TranslateService } from '@ngx-translate/core';
 import { SnackService } from '../../../core/snack/snack.service';
 import { updateGlobalConfigSection } from './global-config.actions';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -34,6 +35,7 @@ import {
 } from './global-config.reducer';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { Operation, OpType } from '../../../op-log/core/operation.types';
+import { T } from '../../../t.const';
 
 describe('GlobalConfigEffects', () => {
   let effects: GlobalConfigEffects;
@@ -54,6 +56,10 @@ describe('GlobalConfigEffects', () => {
     ]);
     dateServiceSpy.todayStr.and.returnValue('2026-02-20');
     dateServiceSpy.getStartOfNextDayDiffMs.and.returnValue(0);
+    const translateService = jasmine.createSpyObj('TranslateService', ['instant']);
+    translateService.instant.and.callFake((key: string) =>
+      key === T.GCF.MISC.TITLE ? 'Misc Settings' : key,
+    );
 
     TestBed.configureTestingModule({
       providers: [
@@ -66,6 +72,7 @@ describe('GlobalConfigEffects', () => {
           provide: LanguageService,
           useValue: { setLng: jasmine.createSpy('setLng') },
         },
+        { provide: TranslateService, useValue: translateService },
         {
           provide: SnackService,
           useValue: { open: jasmine.createSpy('open') },
@@ -120,7 +127,11 @@ describe('GlobalConfigEffects', () => {
         }),
       );
 
-      expect(TestBed.inject(SnackService).open).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(SnackService).open).toHaveBeenCalledOnceWith({
+        type: 'SUCCESS',
+        msg: T.F.CONFIG.S.UPDATE_SECTION,
+        translateParams: { sectionKey: 'Misc Settings' },
+      });
     });
 
     it('should stay quiet for an App Features switch, which shows its own state', () => {
