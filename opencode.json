@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai",
+  "permission": "allow",
+  "provider": {
+    "nvidia": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://integrate.api.nvidia.com/v1",
+        "apiKey": "{env:NVIDIA_API_KEY}"
+      },
+      "models": {
+        "deepseek-ai/deepseek-v3.2": { "name": "DeepSeek V3.2 (NIM)" }
+      }
+    },
+    "github-models": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://models.github.ai/inference",
+        "apiKey": "{env:GITHUB_TOKEN}"
+      },
+      "models": {
+        "openai/gpt-4.1": { "name": "GPT-4.1 (GitHub Models)" },
+        "deepseek/DeepSeek-R1": { "name": "DeepSeek R1 (GitHub Models)" }
+      }
+    }
+  }
+}
