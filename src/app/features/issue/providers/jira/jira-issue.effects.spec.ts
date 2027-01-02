@@ -10,14 +10,16 @@ import { T } from '../../../../t.const';
 import { LOCAL_ACTIONS } from '../../../../util/local-actions.token';
 import { setCurrentTask } from '../../../tasks/store/task.actions';
 import { selectCurrentTaskParentOrCurrent } from '../../../tasks/store/task.selectors';
-import { IssueLocalState, IssueProviderJira } from '../../issue.model';
+import { IssueLocalState, IssueProvider, IssueProviderJira } from '../../issue.model';
 import { IssueProviderService } from '../../issue-provider.service';
 import { IssueService } from '../../issue.service';
 import { JIRA_TYPE } from '../../issue.const';
+import { IssueProviderActions } from '../../store/issue-provider.actions';
+import { selectAll as selectAllIssueProviders } from '../../store/issue-provider.selectors';
 import { JiraOriginalStatus, JiraOriginalTransition } from './jira-api-responses';
 import { JiraApiService } from './jira-api.service';
 import { DEFAULT_JIRA_CFG } from './jira.const';
-import { JiraIssueEffects } from './jira-issue.effects';
+import { haveJiraAuthSettingsChanged, JiraIssueEffects } from './jira-issue.effects';
 import { JiraIssueReduced } from './jira-issue.model';
 import { DEFAULT_TASK, Task } from '../../../tasks/task.model';
 import { TaskService } from '../../../tasks/task.service';
@@ -117,6 +119,7 @@ describe('JiraIssueEffects', () => {
       'getCurrentUser$',
       'getReducedIssueById$',
       'transitionIssue$',
+      'unblockAccess',
       'updateAssignee$',
       'updateIssueFields$',
     ]);
@@ -168,6 +171,7 @@ describe('JiraIssueEffects', () => {
     });
     store = TestBed.inject(MockStore);
     store.overrideSelector(selectCurrentTaskParentOrCurrent, task);
+    store.overrideSelector(selectAllIssueProviders, []);
   });
 
   it('does not transition when the issue is already in the transition target status', fakeAsync(() => {
@@ -404,4 +408,186 @@ describe('JiraIssueEffects', () => {
     expect(jiraApiService.getReducedIssueById$).toHaveBeenCalledWith('issue-1', jiraCfg);
     sub.unsubscribe();
   }));
+
+  describe('haveJiraAuthSettingsChanged', () => {
+    it('returns false when auth settings are unchanged or differ only by undefined vs false', () => {
+      const prev: IssueProviderJira = {
+        ...jiraCfg,
+        allowFetchFallback: undefined,
+        host: 'https://jira.example.com',
+        userName: 'user',
+        password: 'secret',
+      };
+      const curr: IssueProviderJira = {
+        ...prev,
+        allowFetchFallback: false,
+        searchJqlQuery: 'project = OTHER',
+        isEnabled: false,
+      };
+      expect(haveJiraAuthSettingsChanged(prev, curr)).toBeFalse();
+    });
+
+    it('detects changes to every auth and connection field', () => {
+      const base: IssueProviderJira = {
+        ...jiraCfg,
+        host: 'https://jira.example.com',
+        userName: 'user',
+        password: 'secret',
+        usePAT: false,
+        allowFetchFallback: false,
+        isAllowSelfSignedCertificate: false,
+      };
+
+      expect(
+        haveJiraAuthSettingsChanged(base, {
+          ...base,
+          host: 'https://other.example.com',
+        }),
+      ).toBeTrue();
+      expect(
+        haveJiraAuthSettingsChanged(base, { ...base, userName: 'other-user' }),
+      ).toBeTrue();
+      expect(
+        haveJiraAuthSettingsChanged(base, { ...base, password: 'new-secret' }),
+      ).toBeTrue();
+      expect(haveJiraAuthSettingsChanged(base, { ...base, usePAT: true })).toBeTrue();
+      expect(
+        haveJiraAuthSettingsChanged(base, { ...base, allowFetchFallback: true }),
+      ).toBeTrue();
+      expect(
+        haveJiraAuthSettingsChanged(base, {
+          ...base,
+          isAllowSelfSignedCertificate: true,
+        }),
+      ).toBeTrue();
+    });
+  });
+
+  describe('unblockAccessOnCredentialsChange$', () => {
+    const emitProviders = (providers: IssueProvider[]): void => {
+      store.overrideSelector(selectAllIssueProviders, providers);
+      store.refreshState();
+    };
+
+    const makeJira = (overrides: Partial<IssueProviderJira> = {}): IssueProviderJira => ({
+      ...jiraCfg,
+      host: 'https://jira.example.com',
+      userName: 'user',
+      password: 'old-password',
+      usePAT: false,
+      allowFetchFallback: false,
+      isAllowSelfSignedCertificate: false,
+      ...overrides,
+    });
+
+    it('does not unblock on initial hydration', () => {
+      const sub =
+        TestBed.inject(JiraIssueEffects).unblockAccessOnCredentialsChange$.subscribe();
+
+      emitProviders([makeJira()]);
+
+      expect(jiraApiService.unblockAccess).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('unblocks when an existing Jira provider credential or connection setting changes', () => {
+      const initial = makeJira();
+      emitProviders([initial]);
+      const sub =
+        TestBed.inject(JiraIssueEffects).unblockAccessOnCredentialsChange$.subscribe();
+
+      emitProviders([makeJira({ password: 'new-password' })]);
+      emitProviders([makeJira({ password: 'new-password', userName: 'new-user' })]);
+      emitProviders([
+        makeJira({
+          password: 'new-password',
+          userName: 'new-user',
+          host: 'https://jira-2.example.com',
+        }),
+      ]);
+      emitProviders([
+        makeJira({
+          password: 'new-password',
+          userName: 'new-user',
+          host: 'https://jira-2.example.com',
+          usePAT: true,
+        }),
+      ]);
+      emitProviders([
+        makeJira({
+          password: 'new-password',
+          userName: 'new-user',
+          host: 'https://jira-2.example.com',
+          usePAT: true,
+          allowFetchFallback: true,
+        }),
+      ]);
+      emitProviders([
+        makeJira({
+          password: 'new-password',
+          userName: 'new-user',
+          host: 'https://jira-2.example.com',
+          usePAT: true,
+          allowFetchFallback: true,
+          isAllowSelfSignedCertificate: true,
+        }),
+      ]);
+
+      expect(jiraApiService.unblockAccess).toHaveBeenCalledTimes(6);
+      sub.unsubscribe();
+    });
+
+    it('does not unblock when only non-auth Jira settings change', () => {
+      emitProviders([makeJira()]);
+      const sub =
+        TestBed.inject(JiraIssueEffects).unblockAccessOnCredentialsChange$.subscribe();
+
+      emitProviders([makeJira({ searchJqlQuery: 'project = NEW' })]);
+      emitProviders([makeJira({ searchJqlQuery: 'project = NEW', isEnabled: false })]);
+
+      expect(jiraApiService.unblockAccess).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('does not unblock when a non-Jira provider changes', () => {
+      const ical = {
+        id: 'ical-1',
+        issueProviderKey: 'ICAL',
+        isEnabled: true,
+        icalUrl: 'https://example.com/a.ics',
+      } as unknown as IssueProvider;
+      emitProviders([makeJira(), ical]);
+      const sub =
+        TestBed.inject(JiraIssueEffects).unblockAccessOnCredentialsChange$.subscribe();
+
+      emitProviders([
+        makeJira(),
+        { ...ical, icalUrl: 'https://example.com/b.ics' } as unknown as IssueProvider,
+      ]);
+
+      expect(jiraApiService.unblockAccess).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('unblocks on addIssueProvider for Jira only', () => {
+      const sub =
+        TestBed.inject(JiraIssueEffects).unblockAccessOnCredentialsChange$.subscribe();
+
+      const nonJira = {
+        id: 'ical-2',
+        issueProviderKey: 'ICAL',
+        isEnabled: true,
+      } as unknown as IssueProvider;
+      actions$.next(IssueProviderActions.addIssueProvider({ issueProvider: nonJira }));
+      expect(jiraApiService.unblockAccess).not.toHaveBeenCalled();
+
+      actions$.next(
+        IssueProviderActions.addIssueProvider({
+          issueProvider: makeJira({ id: 'jira-provider-2' }),
+        }),
+      );
+      expect(jiraApiService.unblockAccess).toHaveBeenCalledTimes(1);
+      sub.unsubscribe();
+    });
+  });
 });

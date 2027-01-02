@@ -143,6 +143,7 @@ export class JiraApiService {
   unblockAccess(): void {
     this._isBlockAccess = false;
     sessionStorage.removeItem(BLOCK_ACCESS_KEY);
+    this._bannerService.dismiss(BannerId.JiraUnblock);
   }
 
   search$(searchTermJQL: string, cfg: JiraCfg): Observable<SearchResultItem[]> {
@@ -185,7 +186,11 @@ export class JiraApiService {
     ) as Observable<SearchResultItem[]>;
   }
 
-  issuePicker$(searchTerm: string, cfg: JiraCfg): Observable<SearchResultItem[]> {
+  issuePicker$(
+    searchTerm: string,
+    cfg: JiraCfg,
+    isForce = false,
+  ): Observable<SearchResultItem[]> {
     const searchStr = `${searchTerm}`;
 
     return this._sendRequest$({
@@ -202,6 +207,7 @@ export class JiraApiService {
         // NOTE: we pass the cfg as well to avoid race conditions
       },
       cfg,
+      isForce,
     })
       .pipe
       // switchMap((res) =>
@@ -970,7 +976,7 @@ export class JiraApiService {
     return response.body ? streamToJsonIfPossible(response.body) : null;
   }
 
-  // Called only on auth failures (401/403) to proactively stop further requests before
+  // Called only on auth failures (401) to proactively stop further requests before
   // Jira locks out the account or IP due to repeated bad credentials.
   private _blockAccess(): { jiraBlocked: true } {
     // TODO also shut down all existing requests
@@ -1016,9 +1022,10 @@ const isUnauthorizedError = ({
   message?: string;
 }): boolean => {
   const code = statusCode ?? status;
-  return (
-    code === 401 || code === 403 || message === 'Forbidden' || message === 'Unauthorized'
-  );
+  if (code !== undefined) {
+    return code === 401;
+  }
+  return message === 'Unauthorized';
 };
 
 // eslint-disable-next-line prefer-arrow/prefer-arrow-functions

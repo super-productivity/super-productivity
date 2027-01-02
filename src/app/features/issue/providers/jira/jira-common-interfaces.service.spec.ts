@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { JiraCommonInterfacesService } from './jira-common-interfaces.service';
 import { JiraApiService } from './jira-api.service';
 import { IssueProviderService } from '../../issue-provider.service';
@@ -16,19 +16,57 @@ const baseCfg: JiraCfg = {
 
 describe('JiraCommonInterfacesService', () => {
   let service: JiraCommonInterfacesService;
+  let jiraApiService: jasmine.SpyObj<JiraApiService>;
   let issueProviderService: jasmine.SpyObj<IssueProviderService>;
 
   beforeEach(() => {
+    jiraApiService = jasmine.createSpyObj('JiraApiService', [
+      'issuePicker$',
+      'unblockAccess',
+    ]);
     issueProviderService = jasmine.createSpyObj('IssueProviderService', ['getCfgOnce$']);
 
     TestBed.configureTestingModule({
       providers: [
         JiraCommonInterfacesService,
-        { provide: JiraApiService, useValue: {} },
+        { provide: JiraApiService, useValue: jiraApiService },
         { provide: IssueProviderService, useValue: issueProviderService },
       ],
     });
     service = TestBed.inject(JiraCommonInterfacesService);
+  });
+
+  describe('testConnection', () => {
+    it('forces issuePicker$ and unblocks access when an array is returned', async () => {
+      jiraApiService.issuePicker$.and.returnValue(of([]));
+
+      const ok = await service.testConnection(baseCfg);
+
+      expect(ok).toBeTrue();
+      expect(jiraApiService.issuePicker$).toHaveBeenCalledOnceWith('', baseCfg, true);
+      expect(jiraApiService.unblockAccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns false without unblocking when a non-array response is returned', async () => {
+      jiraApiService.issuePicker$.and.returnValue(of(null as any));
+
+      const ok = await service.testConnection(baseCfg);
+
+      expect(ok).toBeFalse();
+      expect(jiraApiService.issuePicker$).toHaveBeenCalledOnceWith('', baseCfg, true);
+      expect(jiraApiService.unblockAccess).not.toHaveBeenCalled();
+    });
+
+    it('propagates errors without unblocking when issuePicker$ fails', async () => {
+      jiraApiService.issuePicker$.and.returnValue(
+        throwError(() => new Error('HTTP 401')),
+      );
+
+      await expectAsync(service.testConnection(baseCfg)).toBeRejectedWithError(
+        'HTTP 401',
+      );
+      expect(jiraApiService.unblockAccess).not.toHaveBeenCalled();
+    });
   });
 
   describe('issueLink', () => {
