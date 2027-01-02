@@ -20,7 +20,10 @@
     "TRANSITION_ON_START": "Status para iniciar tarefa",
     "TRANSITION_ON_DONE": "Status para conclusão da tarefa",
     "TRANSITION_DO_NOT": "Não transicionar",
-    "TRANSITION_ALWAYS_ASK": "Sempre abrir diálogo"
+    "TRANSITION_ALWAYS_ASK": "Sempre abrir diálogo",
+    "IS_SET_PROGRESS_ON_TASK_DONE": "Definir o progresso ao concluir uma tarefa",
+    "IS_SET_PROGRESS_ON_TASK_DONE_DESC": "Somente quando o pacote de trabalho muda de status na conclusão. O OpenProject só aceita o valor quando calcula o progresso pelo trabalho, e não pelo status.",
+    "PROGRESS_ON_DONE": "Progresso em % (0–100)"
   },
   "DISPLAY": {
     "SUMMARY": "Resumo",

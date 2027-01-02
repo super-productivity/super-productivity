@@ -1,14 +1,19 @@
 {
   "CFG": {
-    "API_KEY": "Trello API key",
-    "API_KEY_DESC": "Insert the Trello API key here.",
-    "TOKEN": "Trello API token",
-    "TOKEN_DESC": "Insert the Trello API token here.",
-    "BOARD": "Trello board",
-    "BOARD_DESC": "Select the board to search and import cards from. Enter your API key and token first, then the list loads.",
-    "FILTER_USERNAME": "Filter by Trello username",
-    "FILTER_USERNAME_DESC": "If provided, only imports cards assigned to this Trello username.",
+    "API_KEY": "Chave de API do Trello",
+    "API_KEY_DESC": "Insira aqui a chave de API do Trello.",
+    "TOKEN": "Token de API do Trello",
+    "TOKEN_DESC": "Insira aqui o token de API do Trello.",
+    "BOARD": "Quadro do Trello",
+    "BOARD_DESC": "Selecione o quadro para pesquisar e importar cartões. Insira primeiro sua chave de API e seu token; depois disso, a lista é carregada.",
+    "FILTER_USERNAME": "Filtrar por nome de usuário do Trello",
+    "FILTER_USERNAME_DESC": "Se preenchido, importa apenas os cartões atribuídos a este nome de usuário do Trello.",
+    "DEFAULT_LIST_ID": "Lista padrão do Trello",
+    "DEFAULT_LIST_ID_DESC": "Selecione a lista em que os cartões do Trello criados automaticamente são adicionados. Se não for definida, é usada a primeira lista aberta do quadro. Selecione um quadro e clique em \"Recarregar opções\" para preencher este menu.",
     "HOW_TO_GET_TOKEN": "Como obter um token?"
+  },
+  "ERRORS": {
+    "DEFAULT_LIST_ID_REQUIRED": "Nenhuma lista aberta encontrada no quadro do Trello selecionado para criar cartões."
   },
   "DISPLAY": {
     "SUMMARY": "Resumo",
@@ -19,5 +24,5 @@
     "ATTACHMENTS": "Anexos",
     "DESCRIPTION": "Descrição"
   },
-  "FORM_HELP": "<p>Configure Super Productivity to list and import cards from a Trello board in the task creation panel. Generate an API key and token at <a href=\"https://trello.com/power-ups/admin\">trello.com/power-ups/admin</a>, then load and select your board. See the <a href=\"https://developer.atlassian.com/cloud/trello/guides/rest-api/api-introduction/\">Trello REST API docs</a> for details.</p>"
+  "FORM_HELP": "<p>Configure o Super Productivity para listar e importar cartões de um quadro do Trello no painel de criação de tarefas. Gere uma chave de API e um token em <a href=\"https://trello.com/power-ups/admin\">trello.com/power-ups/admin</a>, depois carregue e selecione seu quadro. Consulte a <a href=\"https://developer.atlassian.com/cloud/trello/guides/rest-api/api-introduction/\">documentação da API REST do Trello</a> para mais detalhes.</p>"
 }

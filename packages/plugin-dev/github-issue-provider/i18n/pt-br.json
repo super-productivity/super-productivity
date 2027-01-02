@@ -2,9 +2,11 @@
   "CFG": {
     "REPO": "nome de usuário/nome do repositório",
     "TOKEN": "Token de acesso",
+    "API_BASE_URL": "URL base da API do GitHub (padrão: https://api.github.com)",
     "FILTER_USERNAME": "Nome de usuário (por exemplo, para filtrar alterações por você mesmo)",
-    "BACKLOG_QUERY": "Backlog query (default: \"sort:updated state:open assignee:@me\")",
-    "HOW_TO_GET_TOKEN": "How to get a token"
+    "BACKLOG_QUERY": "Consulta do backlog (padrão: \"sort:updated state:open assignee:@me\" com token; caso contrário, \"sort:updated state:open\" — sem token, todas as issues abertas são importadas, não apenas as suas)",
+    "INCLUDE_PULL_REQUESTS": "Incluir pull requests (a pesquisa e o backlog retornam PRs junto com as issues)",
+    "HOW_TO_GET_TOKEN": "Como obter um token"
   },
   "DISPLAY": {
     "SUMMARY": "Resumo",
@@ -12,12 +14,14 @@
     "ASSIGNEE": "Responsável",
     "LABELS": "Etiquetas",
     "MILESTONE": "Milestone",
-    "CREATOR": "Created by",
+    "CREATOR": "Criado por",
     "DESCRIPTION": "Descrição"
   },
   "FORM_HELP": "<p>Aqui você pode configurar o SuperProductivity para listar problemas abertos do GitHub para um repositório específico no painel de criação de tarefas na visualização de planejamento diário. Eles serão listados como sugestões e fornecerão um link para o problema, bem como mais informações sobre ele.</p><p> Além disso, você pode importar automaticamente todos os problemas abertos.</p><p> Para passar pelos limites de uso e acessar, você pode fornecer um token de acesso. <a href='https://docs.github.com/en/free-pro-team@latest/developers/apps/scopes-for-oauth-apps'>Mais informações sobre seus escopos podem ser encontradas aqui</a> .",
   "ERRORS": {
     "CONFIG_ERROR": "GitHub: Erro ao mapear dados. O nome do seu repositório está correto?",
-    "ERR_UNKNOWN": "GitHub: Erro desconhecido {{statusCode}} {{errorMsg}}. Limite de taxa de API excedido?"
+    "ERR_UNKNOWN": "GitHub: Erro desconhecido {{statusCode}} {{errorMsg}}. Limite de taxa de API excedido?",
+    "TOKEN_REQUIRED": "GitHub: É necessário um token de acesso pessoal para criar ou atualizar issues. Adicione um token nas configurações do provedor de issues.",
+    "INSUFFICIENT_PERMISSIONS": "GitHub: Seu token provavelmente não tem permissões suficientes. Tokens clássicos precisam do escopo \"repo\"; tokens refinados precisam de \"Issues: Read and write\". Também pode ser que o repositório não exista ou esteja com as issues desativadas."
   }
 }

@@ -4,6 +4,7 @@
     "CALDAV_URL": "URL do CalDAV (a URL base)",
     "CALDAV_USER": "Seu nome de usuário do CalDAV",
     "CALDAV_PASSWORD": "Sua senha do CalDAV",
+    "HOW_TO_SET_UP": "Como configurar o CalDAV",
     "CATEGORY_FILTER": "Categoria para filtrar issues (deixe vazio para nenhuma)",
     "IS_ADD_SUB_TASKS": "Importar também subtarefas quando uma tarefa for adicionada",
     "POLL_INTERVAL_MINUTES": "Intervalo de verificação (minutos)",
@@ -16,11 +17,14 @@
     "DUE": "Data de entrega",
     "DESCRIPTION": "Descrição",
     "STATUS": "Status",
+    "PRIORITY": "Prioridade",
+    "PERCENT_COMPLETE": "Porcentagem",
     "LOCATION": "Localização",
     "LABELS": "Etiquetas"
   },
   "ERR": {
     "CALENDAR_NOT_FOUND": "CalDAV: Calendário \"{{calendarName}}\" não encontrado",
-    "CALENDAR_READ_ONLY": "CalDAV: O calendário \"{{calendarName}}\" é apenas leitura"
+    "CALENDAR_READ_ONLY": "CalDAV: O calendário \"{{calendarName}}\" é apenas leitura",
+    "NOT_CONFIGURED": "CalDAV: Não configurado corretamente"
   }
 }
