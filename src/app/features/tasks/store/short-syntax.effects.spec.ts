@@ -460,6 +460,26 @@ describe('ShortSyntaxEffects', () => {
       });
     });
 
+    it('unschedules a task in one action when "@none" is typed into its title', async () => {
+      const title = 'Call Anna @none';
+      taskServiceMock.getByIdOnce$.and.returnValue(
+        of(createTask('task-1', { title, dueDay: '2099-12-31' })),
+      );
+      const result = firstValueFrom(effects.shortSyntax$.pipe(take(2), toArray()));
+      actions$.next(
+        TaskSharedActions.updateTask({ task: { id: 'task-1', changes: { title } } }),
+      );
+      actions$.complete();
+      const actions = (await result) as any[];
+
+      expect(actions.length).toBe(1);
+      expect(actions[0].type).toBe(TaskSharedActions.applyShortSyntax.type);
+      expect(actions[0].schedulingInfo).toBeUndefined();
+      expect(actions[0].taskChanges).toEqual(
+        jasmine.objectContaining({ title: 'Call Anna', dueWithTime: null, dueDay: null }),
+      );
+    });
+
     // Pasted lists are added one by one, so the wrong position reverses them.
     describe('position of the task (#12809)', () => {
       const getAction = async (original: Action): Promise<any> => {

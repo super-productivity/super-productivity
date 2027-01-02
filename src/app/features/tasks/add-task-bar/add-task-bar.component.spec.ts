@@ -41,6 +41,7 @@ import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
 import { SS } from '../../../core/persistence/storage-keys.const';
+import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { BodyClass } from '../../../app.constants';
 import { IosKeyboardService } from '../../../core/theme/ios-keyboard.service';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
@@ -2131,6 +2132,47 @@ describe('AddTaskBarComponent', () => {
       component.stateService.clearDate();
       await fixture.whenStable();
       expect(component.stateService.state().date).toBe('2030-05-20');
+    });
+
+    describe('with "@none"', () => {
+      const type = async (text: string): Promise<string | null> => {
+        const parser = fixture.debugElement.injector.get(AddTaskBarParserService);
+        component.stateService.updateInputTxt(text);
+        await fixture.whenStable();
+        while (text && !parser.isParsed(text)) {
+          await parser.nextParseLanded();
+        }
+        await fixture.whenStable();
+        return component.stateService.state().date;
+      };
+
+      beforeEach(async () => {
+        const cfg = DEFAULT_GLOBAL_CONFIG.shortSyntax;
+        (mockGlobalConfigService.shortSyntax$ as BehaviorSubject<ShortSyntaxConfig>).next(
+          cfg,
+        );
+        mockShortSyntax.set(cfg);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+      });
+
+      it('stays off while it is in the text', async () => {
+        expect(await type('Call @none')).toBeNull();
+
+        await component.addTask();
+
+        const [title, , additional] = mockTaskService.add.calls.mostRecent().args;
+        expect(title).toBe('Call');
+        expect(additional?.dueDay).toBeUndefined();
+        expect(additional?.dueWithTime).toBeUndefined();
+      });
+
+      for (const rest of ['Call', '']) {
+        it(`comes back when only "${rest}" is left`, async () => {
+          expect(await type('Call @none')).toBeNull();
+          expect(await type(rest)).toBe('2030-05-20');
+        });
+      }
     });
 
     it('is not set when the caller wants no defaults', async () => {

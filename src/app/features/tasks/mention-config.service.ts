@@ -5,7 +5,8 @@ import { MentionConfig, Mentions } from '../../ui/mentions/mention-config';
 import { GlobalConfigService } from '../config/global-config.service';
 import { TagService } from '../tag/tag.service';
 import { ProjectService } from '../project/project.service';
-import { CHRONO_SUGGESTIONS } from './add-task-bar/add-task-bar.const';
+import { CHRONO_SUGGESTIONS, DUE_SUGGESTIONS } from './add-task-bar/add-task-bar.const';
+import { UNSCHEDULE_PHRASE } from './short-syntax';
 import { DEFAULT_PROJECT_ICON } from '../project/project.const';
 import {
   DEFAULT_PROJECT_COLOR,
@@ -26,7 +27,10 @@ interface MentionListItem extends MentionItem {
 }
 
 const toChronoItems = (titles: string[]): MentionListItem[] =>
-  titles.map((title) => ({ title, icon: 'schedule' }));
+  titles.map((title) => ({
+    title,
+    icon: title === UNSCHEDULE_PHRASE ? 'event_busy' : 'schedule',
+  }));
 
 const buildMentionConfig = (
   cfg: ShortSyntaxConfig,
@@ -51,7 +55,7 @@ const buildMentionConfig = (
   }
   if (cfg.isEnableDue) {
     mentions.push({
-      items: toChronoItems(CHRONO_SUGGESTIONS),
+      items: toChronoItems(DUE_SUGGESTIONS),
       labelKey: 'title',
       triggerChar: '@',
     });

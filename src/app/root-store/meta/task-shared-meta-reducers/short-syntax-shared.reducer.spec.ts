@@ -473,6 +473,69 @@ describe('shortSyntaxSharedMetaReducer', () => {
     });
   });
 
+  describe('applyShortSyntax action - unscheduling (@none)', () => {
+    const DAY = '2099-12-31';
+    const unschedule = (
+      taskProps: Partial<Task>,
+      todayTaskIds: string[],
+      isReplayed = false,
+    ): RootState => {
+      const testState = createStateWithExistingTasks(['task1'], [], [], todayTaskIds);
+      const task = createMockTask({ id: 'task1', projectId: 'project1', ...taskProps });
+      const state = {
+        ...testState,
+        [TASK_FEATURE_NAME]: {
+          ...testState[TASK_FEATURE_NAME],
+          entities: { ...testState[TASK_FEATURE_NAME].entities, task1: task },
+        },
+        [plannerFeatureKey]: {
+          days: { [DAY]: ['task1', 'other'] },
+          addPlannedTasksDialogLastShown: undefined,
+        },
+      } as RootState;
+      const action = TaskSharedActions.applyShortSyntax({
+        task,
+        taskChanges: { title: 'Task', dueWithTime: null, dueDay: null },
+      });
+
+      // JSON is what another device gets
+      metaReducer(state, isReplayed ? JSON.parse(JSON.stringify(action)) : action);
+      return mockReducer.calls.mostRecent().args[0] as RootState;
+    };
+
+    for (const isReplayed of [false, true]) {
+      it(`clears the time and its reminder${isReplayed ? ' on another device' : ''}`, () => {
+        const updated = unschedule({ dueWithTime: 5000, remindAt: 4000 }, [], isReplayed)[
+          TASK_FEATURE_NAME
+        ].entities['task1'] as Task;
+
+        expect(updated.title).toBe('Task');
+        expect(updated.dueWithTime).toBeNull();
+        expect(updated.dueDay).toBeNull();
+        expect(updated.remindAt).toBeUndefined();
+      });
+    }
+
+    it('takes the task out of Today', () => {
+      const state = unschedule({ dueDay: getDbDateStr() }, ['task1', 'other']);
+
+      expect(state[TASK_FEATURE_NAME].entities['task1']?.dueDay).toBeNull();
+      expect(state[TAG_FEATURE_NAME].entities['TODAY']?.taskIds).toEqual(['other']);
+    });
+
+    it('takes the task out of the planner', () => {
+      const state = unschedule({ dueDay: DAY }, []);
+
+      expect(state[plannerFeatureKey].days).toEqual({ [DAY]: ['other'] });
+    });
+
+    it('leaves the deadline', () => {
+      const state = unschedule({ dueDay: DAY, deadlineDay: DAY }, []);
+
+      expect(state[TASK_FEATURE_NAME].entities['task1']?.deadlineDay).toBe(DAY);
+    });
+  });
+
   describe('applyShortSyntax action - scheduling with time', () => {
     it('should schedule task with dueWithTime and update today tag for today', () => {
       const now = Date.now();

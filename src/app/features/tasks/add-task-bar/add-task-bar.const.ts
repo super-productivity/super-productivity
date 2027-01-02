@@ -1,7 +1,7 @@
 import { INBOX_PROJECT } from '../../project/project.const';
 import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
-import { ShortSyntaxRepeat } from '../short-syntax';
+import { ShortSyntaxRepeat, UNSCHEDULE_PHRASE } from '../short-syntax';
 import { T } from '../../../t.const';
 
 // The recurrence the bar will apply on submit. A preset or an interval creates
@@ -18,6 +18,8 @@ export interface AddTaskBarState {
   date: string | null;
   time: string | null;
   isDateExplicitlyCleared?: boolean;
+  /** "@none" is in the text. */
+  isUnscheduledFromSyntax?: boolean;
   spent: TimeSpentOnDay | null;
   estimate: number | null;
   newTagTitles: string[];
@@ -133,6 +135,7 @@ export const INITIAL_ADD_TASK_BAR_STATE: AddTaskBarState = {
   date: null,
   time: null,
   isDateExplicitlyCleared: false,
+  isUnscheduledFromSyntax: false,
   spent: null,
   estimate: null,
   newTagTitles: [],
@@ -215,6 +218,9 @@ export const CHRONO_SUGGESTIONS: string[] = [
 
   'now',
 ];
+
+/** A due date can be taken off again, a deadline cannot. */
+export const DUE_SUGGESTIONS: string[] = [...CHRONO_SUGGESTIONS, UNSCHEDULE_PHRASE];
 
 // Recurrence phrases are only parsed when creating a task in the add task bar,
 // so they are offered for its due-date trigger alone.

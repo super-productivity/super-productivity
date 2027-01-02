@@ -232,6 +232,27 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
     }));
   }
 
+  for (const isAutoTimeBlockAllDay of [false, true]) {
+    it(`deletes the block of a task unscheduled with "@none", all-day blocks ${isAutoTimeBlockAllDay ? 'on' : 'off'}`, fakeAsync(() => {
+      setup(undefined, { isAutoTimeBlockAllDay });
+      for (const task of [timed, planned]) {
+        run(
+          TaskSharedActions.applyShortSyntax({
+            task,
+            taskChanges: { dueWithTime: null, dueDay: null },
+          }),
+        );
+      }
+
+      // a day has a block only with all-day blocks on
+      expect(deletedIds()).toEqual(
+        isAutoTimeBlockAllDay ? [timed.id, planned.id] : [timed.id],
+      );
+      expect(upsertEvent).not.toHaveBeenCalled();
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    }));
+  }
+
   it('deletes the block when the reminder dialog drops a time of today', fakeAsync(() => {
     setup();
     run(

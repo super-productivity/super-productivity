@@ -11,6 +11,7 @@ import {
   AddTaskBarChoice,
   AddTaskBarField,
 } from './add-task-bar.const';
+import { UNSCHEDULE_PHRASE } from '../short-syntax';
 import {
   DateField,
   getReadLength,
@@ -319,6 +320,11 @@ export class AddTaskBarPanelService {
     );
     const { isComplete, dayPart, times: typedTimes } = typedDate;
     if (isComplete && time && /\s$/.test(typed.query)) {
+      return null;
+    }
+
+    // No day or time adds to "@none"
+    if (dayPart?.toLowerCase() === UNSCHEDULE_PHRASE) {
       return null;
     }
 

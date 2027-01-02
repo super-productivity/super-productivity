@@ -8,6 +8,7 @@ import { ProjectService } from '../../project/project.service';
 import { AddTaskBarPanelService } from './add-task-bar-panel.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { AddTaskBarChoice, REPEAT_SUGGESTIONS } from './add-task-bar.const';
+import { UNSCHEDULE_PHRASE } from '../short-syntax';
 import {
   ADD_TASK_BAR_TEST_NOW,
   provideAddTaskBar,
@@ -205,6 +206,22 @@ describe('AddTaskBarPanelService', () => {
       expect(service.markedChoice()).toBeNull();
     });
 
+    it('offers to take the date off, for a due date only', async () => {
+      await typeInAddTaskBar('Anna @non');
+      expect(service.pick(service.markedChoice()!)?.text).toBe('Anna @none ');
+
+      await typeInAddTaskBar('Anna !non');
+      expect(service.view()?.list ?? []).toEqual([]);
+    });
+
+    it('offers no day or time after "@none", so Enter adds the task', async () => {
+      for (const text of ['Anna @none', 'Anna @none ', 'Anna @none about']) {
+        await typeInAddTaskBar(text);
+        expect(service.view()).withContext(text).toBeNull();
+        expect(service.markedChoice()).withContext(text).toBeNull();
+      }
+    });
+
     it('goes on to the times after a day', async () => {
       await typeInAddTaskBar('Anna @tomorrow ');
       service.moveMark(1);
@@ -300,6 +317,10 @@ describe('AddTaskBarPanelService', () => {
       const { cleanText, date, deadlineDate } = stateService.state();
       const day = symbol === '@' ? date : deadlineDate;
       expect(cleanText).withContext(typedAs).toBe('Task');
+      if (symbol === '@' && typedAs === UNSCHEDULE_PHRASE) {
+        expect(day).toBeNull();
+        return;
+      }
       expect(day && day >= TODAY)
         .withContext(`${typedAs} resolves to ${day}`)
         .toBeTrue();

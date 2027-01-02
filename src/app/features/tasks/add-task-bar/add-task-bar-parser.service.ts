@@ -148,6 +148,7 @@ export class AddTaskBarParserService implements OnDestroy {
       if (this._previousParseResult?.isRepeatFromSyntax) {
         this._stateService.clearRepeatSetting();
       }
+      this._stateService.updateIsUnscheduledFromSyntax(false);
       // A recorded estimate or priority always came from the text: picks record null
       if (this._previousParseResult?.timeEstimate) {
         this._stateService.updateEstimate(null);
@@ -296,7 +297,8 @@ export class AddTaskBarParserService implements OnDestroy {
             );
           }
         }
-      } else if (defaultDueDate) {
+      } else if (parseResult.taskChanges.dueWithTime !== null && defaultDueDate) {
+        // null: "@none" overrules the default date
         dueDate = defaultDueDate;
         dueTime = defaultDueTime;
       }
@@ -431,10 +433,17 @@ export class AddTaskBarParserService implements OnDestroy {
       this._stateService.updateEstimate(currentResult.timeEstimate);
     }
 
+    const isUnscheduled = parseResult?.taskChanges.dueWithTime === null;
+    if (isUnscheduled !== !!currentState.isUnscheduledFromSyntax) {
+      this._stateService.updateIsUnscheduledFromSyntax(isUnscheduled);
+    }
+
     const dateChanged =
       !this._previousParseResult ||
       !this._datesEqual(this._previousParseResult.dueDate, currentResult.dueDate) ||
-      this._previousParseResult.dueTime !== currentResult.dueTime;
+      this._previousParseResult.dueTime !== currentResult.dueTime ||
+      // The bar itself may have set a day, which no parse recorded
+      (isUnscheduled && !!currentState.date);
 
     if (dateChanged) {
       this._stateService.updateDate(currentResult.dueDate, currentResult.dueTime);

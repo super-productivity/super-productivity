@@ -28,6 +28,7 @@ import {
 import { getOpEntityIds, isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import { applyClearedFields } from '../../util/cleared-update-fields';
 import { TODAY_TAG } from '../../features/tag/tag.const';
+import { isUnscheduledByShortSyntax } from '../../features/tasks/util/is-unscheduled-by-short-syntax';
 import type { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 
 /** Metadata timestamps excluded from real-field overlap checks. */
@@ -163,10 +164,20 @@ export const shortSyntaxWrites = (
   } else if (schedulingInfo?.day) {
     writes['dueDay'] = schedulingInfo.day;
     writes['dueWithTime'] = undefined;
+  } else if (isUnscheduledByShortSyntax(taskChanges)) {
+    // A clear, as for a typed day: one that beats a time set on the other device
+    // has to take that time's reminder too, which only the whole task does.
+    writes['dueDay'] = undefined;
+    writes['dueWithTime'] = undefined;
   }
   if (schedulingInfo?.dueWithTime && typeof schedulingInfo.remindAt === 'number') {
     writes['remindAt'] = schedulingInfo.remindAt;
-  } else if ((schedulingInfo?.dueWithTime || schedulingInfo?.day) && task.remindAt) {
+  } else if (
+    (schedulingInfo?.dueWithTime ||
+      schedulingInfo?.day ||
+      isUnscheduledByShortSyntax(taskChanges)) &&
+    task.remindAt
+  ) {
     // Only if there was one to clear: a winning clear rules out the field-level
     // merge (`REMINDER_FIELDS` in conflict-field-patch.util.ts).
     writes['remindAt'] = undefined;

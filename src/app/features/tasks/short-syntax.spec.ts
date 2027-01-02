@@ -3661,6 +3661,70 @@ describe('shortSyntax recurrence', () => {
   });
 });
 
+describe('shortSyntax unschedule (@none)', () => {
+  const parse = (
+    title: string,
+    config: ShortSyntaxConfig = CONFIG,
+    isParseRepeat = false,
+  ): ReturnType<typeof shortSyntax> =>
+    shortSyntax({ ...TASK, title }, config, [], [], undefined, 'replace', isParseRepeat);
+
+  for (const [title, expectedTitle] of [
+    ['Call Anna @none', 'Call Anna'],
+    ['@none Call Anna', 'Call Anna'],
+    ['Call Anna @None', 'Call Anna'],
+    ['Call @none, then write', 'Call , then write'],
+    // the words after it stay, even if they are a date
+    ['Call Anna @none tomorrow', 'Call Anna  tomorrow'],
+  ]) {
+    it(`clears the planned date for "${title}"`, async () => {
+      for (const isParseRepeat of [true, false]) {
+        const r = await parse(title, CONFIG, isParseRepeat);
+
+        expect(r?.taskChanges.title).toBe(expectedTitle);
+        expect(r?.taskChanges.dueWithTime).toBeNull();
+        expect(r?.taskChanges.dueDay).toBeNull();
+        expect(r?.repeat).toBeNull();
+      }
+    });
+  }
+
+  it('reports the characters it consumed', async () => {
+    const r = await parse('Call @none Anna');
+
+    expect(r?.parsedRanges).toEqual([{ type: 'due', start: 5, end: 10 }]);
+  });
+
+  it('is parsed beside other syntax', async () => {
+    const r = await parse('Call Anna 30m @none p1');
+
+    expect(r?.taskChanges.title).toBe('Call Anna');
+    expect(r?.taskChanges.dueWithTime).toBeNull();
+    expect(r?.taskChanges.timeEstimate).toBe(30 * 60 * 1000);
+    expect(r?.taskChanges.priority).toBe(3);
+  });
+
+  for (const title of [
+    'Ask @nonexistent',
+    'Ask @none-such',
+    'Write to me@none',
+    'none of these',
+    'Task !none',
+  ]) {
+    it(`leaves "${title}" alone`, async () => {
+      const r = await parse(title, { ...CONFIG, isEnableDeadline: true });
+
+      expect(r?.taskChanges.title ?? title).toBe(title);
+      expect(r?.taskChanges.dueWithTime).toBeUndefined();
+      expect(r?.taskChanges.dueDay).toBeUndefined();
+    });
+  }
+
+  it('is not parsed while due syntax is off', async () => {
+    expect(await parse('Task @none', { ...CONFIG, isEnableDue: false })).toBeUndefined();
+  });
+});
+
 describe('shortSyntax nth weekday (@2monday)', () => {
   // Wed Jan 17 2024, 10:00 local time
   const NOW = new Date(2024, 0, 17, 10, 0, 0, 0);

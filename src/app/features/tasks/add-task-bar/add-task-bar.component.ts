@@ -294,10 +294,12 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     });
   });
 
-  // Taking another date off again brings the day back, not a task without one
+  // Taking another date off again brings the day back, not a task without one.
+  // Only "@none" asks for that.
   private readonly _plannedDayEffect = effect(() => {
     const day = this.planForDay();
-    if (day && !this.isNoDefaults() && !this.stateService.state().date) {
+    const { date, isUnscheduledFromSyntax } = this.stateService.state();
+    if (day && !this.isNoDefaults() && !date && !isUnscheduledFromSyntax) {
       this.stateService.updateDate(day);
     }
   });

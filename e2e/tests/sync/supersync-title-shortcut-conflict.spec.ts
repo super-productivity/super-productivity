@@ -31,7 +31,7 @@ const EST = '2h';
 const OTHERS = ['done', 'time'] as const;
 interface Case {
   text: string;
-  other: (typeof OTHERS)[number] | 'notes' | 'dueTime';
+  other: (typeof OTHERS)[number] | 'notes' | 'dueTime' | 'reminder';
   name: string;
 }
 const CASES: Case[] = Object.entries({ day: DAY, tag: TAG, est: EST }).flatMap(
@@ -48,16 +48,23 @@ const PASSED_CASE: Case = {
   other: 'notes',
   name: 'passed',
 };
-const REMINDER_CASES = [REMINDER_CASE, PASSED_CASE];
+// Starts the same; "@none" takes the time away and plans no other day.
+const NONE = '@none';
+const NONE_CASE: Case = { text: NONE, other: 'notes', name: 'none' };
+const REMINDER_CASES = [REMINDER_CASE, PASSED_CASE, NONE_CASE];
 // Both devices schedule it: the later one wins, the typed estimate stays.
 const RESCHEDULE_CASE: Case = {
   text: `${EST} ${DAY}`,
   other: 'dueTime',
   name: 'reschedule',
 };
-CASES.push(...REMINDER_CASES, RESCHEDULE_CASE);
+// Has a day; the other device gives it a time with a reminder. "@none" typed later
+// takes away both, though its device never saw the reminder.
+const NONE_REMINDER_CASE: Case = { text: NONE, other: 'reminder', name: 'unplan' };
+CASES.push(...REMINDER_CASES, RESCHEDULE_CASE, NONE_REMINDER_CASE);
 const NOTES = 'Edited on the other device';
 const DUE_TIME = new Date(2099, 2, 9, 11).getTime();
+const REMIND_AT = DUE_TIME - 600000;
 
 interface TaskView {
   title: string;
@@ -110,6 +117,39 @@ const updateTask = (
       });
     },
     { caseName: name, taskChanges: changes },
+  );
+
+/** Schedules the task of one case with a reminder, as the schedule dialog does. */
+const scheduleWithReminder = (client: SimulatedE2EClient, name: string): Promise<void> =>
+  client.page.evaluate(
+    ({ caseName, dueWithTime, remindAt }) => {
+      type State = { tasks: { entities: Record<string, { id: string; title: string }> } };
+      type Store = {
+        subscribe: (next: (state: State) => void) => { unsubscribe: () => void };
+        dispatch: (action: unknown) => void;
+      };
+      const { store } = (window as unknown as { __e2eTestHelpers: { store: Store } })
+        .__e2eTestHelpers;
+      let state!: State;
+      store.subscribe((s) => (state = s)).unsubscribe();
+      const task = Object.values(state.tasks.entities).find((t) =>
+        t.title.includes(`${caseName}-`),
+      )!;
+      store.dispatch({
+        type: '[Task Shared] scheduleTaskWithTime',
+        task,
+        dueWithTime,
+        remindAt,
+        isMoveToBacklog: false,
+        meta: {
+          isPersistent: true,
+          entityType: 'TASK',
+          entityId: task.id,
+          opType: 'UPD',
+        },
+      });
+    },
+    { caseName: name, dueWithTime: DUE_TIME, remindAt: REMIND_AT },
   );
 
 /** The tasks of all cases by case name; the page object prefixes the stored titles. */
@@ -216,6 +256,8 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
                   .toBe(true);
               } else if (other === 'notes') {
                 await updateTask(editor, name, { notes: NOTES });
+              } else if (other === 'reminder') {
+                await scheduleWithReminder(editor, name);
               } else if (other === 'dueTime') {
                 await updateTask(editor, name, { dueWithTime: DUE_TIME, dueDay: null });
               } else {
@@ -231,7 +273,8 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
           const expected: Record<string, TaskView> = {};
           for (const { text, other, name } of CASES) {
             const { dueDay } = typed[name];
-            const isTimeLast = other === 'dueTime' && !isTypedLast;
+            const isTimeLast =
+              (other === 'dueTime' || other === 'reminder') && !isTypedLast;
             const typedTime = name === PASSED_CASE.name ? PASSED_TIME : undefined;
             expected[name] = {
               title: titleOf(name),
@@ -240,11 +283,16 @@ test.describe('@supersync a title shortcut crossing an edit on another device', 
               timeEstimate: text.includes(EST) ? 2 * 60 * 60 * 1000 : 0,
               dueDay: isTimeLast ? undefined : dueDay,
               dueWithTime: isTimeLast ? DUE_TIME : typedTime,
-              remindAt: undefined,
+              remindAt: isTimeLast && other === 'reminder' ? REMIND_AT : undefined,
               notes: other === 'notes' ? NOTES : undefined,
               tags: text.includes(TAG) ? ['urgent'] : [],
             };
-            expect(dueDay === start[name].dueDay).toBe(!text.includes(DAY));
+            if (text === NONE) {
+              expect(start[name].dueWithTime ?? start[name].dueDay).toBeDefined();
+              expect(dueDay).toBeUndefined();
+            } else {
+              expect(dueDay === start[name].dueDay).toBe(!text.includes(DAY));
+            }
           }
 
           const [first, second] = typerSyncsFirst ? [typer, editor] : [editor, typer];
