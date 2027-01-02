@@ -15,10 +15,8 @@ import {
 import { getTaskRepeatCfgsForExactDayCached } from '../../task-repeat-cfg/store/get-task-repeat-cfgs-for-exact-day-cached.util';
 import { isSameDay } from '../../../util/is-same-day';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { parseDbDateStr } from '../../../util/parse-db-date-str';
 import {
-  getLogicalDayForClockTime,
-  getLogicalDayOfTimestamp,
+  getLogicalDayOfRepeatInstance,
   getRepeatDueWithTime,
 } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 const PROJECTION_DAYS: number = 30;
@@ -72,36 +70,6 @@ export const createSortedBlockerBlocks = (
   return blockedBlocks;
 };
 
-const getRepeatInstanceDay = (
-  dueWithTime: number,
-  startTime: string | undefined,
-  startOfNextDayDiffMs: number,
-): string => {
-  if (startOfNextDayDiffMs === 0) return getDbDateStr(dueWithTime);
-
-  const actualDay = getLogicalDayOfTimestamp(dueWithTime, startOfNextDayDiffMs);
-  if (!isValidSplitTime(startTime)) return actualDay;
-
-  // A skipped clock time can move past the day boundary. Use the configured
-  // day's slot only when it produces this exact timestamp.
-  const configuredDay = getLogicalDayForClockTime(
-    startTime,
-    dueWithTime,
-    startOfNextDayDiffMs,
-  );
-  if (
-    configuredDay !== actualDay &&
-    getRepeatDueWithTime(
-      startTime,
-      parseDbDateStr(configuredDay),
-      startOfNextDayDiffMs,
-    ) === dueWithTime
-  ) {
-    return configuredDay;
-  }
-  return actualDay;
-};
-
 const createBlockerBlocksForScheduledRepeatProjections = (
   now: number,
   nrOfDays: number,
@@ -123,7 +91,7 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   const concreteInstanceDays = new Set<string>();
   scheduledTasks.forEach((task) => {
     if (task.repeatCfgId) {
-      const day = getRepeatInstanceDay(
+      const day = getLogicalDayOfRepeatInstance(
         task.dueWithTime,
         repeatStartTimes?.get(task.repeatCfgId),
         startOfNextDayDiffMs,
