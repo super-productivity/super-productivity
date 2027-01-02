@@ -108,6 +108,26 @@ const twoDigitYearRefiner = {
   },
 };
 
+// chrono gives a relative date ("in 2 weeks", "next month") the reference's UTC
+// offset, so a DST change in between puts it an hour off: "@in 2 weeks 3pm"
+// typed before the spring-forward became 16:00, and "@next week" typed late in
+// the evening landed on the day after. The day and time chrono computed are
+// already local, so drop the offset it only implied and let the result resolve
+// in local time. An offset read from the text, or the exact span of "in 5
+// hours", is certain and kept. Upstream: wanasit/chrono#663.
+const localTimeRefiner = {
+  refine: (context: ParsingContext, results: ParsingResult[]): ParsingResult[] => {
+    results.forEach((result) => {
+      [result.start, result.end].forEach((components) => {
+        if (components && !components.isCertain('timezoneOffset')) {
+          components.delete('timezoneOffset');
+        }
+      });
+    });
+    return results;
+  },
+};
+
 // Not every locale module re-exports the Chrono class (`chrono-node/it` does
 // not), so all parsers are built with English's — the same class from chrono's
 // shared core.
@@ -117,7 +137,7 @@ const createChrono = (
   isDayFirst: boolean,
 ): Chrono => {
   const configuration = locale.createCasualConfiguration(isDayFirst);
-  configuration.refiners.push(twoDigitYearRefiner);
+  configuration.refiners.push(twoDigitYearRefiner, localTimeRefiner);
   return new ChronoClass(configuration);
 };
 
