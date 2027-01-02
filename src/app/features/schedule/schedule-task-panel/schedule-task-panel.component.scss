@@ -1,0 +1,23 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s);
+  height: 100%;
+  padding: var(--s);
+  box-sizing: border-box;
+}
+
+.filter {
+  width: 100%;
+}
+
+.tasks {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.hint {
+  margin: 0;
+  text-align: center;
+  color: var(--text-color-muted);
+}
