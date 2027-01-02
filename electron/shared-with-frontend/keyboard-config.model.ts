@@ -32,6 +32,7 @@ export type KeyboardConfig = Readonly<{
   taskOpenNotesFullscreen?: string | null;
   taskOpenEstimationDialog?: string | null;
   taskToggleDone?: string | null;
+  taskToggleWontDo?: string | null;
   taskAddSubTask?: string | null;
   taskAddSubTaskUnder?: string | null;
   taskIndent?: string | null;

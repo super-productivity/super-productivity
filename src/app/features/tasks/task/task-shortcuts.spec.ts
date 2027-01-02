@@ -97,6 +97,7 @@ describe('TaskComponent shortcut handling', () => {
         'toggleSubTaskMode',
         'showSubTasks',
         'toggleDoneWithAnimation',
+        'setUnDone',
         'moveUp',
         'moveDown',
         'moveToTop',
@@ -408,6 +409,46 @@ describe('TaskComponent shortcut handling', () => {
       multiSelect.isTouchSelectionMode.set(false);
       clickHost(document.createElement('span'));
       expect(multiSelect.toggle).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('toggleWontDoKeyboard', () => {
+    it("finishes an open task as won't do", () => {
+      fixture.componentRef.setInput('task', createTopLevelTask('Open'));
+
+      component.toggleWontDoKeyboard();
+
+      const changes = taskServiceSpy.update.calls.mostRecent().args[1];
+      expect(taskServiceSpy.update).toHaveBeenCalledOnceWith('top-1', jasmine.anything());
+      expect(changes.isDone).toBe(true);
+      expect(changes.wontDoOn).toBe(changes.doneOn);
+    });
+
+    it("reopens a task finished as won't do", () => {
+      fixture.componentRef.setInput('task', {
+        ...createTopLevelTask("Won't do"),
+        isDone: true,
+        doneOn: 1000,
+        wontDoOn: 1000,
+      });
+
+      component.toggleWontDoKeyboard();
+
+      expect(taskServiceSpy.setUnDone).toHaveBeenCalledOnceWith('top-1');
+      expect(taskServiceSpy.update).not.toHaveBeenCalled();
+    });
+
+    it('leaves a completed task alone', () => {
+      fixture.componentRef.setInput('task', {
+        ...createTopLevelTask('Done'),
+        isDone: true,
+        doneOn: 1000,
+      });
+
+      component.toggleWontDoKeyboard();
+
+      expect(taskServiceSpy.setUnDone).not.toHaveBeenCalled();
+      expect(taskServiceSpy.update).not.toHaveBeenCalled();
     });
   });
 
