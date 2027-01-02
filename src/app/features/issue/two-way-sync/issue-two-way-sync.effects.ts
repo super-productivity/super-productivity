@@ -566,15 +566,17 @@ export class IssueTwoWaySyncEffects {
               this._store.select(selectEnabledIssueProviders).pipe(
                 first(),
                 map((providers) =>
-                  providers.find(
-                    (p) =>
-                      p.defaultProjectId === task.projectId &&
-                      (!moveInProjectId || p.issueProviderKey === PLAINSPACE_TYPE) &&
-                      this._hasAutoCreateEnabled(p, task),
-                  ),
+                  this._findAutoCreateProvider(providers, task, moveInProjectId),
                 ),
-                filter((provider): provider is IssueProvider => !!provider),
-                concatMap((provider) => {
+                filter(
+                  (
+                    match,
+                  ): match is {
+                    provider: IssueProvider;
+                    remoteProjectId?: string;
+                  } => !!match,
+                ),
+                concatMap(({ provider, remoteProjectId }) => {
                   const adapter = this._getAdapter(provider.issueProviderKey);
                   if (!adapter?.createIssue) {
                     return EMPTY;
@@ -604,7 +606,10 @@ export class IssueTwoWaySyncEffects {
                               ),
                               concatMap(() =>
                                 from(
-                                  adapter.createIssue!(title, cfg, { taskId: task.id }),
+                                  adapter.createIssue!(title, cfg, {
+                                    taskId: task.id,
+                                    ...(remoteProjectId ? { remoteProjectId } : {}),
+                                  }),
                                 ),
                               ),
                               map((created) => ({ ...created, title })),
@@ -920,6 +925,46 @@ export class IssueTwoWaySyncEffects {
         issueLastUpdated,
       });
     }
+  }
+
+  private _findAutoCreateProvider(
+    providers: IssueProvider[],
+    task: Task,
+    moveInProjectId?: string,
+  ): { provider: IssueProvider; remoteProjectId?: string } | undefined {
+    const direct = providers.find(
+      (p) =>
+        p.defaultProjectId === task.projectId &&
+        (!moveInProjectId || p.issueProviderKey === PLAINSPACE_TYPE) &&
+        this._hasAutoCreateEnabled(p, task),
+    );
+    if (direct) {
+      return { provider: direct };
+    }
+    if (moveInProjectId || !task.projectId) {
+      return undefined;
+    }
+    for (const provider of providers) {
+      if (!this._hasAutoCreateEnabled(provider, task)) {
+        continue;
+      }
+      const definition = this._pluginRegistry.getProvider(
+        provider.issueProviderKey,
+      )?.definition;
+      if (!definition?.resolveAutoCreateProjectId) {
+        continue;
+      }
+      const pluginConfig =
+        (provider as { pluginConfig?: Record<string, unknown> }).pluginConfig ?? {};
+      const remoteProjectId = definition.resolveAutoCreateProjectId(
+        task.projectId,
+        pluginConfig,
+      );
+      if (remoteProjectId) {
+        return { provider, remoteProjectId };
+      }
+    }
+    return undefined;
   }
 
   private _hasAutoCreateEnabled(provider: IssueProvider, task: Task): boolean {

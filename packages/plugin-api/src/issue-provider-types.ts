@@ -245,6 +245,14 @@ export interface IssueProviderPluginDefinition {
    *  The host clamps it to 1 minute to 1 day; for a value that is not a
    *  positive number, or on a throw, it uses the manifest's `pollIntervalMs`. */
   getPollIntervalMs?(config: Record<string, unknown>): number;
+  /** Optional: resolve the remote project for auto-create when a new top-level
+   *  task is added to a local project other than the provider's configured
+   *  default project. Return a remote project id to create the issue there, or
+   *  undefined to skip. */
+  resolveAutoCreateProjectId?(
+    localProjectId: string,
+    config: Record<string, unknown>,
+  ): string | undefined;
   /** `PluginIssue.lastUpdated` is a version marker (e.g. a hashed ETag) rather than a
    *  timestamp: any difference from the stored value means the issue changed. */
   isLastUpdatedOpaque?: boolean;
@@ -260,12 +268,14 @@ export interface IssueProviderPluginDefinition {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<void>;
-  /** `ctx.taskId` (absent in older hosts) is the task the issue is created for. */
+  /** `ctx.taskId` (absent in older hosts) is the task the issue is created for.
+   *  `ctx.remoteProjectId` is set when `resolveAutoCreateProjectId` chose the
+   *  remote project for a mirrored local project. */
   createIssue?(
     title: string,
     config: Record<string, unknown>,
     http: PluginHttp,
-    ctx?: { taskId: string },
+    ctx?: { taskId: string; remoteProjectId?: string },
   ): Promise<{ issueId: string; issueNumber?: number; issueData: PluginIssue }>;
   extractSyncValues?(issue: PluginIssue): Record<string, unknown>;
   deleteIssue?(
