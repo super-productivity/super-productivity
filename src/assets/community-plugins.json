@@ -1,5 +1,18 @@
 [
   {
+    "name": "Effort Atlas",
+    "shortDescription": "Visualize time investment and task progress with charts, achievements, and project insights. Requires Super Productivity 20.4.0 or later.",
+    "url": "https://github.com/zjk23310/effort-atlas",
+    "author": "zjk23310",
+    "authorUrl": "https://github.com/zjk23310",
+    "id": "effort-dashboard-local",
+    "release": {
+      "version": "1.5.0",
+      "downloadUrl": "https://github.com/zjk23310/effort-atlas/releases/download/v1.5.0/effort-dashboard.zip",
+      "sha256": "ffed1e6a9bf0e13d118fa748f64feda35d68096d10d6310d8e36c36377ef8334"
+    }
+  },
+  {
     "name": "Task Colors",
     "shortDescription": "Choose colors for tasks and subtasks, or apply them automatically by priority. Includes a configurable palette, bulk application and recovery; requires Super Productivity 19.3.1.",
     "url": "https://github.com/Zombiehamser/sp-task-color-plugin",
