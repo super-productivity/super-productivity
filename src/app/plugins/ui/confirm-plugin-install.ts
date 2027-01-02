@@ -15,6 +15,8 @@ export interface ConfirmPluginInstallDeps {
   matDialog: MatDialog;
   translateService: TranslateService;
   pluginStates: ReadonlyMap<string, PluginState>;
+  /** Says which file is asked about when several are installed in a row. */
+  heading?: string;
 }
 
 const dataSharingHtml = async (
@@ -51,6 +53,7 @@ export const confirmPluginInstall = async (
     T.PLUGINS.RISK_PERFORMANCE,
   ];
   const message =
+    (deps.heading ? `<p><strong>${escapeHtml(deps.heading)}</strong></p>` : '') +
     `<p>${t(T.PLUGINS.SECURITY_WARNING)}</p>` +
     `<ul>${risks.map((risk) => `<li>${t(risk)}</li>`).join('')}</ul>` +
     `<p>${t(T.PLUGINS.RECOMMENDATION)}</p>` +
