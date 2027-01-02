@@ -8,7 +8,7 @@ import { PomodoroConfig } from '../../config/global-config.model';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatButton } from '@angular/material/button';
 import { Store } from '@ngrx/store';
-import { resetCycles } from '../store/focus-mode.actions';
+import { resetCycles, setSessionWorkDuration } from '../store/focus-mode.actions';
 import { selectCurrentCycle } from '../store/focus-mode.selectors';
 
 const POMODORO_DURATION_FIELDS: FormlyFieldConfig[] = [
@@ -122,16 +122,23 @@ export class DialogPomodoroSettingsComponent {
   form = new FormGroup({});
   fields: FormlyFieldConfig[] = POMODORO_DURATION_FIELDS;
   model: PomodoroConfig;
+  private readonly _initialDuration: PomodoroConfig['duration'];
 
   constructor() {
     const cfg = this._globalConfigService.cfg();
     this.model = { ...cfg!.pomodoro };
+    this._initialDuration = this.model.duration;
   }
 
   save(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
+    }
+    // A new default replaces the duration typed for the current run; saving
+    // cycles or breaks alone keeps it.
+    if (this.model.duration !== this._initialDuration) {
+      this._store.dispatch(setSessionWorkDuration({ duration: null }));
     }
     this._globalConfigService.updateSection('pomodoro', this.model, true);
     this._dialogRef.close(this.model);

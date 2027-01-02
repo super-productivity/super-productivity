@@ -271,6 +271,43 @@ describe('FocusModeEffects', () => {
     });
   });
 
+  describe('reseedSessionWorkDurationOnNativeRestore$ (#9645)', () => {
+    const restore = (durationMs: number, isBreak = false): Action =>
+      actions.restoreFocusSessionFromNative({
+        durationMs,
+        remainingMs: 1000,
+        isBreak,
+        isPaused: false,
+      });
+
+    const emitted = (action: Action): Action[] => {
+      actions$ = of(action);
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectPomodoroConfig, {
+        duration: 25 * 60 * 1000,
+        cyclesBeforeLongerBreak: 4,
+      });
+      store.refreshState();
+      const result: Action[] = [];
+      effects.reseedSessionWorkDurationOnNativeRestore$.subscribe((a) => result.push(a));
+      return result;
+    };
+
+    it('should re-seed a restored work duration that differs from the config', () => {
+      expect(emitted(restore(40 * 60 * 1000))).toEqual([
+        actions.setSessionWorkDuration({ duration: 40 * 60 * 1000 }),
+      ]);
+    });
+
+    it('should not pin a restored work duration equal to the config', () => {
+      expect(emitted(restore(25 * 60 * 1000))).toEqual([]);
+    });
+
+    it('should not seed from a restored break', () => {
+      expect(emitted(restore(5 * 60 * 1000, true))).toEqual([]);
+    });
+  });
+
   describe('syncDurationWithPomodoroConfig$', () => {
     it('should sync duration when pomodoro config changes for unstarted session', (done) => {
       actions$ = of(

@@ -12,6 +12,8 @@ export interface FocusSessionSnapshot {
   currentCycle: number;
   pausedTaskId: string | null;
   trackedTaskId: string | null;
+  // Absent in snapshots written before it existed.
+  sessionWorkDuration?: number | null;
   savedAt: number;
 }
 

@@ -68,6 +68,7 @@ describe('FocusModeMainComponent', () => {
   let currentTaskSubject: BehaviorSubject<TaskCopy | null>;
   let mainStateSignal: WritableSignal<FocusMainUIState>;
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
+  let globalConfigServiceSpy: jasmine.SpyObj<GlobalConfigService>;
 
   const mockTask: TaskCopy = {
     id: 'task-1',
@@ -89,15 +90,19 @@ describe('FocusModeMainComponent', () => {
 
   beforeEach(async () => {
     mainStateSignal = signal(FocusMainUIState.Preparation);
-    const globalConfigServiceSpy = jasmine.createSpyObj('GlobalConfigService', [], {
-      // Formatting off keeps these specs on the plain-textarea notes path; the
-      // live markdown editor (#9910) has its own specs and an e2e.
-      tasks: jasmine.createSpy().and.returnValue({
-        notesTemplate: 'Default task notes template',
-        isMarkdownFormattingInNotesEnabled: false,
-      }),
-      misc: jasmine.createSpy().and.returnValue({}),
-    });
+    globalConfigServiceSpy = jasmine.createSpyObj(
+      'GlobalConfigService',
+      ['updateSection'],
+      {
+        // Formatting off keeps these specs on the plain-textarea notes path; the
+        // live markdown editor (#9910) has its own specs and an e2e.
+        tasks: jasmine.createSpy().and.returnValue({
+          notesTemplate: 'Default task notes template',
+          isMarkdownFormattingInNotesEnabled: false,
+        }),
+        misc: jasmine.createSpy().and.returnValue({}),
+      },
+    );
 
     currentTaskSubject = new BehaviorSubject<TaskCopy | null>(mockTask);
     const taskServiceSpy = jasmine.createSpyObj(
@@ -140,6 +145,7 @@ describe('FocusModeMainComponent', () => {
         isSkipPreparation: false,
       }),
       pomodoroConfig: jasmine.createSpy().and.returnValue(undefined),
+      sessionWorkDuration: jasmine.createSpy().and.returnValue(null),
       isInOvertime: jasmine.createSpy().and.returnValue(false),
       isSessionPaused: jasmine.createSpy().and.returnValue(false),
     });
@@ -757,6 +763,80 @@ describe('FocusModeMainComponent', () => {
     });
   });
 
+  describe('onDurationChange (issue #9645)', () => {
+    it('should remember a Pomodoro duration for the run instead of writing config', () => {
+      component.onDurationChange(2400000);
+
+      expect(component.displayDuration()).toBe(2400000);
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.setFocusSessionDuration({ focusSessionDuration: 2400000 }),
+      );
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.setSessionWorkDuration({ duration: 2400000 }),
+      );
+      expect(globalConfigServiceSpy.updateSection).not.toHaveBeenCalled();
+    });
+
+    it('should ignore a zero Pomodoro duration so the field is not rewritten mid-entry', () => {
+      component.onDurationChange(2400000);
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+
+      // "0" is the first keystroke of "0.5h"
+      component.onDurationChange(0);
+      TestBed.tick();
+
+      expect(component.displayDuration()).toBe(2400000);
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('should re-seed a typed duration on start, as closing the overlay clears it', () => {
+      (focusModeServiceSpy.pomodoroConfig as jasmine.Spy).and.returnValue({
+        duration: 1500000,
+      });
+      component.displayDuration.set(2400000);
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+
+      component.onCountdownComplete();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.setSessionWorkDuration({ duration: 2400000 }),
+      );
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: actions.startFocusSession.type,
+          duration: 2400000,
+        }),
+      );
+    });
+
+    it('should not pin the configured duration on start', () => {
+      (focusModeServiceSpy.pomodoroConfig as jasmine.Spy).and.returnValue({
+        duration: 1500000,
+      });
+      component.displayDuration.set(1500000);
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+
+      component.onCountdownComplete();
+
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: actions.setSessionWorkDuration.type }),
+      );
+    });
+
+    it('should not remember a duration outside Pomodoro mode', () => {
+      (focusModeServiceSpy.mode as jasmine.Spy).and.returnValue(FocusModeMode.Countdown);
+
+      component.onDurationChange(2400000);
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.setFocusSessionDuration({ focusSessionDuration: 2400000 }),
+      );
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+        actions.setSessionWorkDuration({ duration: 2400000 }),
+      );
+    });
+  });
+
   describe('mode selector visibility', () => {
     it('should show mode selector in preparation state (default)', () => {
       // Default setup has: mainState=Preparation
@@ -909,6 +989,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
         isSkipPreparation: false,
       }),
       pomodoroConfig: signal(undefined),
+      sessionWorkDuration: signal(null),
       isInOvertime: signal(false),
     };
 
@@ -1299,6 +1380,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainState: mainStateSignal,
       focusModeConfig: focusModeConfigSignal,
       pomodoroConfig: signal(undefined),
+      sessionWorkDuration: signal(null),
       isInOvertime: signal(false),
     };
 
@@ -1402,7 +1484,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainStateSignal.set(FocusMainUIState.InProgress);
       currentTaskSubject.next(mockTask);
       fixture.detectChanges();
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       tick(800);
 
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(actions.selectFocusTask());
@@ -1426,7 +1508,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainStateSignal.set(FocusMainUIState.InProgress);
       currentTaskSubject.next(selectedTask);
       fixture.detectChanges();
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       tick(800);
 
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(actions.selectFocusTask());
@@ -1502,7 +1584,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       expect(mockStore.dispatch).toHaveBeenCalledWith(actions.startFocusPreparation());
 
       mainStateSignal.set(FocusMainUIState.Countdown);
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       component.onCountdownComplete();
 
       expect(mockStore.dispatch).toHaveBeenCalledWith(
@@ -1526,7 +1608,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainStateSignal.set(FocusMainUIState.Countdown);
       selectedTaskSubject.next({ ...selectedTask, isDone: true });
       fixture.detectChanges();
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       component.onCountdownComplete();
 
       expect(component.isPlayButtonDisabled()).toBe(true);
@@ -1601,6 +1683,51 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
         jasmine.objectContaining({ type: actions.startFocusSession.type }),
       );
       expect(component.isTaskSelectorOpen()).toBe(true);
+    });
+  });
+
+  describe('countdown duration (issue #9645)', () => {
+    const startThroughCountdown = (): void => {
+      currentTaskSubject.next(null);
+      focusModeConfigSignal.set({ ...focusModeConfigSignal(), isShowPreparation: true });
+      component.onTaskSelected(selectedTask.id);
+      fixture.detectChanges();
+      component.startSession();
+      mainStateSignal.set(FocusMainUIState.Countdown);
+      fixture.detectChanges();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+      component.onCountdownComplete();
+    };
+    const focusModeSignals = (): {
+      sessionDuration: WritableSignal<number>;
+      pomodoroConfig: WritableSignal<{ duration: number } | undefined>;
+      sessionWorkDuration: WritableSignal<number | null>;
+    } =>
+      TestBed.inject(FocusModeService) as unknown as ReturnType<typeof focusModeSignals>;
+
+    it('runs the configured duration when a stale idle timer still holds a cleared one', () => {
+      const s = focusModeSignals();
+      s.pomodoroConfig.set({ duration: 1500000 });
+      s.sessionDuration.set(2400000);
+
+      startThroughCountdown();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.startFocusSession({ duration: 1500000, taskId: selectedTask.id }),
+      );
+    });
+
+    it('runs the typed duration after a config save reset the idle timer', () => {
+      const s = focusModeSignals();
+      s.pomodoroConfig.set({ duration: 1500000 });
+      s.sessionWorkDuration.set(2400000);
+      s.sessionDuration.set(1500000);
+
+      startThroughCountdown();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.startFocusSession({ duration: 2400000, taskId: selectedTask.id }),
+      );
     });
   });
 

@@ -5,7 +5,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DialogPomodoroSettingsComponent } from './dialog-pomodoro-settings.component';
 import { EnvironmentInjector, runInInjectionContext } from '@angular/core';
-import { resetCycles } from '../store/focus-mode.actions';
+import { resetCycles, setSessionWorkDuration } from '../store/focus-mode.actions';
 import { selectCurrentCycle } from '../store/focus-mode.selectors';
 
 describe('DialogPomodoroSettingsComponent', () => {
@@ -112,6 +112,22 @@ describe('DialogPomodoroSettingsComponent', () => {
         component.model,
         true,
       );
+    });
+
+    it('should drop the duration typed for the run when the default duration changes (#9645)', () => {
+      component.model = { ...component.model, duration: 50 * 60 * 1000 };
+      component.save();
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        setSessionWorkDuration({ duration: null }),
+      );
+    });
+
+    it('should keep the duration typed for the run when only breaks or cycles change', () => {
+      component.model = { ...component.model, breakDuration: 10 * 60 * 1000 };
+      component.save();
+
+      expect(store.dispatch).not.toHaveBeenCalled();
     });
 
     it('should close dialog with model after saving', () => {

@@ -26,11 +26,13 @@
       #durationInput
       (ngModelChange)="onInputChange($event)"
       (keydown.enter)="onEnterKey($event, durationInput)"
+      (blur)="onInputBlur()"
       (focus)="onFocus(durationInput)"
       [attr.cdkFocusInitial]="isInitialFocus() ? '' : null"
       [id]="uid"
       [ngModel]="_model()"
       [placeholder]="T.G.EXAMPLE_VAL | translate"
+      [title]="valueTitle()"
       class="value"
       inputDuration="optional"
       spellcheck="false"

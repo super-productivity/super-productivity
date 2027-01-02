@@ -861,6 +861,26 @@ export class FocusModeEffects {
     ),
   );
 
+  // The native service only keeps the session's start duration, so a typed
+  // duration is recovered from it; one equal to the config is left unpinned.
+  reseedSessionWorkDurationOnNativeRestore$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(actions.restoreFocusSessionFromNative),
+      withLatestFrom(
+        this.store.select(selectors.selectMode),
+        this.store.select(selectPomodoroConfig),
+      ),
+      filter(
+        ([{ durationMs, isBreak }, mode, pomodoroConfig]) =>
+          !isBreak &&
+          mode === FocusModeMode.Pomodoro &&
+          durationMs > 0 &&
+          durationMs !== pomodoroConfig?.duration,
+      ),
+      map(([{ durationMs }]) => actions.setSessionWorkDuration({ duration: durationMs })),
+    ),
+  );
+
   // Sync duration when Pomodoro settings change (only for unstarted sessions)
   syncDurationWithPomodoroConfig$ = createEffect(() =>
     this.actions$.pipe(

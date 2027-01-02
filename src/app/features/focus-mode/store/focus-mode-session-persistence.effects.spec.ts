@@ -138,10 +138,22 @@ describe('FocusModeSessionPersistenceEffects', () => {
         mode: FocusModeMode.Pomodoro,
         currentCycle: 2,
         pausedTaskId: null,
+        sessionWorkDuration: null,
       }),
     );
     expect(tracking.resetTrackingStart).toHaveBeenCalledBefore(taskService.setCurrentId);
     expect(taskService.setCurrentId).toHaveBeenCalledWith('task1');
+  });
+
+  it('restores the duration typed for the run so later cycles keep it (#9645)', () => {
+    run(snapshotOf({ sessionWorkDuration: 40 * MINUTE }));
+
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        type: restoreFocusSession.type,
+        sessionWorkDuration: 40 * MINUTE,
+      }),
+    );
   });
 
   it('pins the start of a session that ended while away to its real length', () => {
@@ -239,6 +251,18 @@ describe('FocusModeSessionPersistenceEffects', () => {
           trackedTaskId: 'task1',
           savedAt: NOW,
         }),
+      );
+    });
+
+    it('saves the duration typed for the run (#9645)', () => {
+      run(null);
+      setState(
+        { ...initialState, timer: workTimer(), _sessionWorkDuration: 40 * MINUTE },
+        'task1',
+      );
+
+      expect(storage.setSessionSnapshot).toHaveBeenCalledWith(
+        jasmine.objectContaining({ sessionWorkDuration: 40 * MINUTE }),
       );
     });
 
