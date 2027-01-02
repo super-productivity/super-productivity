@@ -443,6 +443,10 @@ export class TaskListComponent implements OnDestroy {
       // the task disappears from the section but is never added to backlog.
       // Force users to first move section → today, then today → backlog.
       if (targetModelId === 'BACKLOG' && isSrcSection) return false;
+      // Reject section → DONE: _move() dispatches `removeTaskFromSection` and
+      // returns without setting `isDone: true` or running `moveTaskToDone$`,
+      // leaving the task unchecked in UNDONE.
+      if (targetModelId === 'DONE' && isSrcSection) return false;
       return true;
     }
     if (targetListId !== 'PARENT') return false;
@@ -451,6 +455,10 @@ export class TaskListComponent implements OnDestroy {
     // a pure section-add and never removes the task from project.backlogTaskIds,
     // leaving it in both lists. Force users to first move backlog → today.
     if (srcModelId === 'BACKLOG') return false;
+    // Reject drops from DONE: _move() passes `sourceSectionId = null` without
+    // clearing `isDone`, leaving the task done and potentially listed in both
+    // its original section and the target section.
+    if (srcModelId === 'DONE') return false;
 
     return true;
   };
@@ -989,6 +997,18 @@ export class TaskListComponent implements OnDestroy {
       const srcIsSection = srcListId === 'PARENT' && !RESERVED_LIST_IDS.has(src);
 
       if (targetIsSection) {
+        if (src === 'OVERDUE') {
+          // Matches task-multi-drag.service.ts: schedule for today first so
+          // the section (which renders undoneTasks only) actually displays it
+          // instead of storing a ghost id in section.taskIds.
+          this._store.dispatch(
+            TaskSharedActions.planTasksForToday({
+              taskIds: [taskId],
+              today: this._dateService.todayStr(),
+              startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+            }),
+          );
+        }
         const afterTaskId = getAnchorFromDragDrop(
           taskId,
           this._idsWithAppendAnchor(taskId, newOrderedIds),

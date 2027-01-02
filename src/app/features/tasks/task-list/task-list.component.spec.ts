@@ -769,6 +769,24 @@ describe('TaskListComponent', () => {
         const drop = createMockDrop('section-xyz');
         expect(component.enterPredicate(drag, drop)).toBe(true);
       });
+
+      it('should block section -> DONE drops so tasks are not moved to UNDONE unchecked', () => {
+        const drag = {
+          data: { id: 'task1', parentId: null },
+          dropContainer: { data: { listId: 'PARENT', listModelId: 'section-from' } },
+        } as unknown as CdkDrag;
+        const drop = createMockDrop('DONE');
+        expect(component.enterPredicate(drag, drop)).toBe(false);
+      });
+
+      it('should block DONE -> section drops to avoid done tasks in duplicate sections', () => {
+        const drag = {
+          data: { id: 'task1', parentId: null },
+          dropContainer: { data: { listId: 'PARENT', listModelId: 'DONE' } },
+        } as unknown as CdkDrag;
+        const drop = createMockDrop('section-to');
+        expect(component.enterPredicate(drag, drop)).toBe(false);
+      });
     });
 
     describe('blocked lists', () => {
@@ -1115,6 +1133,38 @@ describe('TaskListComponent', () => {
       expect(args[0]).toBe('section-to');
       expect(args[1]).toBe('task1');
       expect(args[3]).toBe('section-from');
+    });
+
+    it('plans an OVERDUE task for today before adding it to a section', () => {
+      const order: string[] = [];
+      (store.dispatch as jasmine.Spy).and.callFake((action: { type: string }) => {
+        if (action.type === TaskSharedActions.planTasksForToday.type) {
+          order.push('planTasksForToday');
+        }
+      });
+      sectionServiceMock.addTaskToSection.and.callFake(() => {
+        order.push('addTaskToSection');
+      });
+
+      callMove('task1', 'OVERDUE', 'section-to', 'PARENT', 'PARENT');
+
+      const dispatched = (store.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .map((args) => args[0]);
+      expect(
+        dispatched.some(
+          (a) =>
+            a.type === TaskSharedActions.planTasksForToday.type &&
+            a.taskIds.includes('task1'),
+        ),
+      ).toBe(true);
+      expect(sectionServiceMock.addTaskToSection).toHaveBeenCalledWith(
+        'section-to',
+        'task1',
+        null,
+        null,
+      );
+      expect(order).toEqual(['planTasksForToday', 'addTaskToSection']);
     });
 
     it('computes afterTaskId from newOrderedIds (anchor: previous sibling)', () => {
