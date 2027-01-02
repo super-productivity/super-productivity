@@ -1,4 +1,12 @@
 import { JIRA_CONFIG_FORM_SECTION } from './jira-cfg-form.const';
+import { JIRA_CLOUD_ID_PATTERN } from './jira.model';
+
+describe('Jira Cloud ID pattern', () => {
+  it('accepts UUIDs and rejects non-UUID values', () => {
+    expect(JIRA_CLOUD_ID_PATTERN.test('01234567-89ab-cdef-0123-456789abcdef')).toBe(true);
+    expect(JIRA_CLOUD_ID_PATTERN.test('not-a-cloud-id')).toBe(false);
+  });
+});
 
 describe('Jira config form URL pattern', () => {
   let urlPattern: RegExp;

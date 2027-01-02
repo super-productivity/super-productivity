@@ -229,7 +229,7 @@ export type JiraPickerSearchEnvelope = JiraApiEnvelope<{
 }>;
 
 export type JiraJQLSearchEnvelope = JiraApiEnvelope<{
-  issues: JiraPickerIssue[];
+  issues: JiraIssueOriginal[];
 }>;
 
 export type JiraIssuesEnvelope = JiraApiEnvelope<{

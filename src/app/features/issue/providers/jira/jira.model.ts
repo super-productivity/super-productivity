@@ -1,6 +1,8 @@
 import { JiraOriginalTransition } from './jira-api-responses';
 import { BaseIssueProviderCfg } from '../../issue.model';
 
+export const JIRA_CLOUD_ID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 // TODO this needs to be addressed to be either string or JiraOriginalTransition, but not both
 export type JiraTransitionOption =
   | 'ALWAYS_ASK'
@@ -29,6 +31,8 @@ export interface JiraCfg extends BaseIssueProviderCfg {
   userName: string | null;
   password?: string | null;
   usePAT: boolean;
+  // Optional so existing provider configs continue to validate; missing means classic API.
+  cloudId?: string | null;
   // Optional so Jira providers created before #7628 (v18.10.0) still validate —
   // data on disk predating these fields must not fail typia. Read sites treat a
   // missing value as the DEFAULT_JIRA_CFG default (false / null). CLAUDE.md rule 11.
