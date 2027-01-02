@@ -112,6 +112,7 @@ export const processProtocolUrl = (url: string, mainWin: BrowserWindow | null): 
               title: taskTitle,
               notes: urlObj.searchParams.get('notes') ?? undefined,
               projectId: urlObj.searchParams.get('projectId') ?? undefined,
+              dueDay: urlObj.searchParams.get('dueDay') ?? undefined,
             });
           }
         }

@@ -13,9 +13,11 @@ import { TaskService } from '../task.service';
 import { ProjectService } from '../../project/project.service';
 import { selectAllTasksInActiveProjects } from '../store/task.selectors';
 import {
+  APP_URI_DUE_DAY_NONE,
   AppUriAddTaskAction,
   AppUriCompleteTaskAction,
   AppUriTaskAction,
+  isValidAppUriDueDay,
 } from '../util/parse-app-uri-task-action';
 import { PENDING_CAPACITOR_APP_URI_ACTION } from './pending-capacitor-app-uri-action';
 import { escapeHtml } from '../../../util/escape-html';
@@ -120,6 +122,15 @@ export class AppUriTaskActionsService implements OnDestroy {
       return;
     }
 
+    if (action.dueDay !== undefined && !isValidAppUriDueDay(action.dueDay)) {
+      this._snackService.open({
+        type: 'ERROR',
+        msg: T.F.TASK.S.INVALID_DUE_DAY_VIA_APP_URI,
+        translateParams: { title: escapeHtml(title) },
+      });
+      return;
+    }
+
     if (action.projectId) {
       const projectExists = this._projectService
         .list()
@@ -151,6 +162,13 @@ export class AppUriTaskActionsService implements OnDestroy {
       {
         ...(action.notes ? { notes: action.notes } : {}),
         ...(action.projectId ? { projectId: action.projectId } : {}),
+        // For `none` the key must be present with `undefined`: TaskService only
+        // skips its "today" default (Today view open) when `dueDay` is passed.
+        ...(action.dueDay !== undefined
+          ? {
+              dueDay: action.dueDay === APP_URI_DUE_DAY_NONE ? undefined : action.dueDay,
+            }
+          : {}),
       },
       false,
       true,

@@ -160,7 +160,12 @@ test('create-task forwards the decoded title from the path segment and shows the
   assert.deepEqual(win.sent, [
     {
       channel: 'ADD_TASK_FROM_APP_URI',
-      payload: { title: 'Buy milk', notes: undefined, projectId: undefined },
+      payload: {
+        title: 'Buy milk',
+        notes: undefined,
+        projectId: undefined,
+        dueDay: undefined,
+      },
     },
   ]);
   assert.equal(
@@ -182,9 +187,27 @@ test('create-task forwards title, notes, and projectId from query params', () =>
   assert.deepEqual(win.sent, [
     {
       channel: 'ADD_TASK_FROM_APP_URI',
-      payload: { title: 'Buy milk', notes: '2% fat', projectId: 'proj-1' },
+      payload: {
+        title: 'Buy milk',
+        notes: '2% fat',
+        projectId: 'proj-1',
+        dueDay: undefined,
+      },
     },
   ]);
+});
+
+test('create-task forwards dueDay unvalidated, even when empty (renderer validates it)', () => {
+  const { processProtocolUrl } = loadModule();
+
+  for (const dueDay of ['2026-03-21', 'none', 'tomorrow', '']) {
+    const win = makeWin();
+    processProtocolUrl(
+      `superproductivity://create-task?title=Buy%20milk&dueDay=${dueDay}`,
+      win,
+    );
+    assert.equal(win.sent[0].payload.dueDay, dueDay);
+  }
 });
 
 test('create-task action name is case-insensitive', () => {
@@ -196,7 +219,12 @@ test('create-task action name is case-insensitive', () => {
   assert.deepEqual(win.sent, [
     {
       channel: 'ADD_TASK_FROM_APP_URI',
-      payload: { title: 'Buy milk', notes: undefined, projectId: undefined },
+      payload: {
+        title: 'Buy milk',
+        notes: undefined,
+        projectId: undefined,
+        dueDay: undefined,
+      },
     },
   ]);
 });
@@ -221,7 +249,7 @@ test('create-task with a present-but-empty title forwards it (renderer shows the
   assert.deepEqual(win.sent, [
     {
       channel: 'ADD_TASK_FROM_APP_URI',
-      payload: { title: '', notes: undefined, projectId: undefined },
+      payload: { title: '', notes: undefined, projectId: undefined, dueDay: undefined },
     },
   ]);
 });
@@ -277,7 +305,12 @@ test('defers until the app is ready, then delivers the queued URL on drain', () 
     [
       {
         channel: 'ADD_TASK_FROM_APP_URI',
-        payload: { title: 'Buy milk', notes: undefined, projectId: undefined },
+        payload: {
+          title: 'Buy milk',
+          notes: undefined,
+          projectId: undefined,
+          dueDay: undefined,
+        },
       },
     ],
     'the queued URL is delivered once the app is ready',
@@ -294,7 +327,12 @@ test('does not log user content (the task title) to the exportable log', () => {
   assert.deepEqual(win.sent, [
     {
       channel: 'ADD_TASK_FROM_APP_URI',
-      payload: { title: 'My Secret Title', notes: undefined, projectId: undefined },
+      payload: {
+        title: 'My Secret Title',
+        notes: undefined,
+        projectId: undefined,
+        dueDay: undefined,
+      },
     },
   ]);
   // ...but the title must never reach the (exportable) log.

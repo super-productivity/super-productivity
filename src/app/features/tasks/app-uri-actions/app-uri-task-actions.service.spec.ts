@@ -202,6 +202,48 @@ describe('AppUriTaskActionsService', () => {
         }),
       );
     });
+
+    it('passes through a valid dueDay', () => {
+      pendingAction$.next({ type: 'add', title: 'Buy milk', dueDay: '2026-03-21' });
+
+      expect(taskService.add).toHaveBeenCalledWith(
+        'Buy milk',
+        false,
+        { dueDay: '2026-03-21' },
+        false,
+        true,
+      );
+    });
+
+    it('passes an explicit undefined dueDay for "none" so the today default is skipped', () => {
+      pendingAction$.next({ type: 'add', title: 'Buy milk', dueDay: 'none' });
+
+      const additional = taskService.add.calls.mostRecent().args[2] as Partial<Task>;
+      expect('dueDay' in additional).toBe(true);
+      expect(additional.dueDay).toBeUndefined();
+    });
+
+    it('does not pass a dueDay key when the parameter is absent', () => {
+      pendingAction$.next({ type: 'add', title: 'Buy milk' });
+
+      const additional = taskService.add.calls.mostRecent().args[2] as Partial<Task>;
+      expect('dueDay' in additional).toBe(false);
+    });
+
+    ['tomorrow', '2026-02-30', ''].forEach((dueDay) => {
+      it(`refuses to add (and shows an error) for the invalid dueDay "${dueDay}"`, () => {
+        pendingAction$.next({ type: 'add', title: 'Buy milk', dueDay });
+
+        expect(taskService.add).not.toHaveBeenCalled();
+        expect(snackService.open).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({
+            type: 'ERROR',
+            msg: T.F.TASK.S.INVALID_DUE_DAY_VIA_APP_URI,
+            translateParams: { title: 'Buy milk' },
+          }),
+        );
+      });
+    });
   });
 
   describe('complete-task action', () => {
@@ -359,6 +401,13 @@ describe('AppUriTaskActionsService', () => {
 
     it('escapes the title in the project-not-found ERROR snack', () => {
       pendingAction$.next({ type: 'add', title: XSS, projectId: 'nope' });
+
+      expect(taskService.add).not.toHaveBeenCalled();
+      expect(titleParamOf()).toBe(XSS_ESCAPED);
+    });
+
+    it('escapes the title in the invalid-dueDay ERROR snack', () => {
+      pendingAction$.next({ type: 'add', title: XSS, dueDay: 'nope' });
 
       expect(taskService.add).not.toHaveBeenCalled();
       expect(titleParamOf()).toBe(XSS_ESCAPED);
