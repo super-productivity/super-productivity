@@ -6,7 +6,7 @@ import { TagService } from '../tag/tag.service';
 import { ProjectService } from '../project/project.service';
 import { ShortSyntaxConfig } from '../config/global-config.model';
 import { MentionConfig } from '../../ui/mentions/mention-config';
-import { shortSyntax } from './short-syntax';
+import { shortSyntax, UNSCHEDULE_PHRASE } from './short-syntax';
 import { REPEAT_SUGGESTIONS } from './add-task-bar/add-task-bar.const';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { Project } from '../project/project.model';
@@ -65,6 +65,13 @@ describe('MentionConfigService', () => {
     }
   });
 
+  it('offers to unschedule for a due date only', async () => {
+    const cfg = await firstValueFrom(service.mentionConfig$);
+
+    expect(titlesFor(cfg, '@')).toContain(UNSCHEDULE_PHRASE);
+    expect(titlesFor(cfg, '!')).not.toContain(UNSCHEDULE_PHRASE);
+  });
+
   // Picking a suggestion only inserts its text; if the parser does not
   // understand it, the text stays in the title and nothing is scheduled.
   it('offers only suggestions that are parsed', async () => {
@@ -87,6 +94,10 @@ describe('MentionConfigService', () => {
         expect(changes?.title).withContext(label).toBe('Task');
 
         const isDue = triggerChar === '@';
+        if (isDue && phrase === UNSCHEDULE_PHRASE) {
+          expect(changes?.dueWithTime).toBeNull();
+          continue;
+        }
         const withTime = isDue ? changes?.dueWithTime : changes?.deadlineWithTime;
         const day =
           typeof withTime === 'number'

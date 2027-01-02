@@ -31,11 +31,13 @@ import {
   AddTaskBarChoice,
   AddTaskBarField,
   CHRONO_SUGGESTIONS,
+  DUE_SUGGESTIONS,
   ESTIMATE_OPTIONS,
   REPEAT_SUGGESTIONS,
 } from './add-task-bar.const';
 import { AddTaskBarParserService } from './add-task-bar-parser.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
+import { UNSCHEDULE_PHRASE } from '../short-syntax';
 import { DateField, getTypedDay, getTypedTime, TypedDate } from './typed-value';
 import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
@@ -411,7 +413,9 @@ export class AddTaskBarChoicesService {
   ): AddTaskBarChoice[] {
     const phrases = [
       // A typed hour brings up its times by itself
-      ...CHRONO_SUGGESTIONS.filter((phrase) => !/^at \d/.test(phrase)),
+      ...(field === 'due' ? DUE_SUGGESTIONS : CHRONO_SUGGESTIONS).filter(
+        (phrase) => !/^at \d/.test(phrase),
+      ),
       ...(field === 'due' ? REPEAT_SUGGESTIONS : []),
     ].filter((phrase) => !days.some((day) => day.typedAs === phrase));
     return [
@@ -424,7 +428,11 @@ export class AddTaskBarChoicesService {
       .map((phrase) => ({
         id: phrase,
         label: phrase[0].toUpperCase() + phrase.slice(1),
-        icon: REPEAT_SUGGESTIONS.includes(phrase) ? 'repeat' : undefined,
+        icon: REPEAT_SUGGESTIONS.includes(phrase)
+          ? 'repeat'
+          : phrase === UNSCHEDULE_PHRASE
+            ? 'event_busy'
+            : undefined,
         typedAs: phrase,
       }));
   }

@@ -138,4 +138,75 @@ test.describe('Short Syntax', () => {
     const dueDayAfterAdd = await nthWeekdayDueDay(page, 1, 2);
     expect([dueDayBeforeAdd, dueDayAfterAdd]).toContain(taskState!.dueDay);
   });
+
+  test('should add a task without the default date of Today for @none', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const plannedTitle = `${testPrefix}-Planned`;
+    const title = `${testPrefix}-Someday`;
+
+    await workViewPage.addTask(plannedTitle);
+    await workViewPage.addTask(`${title} @none`, false, null);
+
+    await expect
+      .poll(async () => (await getTaskStateByTitle(page, title))?.title)
+      .toBe(title);
+    expect(await getTaskStateByTitle(page, title)).toEqual({
+      title,
+      dueDay: null,
+      dueWithTime: null,
+    });
+    // the control: without "@none" the bar plans the task for today
+    expect((await getTaskStateByTitle(page, plannedTitle))?.dueDay).not.toBeNull();
+    await expect(page.locator('task').filter({ hasText: plannedTitle })).toBeVisible();
+    await expect(page.locator('task').filter({ hasText: title })).toHaveCount(0);
+  });
+
+  test('should add a task without the day of a Planner column for @none', async ({
+    page,
+    plannerPage,
+    testPrefix,
+  }) => {
+    await plannerPage.navigateToPlanner();
+    await plannerPage.waitForPlannerView();
+    const title = `${testPrefix}-Someday`;
+    await page
+      .locator('planner-day')
+      .nth(1)
+      .locator('add-task-inline [data-add-task-btn]')
+      .click();
+    const input = page.locator('add-task-bar .main-input').first();
+    await input.fill(`${title} @none`);
+    await input.press('Enter');
+
+    await expect
+      .poll(() => getTaskStateByTitle(page, title))
+      .toEqual({ title, dueDay: null, dueWithTime: null });
+  });
+
+  test('should unschedule a task when @none is typed into its title', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-Call Anna`;
+    await workViewPage.addTask(title);
+    const task = page.locator('task').filter({ hasText: title });
+    await expect(task).toBeVisible();
+
+    await task.locator('task-title').first().click();
+    const input = page.locator('task-title textarea').first();
+    await input.fill(`${title} @none`);
+    await input.press('Enter');
+
+    await expect
+      .poll(() => getTaskStateByTitle(page, title))
+      .toEqual({ title, dueDay: null, dueWithTime: null });
+    // it was planned for today only
+    await expect(task).toHaveCount(0);
+  });
 });

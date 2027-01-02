@@ -9,6 +9,7 @@ import {
 } from '../../../features/tasks/store/task.reducer';
 import { Task } from '../../../features/tasks/task.model';
 import { TODAY_TAG } from '../../../features/tag/tag.const';
+import { isUnscheduledByShortSyntax } from '../../../features/tasks/util/is-unscheduled-by-short-syntax';
 import { unique } from '../../../util/unique';
 import { isTodayWithOffset } from '../../../util/is-today.util';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -53,7 +54,8 @@ interface SchedulingResult {
  * This combines multiple operations that were previously dispatched separately:
  * 1. Task field updates (title, timeEstimate, etc.)
  * 2. Project move (if targetProjectId specified)
- * 3. Scheduling (planTaskForDay or scheduleTaskWithTime based on schedulingInfo)
+ * 3. Scheduling (planTaskForDay or scheduleTaskWithTime based on schedulingInfo),
+ *    or unscheduling ("@none", see isUnscheduledByShortSyntax)
  * 4. Tag associations (via taskChanges.tagIds)
  *
  * By handling these atomically in a meta-reducer, we ensure:
@@ -123,6 +125,12 @@ const handleApplyShortSyntax = (
       updatedState = result.state;
       Object.assign(finalTaskChanges, result.additionalChanges);
     }
+  } else if (isUnscheduledByShortSyntax(taskChanges)) {
+    // `taskChanges` itself clears the day and the time, so released clients, which
+    // don't know this branch, clear them too. They keep the reminder and the entry in
+    // `planner.days`: an op can't carry a cleared `remindAt`, which has no null.
+    updatedState = removeFromTodayAndPlanner(updatedState, task.id);
+    finalTaskChanges.remindAt = undefined;
   }
 
   // Step 3: Apply all task changes
@@ -285,6 +293,20 @@ const handleScheduleWithTime = (
   }
 
   return { state: updatedState, additionalChanges };
+};
+
+/** Takes an unscheduled task ("@none") out of the lists that order planned tasks. */
+const removeFromTodayAndPlanner = (state: RootState, taskId: string): RootState => {
+  const { taskIds } = getTag(state, TODAY_TAG.id);
+  const updatedState = taskIds.includes(taskId)
+    ? updateTags(state, [
+        {
+          id: TODAY_TAG.id,
+          changes: { taskIds: taskIds.filter((id) => id !== taskId) },
+        },
+      ])
+    : state;
+  return removeTaskFromPlannerDays(updatedState, taskId);
 };
 
 /**

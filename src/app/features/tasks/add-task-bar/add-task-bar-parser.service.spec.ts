@@ -29,6 +29,7 @@ describe('AddTaskBarParserService', () => {
       'updatePriority',
       'updateRepeatSetting',
       'clearRepeatSetting',
+      'updateIsUnscheduledFromSyntax',
       'updateSyntaxHighlight',
       'updateRemindOption',
       'isAutoDetected',
@@ -2582,6 +2583,52 @@ describe('AddTaskBarParserService', () => {
 
     // Planner: the bar opened for a future day gets that day as default. A bare
     // time typed there belongs to that day, not to its next occurrence from now.
+    describe('@none', () => {
+      it('overrules the default date until it is deleted', async () => {
+        await parse('Call', '2026-06-14');
+        expect(realState.state().date).toBe('2026-06-14');
+
+        await parse('Call @none', '2026-06-14');
+        expect(realState.state().date).toBeNull();
+        expect(realState.state().cleanText).toBe('Call');
+
+        await parse('Call @none 30m', '2026-06-14');
+        expect(realState.state().date).toBeNull();
+
+        await parse('Call', '2026-06-14');
+        expect(realState.state().date).toBe('2026-06-14');
+      });
+
+      it('takes off a picked date and time', async () => {
+        await parse('Call');
+        service.applyUserDatePick('2026-06-20', '15:00', null);
+
+        await parse('Call @none');
+
+        expect(realState.state().date).toBeNull();
+        expect(realState.state().time).toBeNull();
+      });
+
+      it('takes off a day that the bar set after the last parse', async () => {
+        await parse('Call');
+        realState.updateDate('2026-06-14');
+
+        await parse('Call @none', '2026-06-14');
+
+        expect(realState.state().date).toBeNull();
+      });
+
+      it('goes when a date is picked', async () => {
+        realState.updateInputTxt('Call @none');
+        await parse('Call @none', '2026-06-14');
+
+        service.applyUserDatePick('2026-06-20', null, null);
+
+        expect(realState.inputTxt().trim()).toBe('Call');
+        expect(realState.state().date).toBe('2026-06-20');
+      });
+    });
+
     describe('bare time on a future default day', () => {
       const parseAtWedAfternoon = async (
         text: string,

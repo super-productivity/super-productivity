@@ -91,6 +91,13 @@ const SHORT_SYNTAX_DUE_REG_EX = new RegExp(`\\${CH_DUE}[^${ALL_SPECIAL}]+`, 'gi'
 const EMAIL_DOMAIN_START_REG_EX =
   /^@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?![\p{L}\p{N}-])/u;
 
+/** Typed as a date ("@none"), it takes the planned day or time off the task. */
+export const UNSCHEDULE_PHRASE = 'none';
+const SHORT_SYNTAX_UNSCHEDULE_REG_EX = new RegExp(
+  `^\\${CH_DUE}${UNSCHEDULE_PHRASE}(?=[\\s,.;:!?)]|$)`,
+  'i',
+);
+
 // Weekday unit → Date.getDay() index; covers abbreviations and singular form
 // (plural "fridays" is normalized by stripping the trailing "s" before lookup)
 const WEEKDAY_UNITS: Record<string, number> = {
@@ -959,6 +966,19 @@ const parseShortSyntaxDate = async (
       tracked.trim();
       return ranges;
     };
+
+    // Not for "me@none": only a date can follow a word directly ("lunch@12")
+    const unscheduleMatch =
+      !isDeadline && /^$|\s/.test(text.charAt(triggerIndex - 1))
+        ? rr[0].match(SHORT_SYNTAX_UNSCHEDULE_REG_EX)
+        : null;
+    if (unscheduleMatch) {
+      return {
+        // null, not undefined: it has to survive the JSON of a synced op
+        changes: { dueWithTime: null, dueDay: null },
+        ranges: consume(unscheduleMatch[0]),
+      };
+    }
 
     const dateParser = await loadShortSyntaxDateParser(dateLocale);
 

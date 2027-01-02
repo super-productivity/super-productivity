@@ -20,6 +20,7 @@ import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { TaskService } from '../../tasks/task.service';
 import { Task } from '../../tasks/task.model';
 import { isCompletedTask } from '../../tasks/util/is-wont-do-task';
+import { isUnscheduledByShortSyntax } from '../../tasks/util/is-unscheduled-by-short-syntax';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
@@ -391,7 +392,10 @@ export class TimeBlockSyncEffects {
       if (a.schedulingInfo?.dueWithTime) {
         return { taskId: a.task.id, operation: 'upsert' };
       }
-      return a.schedulingInfo?.day ? { taskId: a.task.id, operation: 'resync' } : null;
+      // "@none": deletes an all-day block, deleteOnTimeCleared$ a timed one.
+      return a.schedulingInfo?.day || isUnscheduledByShortSyntax(a.taskChanges)
+        ? { taskId: a.task.id, operation: 'resync' }
+        : null;
     }
     if (action.type === TaskSharedActions.updateTask.type) {
       const a = action as ReturnType<typeof TaskSharedActions.updateTask>;

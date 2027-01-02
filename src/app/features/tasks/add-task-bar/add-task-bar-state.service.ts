@@ -74,6 +74,10 @@ export class AddTaskBarStateService {
     }
   }
 
+  updateIsUnscheduledFromSyntax(isUnscheduledFromSyntax: boolean): void {
+    this._taskInputState.update((state) => ({ ...state, isUnscheduledFromSyntax }));
+  }
+
   updateTime(time: string | null): void {
     this._taskInputState.update((state) => ({ ...state, time: this._normTime(time) }));
   }
@@ -239,6 +243,7 @@ export class AddTaskBarStateService {
     this._taskInputState.update((state) => ({
       ...state,
       time: null,
+      isUnscheduledFromSyntax: false,
       remindOption: null,
       estimate: null,
       tagIds: [],

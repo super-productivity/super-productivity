@@ -320,6 +320,41 @@ describe('conflict-field-patch.util', () => {
         expect(group.changes['remindAt']).toBeUndefined();
       });
 
+      it('carries the date and the reminder that "@none" clears', () => {
+        const taskChanges = { title: 'Old', dueWithTime: null, dueDay: null };
+        const local = [typed({ taskChanges }, { dueWithTime: 9000, remindAt: 8000 })];
+        expect(isFieldPatchEligible(sides(local, [done]))).toBeTrue();
+        expect(localWinningFieldGroups(sides(local, [done]))).toEqual([
+          {
+            timestamp: 2000,
+            changes: {
+              title: 'Old',
+              dueDay: undefined,
+              dueWithTime: undefined,
+              remindAt: undefined,
+            },
+          },
+        ]);
+
+        const withoutReminder = [typed({ taskChanges }, { dueDay: '2026-12-23' })];
+        const [group] = localWinningFieldGroups(sides(withoutReminder, [done]));
+        expect('remindAt' in group.changes).toBeFalse();
+      });
+
+      it('leaves "@none" over a time set on the other device to the whole task', () => {
+        const local = [
+          typed(
+            { taskChanges: { title: 'Old', dueWithTime: null, dueDay: null } },
+            { dueDay: '2026-12-23' },
+          ),
+        ];
+        const scheduled = edit(
+          { dueWithTime: 9000, dueDay: null, remindAt: 8000 },
+          { id: 'scheduled', timestamp: 1000 },
+        );
+        expect(isFieldPatchEligible(sides(local, [scheduled]))).toBeFalse();
+      });
+
       it('carries the reminder a typed time without one clears', () => {
         const local = [
           typed(
