@@ -12,12 +12,20 @@ export interface DragPointer {
 
 export interface FirstSubtaskDragSession {
   sourceId: string;
+  startX: number;
 }
 
 export interface FirstSubtaskHover {
   row: HTMLElement;
   parentId: string;
-  active: boolean;
+  parentTitle: string;
+  x: number;
+  y: number;
+  rowX: number;
+  rowY: number;
+  rowWidth: number;
+  rowHeight: number;
+  targetListId: string;
 }
 
 /** The subtask list under the drag pointer. */

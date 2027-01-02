@@ -240,7 +240,6 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   readonly globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
 
   task = input.required<TaskWithSubTasks>();
-  showFirstSubtaskTarget = input(false);
   isBacklog = input<boolean>(false);
   isInSubTaskList = input<boolean>(false);
   showDoneAnimation = signal(false);

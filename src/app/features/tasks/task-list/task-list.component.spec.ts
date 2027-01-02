@@ -17,7 +17,7 @@ import {
   FirstSubtaskHover,
 } from '../../../core-ui/drop-list/drop-list.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { SectionService } from '../../section/section.service';
 import { moveSubTask } from '../store/task.actions';
 import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
@@ -834,8 +834,10 @@ describe('TaskListComponent', () => {
   });
 
   describe('onDragStarted', () => {
-    const createStartEvent = (): { source: { _dragRef: unknown } } => ({
-      source: { _dragRef: {} },
+    const createStartEvent = (): {
+      source: { _dragRef: unknown; moved: typeof EMPTY };
+    } => ({
+      source: { _dragRef: {}, moved: EMPTY },
     });
 
     afterEach(() => {
@@ -892,40 +894,56 @@ describe('TaskListComponent', () => {
     });
   });
 
-  it('shows the overlay for the hovered row and pauses sorting only inside the strip', () => {
+  it('targets the row before the sorted slot when pulled right and clears it on the left', () => {
+    const list = document.createElement('div');
+    const placeholder = list.appendChild(document.createElement('div'));
     const row = document.createElement('div');
     row.dataset['firstSubtaskCandidate'] = 'parent';
-    const target = document.createElement('div');
-    target.dataset['firstSubtaskDropTarget'] = 'parent';
-    row.appendChild(target);
-    const hitTest = spyOn(document, 'elementFromPoint').and.returnValue(row);
+    const title = document.createElement('task-title');
+    title.textContent = 'Parent task';
+    row.appendChild(title);
+    const hitTest = spyOn(document, 'elementFromPoint').and.returnValue(placeholder);
+    const getItemIndex = jasmine.createSpy('getItemIndex').and.returnValue(2);
+    const getItemAtIndex = jasmine
+      .createSpy('getItemAtIndex')
+      .and.returnValue({ getRootElement: () => row });
+    dropListServiceMock.dropLists.next([
+      {
+        id: 'drop-list',
+        element: { nativeElement: list },
+        _dropListRef: { getItemIndex, getItemAtIndex },
+      } as unknown as CdkDropList,
+    ]);
+    const moved = new Subject<{ source: unknown; event: MouseEvent }>();
+    const drag = { _dragRef: {}, getPlaceholderElement: () => placeholder, moved };
     const source = { id: 'source' } as TaskWithSubTasks;
-    component.onDragStarted(source, { source: { _dragRef: {} } } as never);
-    const move = (): void => {
-      window.dispatchEvent(
-        new PointerEvent('pointermove', { clientX: 100, clientY: 60 }),
-      );
+    component.onDragPointerDown(
+      source,
+      new PointerEvent('pointerdown', { clientX: 100 }),
+    );
+    component.onDragStarted(source, { source: drag } as never);
+    const move = (clientX: number): void => {
+      moved.next({ source: drag, event: new MouseEvent('mousemove', { clientX }) });
     };
 
-    move();
+    move(120);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
+
+    move(136);
     expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(row);
-    expect(component.sortPredicate()).toBe(true);
+    expect(dropListServiceMock.firstSubtaskHover()?.parentTitle).toBe('Parent task');
+    expect(getItemAtIndex).toHaveBeenCalledOnceWith(1);
 
-    hitTest.and.returnValue(target);
-    move();
-    expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(row);
-    expect(component.sortPredicate()).toBe(false);
+    move(135);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
 
-    // The same task can appear more than once in a grouped-by-tag list.
-    const otherRow = document.createElement('div');
-    otherRow.dataset['firstSubtaskCandidate'] = 'parent';
-    hitTest.and.returnValue(otherRow);
-    move();
-    expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(otherRow);
-    expect(component.sortPredicate()).toBe(true);
+    getItemIndex.and.returnValue(0);
+    move(136);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
 
+    getItemIndex.and.returnValue(2);
     hitTest.and.returnValue(null);
-    move();
+    move(136);
     expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
     component.onDragEnded();
     expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
@@ -1361,7 +1379,7 @@ describe('TaskListComponent', () => {
       drop.event = event;
       dropListServiceMock.firstSubtaskHit = {
         event,
-        session: { sourceId: 't1' },
+        session: { sourceId: 't1', startX: 0 },
         parentId: 'p1',
       };
 
@@ -1396,7 +1414,7 @@ describe('TaskListComponent', () => {
       drop.event = new MouseEvent('mouseup');
       dropListServiceMock.firstSubtaskHit = {
         event: drop.event,
-        session: { sourceId: 'child' },
+        session: { sourceId: 'child', startX: 0 },
         parentId: 'new-parent',
       };
 
