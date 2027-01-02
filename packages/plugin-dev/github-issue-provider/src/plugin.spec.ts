@@ -33,6 +33,7 @@ interface GithubIssueFixture {
   assignee: { login: string; avatar_url: string; html_url: string } | null;
   labels: [];
   milestone: null;
+  parent_issue_url?: string;
 }
 
 const makeIssue = (n: number): GithubIssueFixture => ({
@@ -153,5 +154,73 @@ describe('GitHub Plugin - searchIssues', () => {
     expect(urls[0]).toContain('page=1');
     expect(result).toHaveLength(100);
     expect(result[99].title).toBe('#100 Issue 100');
+  });
+});
+
+describe('GitHub Plugin - sub-issues', () => {
+  it('maps the parent of a same-repository sub-issue', async () => {
+    const subIssue = {
+      ...makeIssue(2),
+      parent_issue_url: 'https://api.github.com/repos/org/repo/issues/1',
+    };
+    const { http } = makeSearchHttp([[subIssue]]);
+
+    const result = await definition.searchIssues('', cfg, http);
+
+    expect(result[0]).toMatchObject({ id: '2', parentId: '1' });
+  });
+
+  it('does not map a parent from another repository', async () => {
+    const subIssue = {
+      ...makeIssue(2),
+      parent_issue_url: 'https://api.github.com/repos/org/another-repo/issues/1',
+    };
+    const { http } = makeSearchHttp([[subIssue]]);
+
+    const result = await definition.searchIssues('', cfg, http);
+
+    expect(result[0]).not.toHaveProperty('parentId');
+  });
+
+  it('returns the parent’s direct sub-issues with their parent id', async () => {
+    const get = vi.fn().mockResolvedValue([makeIssue(2)]);
+    const http = { get } as unknown as PluginHttp;
+
+    const result = await definition.getSubTasks!('1', cfg, http);
+
+    expect(get).toHaveBeenCalledWith(
+      'https://api.github.com/repos/org/repo/issues/1/sub_issues?per_page=100&page=1',
+    );
+    expect(result).toMatchObject([{ id: '2', parentId: '1' }]);
+  });
+
+  it('paginates sub-issues in full pages', async () => {
+    const get = vi.fn((url: string) =>
+      Promise.resolve(url.endsWith('page=1') ? makeRange(1, 100) : makeRange(101, 1)),
+    );
+    const http = { get } as unknown as PluginHttp;
+
+    const result = await definition.getSubTasks!('500', cfg, http);
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.github.com/repos/org/repo/issues/500/sub_issues?per_page=100&page=1',
+      'https://api.github.com/repos/org/repo/issues/500/sub_issues?per_page=100&page=2',
+    ]);
+    expect(result).toHaveLength(101);
+    expect(result[100]).toMatchObject({ id: '101', parentId: '500' });
+  });
+
+  it('ignores sub-issues from another repository', async () => {
+    const subIssue = {
+      ...makeIssue(2),
+      url: 'https://api.github.com/repos/org/another-repo/issues/2',
+      html_url: 'https://github.com/org/another-repo/issues/2',
+    };
+    const http = { get: vi.fn().mockResolvedValue([subIssue]) } as unknown as PluginHttp;
+
+    const result = await definition.getSubTasks!('1', cfg, http);
+
+    expect(result).toEqual([]);
   });
 });
