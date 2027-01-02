@@ -4,6 +4,7 @@ import {
   dedupeSubtasksOfSelectedParents,
   getCommonProjectId,
   orderForMarkDone,
+  orderForWontDo,
   resolveDoneIntent,
   resolveTagIntent,
   splitParentOnly,
@@ -50,6 +51,26 @@ describe('task-bulk-action.util', () => {
 
     it('keeps relative order otherwise', () => {
       const ordered = orderForMarkDone([t('a'), t('b'), t('c')], null);
+      expect(ordered.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    });
+  });
+
+  describe('orderForWontDo', () => {
+    it('puts a parent before its selected subtasks and the tracked task last', () => {
+      const ordered = orderForWontDo(
+        [t('current'), t('s', { parentId: 'p' }), t('p')],
+        'current',
+      );
+      expect(ordered.map((x) => x.id)).toEqual(['p', 's', 'current']);
+    });
+
+    it('keeps a tracked parent ahead of its selected subtasks', () => {
+      const ordered = orderForWontDo([t('s', { parentId: 'p' }), t('p')], 'p');
+      expect(ordered.map((x) => x.id)).toEqual(['p', 's']);
+    });
+
+    it('keeps relative order otherwise', () => {
+      const ordered = orderForWontDo([t('a'), t('b'), t('c')], null);
       expect(ordered.map((x) => x.id)).toEqual(['a', 'b', 'c']);
     });
   });

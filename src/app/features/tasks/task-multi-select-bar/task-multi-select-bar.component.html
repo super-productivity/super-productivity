@@ -134,6 +134,18 @@
     <span class="key-i">{{ kb().taskToggleDone }}</span>
   </button>
 
+  @if (bulk.hasUndone()) {
+    <button
+      (click)="bulk.markWontDo()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon>block</mat-icon>
+        {{ T.F.TASK.CMP.MARK_WONT_DO | translate }}
+      </span>
+    </button>
+  }
+
   @if (isShowBacklogBtns() && bulk.hasParentTasks()) {
     <button
       (click)="bulk.moveToBacklog()"
