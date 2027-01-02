@@ -92,13 +92,7 @@ export class LiveMarkdownEditorComponent {
       // External model change (e.g. a remote sync update) — replace the doc, but
       // never when it already matches, or we would reset the caret on every
       // keystroke.
-      const current = this._view.state.doc.toString();
-      if (model !== current) {
-        this._view.dispatch({
-          changes: { from: 0, to: current.length, insert: model },
-        });
-        this._lastEmitted = model;
-      }
+      this.syncDoc(model);
     });
 
     // Deliberately no commit here. Angular destroys child views before the
@@ -165,6 +159,21 @@ export class LiveMarkdownEditorComponent {
    */
   markEmitted(value: string): void {
     this._lastEmitted = value;
+  }
+
+  /** Replace the editor document without stealing focus or triggering blur-emit. */
+  syncDoc(doc: string): void {
+    const view = this._view;
+    if (!view) {
+      return;
+    }
+    const current = view.state.doc.toString();
+    if (doc !== current) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: doc },
+      });
+      this._lastEmitted = doc;
+    }
   }
 
   private _createView(parent: HTMLElement, doc: string): EditorView {
