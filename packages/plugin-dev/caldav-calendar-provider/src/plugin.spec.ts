@@ -537,6 +537,23 @@ describe('CalDAV Calendar Plugin', () => {
       expect(event.body).toBe(String.raw`C:\Next\,\;` + '\nline\nend,;');
     });
 
+    it('ignores colons inside quoted parameter values', async () => {
+      const http = makeHttp();
+      http.get.mockResolvedValue(
+        [
+          'BEGIN:VEVENT',
+          'SUMMARY;ALTREP="https://example.com/title":Team sync',
+          'DESCRIPTION;ALTREP="data:text/html,%3Cb%3EBring%20notes%3C%2Fb%3E":Bring notes: a, b',
+          'END:VEVENT',
+        ].join('\r\n'),
+      );
+
+      const event = await definition.getById!(issueId, config as any, http as any);
+
+      expect(event.title).toBe('Team sync');
+      expect(event.body).toBe('Bring notes: a, b');
+    });
+
     it('links to the event on its partition host', () => {
       expect(definition.getIssueLink!(issueId, config as any)).toBe(eventUrl);
     });

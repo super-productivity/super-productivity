@@ -171,6 +171,16 @@ interface ParsedVEvent {
   etag: string;
 }
 
+/** Index of the ':' before the value; quoted params may contain colons (RFC 5545 3.2) */
+const getIcalValueSeparatorIdx = (line: string): number => {
+  let isQuoted = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') isQuoted = !isQuoted;
+    else if (line[i] === ':' && !isQuoted) return i;
+  }
+  return -1;
+};
+
 /** Extract a property value from unfolded iCal lines */
 const getIcalProp = (lines: string[], name: string): string => {
   const prefix1 = name + ':';
@@ -178,7 +188,7 @@ const getIcalProp = (lines: string[], name: string): string => {
   for (const line of lines) {
     if (line.startsWith(prefix1)) return line.slice(prefix1.length);
     if (line.startsWith(prefix2)) {
-      const colonIdx = line.indexOf(':');
+      const colonIdx = getIcalValueSeparatorIdx(line);
       if (colonIdx !== -1) return line.slice(colonIdx + 1);
     }
   }
@@ -190,7 +200,7 @@ const getIcalPropParams = (lines: string[], name: string): string => {
   const prefix = name + ';';
   for (const line of lines) {
     if (line.startsWith(prefix)) {
-      const colonIdx = line.indexOf(':');
+      const colonIdx = getIcalValueSeparatorIdx(line);
       if (colonIdx !== -1) return line.slice(prefix.length, colonIdx);
     }
   }
