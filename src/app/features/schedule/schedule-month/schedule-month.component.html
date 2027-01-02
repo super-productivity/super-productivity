@@ -1,4 +1,8 @@
-<div class="month-grid-container">
+<div
+  class="month-grid-container"
+  cdkDropList
+  [cdkDropListSortingDisabled]="true"
+>
   @for (header of weekdayHeaders(); track $index) {
     <div class="weekday-header">{{ header }}</div>
   }
@@ -43,7 +47,9 @@
               <schedule-event
                 [event]="ev"
                 [isMonthView]="true"
-                [cdkDragDisabled]="true"
+                [class.draggable]="canDragEvent(ev)"
+                [cdkDragDisabled]="!canDragEvent(ev)"
+                (cdkDragEnded)="onTaskDragEnded($event, ev, day)"
                 class="month-schedule-event"
               ></schedule-event>
             </div>
