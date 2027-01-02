@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { signal, Signal, WritableSignal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
 
 import { FocusButtonComponent } from './focus-button.component';
@@ -8,7 +9,7 @@ import { FocusModeService } from '../../../features/focus-mode/focus-mode.servic
 import { MetricService } from '../../../features/metric/metric.service';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
 import { DateService } from '../../../core/date/date.service';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { FocusModeMode } from '../../../features/focus-mode/focus-mode.model';
 
 interface MockFocusModeService {
@@ -27,6 +28,7 @@ describe('FocusButtonComponent', () => {
   let component: FocusButtonComponent;
   let fixture: ComponentFixture<FocusButtonComponent>;
   let mockFocusMode: MockFocusModeService;
+  let mockDialog: jasmine.SpyObj<MatDialog>;
 
   beforeEach(() => {
     mockFocusMode = {
@@ -55,7 +57,7 @@ describe('FocusButtonComponent', () => {
     const mockDate = jasmine.createSpyObj('DateService', ['todayStr']);
     mockDate.todayStr.and.returnValue('2026-05-06');
 
-    const mockDialog = jasmine.createSpyObj('MatDialog', ['open']);
+    mockDialog = jasmine.createSpyObj('MatDialog', ['open']);
 
     TestBed.configureTestingModule({
       imports: [FocusButtonComponent],
@@ -78,6 +80,29 @@ describe('FocusButtonComponent', () => {
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
 
     expect(button.getAttribute('aria-label')).toBe('MH.ENTER_FOCUS_MODE');
+  });
+
+  it('opens one sessions dialog when a long press also fires a context menu', async () => {
+    const afterClosed$ = new Subject<void>();
+    mockDialog.open.and.returnValue({
+      afterClosed: () => afterClosed$,
+    } as unknown as MatDialogRef<unknown>);
+    const button = fixture.debugElement.query(By.css('button'));
+    const hold = async (): Promise<void> => {
+      button.nativeElement.dispatchEvent(new MouseEvent('contextmenu'));
+      button.triggerEventHandler('longPress');
+      // The dialog is loaded on demand; let the pending import handlers run.
+      await import('../../../routes/pages.routes');
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+
+    await hold();
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+
+    afterClosed$.next();
+    await new Promise((resolve) => setTimeout(resolve));
+    await hold();
+    expect(mockDialog.open).toHaveBeenCalledTimes(2);
   });
 
   describe('cycleLabel', () => {

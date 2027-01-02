@@ -20,6 +20,7 @@ import { FocusModeMode } from '../../../features/focus-mode/focus-mode.model';
 import { ProgressCircleComponent } from '../../../ui/progress-circle/progress-circle.component';
 import { MatDialog } from '@angular/material/dialog';
 import { LongPressDirective } from '../../../ui/longpress/longpress.directive';
+import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
 
 @Component({
@@ -44,6 +45,7 @@ export class FocusButtonComponent {
   private readonly _matDialog = inject(MatDialog);
   private readonly _errorHandler = inject(ErrorHandler);
   readonly focusModeService = inject(FocusModeService);
+  private _isSessionDialogOpen = false;
 
   T: typeof T = T;
 
@@ -120,6 +122,12 @@ export class FocusButtonComponent {
   }
 
   openFocusSessionDialog(): void {
+    // Android fires a context menu during a long press, so both would open it.
+    if (this._isSessionDialogOpen) {
+      return;
+    }
+    this._isSessionDialogOpen = true;
+
     const dayStr = this._dateService.todayStr();
     this._metricService
       .getMetricForDay$(dayStr)
@@ -127,16 +135,21 @@ export class FocusButtonComponent {
       .subscribe((metric) => {
         // Loaded on demand; the pages barrel is already a preloaded chunk.
         import('../../../routes/pages.routes')
-          .then(({ DialogFocusSessionEditComponent }) => {
-            this._matDialog.open(DialogFocusSessionEditComponent, {
-              restoreFocus: true,
-              data: {
-                day: dayStr,
-                focusSessions: metric.focusSessions ?? [],
-              },
-            });
-          })
-          .catch((err) => this._errorHandler.handleError(err));
+          .then(({ DialogFocusSessionEditComponent }) =>
+            firstValueFrom(
+              this._matDialog
+                .open(DialogFocusSessionEditComponent, {
+                  restoreFocus: true,
+                  data: {
+                    day: dayStr,
+                    focusSessions: metric.focusSessions ?? [],
+                  },
+                })
+                .afterClosed(),
+            ),
+          )
+          .catch((err) => this._errorHandler.handleError(err))
+          .finally(() => (this._isSessionDialogOpen = false));
       });
   }
 }
