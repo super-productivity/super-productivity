@@ -98,4 +98,21 @@ describe('FocusModeTaskRowComponent', () => {
     (el().querySelector('.select-task-cta') as HTMLButtonElement).click();
     expect(selected).toHaveBeenCalled();
   });
+
+it('gives the switch and finish icon buttons accessible names', () => {
+    fixture.componentRef.setInput('task', mockTask());
+    fixture.detectChanges();
+
+    const switchBtn = el().querySelector('.task-side-btn--switch');
+    const finishBtn = el().querySelector(
+      '.task-end-controls .task-side-btn',
+    );
+
+    expect(switchBtn?.getAttribute('aria-label')).toBe(
+      'F.FOCUS_MODE.SWITCH_TASK',
+    );
+    expect(finishBtn?.getAttribute('aria-label')).toBe(
+      'F.FOCUS_MODE.FINISH_TASK_AND_SELECT_NEXT',
+    );
+  });
 });
