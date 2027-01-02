@@ -43,6 +43,7 @@ import { normalizeStartOfNextDayConfig } from '../normalize-start-of-next-day-co
 import { Log } from '../../../core/log';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { FULL_STATE_OP_TYPES } from '../../../op-log/core/operation.types';
+import { ReminderLocalSettingsService } from '../../../core/persistence/reminder-local-settings.service';
 
 const LAYOUT_DETECTION_TIMEOUT_MS = 1000;
 
@@ -56,6 +57,21 @@ export class GlobalConfigEffects {
   private _keyboardLayoutService = inject(KeyboardLayoutService);
   private _isElectron = inject(IS_ELECTRON_TOKEN);
   private _isMac = inject(IS_MAC_TOKEN);
+  private _reminderLocalSettingsService = inject(ReminderLocalSettingsService);
+
+  migrateLegacyAlarmStyleReminderSetting$ = createEffect(
+    () =>
+      this._actions$.pipe(
+        ofType(loadAllData),
+        filter(({ appDataComplete }) => !!appDataComplete.globalConfig),
+        tap(({ appDataComplete }) =>
+          this._reminderLocalSettingsService.initializeFromLegacyConfig(
+            appDataComplete.globalConfig?.reminder?.useAlarmStyleReminders,
+          ),
+        ),
+      ),
+    { dispatch: false },
+  );
 
   snackUpdate$ = createEffect(
     () =>

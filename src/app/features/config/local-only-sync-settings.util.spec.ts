@@ -58,6 +58,22 @@ describe('local-only sync settings utils', () => {
     expect(result['task']).toEqual({ ids: [] });
   });
 
+  it('should preserve legacy alarm-style reminder settings in app data', () => {
+    const result = stripLocalOnlySyncSettingsFromAppData({
+      globalConfig: {
+        reminder: {
+          useAlarmStyleReminders: true,
+          disableReminders: true,
+        },
+      },
+    }) as { globalConfig: { reminder: Record<string, unknown> } };
+
+    expect(result.globalConfig.reminder).toEqual({
+      useAlarmStyleReminders: true,
+      disableReminders: true,
+    });
+  });
+
   it('should strip local-only sync settings from a global config payload', () => {
     const result = stripLocalOnlySyncSettingsFromGlobalConfig({
       sync: {
@@ -66,6 +82,10 @@ describe('local-only sync settings utils', () => {
         isManualSyncOnly: true,
         isCompressionEnabled: true,
       },
+      reminder: {
+        useAlarmStyleReminders: true,
+        disableReminders: true,
+      },
       misc: { isDisableAnimations: true },
     });
 
@@ -73,6 +93,10 @@ describe('local-only sync settings utils', () => {
       sync: {
         syncProvider: null,
         isCompressionEnabled: true,
+      },
+      reminder: {
+        useAlarmStyleReminders: true,
+        disableReminders: true,
       },
       misc: { isDisableAnimations: true },
     });

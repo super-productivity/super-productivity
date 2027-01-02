@@ -240,6 +240,10 @@ export const globalConfigReducer = createReducer<GlobalConfigState>(
         ...DEFAULT_GLOBAL_CONFIG.focusMode,
         ...migrateFocusModeConfig(appDataComplete.globalConfig.focusMode),
       },
+      reminder: {
+        ...DEFAULT_GLOBAL_CONFIG.reminder,
+        ...appDataComplete.globalConfig.reminder,
+      },
       idle: {
         ...DEFAULT_GLOBAL_CONFIG.idle,
         ...appDataComplete.globalConfig.idle,

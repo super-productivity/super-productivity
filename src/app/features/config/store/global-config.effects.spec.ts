@@ -34,6 +34,8 @@ import {
 } from './global-config.reducer';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { Operation, OpType } from '../../../op-log/core/operation.types';
+import { ReminderLocalSettingsService } from '../../../core/persistence/reminder-local-settings.service';
+import { AppDataComplete } from '../../../op-log/model/model-config';
 
 describe('GlobalConfigEffects', () => {
   let effects: GlobalConfigEffects;
@@ -309,7 +311,7 @@ describe('GlobalConfigEffects', () => {
                 startOfNextDayTime: undefined,
               },
             },
-          } as any,
+          } as unknown as AppDataComplete,
         }),
       );
 
@@ -363,6 +365,39 @@ describe('GlobalConfigEffects', () => {
       );
 
       expect(dateServiceSpy.setStartOfNextDayDiff).toHaveBeenCalledWith('00:00', 0);
+    });
+  });
+
+  describe('migrateLegacyAlarmStyleReminderSetting$', () => {
+    const storageKey = 'sp_reminder_local_settings';
+
+    beforeEach(() => {
+      localStorage.removeItem(storageKey);
+      setup();
+    });
+
+    afterEach(() => localStorage.removeItem(storageKey));
+
+    it('copies the stored legacy value to local settings when no local entry exists', () => {
+      effects.migrateLegacyAlarmStyleReminderSetting$.subscribe();
+
+      actions$.next(
+        loadAllData({
+          appDataComplete: {
+            globalConfig: {
+              ...DEFAULT_GLOBAL_CONFIG,
+              reminder: {
+                ...DEFAULT_GLOBAL_CONFIG.reminder,
+                useAlarmStyleReminders: true,
+              },
+            },
+          } as any,
+        }),
+      );
+
+      expect(
+        TestBed.inject(ReminderLocalSettingsService).settings().useAlarmStyleReminders,
+      ).toBe(true);
     });
   });
 

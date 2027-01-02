@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -16,8 +17,12 @@ import { getChangedConfigFields } from '../../features/config/get-changed-config
 import { NEW_INSTALL_CONFIG_SECTION_KEYS } from '../../features/config/new-install-config.const';
 import { TaskWidgetSettingsService } from '../../features/config/task-widget-settings.service';
 import { FocusModeLocalSettingsService } from '../../features/config/focus-mode-local-settings.service';
+import { ReminderLocalSettingsService } from '../../core/persistence/reminder-local-settings.service';
+import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import {
   FocusModeLocalConfig,
+  ReminderConfig,
+  ReminderLocalConfig,
   TaskWidgetConfig,
 } from '../../features/config/global-config.model';
 import {
@@ -156,6 +161,11 @@ export class ConfigPageComponent implements OnInit {
   readonly syncSettingsService = inject(SyncConfigService);
   readonly taskWidgetSettingsService = inject(TaskWidgetSettingsService);
   readonly focusModeLocalSettingsService = inject(FocusModeLocalSettingsService);
+  readonly reminderLocalSettingsService = inject(ReminderLocalSettingsService);
+  readonly reminderSectionCfg = computed(() => ({
+    ...(this.configService.cfg()?.reminder ?? DEFAULT_GLOBAL_CONFIG.reminder),
+    ...this.reminderLocalSettingsService.settings(),
+  }));
 
   T: typeof T = T;
 
@@ -437,6 +447,24 @@ export class ConfigPageComponent implements OnInit {
       return;
     }
 
+    if (formSectionKey === 'reminder') {
+      const { useAlarmStyleReminders, ...reminderCfg } = config as ReminderConfig &
+        Partial<ReminderLocalConfig>;
+      if (typeof useAlarmStyleReminders === 'boolean') {
+        this.reminderLocalSettingsService.update({ useAlarmStyleReminders });
+      }
+
+      const currentReminderCfg = this.configService.cfg()?.reminder ?? {};
+      const changed = getChangedConfigFields<ReminderConfig>(
+        currentReminderCfg,
+        reminderCfg,
+      );
+      if (Object.keys(changed).length > 0) {
+        this.configService.updateSection('reminder', changed);
+      }
+      return;
+    }
+
     // From here on we know it's a real GlobalConfigState section.
     const sectionKey = formSectionKey as GlobalConfigSectionKey;
 
@@ -562,6 +590,9 @@ export class ConfigPageComponent implements OnInit {
     }
     if (sectionKey === 'focusModeLocal') {
       return this.focusModeLocalSettingsService.settings() as GlobalSectionConfig;
+    }
+    if (sectionKey === 'reminder') {
+      return this.reminderSectionCfg();
     }
     return (this.globalCfg as unknown as Record<string, GlobalSectionConfig>)[sectionKey];
   }

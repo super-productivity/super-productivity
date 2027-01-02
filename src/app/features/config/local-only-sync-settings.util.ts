@@ -101,13 +101,12 @@ export const stripLocalOnlySyncSettingsFromGlobalConfig = (
   globalConfig: Record<string, unknown>,
 ): Record<string, unknown> => {
   const syncConfig = globalConfig['sync'];
-  if (!syncConfig || typeof syncConfig !== 'object') {
-    return globalConfig;
-  }
-  return {
-    ...globalConfig,
-    sync: _stripLocalOnlySyncSettings(syncConfig as Record<string, unknown>),
-  };
+  return syncConfig && typeof syncConfig === 'object'
+    ? {
+        ...globalConfig,
+        sync: _stripLocalOnlySyncSettings(syncConfig as Record<string, unknown>),
+      }
+    : globalConfig;
 };
 
 export const applyLocalOnlySyncSettingsToAppData = <T>(

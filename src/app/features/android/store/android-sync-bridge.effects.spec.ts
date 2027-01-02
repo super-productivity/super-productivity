@@ -533,10 +533,7 @@ describe('AndroidSyncBridgeEffects - reminder settings mirroring logic', () => {
   });
 
   it('mirrors alarm-style reminders', () => {
-    expect(
-      getBackgroundReminderSettings(reminderCfg({ useAlarmStyleReminders: true }))
-        .useAlarmStyle,
-    ).toBe(true);
+    expect(getBackgroundReminderSettings(reminderCfg({}), true).useAlarmStyle).toBe(true);
   });
 
   it('includes a zero start-of-next-day offset when misc is missing', () => {
@@ -554,6 +551,19 @@ describe('AndroidSyncBridgeEffects - reminder settings mirroring logic', () => {
         misc: { startOfNextDayTime: '04:00' } as never,
       }).startOfNextDayDiffMs,
     ).toBe(4 * 60 * 60 * 1000);
+  });
+
+  it('uses the device-local alarm style setting alongside synced reminder config', () => {
+    expect(
+      getBackgroundReminderBridgeSettings(
+        { reminder: reminderCfg({ disableReminders: true }) } as never,
+        true,
+      ),
+    ).toEqual({
+      isDisabled: true,
+      useAlarmStyle: true,
+      startOfNextDayDiffMs: 0,
+    });
   });
 });
 
