@@ -364,6 +364,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   doneTasks = input.required<TaskWithSubTasks[]>();
   backlogTasks = input.required<TaskWithSubTasks[]>();
   isShowBacklog = input<boolean>(false);
+  /** The add-task bar can't target an archived project, so the view must not offer it. */
+  isArchivedProject = input(false);
 
   hasNestedDoneTasks = input(false);
   hasDoneTasks = computed(() => this.doneTasks().length > 0 || this.hasNestedDoneTasks());
@@ -381,7 +383,12 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   // on screen would contradict a sentence telling the user to add tasks.
   emptyStateHint = computed(() => {
     const ctx = this._activeWorkContext();
-    if (!ctx || this.isTodayContinuedBelow() || (this.backlogTasks()?.length ?? 0) > 0) {
+    if (
+      !ctx ||
+      this.isArchivedProject() ||
+      this.isTodayContinuedBelow() ||
+      (this.backlogTasks()?.length ?? 0) > 0
+    ) {
       return null;
     }
     return getEmptyStateHint(ctx);

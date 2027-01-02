@@ -43,6 +43,7 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
   let done$: BehaviorSubject<TaskWithSubTasks[]>;
   let undone$: BehaviorSubject<TaskWithSubTasks[]>;
   let queryParamMap$: BehaviorSubject<ParamMap>;
+  let currentProject$: BehaviorSubject<{ id: string; isArchived?: boolean }>;
 
   beforeEach(() => {
     team$ = new BehaviorSubject<PlainspaceTeamOverview | null>(null);
@@ -50,6 +51,7 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
     done$ = new BehaviorSubject<TaskWithSubTasks[]>([]);
     undone$ = new BehaviorSubject<TaskWithSubTasks[]>([]);
     queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
+    currentProject$ = new BehaviorSubject({ id: 'project-1' });
 
     TestBed.configureTestingModule({
       providers: [
@@ -57,7 +59,7 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
         {
           provide: WorkContextService,
           useValue: {
-            activeWorkContext$: of({}),
+            activeWorkContext$: of({ isEnableBacklog: true }),
             backlogTasks$: backlog$,
             doneTasks$: done$,
             undoneTasks$: undone$,
@@ -65,7 +67,7 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
         },
         {
           provide: ProjectService,
-          useValue: { currentProject$: of({ id: 'project-1' }) },
+          useValue: { currentProject$ },
         },
         {
           provide: PlainspaceClaimPoolService,
@@ -74,6 +76,14 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
       ],
     }).overrideTemplate(ProjectTaskPageComponent, '');
     component = TestBed.createComponent(ProjectTaskPageComponent).componentInstance;
+  });
+
+  it('hides only an empty backlog of an archived project', () => {
+    expect(component.isShowBacklog()).toBeTrue();
+    currentProject$.next({ id: 'project-1', isArchived: true });
+    expect(component.isShowBacklog()).toBeFalse();
+    backlog$.next([task('backlog')]);
+    expect(component.isShowBacklog()).toBeTrue();
   });
 
   it('keeps personal project tasks as-is', () => {

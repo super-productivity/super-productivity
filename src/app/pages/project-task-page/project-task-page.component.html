@@ -28,6 +28,7 @@
   [localSubtaskParents]="taskLists().localSubtaskParents"
   [backlogTasks]="taskLists().backlog"
   [doneTasks]="taskLists().done"
+  [isArchivedProject]="!!currentProject()?.isArchived"
   [isShowBacklog]="isShowBacklog()"
   [undoneTasks]="taskLists().undone"
 ></work-view>

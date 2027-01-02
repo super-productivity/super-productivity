@@ -1877,6 +1877,55 @@ describe('WorkViewComponent', () => {
       });
     });
 
+    describe('"+" in section and group headers', () => {
+      const expectAddButtonOnlyWhileActive = (): void => {
+        const hasAddButton = (): boolean =>
+          !!(fixture.nativeElement as HTMLElement).querySelector(
+            `button[aria-label="${T.F.BOARDS.V.ADD_TASK_TO}"]`,
+          );
+        expect(hasAddButton()).toBeTrue();
+        fixture.componentRef.setInput('isArchivedProject', true);
+        fixture.detectChanges();
+        expect(hasAddButton()).toBeFalse();
+      };
+
+      it('is missing from the sections of an archived project', async () => {
+        setHiddenPanels();
+        const section = {
+          id: 's1',
+          title: 'My section',
+          contextId: 'ctx',
+          contextType: 'PROJECT',
+          taskIds: ['u1'],
+          isExpanded: true,
+        } as unknown as Section;
+        await render({
+          sectionService: {
+            getSectionsByContextId$: () => of([section] as readonly Section[]),
+          },
+        });
+        expectAddButtonOnlyWhileActive();
+      });
+
+      it('is missing from the groups of an archived project', async () => {
+        setHiddenPanels();
+        const group = {
+          key: 'g1',
+          title: 'g1',
+          tasks: [buildTask('u1')],
+          newTaskPrefill: { fields: {} },
+        };
+        await render({
+          customizerService: {
+            customizeUndoneTasks: () => of({ list: [], groups: [group] }),
+            isCustomized: signal(true),
+            collapsedGroupIds: signal([]),
+          },
+        });
+        expectAddButtonOnlyWhileActive();
+      });
+    });
+
     it('offers "move done to archive" once, inside the Done panel', async () => {
       setHiddenPanels();
       await render({});
@@ -1938,6 +1987,7 @@ describe('WorkViewComponent', () => {
     const renderEmptyList = async (
       activeWorkContext: { id: string; type: string },
       tasks: { done?: TaskWithSubTasks[]; undone?: TaskWithSubTasks[] } = {},
+      isArchivedProject = false,
     ): Promise<HTMLElement> => {
       configureWorkViewTestBed({
         activeWorkContext,
@@ -1948,6 +1998,7 @@ describe('WorkViewComponent', () => {
       overrideDefaultSelectors(store);
       await TestBed.compileComponents();
       const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('isArchivedProject', isArchivedProject);
       fixture.componentRef.setInput('undoneTasks', tasks.undone ?? []);
       fixture.componentRef.setInput('doneTasks', tasks.done ?? []);
       fixture.componentRef.setInput('backlogTasks', []);
@@ -1960,6 +2011,24 @@ describe('WorkViewComponent', () => {
       expect(view.textContent).toContain(T.WW.EMPTY_PROJECT_TITLE);
       expect(view.textContent).toContain(T.WW.EMPTY_HINT_PROJECT);
       expect(view.textContent).not.toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    it('offers no new task in an empty archived project', async () => {
+      const view = await renderEmptyList({ id: 'p1', type: 'PROJECT' }, {}, true);
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASKS);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_HINT_PROJECT);
+      expect(view.querySelector('.add-more-or-finish button')).toBeNull();
+    });
+
+    it('offers no further task in an archived project whose tasks are done', async () => {
+      const view = await renderEmptyList(
+        { id: 'p1', type: 'PROJECT' },
+        { done: [buildTask('d1')] },
+        true,
+      );
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      expect(view.textContent).not.toContain(T.WW.ADD_MORE);
     });
 
     it('keeps the all-done state for a project whose tasks are done', async () => {
