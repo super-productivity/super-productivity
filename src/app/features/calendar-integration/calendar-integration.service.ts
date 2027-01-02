@@ -338,7 +338,7 @@ export class CalendarIntegrationService {
         .map((calEv) => {
           const provider = activeProviderMap.get(calEv.calProviderId);
           const color = provider
-            ? getCalendarProviderColor(provider, calEv.calendarColor)
+            ? getCalendarProviderColor(provider, calEv.eventColor ?? calEv.calendarColor)
             : calEv.color;
           return calEv.color === color ? calEv : { ...calEv, color };
         }),
@@ -377,8 +377,9 @@ export class CalendarIntegrationService {
         isAllDay: r.isAllDay,
         issueProviderKey: pluginProvider.issueProviderKey,
         dueWithTime: r.dueWithTime,
-        color: getCalendarProviderColor(pluginProvider, r.color),
+        color: getCalendarProviderColor(pluginProvider, r.eventColor ?? r.color),
         ...(typeof r.color === 'string' ? { calendarColor: r.color } : {}),
+        ...(typeof r.eventColor === 'string' ? { eventColor: r.eventColor } : {}),
       }));
   }
 

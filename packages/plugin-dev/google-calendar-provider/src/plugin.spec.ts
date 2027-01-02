@@ -473,7 +473,7 @@ describe('Google Calendar Plugin', () => {
         mockHttp as any,
       );
 
-      expect(results.map((r) => r.color)).toEqual(['#fbe983', '#9fc6e7']);
+      expect(results.map((r) => r.color)).toEqual(['#e4c441', '#4285f4']);
     });
 
     it('still returns events when the calendar colors cannot be loaded', async () => {
@@ -522,8 +522,8 @@ describe('Google Calendar Plugin', () => {
           http as any,
         );
 
-      expect((await poll('provider-a', makeHttp('#fbe983')))[0].color).toBe('#fbe983');
-      expect((await poll('provider-b', makeHttp('#9fc6e7')))[0].color).toBe('#9fc6e7');
+      expect((await poll('provider-a', makeHttp('#fbe983')))[0].color).toBe('#e4c441');
+      expect((await poll('provider-b', makeHttp('#9fc6e7')))[0].color).toBe('#4285f4');
     });
 
     it('reuses calendar colors across polls and keeps them when a lookup fails', async () => {
@@ -554,15 +554,70 @@ describe('Google Calendar Plugin', () => {
       const listCalls = (): number =>
         mockHttp.get.mock.calls.filter(([url]) => url.endsWith('/calendarList')).length;
 
-      expect((await poll())[0].color).toBe('#fbe983');
-      expect((await poll())[0].color).toBe('#fbe983');
+      expect((await poll())[0].color).toBe('#e4c441');
+      expect((await poll())[0].color).toBe('#e4c441');
       expect(listCalls()).toBe(1);
 
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
       isListFailing = true;
-      expect((await poll())[0].color).toBe('#fbe983');
+      expect((await poll())[0].color).toBe('#e4c441');
       expect(listCalls()).toBe(2);
+    });
+
+    it('reports the own color of an event next to its calendar color', async () => {
+      const mockHttp = {
+        get: vi.fn().mockImplementation((url: string) =>
+          Promise.resolve(
+            url.endsWith('/users/me/calendarList')
+              ? {
+                  items: [
+                    {
+                      id: 'me@example.com',
+                      primary: true,
+                      backgroundColor: '#9fe1e7',
+                    },
+                  ],
+                }
+              : {
+                  items: [
+                    makeEvent({ id: 'red', colorId: '11' }),
+                    makeEvent({ id: 'plain' }),
+                    makeEvent({ id: 'future', colorId: '99' }),
+                  ],
+                },
+          ),
+        ),
+      };
+
+      const results = await definition.getNewIssuesForBacklog!(
+        { readCalendarIds: ['primary'] } as any,
+        mockHttp as any,
+      );
+
+      expect(results.map((r) => r.eventColor)).toEqual(['#d50000', undefined, undefined]);
+      expect(results.map((r) => r.color)).toEqual(['#039be5', '#039be5', '#039be5']);
+    });
+
+    it('passes unknown calendar colors through unchanged', async () => {
+      const mockHttp = {
+        get: vi
+          .fn()
+          .mockImplementation((url: string) =>
+            Promise.resolve(
+              url.endsWith('/users/me/calendarList')
+                ? { items: [{ id: 'x', primary: true, backgroundColor: '#123456' }] }
+                : { items: [makeEvent({})] },
+            ),
+          ),
+      };
+
+      const results = await definition.getNewIssuesForBacklog!(
+        { readCalendarIds: ['primary'] } as any,
+        mockHttp as any,
+      );
+
+      expect(results[0].color).toBe('#123456');
     });
 
     // #10190: Google applies `timeMin` (exclusive) to an event's END time. With

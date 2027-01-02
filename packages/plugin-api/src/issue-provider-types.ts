@@ -25,6 +25,9 @@ export interface PluginSearchResult {
    *  hex, rgb(a), hsl(a) or a color name (e.g. '#fbe983'); other values are
    *  ignored. A color the user set on the provider takes precedence. */
   color?: string;
+  /** Color set on this one event, when it differs from its calendar's `color`.
+   *  Same formats as `color`. */
+  eventColor?: string;
   /** Id of the parent issue. On add, the task becomes a subtask of the task linked
    *  to that issue, when one exists (see also `getSubTasks`). */
   parentId?: string;
