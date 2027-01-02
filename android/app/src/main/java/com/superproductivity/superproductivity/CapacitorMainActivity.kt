@@ -21,6 +21,7 @@ import com.anggrayudi.storage.SimpleStorageHelper
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
 import com.superproductivity.superproductivity.app.LaunchUrlReplayGuard
+import com.superproductivity.superproductivity.plugins.NativeTagPickerPlugin
 import com.superproductivity.superproductivity.plugins.NavigationBarPlugin
 import com.superproductivity.superproductivity.plugins.SafBridgePlugin
 import com.superproductivity.superproductivity.receiver.NotificationActionReceiver
@@ -162,6 +163,7 @@ class CapacitorMainActivity : BridgeActivity() {
         registerPlugin(SafBridgePlugin::class.java)
         registerPlugin(WebDavHttpPlugin::class.java)
         registerPlugin(NavigationBarPlugin::class.java)
+        registerPlugin(NativeTagPickerPlugin::class.java)
 
         // On Activity recreation (config change / process death) getIntent() still
         // holds the original launch intent and BridgeActivity.load() replays it

@@ -2,6 +2,8 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { CapacitorNativeTagPickerService } from '../../../core/platform/capacitor-native-tag-picker.service';
+import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { AddTaskBarChoicesService } from './add-task-bar-choices.service';
 import { AddTaskBarParserService } from './add-task-bar-parser.service';
@@ -54,6 +56,8 @@ export class AddTaskBarPanelService {
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
   private readonly _translateService = inject(TranslateService);
+  private readonly _platformService = inject(CapacitorPlatformService);
+  private readonly _nativeTagPicker = inject(CapacitorNativeTagPickerService);
 
   private readonly _openedField = signal<AddTaskBarField | 'more' | null>(null);
   private readonly _typedValue = signal<(TypedValue & { forText: string }) | null>(null);
@@ -137,9 +141,45 @@ export class AddTaskBarPanelService {
   }
 
   toggle(field: AddTaskBarField | 'more'): void {
+    if (
+      field === 'tags' &&
+      this._platformService.isAndroid() &&
+      this._platformService.isNative &&
+      !this._platformService.isLegacyAndroidWebView &&
+      this._choicesService.allTags().length
+    ) {
+      this.close();
+      void this._openNativeTagPicker().catch(() => this._openedField.set('tags'));
+      return;
+    }
     const isShown = this.view()?.field === field;
     this.close();
     this._openedField.set(isShown ? null : field);
+  }
+
+  private async _openNativeTagPicker(): Promise<void> {
+    const choices = this._choicesService.getTags();
+    const selectedTagIds = this._choicesService.selectedTags().map(({ id }) => id);
+    const selection = await this._nativeTagPicker.show({
+      title: this._translateService.instant(ADD_TASK_BAR_FIELDS.tags.labelKey),
+      applyText: this._translateService.instant(T.G.APPLY),
+      cancelText: this._translateService.instant(T.G.CANCEL),
+      tags: choices.map(({ id, label, folder }) => ({
+        id,
+        label: folder ? `${folder} / ${label}` : label,
+      })),
+      selectedTagIds,
+    });
+    if (selection === null) {
+      return;
+    }
+
+    const selectedIds = new Set(selection);
+    for (const choice of choices) {
+      if (!!choice.isSet !== selectedIds.has(choice.id)) {
+        choice.pick?.();
+      }
+    }
   }
 
   close(): void {
