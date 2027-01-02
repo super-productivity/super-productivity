@@ -18,6 +18,8 @@ import {
   LocalRestApiRequestPayload,
   LocalRestApiResponsePayload,
 } from '../../../../electron/shared-with-frontend/local-rest-api.model';
+import { findSpringForwardSunday } from '../tasks/dst.test-helper';
+import { getDbDateStr } from '../../util/get-db-date-str';
 
 describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
   const TODAY = '2026-10-04';
@@ -340,6 +342,26 @@ describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
       expect(createdCfg()).toEqual(
         jasmine.objectContaining({ startDate: '2026-10-10', startTime: '2:00' }),
       );
+    });
+
+    it('starts a time just after the day start on its own spring-forward day', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const dayStartHour = gap.missingHour + 2;
+      const due = new Date(gap.sunday);
+      due.setHours(dayStartHour, 30, 0, 0);
+      tasks['dst'] = createTask('dst', {
+        dueWithTime: due.getTime(),
+        deadlineWithTime: new Date(due).setMinutes(45),
+      });
+      startOfNextDayDiffMs = dayStartHour * 60 * 60 * 1000;
+      await handle(request('POST', '/task-repeat-cfgs', { taskId: 'dst' }));
+
+      expect(createdCfg().startDate).toBe(getDbDateStr(gap.sunday));
+      expect(createdCfg().deadlineOffsetDays).toBe(0);
     });
 
     it('inherits subtasks of a parent task', async () => {
