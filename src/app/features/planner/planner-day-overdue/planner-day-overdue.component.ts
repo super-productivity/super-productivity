@@ -61,8 +61,8 @@ export class PlannerDayOverdueComponent {
   OVERDUE_LIST_ID = OVERDUE_LIST_ID;
   protected readonly T = T;
   protected readonly dragDelayForTouch = dragDelayForTouch;
-  // Lock Y-axis on small screens only — on wider screens the planner uses a
-  // multi-column grid where cross-column dragging requires horizontal movement.
+  // Lock Y-axis on small screens only — on wider screens cards also move sideways,
+  // to another day's column, the side nav or the schedule panel.
   protected readonly isXs = this._layoutService.isXs;
 
   // A single overdue card registers no external drag (unchanged); a selected

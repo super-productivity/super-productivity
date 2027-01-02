@@ -65,11 +65,11 @@ test.describe('Planner drop area', () => {
     const [tomorrow, dayAfter] = [1, 2].map((i) => page.locator('planner-day').nth(i));
     const timed = (day: Locator): Locator =>
       day.locator('.scheduled-item').filter({ hasText: title });
-    await expect(timed(tomorrow).locator('.time-time')).toHaveText('15:00');
+    await expect(timed(tomorrow).locator('.row-time')).toContainText('15:00');
 
     await dropAt(page, card(page, title), await middleOf(dayAfter));
 
-    await expect(timed(dayAfter).locator('.time-time')).toHaveText('15:00');
+    await expect(timed(dayAfter).locator('.row-time')).toContainText('15:00');
     await expect(tomorrow.locator('planner-task')).toHaveCount(0);
     await expect(page.locator('mat-dialog-container')).toHaveCount(0);
   });

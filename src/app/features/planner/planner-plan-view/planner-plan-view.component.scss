@@ -12,6 +12,10 @@
   &.isScrolled {
     border-top: 1px solid var(--extra-border-color);
   }
+
+  &.isVertical {
+    overflow-x: hidden;
+  }
 }
 
 .days {
@@ -30,6 +34,12 @@
     max-width: 100%;
     padding: var(--s-half) var(--s2) var(--s2);
   }
+
+  :host(.isVertical) & {
+    display: block;
+    // room for the floating bars, which each column has of its own
+    padding: 0 var(--s3) 96px;
+  }
 }
 
 // Equal space on both sides of the day dividers. Padding instead of a grid gap,
@@ -39,6 +49,11 @@
   @include mq(xs) {
     width: 276px;
     padding-inline: var(--s2);
+  }
+
+  :host(.isVertical) & {
+    width: auto;
+    padding-inline: 0;
   }
 }
 

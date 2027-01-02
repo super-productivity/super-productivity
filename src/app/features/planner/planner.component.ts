@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { Store } from '@ngrx/store';
 import { DateService } from '../../core/date/date.service';
 import { PlannerActions } from './store/planner.actions';
@@ -12,6 +18,11 @@ import { PlannerService } from './planner.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { selectPlannerDayMap } from './store/planner.selectors';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
+import { LS } from '../../core/persistence/storage-keys.const';
+import { CompactSegmentedControlComponent } from '../../ui/compact-segmented-control/compact-segmented-control.component';
+import { TranslatePipe } from '@ngx-translate/core';
+
+type PlannerLayout = 'columns' | 'vertical';
 
 @Component({
   selector: 'planner',
@@ -23,6 +34,8 @@ import { GlobalTrackingIntervalService } from '../../core/global-tracking-interv
     PlannerPlanViewComponent,
     CdkScrollable,
     PlannerCalendarNavComponent,
+    CompactSegmentedControlComponent,
+    TranslatePipe,
   ],
 })
 export class PlannerComponent {
@@ -33,6 +46,21 @@ export class PlannerComponent {
   layoutService = inject(LayoutService);
 
   readonly T = T;
+
+  protected readonly layoutOptions: ReadonlyArray<{
+    value: PlannerLayout;
+    labelKey: string;
+  }> = [
+    { value: 'columns', labelKey: T.F.PLANNER.LAYOUT_COLUMNS },
+    { value: 'vertical', labelKey: T.F.PLANNER.LAYOUT_VERTICAL },
+  ];
+  readonly layout = signal<PlannerLayout>(
+    localStorage.getItem(LS.PLANNER_LAYOUT) === 'vertical' ? 'vertical' : 'columns',
+  );
+  // Small screens have a stacked layout of their own, whatever is chosen here.
+  readonly isVertical = computed(
+    () => this.layout() === 'vertical' && !this.layoutService.isXs(),
+  );
 
   private _days = toSignal(this._plannerService.days$, { initialValue: [] });
   private _plannerDayMap = toSignal(this._store.select(selectPlannerDayMap), {
@@ -71,5 +99,10 @@ export class PlannerComponent {
           PlannerActions.cleanupOldPlannerDays({ today: this._dateService.todayStr() }),
         ),
       );
+  }
+
+  setLayout(layout: PlannerLayout): void {
+    this.layout.set(layout);
+    localStorage.setItem(LS.PLANNER_LAYOUT, layout);
   }
 }

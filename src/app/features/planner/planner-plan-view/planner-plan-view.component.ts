@@ -5,6 +5,7 @@ import {
   effect,
   ElementRef,
   inject,
+  input,
   signal,
   viewChildren,
 } from '@angular/core';
@@ -33,12 +34,17 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
     PlannerDayOverdueComponent,
     MatProgressSpinner,
   ],
+  /* eslint-disable-next-line @typescript-eslint/naming-convention */
+  host: { '[class.isVertical]': 'isVertical()' },
 })
 export class PlannerPlanViewComponent {
   private _plannerService = inject(PlannerService);
   private _store = inject(Store);
   private _destroyRef = inject(DestroyRef);
   private _elRef = inject(ElementRef);
+
+  // The days' styles and the cards' keyboard navigation go by the host class.
+  readonly isVertical = input(false);
 
   overdue$ = this._store.select(selectUndoneOverdue);
   overdueDeadlines$ = this._store.select(selectUndoneOverdueDeadlineTasks);
@@ -80,6 +86,10 @@ export class PlannerPlanViewComponent {
       this._pendingIntervals.forEach(clearInterval);
       this._plannerService.resetScrollState();
     });
+  }
+
+  scrollToStart(): void {
+    (this._elRef.nativeElement as HTMLElement).scrollTo(0, 0);
   }
 
   scrollToDay(dayDate: string): void {

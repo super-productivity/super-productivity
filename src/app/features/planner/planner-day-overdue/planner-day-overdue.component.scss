@@ -1,5 +1,6 @@
 @use '../../../../styles/_globals.scss' as *;
 @use '../../tasks/task/task.component.mixins' as *;
+@use '../planner-vertical-day.mixin' as *;
 
 :host {
   display: flex;
@@ -166,3 +167,5 @@
   line-height: var(--planner-item-height);
   height: 0;
 }
+
+@include verticalDay;

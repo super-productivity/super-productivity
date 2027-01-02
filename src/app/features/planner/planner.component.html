@@ -4,9 +4,17 @@
     [daysWithTasks]="daysWithTasks()"
     (dayTapped)="planView.scrollToDay($event)"
   />
+} @else {
+  <compact-segmented-control
+    [ariaLabel]="T.F.PLANNER.LAYOUT | translate"
+    [options]="layoutOptions"
+    [value]="layout()"
+    (valueChange)="setLayout($event); planView.scrollToStart()"
+  />
 }
 <planner-plan-view
   #planView
   cdkDropListGroup
   cdkScrollable
+  [isVertical]="isVertical()"
 />

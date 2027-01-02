@@ -6,7 +6,12 @@ import { Action } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { PlannerDayComponent } from './planner-day.component';
-import { OVERDUE_LIST_ID, PlannerDay, ScheduleItem } from '../planner.model';
+import {
+  OVERDUE_LIST_ID,
+  PlannerDay,
+  ScheduleItem,
+  ScheduleItemType,
+} from '../planner.model';
 import { PlannerActions } from '../store/planner.actions';
 import {
   plannerFeatureKey,
@@ -23,6 +28,7 @@ import {
   createStateWithExistingTasks,
 } from '../../../root-store/meta/task-shared-meta-reducers/test-utils';
 import { TaskService } from '../../tasks/task.service';
+import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { DateService } from '../../../core/date/date.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
@@ -101,6 +107,10 @@ describe('PlannerDayComponent', () => {
         { provide: PlannerGroupDropService, useValue: createGroupDropStub() },
         { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
         { provide: TaskService, useValue: {} },
+        {
+          provide: CalendarEventActionsService,
+          useValue: { isPluginEvent: () => false, hasEventUrl: () => false },
+        },
         { provide: DateService, useValue: {} },
         { provide: LayoutService, useValue: { isXs: signal(false) } },
         {
@@ -179,6 +189,41 @@ describe('PlannerDayComponent', () => {
     const dayLoad = fixture.nativeElement.querySelector('.day-load');
 
     expect(dayLoad?.textContent.trim()).toBe('Planned: 0m / Available: 7h');
+  });
+
+  it('closes the day with the add button, below its timed items', () => {
+    const fixture = createRenderedComponent();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.empty')).not.toBeNull();
+    expect(element.lastElementChild?.matches('.day-end')).toBeTrue();
+    expect(element.querySelectorAll('.day-end > add-task-inline').length).toBe(1);
+    expect(element.querySelectorAll('add-task-inline').length).toBe(1);
+  });
+
+  it('shows a timed item with its time and does not call the day empty', () => {
+    const fixture = createRenderedComponent();
+    const component = fixture.componentInstance;
+    const start = new Date(2026, 4, 11, 15, 30).getTime();
+    component.day = {
+      ...component.day,
+      scheduledIItems: [
+        {
+          id: 'ev',
+          type: ScheduleItemType.CalEvent,
+          start,
+          end: start,
+          calendarEvent: { id: 'ev', title: 'Event', start, duration: 0 },
+        } as unknown as ScheduleItem,
+      ],
+    };
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.empty')).toBeNull();
+    expect(element.querySelector('.scheduled-item .row-time')?.textContent).toContain(
+      '30',
+    );
   });
 });
 
@@ -345,6 +390,18 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
+    it('puts a group released at the end of the day after its untimed tasks', () => {
+      const items = [task, { id: 'x' }, { id: 'y' }] as TaskCopy[];
+      component.drop('END', items, groupDropEvent(0, false));
+
+      expect(groupDrop.drop).toHaveBeenCalledWith(
+        '2026-05-11',
+        't1',
+        ['x', 'y', 't1'],
+        ['t1', 'x', 'y'],
+      );
+    });
+
     it('never reschedules a group through the timed list', () => {
       component.drop('SCHEDULED', [], groupDropEvent(0, false));
 
@@ -405,7 +462,12 @@ describe('PlannerDayComponent place of a dropped card', () => {
   };
 
   /** The day's cards after a drop at an index, from this list or from another one. */
-  const drop = (task: Task, currentIndex: number, prevDay?: string): string => {
+  const drop = (
+    task: Task,
+    currentIndex: number,
+    prevDay?: string,
+    list: 'TODO' | 'END' = 'TODO',
+  ): string => {
     const isToday = component.day.isToday;
     state = createStateWithExistingTasks([], [], [], isToday ? storedIds : []);
     state = {
@@ -417,7 +479,7 @@ describe('PlannerDayComponent place of a dropped card', () => {
     };
     TestBed.inject(MockStore).setState(state);
 
-    component.drop('TODO', cards, {
+    component.drop(list, cards, {
       container,
       previousContainer: prevDay ? { data: prevDay } : container,
       item: { data: task },
@@ -450,6 +512,20 @@ describe('PlannerDayComponent place of a dropped card', () => {
         }
       });
 
+      it('is after the untimed cards when released at the end of the day', () => {
+        expect(drop(cards[0], 0, DAY, 'END')).toBe('b c a');
+        expect(drop(cards[1], 0, DAY, 'END')).toBe('a c b');
+        expect(drop(createMockTask({ id: 'new' }), 0, OTHER_DAY, 'END')).toBe(
+          'a b c new',
+        );
+      });
+
+      it('stays the same when the last card is released at the end of the day', () => {
+        drop(cards[2], 0, DAY, 'END');
+
+        expect(TestBed.inject(MockStore).dispatch).not.toHaveBeenCalled();
+      });
+
       const fromOtherLists: [string, Partial<Task>, string][] = [
         ['a card of another day', { id: 'new' }, OTHER_DAY],
         ['a card with a time of the same day', { id: 'timed', dueWithTime: 1 }, DAY],
@@ -477,7 +553,6 @@ describe('PlannerDayComponent place of a dropped card', () => {
 });
 
 describe('PlannerDayComponent drop of a task with a time', () => {
-  const ADD_BTN_TOP = 200;
   const task = {
     id: 't1',
     dueWithTime: new Date(2026, 4, 10, 15).getTime(),
@@ -519,23 +594,15 @@ describe('PlannerDayComponent drop of a task with a time', () => {
 
   afterEach(() => store.resetSelectors());
 
-  const dropAt = (y: number): void => {
-    const nativeElement = document.createElement('div');
-    const addBtn = nativeElement.appendChild(document.createElement('add-task-inline'));
-    spyOn(addBtn, 'getBoundingClientRect').and.returnValue({
-      top: ADD_BTN_TOP,
-    } as DOMRect);
+  it('takes the time away among the untimed tasks', () => {
     component.drop('TODO', [], {
-      container: { data: '2026-05-11', element: { nativeElement } },
+      container: { data: '2026-05-11' },
       previousContainer: { data: '2026-05-10' },
       item: { data: task },
       currentIndex: 0,
       previousIndex: 0,
-      dropPoint: { x: 50, y },
     } as unknown as CdkDragDrop<string, string, TaskCopy>);
-  };
 
-  const expectTimeTaken = (): void => {
     expect(scheduling.scheduleTask).not.toHaveBeenCalled();
     expect(store.dispatch).toHaveBeenCalledOnceWith(
       PlannerActions.transferTask({
@@ -546,10 +613,19 @@ describe('PlannerDayComponent drop of a task with a time', () => {
         today: '2026-05-10',
       }),
     );
-  };
+  });
 
-  it('keeps the time in the free space below the tasks', () => {
-    dropAt(ADD_BTN_TOP + 1);
+  const dropAtEnd = (prevDay: string): void =>
+    component.drop('END', [], {
+      container: { data: '2026-05-11' },
+      previousContainer: { data: prevDay },
+      item: { data: task },
+      currentIndex: 0,
+      previousIndex: 0,
+    } as unknown as CdkDragDrop<string, string, TaskCopy>);
+
+  it('keeps the time at the end of another day', () => {
+    dropAtEnd('2026-05-10');
 
     expect(store.dispatch).not.toHaveBeenCalled();
     expect(scheduling.scheduleTask).toHaveBeenCalledOnceWith(
@@ -561,16 +637,10 @@ describe('PlannerDayComponent drop of a task with a time', () => {
     );
   });
 
-  it('takes the time away among the untimed tasks', () => {
-    dropAt(ADD_BTN_TOP - 1);
+  it('changes nothing at the end of its own day', () => {
+    dropAtEnd('2026-05-11');
 
-    expectTimeTaken();
-  });
-
-  it('takes the time away in the untimed list of a day that has a timed one', () => {
-    component.day.scheduledIItems = [{ id: 'other' } as ScheduleItem];
-    dropAt(ADD_BTN_TOP + 1);
-
-    expectTimeTaken();
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(scheduling.scheduleTask).not.toHaveBeenCalled();
   });
 });

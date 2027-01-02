@@ -1,0 +1,39 @@
+// A day of the Planner's vertical layout: a heading with its rows below.
+// planner-day also renders outside of the Planner, where it stays a column.
+@mixin verticalDay {
+  :host-context(planner-plan-view.isVertical) {
+    min-width: 0;
+    margin-bottom: var(--s3);
+    padding-block: 0;
+    border-inline-start: none;
+
+    header {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--s-half) var(--s2);
+      margin: 0;
+      padding: var(--s) 0 var(--s-half);
+    }
+
+    .day-title,
+    .day-counts {
+      padding: 0;
+    }
+
+    .day-counts {
+      grid-column: auto;
+      justify-content: flex-end;
+    }
+
+    // The add button alone says it, and short empty days leave room for others.
+    .empty {
+      display: none;
+    }
+
+    // In line with the rows, which start at the left.
+    add-task-inline:not(:has(add-task-bar)) {
+      align-self: flex-start;
+    }
+  }
+}

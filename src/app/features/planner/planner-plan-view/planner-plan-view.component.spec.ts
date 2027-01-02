@@ -49,6 +49,16 @@ describe('PlannerPlanViewComponent', () => {
     expect(mockPlannerService.resetScrollState).toHaveBeenCalledTimes(1);
   });
 
+  it('marks the host in the vertical layout', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.classList).not.toContain('isVertical');
+
+    fixture.componentRef.setInput('isVertical', true);
+    fixture.detectChanges();
+
+    expect(host.classList).toContain('isVertical');
+  });
+
   describe('timer cleanup on destroy', () => {
     it('should clear pending timers on destroy', () => {
       const clearTimeoutSpy = spyOn(window, 'clearTimeout').and.callThrough();
