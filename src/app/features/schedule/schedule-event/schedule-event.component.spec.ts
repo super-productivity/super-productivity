@@ -31,6 +31,8 @@ const MENU_STUB_OVERRIDE = {
   remove: { imports: [RepeatCfgContextMenuComponent] },
   add: { imports: [RepeatCfgContextMenuStubComponent] },
 };
+import { TaskCopy } from '../../tasks/task.model';
+import { getScheduledTaskInterval } from '../../tasks/util/get-scheduled-task-interval';
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -56,14 +58,22 @@ const makeTaskScheduleEvent = (overlap?: ScheduleEvent['overlap']): ScheduleEven
   startHours: 10,
   timeLeftInHours: 1,
   overlap,
-  data: { id: 'task-1', title: 'Task', timeEstimate: 3600000 } as any,
+  data: {
+    id: 'task-1',
+    title: 'Task',
+    timeEstimate: 3600000,
+    timeSpent: 0,
+    subTaskIds: [],
+  } as any,
 });
 
 describe('ScheduleEventComponent – isReferenceCalendar', () => {
   let fixture: ComponentFixture<ScheduleEventComponent>;
   let component: ScheduleEventComponent;
+  let currentTaskId: string | null;
 
   beforeEach(async () => {
+    currentTaskId = null;
     await TestBed.configureTestingModule({
       imports: [ScheduleEventComponent, DragDropModule],
       providers: [
@@ -75,6 +85,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           useValue: {
             setSelectedId: jasmine.createSpy('setSelectedId'),
             remove: jasmine.createSpy('remove'),
+            currentTaskId: () => currentTaskId,
           },
         },
         {
@@ -442,30 +453,160 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component._resizeHeight()).toBe('9px');
       });
 
-      it('should save the dragged duration even before the new height is rendered', () => {
+      // The drag distance may depend on the height the block starts at.
+      const resizeBy = (
+        getDeltaY: (startHeight: number) => number,
+        event = makeTaskScheduleEvent(),
+      ): MockStore => {
         placeOnGrid();
         const store = TestBed.inject(MockStore);
         spyOn(store, 'dispatch');
-        const handle = getHandle();
+        fixture.componentRef.setInput('event', event);
+        fixture.detectChanges();
+        const deltaY = getDeltaY(fixture.nativeElement.offsetHeight);
+        const handle = fixture.nativeElement.querySelector('.resize-handle');
         handle.dispatchEvent(
           new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
         );
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 220 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 100 + deltaY }));
         document.dispatchEvent(new MouseEvent('mouseup'));
+        return store;
+      };
 
+      const expectSavedEstimate = (store: MockStore, minutes: number): void =>
         expect(store.dispatch).toHaveBeenCalledWith(
           TaskSharedActions.updateTask({
-            task: {
-              id: 'task-1',
-              changes: { timeEstimate: 7200000 },
-            },
+            task: { id: 'task-1', changes: { timeEstimate: minutes * 60000 } },
           }),
+        );
+
+      it('should save the dragged duration even before the new height is rendered', () => {
+        expectSavedEstimate(
+          resizeBy(() => 120),
+          120,
         );
 
         // The click that ends the drag must not open the task.
         const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
-        handle.click();
+        fixture.nativeElement.querySelector('.resize-handle').click();
         expect(taskService.setSelectedId).not.toHaveBeenCalled();
+      });
+
+      // With 75 minutes spent on a 1-hour estimate, no time is left and the
+      // block is drawn at its minimum height.
+      const makeOverrunTaskEvent = (
+        type = SVEType.Task,
+        changes: Partial<TaskCopy> = {},
+      ): ScheduleEvent => {
+        const event = makeTaskScheduleEvent();
+        const task: TaskCopy = {
+          ...(event.data as TaskCopy),
+          timeSpent: 75 * 60000,
+          ...changes,
+        };
+        return {
+          ...event,
+          type,
+          style: 'grid-column: 2;  grid-row: 121 / span 1',
+          timeLeftInHours: 0,
+          data: task,
+        };
+      };
+
+      // The drag that leaves the block six 10px rows tall, less the gap below it
+      // (1px on a block this short).
+      const toSixRows = (startHeight: number): number =>
+        60 -
+        parseFloat(getComputedStyle(fixture.nativeElement).marginBottom) -
+        startHeight;
+
+      it('should leave an overrun task the dropped length as its time left', () => {
+        const store = resizeBy(toSixRows, makeOverrunTaskEvent());
+        expectSavedEstimate(store, 75 + 30);
+      });
+
+      it('should leave an overrun task alone when its block is dragged shorter', () => {
+        const store = resizeBy(() => -10, makeOverrunTaskEvent());
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
+      it('should count time left the grid floors below one row as no row', () => {
+        // 2m45s left: whole minutes make 2, which rounds to no row
+        const event = {
+          ...makeOverrunTaskEvent(SVEType.Task, { timeSpent: 57.25 * 60000 }),
+          timeLeftInHours: 2 / 60,
+        };
+        const store = resizeBy(toSixRows, event);
+        expectSavedEstimate(store, 57.25 + 30);
+      });
+
+      // Resizes the block of the tracked task, booked for one hour, at noon. Its
+      // dueWithTime is given relative to noon.
+      const resizeTrackedTask = (
+        changes: Partial<TaskCopy>,
+        getDeltaY = toSixRows,
+      ): MockStore => {
+        const now = new Date(2026, 6, 15, 12).getTime();
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(now));
+        try {
+          currentTaskId = 'task-1';
+          const event = makeOverrunTaskEvent(SVEType.ScheduledTask, {
+            ...changes,
+            dueWithTime: now + (changes.dueWithTime ?? 0),
+          });
+          return resizeBy(getDeltaY, event);
+        } finally {
+          jasmine.clock().uninstall();
+        }
+      };
+
+      it('should give the tracked task before its booked end the dropped length from now', () => {
+        // booked 58 minutes ago: its block runs from now to its end, 2 minutes away
+        const dueWithTime = -58 * 60000;
+        const store = resizeTrackedTask({ dueWithTime, timeSpent: 0 });
+        expectSavedEstimate(store, 58 + 30);
+
+        const { start, end } = getScheduledTaskInterval(
+          {
+            id: 'task-1',
+            dueWithTime,
+            timeEstimate: 88 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          },
+          'task-1',
+          0,
+        );
+        expect(end - start).toBe(30 * 60000);
+      });
+
+      it('should not count the idle time since the booked start once the booked end passed', () => {
+        // booked five hours ago, tracked only since now: its block sits one row
+        // tall at its booked end, and dragging it five rows taller adds 25 minutes
+        // to the estimate as for any other block
+        const store = resizeTrackedTask(
+          { dueWithTime: -5 * 3600000, timeSpent: 0 },
+          () => 50,
+        );
+        expectSavedEstimate(store, 60 + 25);
+      });
+
+      it('should leave the tracked task past its booked end the dropped length after its time spent', () => {
+        const store = resizeTrackedTask({ dueWithTime: -2 * 3600000 });
+        expectSavedEstimate(store, 75 + 30);
+      });
+
+      it('should measure the tracked task from its time spent once its booked end is now', () => {
+        const store = resizeTrackedTask({ dueWithTime: -3600000 });
+        expectSavedEstimate(store, 75 + 30);
+      });
+
+      it('should add the drag to the estimate of a parent whose subtasks ran over', () => {
+        // a parent's time left is its estimate, whatever its time spent
+        const event = makeOverrunTaskEvent(SVEType.Task, { subTaskIds: ['sub-1'] });
+        const store = resizeBy(() => 50, event);
+        expectSavedEstimate(store, 60 + 25);
       });
     });
   });
