@@ -232,6 +232,8 @@ const VIEW_RULES: {
     options: [
       { value: PLANNED_HAS_DATE, label: T.F.BOARDS.EDITOR.PLANNED_HAS_DATE },
       { value: PLANNED_NO_DATE, label: T.F.BOARDS.EDITOR.PLANNED_NO_DATE },
+      { value: 'withoutTime', label: T.F.BOARDS.EDITOR.PLANNED_WITHOUT_TIME },
+      { value: 'withTime', label: T.F.BOARDS.EDITOR.PLANNED_WITH_TIME },
       {
         value: 'todayOrOverdueOrUnscheduled',
         label: T.F.BOARDS.FORM.DUE_STATE_TODAY_OR_OVERDUE_OR_UNSCHEDULED,

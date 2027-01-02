@@ -96,6 +96,8 @@ describe('matchesTaskCriteria', () => {
 
   describe('date rules (planned date)', () => {
     const cases: [TaskPlannedDateRule, Partial<TaskCopy>, boolean][] = [
+      ['withTime', { dueDay: TODAY, dueWithTime: at(TODAY, 0) }, true],
+      ['withoutTime', { dueDay: TODAY, dueWithTime: at(TODAY, 0) }, false],
       ['overdue', { dueDay: '2026-10-29' }, true],
       ['overdue', { dueDay: TODAY }, false],
       ['todayOrOverdue', { dueDay: '2026-10-01' }, true],
@@ -133,6 +135,18 @@ describe('matchesTaskCriteria', () => {
           .withContext(rule)
           .toBe(rule === 'none' || rule === 'todayOrOverdueOrUnscheduled'),
       );
+    });
+
+    it('applies tag and completion filters to timed tasks', () => {
+      const criteria: TaskCriteria = {
+        plannedDate: 'withTime',
+        includedTagIds: ['a'],
+        done: 'undone',
+      };
+      const task = { dueWithTime: at(TODAY, 9), tagIds: ['a'] };
+      expect(matches(task, criteria)).toBeTrue();
+      expect(matches({ ...task, tagIds: [] }, criteria)).toBeFalse();
+      expect(matches({ ...task, isDone: true }, criteria)).toBeFalse();
     });
 
     it('uses the same logical day as today or overdue for the new rule', () => {
@@ -281,6 +295,22 @@ describe('getChangesToMatch', () => {
     ).toBeTrue();
   });
 
+  it('keeps existing times and never invents a time when moving tasks', () => {
+    const timed = { dueWithTime: at(TODAY, 9) };
+    const dateOnly = { dueDay: YESTERDAY };
+    expect(changesFor(timed, { plannedDate: 'withoutTime' })).toBeNull();
+    expect(changesFor(dateOnly, { plannedDate: 'withTime' })).toBeNull();
+    expect(changesFor(timed, { plannedDate: 'withTime' })).toEqual({});
+    expect(changesFor(dateOnly, { plannedDate: 'withoutTime' })).toEqual({});
+    expect(changesFor({}, { plannedDate: 'withTime' })).toBeNull();
+  });
+
+  it('plans an unscheduled task for today in a date-only column', () => {
+    expect(changesFor({}, { plannedDate: 'withoutTime' })).toEqual({
+      scheduleDay: TODAY,
+    });
+  });
+
   it('leaves matching tasks unchanged and replans future tasks for today', () => {
     const criteria: TaskCriteria = { plannedDate: 'todayOrOverdueOrUnscheduled' };
     expect(changesFor({}, criteria)).toEqual({});
@@ -419,6 +449,8 @@ describe('getChangesToMatch', () => {
 describe('isCriteriaUnreachableForNewTasks', () => {
   it('is true only for rules a new task can never meet', () => {
     expect(isCriteriaUnreachableForNewTasks({ plannedDate: 'overdue' })).toBeTrue();
+    expect(isCriteriaUnreachableForNewTasks({ plannedDate: 'withTime' })).toBeTrue();
+    expect(isCriteriaUnreachableForNewTasks({ plannedDate: 'withoutTime' })).toBeFalse();
     expect(isCriteriaUnreachableForNewTasks({ estimate: 60000 })).toBeTrue();
     expect(isCriteriaUnreachableForNewTasks({ estimate: 'none' })).toBeFalse();
     expect(isCriteriaUnreachableForNewTasks({ plannedDate: 'today' })).toBeFalse();

@@ -211,6 +211,8 @@
         "OTHER_KEPT": "Other (kept)",
         "PLANNED_HAS_DATE": "Has a date",
         "PLANNED_NO_DATE": "No date",
+        "PLANNED_WITHOUT_TIME": "Date without time",
+        "PLANNED_WITH_TIME": "Date with time",
         "REMOVE_RULE": "Remove rule",
         "RENAME_TITLE": "Rename {{title}}",
         "RULES": "Rules",

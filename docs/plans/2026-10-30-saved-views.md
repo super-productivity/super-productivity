@@ -120,6 +120,8 @@ OmniFocus 4, Vikunja), not hands-on.
   `TaskPlannedDateRule` without extending deadline rules. Its fallback is
   `scheduledState: All`, so earlier clients show all planned-date states and
   keep the new word on an untouched save.
+  The planned-date rules `withTime` and `withoutTime` (#12379) both store
+  `scheduledState: Scheduled`, so earlier clients show all scheduled tasks.
 - **Released edits that contradict a new rule:** the released board form edits
   only the fields it knows, so it can add required tags to an untagged column
   or set "not scheduled" next to a `dueState`. This client never stores either
@@ -148,8 +150,8 @@ OmniFocus 4, Vikunja), not hands-on.
   the date if the task does not already match. It schedules for the target day
   (range rules: today, or the range's first day; deadlines: the range's last day).
   An unsatisfiable rule
-  (overdue, a minimum estimate or time spent the task lacks) refuses the whole
-  move and hides the add row.
+  (overdue, a required time, a minimum estimate or time spent the task lacks)
+  refuses the whole move and hides the add row.
 - **Partial `updateBoard`.** Editor saves and title-bar actions send only
   changed fields; changed panels take their current `taskIds` from the store.
   A reorder or field that synced in while the dialog was open survives, an

@@ -190,7 +190,7 @@ export const hasStaleDueState = (
   }
   return (
     panel.scheduledState === BoardPanelCfgScheduledState.NotScheduled &&
-    isScheduledDateRule(parseDateRule(panel.dueState))
+    isScheduledDateRule(parsePlannedDateRule(panel.dueState))
   );
 };
 
@@ -238,13 +238,11 @@ export const normalizeBoardForSave = (board: BoardCfg): BoardCfg =>
  * A due rule requiring a date implies "scheduled". This stores the matching
  * state: released clients that don't know `dueState` still show only
  * scheduled tasks there.
- * The planned-date-only rule including unscheduled tasks is not in
- * `TASK_DATE_RULES`: it keeps the "All" fallback written by the editor.
  */
 export const withDueStateImpliesScheduled = (board: BoardCfg): BoardCfg => ({
   ...board,
   panels: board.panels.map((panel) =>
-    isScheduledDateRule(parseDateRule(panel.dueState)) &&
+    isScheduledDateRule(parsePlannedDateRule(panel.dueState)) &&
     panel.scheduledState !== BoardPanelCfgScheduledState.Scheduled
       ? { ...panel, scheduledState: BoardPanelCfgScheduledState.Scheduled }
       : panel,
@@ -263,8 +261,8 @@ const parsePlannedDateRule = (
     ? (value as TaskPlannedDateRule)
     : undefined;
 
-const isScheduledDateRule = (rule: TaskDateRule | undefined): boolean =>
-  !!rule && rule !== 'none';
+const isScheduledDateRule = (rule: TaskPlannedDateRule | undefined): boolean =>
+  !!rule && rule !== 'none' && rule !== 'todayOrOverdueOrUnscheduled';
 
 /** `none` or a minimum in ms, stored as a string. Unknown values mean "any". */
 const parseAmountRule = (value: string | undefined): 'none' | number | undefined => {

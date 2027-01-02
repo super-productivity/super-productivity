@@ -39,6 +39,7 @@ import {
 } from '../tasks/task-criteria/task-criteria';
 import { TaskCriteriaCtx } from '../tasks/task-criteria/task-criteria.model';
 import { UNTOUCHED_SAVE_FIXTURES } from './testing/view-editor-fixtures';
+import { getRuleValue, withRuleValue } from './view-editor/view-editor.util';
 
 // The board panel filters run through the shared task-criteria module; these
 // helpers keep this panel-shaped matrix as a parity test of `panelToCriteria`.
@@ -665,6 +666,26 @@ describe('doesTaskMatchPanel', () => {
       expect(match(mkTask(), mkPanel({ dueState: 'overdue' }))).toBe(false);
     });
 
+    it('moves a task between columns when its planned time changes', () => {
+      const noDate = mkPanel({
+        scheduledState: BoardPanelCfgScheduledState.NotScheduled,
+      });
+      const dateOnly = mkPanel({ dueState: 'withoutTime' });
+      const timed = mkPanel({ dueState: 'withTime' });
+      const columns = (task: TaskCopy): BoardPanelCfg[] =>
+        [noDate, dateOnly, timed].filter((panel) => match(task, panel));
+
+      const day = '2026-10-30';
+      const task = mkTask({ deadlineWithTime: at(day, 9), timeEstimate: HOUR });
+      expect(columns(task)).toEqual([noDate]);
+      const planned = { ...task, dueDay: day };
+      expect(columns(planned)).toEqual([dateOnly]);
+      const scheduled = { ...planned, dueDay: null, dueWithTime: at(day, 0) };
+      expect(columns(scheduled)).toEqual([timed]);
+      const restored = { ...scheduled, dueDay: day, dueWithTime: null };
+      expect(columns(restored)).toEqual([dateOnly]);
+    });
+
     it('matches today, overdue or unscheduled tasks while applying other filters', () => {
       const panel = mkPanel({
         dueState: 'todayOrOverdueOrUnscheduled',
@@ -893,6 +914,19 @@ describe('panelToCriteria: rules added for views', () => {
     expect(panelToCriteria(panel({ projectIds: [''] })).projectIds).toBeUndefined();
   });
 
+  it('reads time rules only for planned dates and respects legacy edits', () => {
+    for (const dueState of ['withTime', 'withoutTime'] as const) {
+      const cfg = panel({ dueState, deadlineState: dueState });
+      const criteria = panelToCriteria(cfg);
+      expect(criteria.plannedDate).toBe(dueState);
+      expect(criteria.deadline).toBeUndefined();
+
+      const edited = { ...cfg, scheduledState: BoardPanelCfgScheduledState.NotScheduled };
+      expect(panelToCriteria(edited).plannedDate).toBeUndefined();
+      expect(panelToCriteria(edited).scheduled).toBe('unscheduled');
+    }
+  });
+
   it('uses the new date rule only for planned dates', () => {
     const criteria = panelToCriteria(
       panel({
@@ -1039,6 +1073,26 @@ describe('normalizeBoardForSave', () => {
     expect(out.panels[0].includedTagIds).toEqual(['a']);
     expect(out.panels[0].includedTagsMatch).toBe('any');
     expect(out.panels[0].excludedTagIds).toEqual(['b']);
+  });
+
+  it('saves and reopens either planned time rule in place of "No date"', () => {
+    const scheduledState = BoardPanelCfgScheduledState.NotScheduled;
+    const noDate = board([{ scheduledState }]).panels[0];
+    for (const choice of ['withTime', 'withoutTime']) {
+      const panel = withRuleValue(noDate, 'plannedDate', choice);
+      const saved = normalizeBoardForSave(board([panel]));
+      const reopened = toEditorModel(saved).panels[0];
+      expect(getRuleValue(reopened, 'plannedDate')).toBe(choice);
+      expect(withRuleValue(reopened, 'deadline', choice).deadlineState).toBeUndefined();
+    }
+  });
+
+  it('stores the scheduled fallback for both planned time rules', () => {
+    for (const dueState of ['withTime', 'withoutTime']) {
+      const saved = normalizeBoardForSave(board([{ dueState }])).panels[0];
+      expect(saved.dueState).toBe(dueState);
+      expect(saved.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
+    }
   });
 
   it('keeps "not scheduled" a released client set, dropping the date rule', () => {
