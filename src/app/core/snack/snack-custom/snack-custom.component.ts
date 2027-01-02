@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   inject,
   OnDestroy,
   OnInit,
@@ -56,6 +57,13 @@ export class SnackCustomComponent implements OnInit, OnDestroy {
       this.data.actionFn();
     }
     this.snackBarRef.dismissWithAction();
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): Promise<void> | void {
+    if (this.data.isDismissible) {
+      return this.close();
+    }
   }
 
   async close(ev?: MouseEvent): Promise<void> {

@@ -15,6 +15,8 @@ export interface SnackParams {
   // eslint-disable-next-line
   actionFn?: Function;
   dismissFn?: () => void | Promise<void>;
+  /** Shows a close button and lets Escape dismiss the snack. */
+  isDismissible?: boolean;
   actionPayload?: unknown;
   config?: MatSnackBarConfig;
   isSpinner?: boolean;

@@ -46,7 +46,7 @@
     </div>
   </div>
 
-  @if (data.type === 'ERROR' || data.type === 'WARNING') {
+  @if (data.type === 'ERROR' || data.type === 'WARNING' || data.isDismissible) {
     <button
       (click)="close($event)"
       [attr.aria-label]="T.G.DISMISS | translate"

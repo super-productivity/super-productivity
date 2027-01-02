@@ -52,6 +52,10 @@ export type MiscConfig = Readonly<{
   // optional because it was added later
   isDisableCelebration?: boolean;
   isShowProductivityTipLonger?: boolean;
+  // Optional because they were added later. Missing values mean auto-close on
+  // and PRODUCTIVITY_TIP_DEFAULT_DURATION_SECONDS (see getProductivityTipDurationMs).
+  isAutoCloseProductivityTip?: boolean;
+  productivityTipDurationSeconds?: number;
   isTrayShowCurrentCountdown?: boolean;
   isUseCustomWindowTitleBar?: boolean;
   customTheme?: string;
