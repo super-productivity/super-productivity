@@ -1,10 +1,12 @@
 import { createSelector } from '@ngrx/store';
 import { Dictionary } from '@ngrx/entity';
+import { deepEqual } from '@sp/sync-core';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import {
+  selectAllTasks,
   selectCurrentTaskId,
   selectLaterTodayStructure,
-  selectOverdueTasks,
+  selectOverdueTaskIds,
   selectTaskEntities,
   SnapshotStructureEntry,
 } from '../../tasks/store/task.selectors';
@@ -231,6 +233,57 @@ const toTasks = (taskIds: readonly string[], taskEntities: Dictionary<Task>): Ta
     return task ? [task] : [];
   });
 
+// Tracking replaces a task (and possibly its parent) every second. Ignore only
+// the counters, so even an off-list remote current task's title still refreshes.
+const isTimeSpentTick = (task: Task, old: Task): boolean => {
+  if (task.timeSpent === old.timeSpent) return false;
+  const counters = { timeSpent: 0, timeSpentOnDay: null };
+  return deepEqual({ ...task, ...counters }, { ...old, ...counters });
+};
+
+const createWidgetTaskSnapshot = (): ((
+  tasks: Task[],
+  entities: Dictionary<Task>,
+) => Dictionary<Task>) => {
+  let previous: Task[] = [];
+  let snapshot: Dictionary<Task>;
+  let lastTime = 0;
+  return (tasks, entities) => {
+    const now = Date.now();
+    if (
+      !snapshot ||
+      tasks.length !== previous.length ||
+      tasks.some((task, i) => {
+        // The Today order also depends on appointments crossing their start time.
+        if (task.dueWithTime) {
+          const wasUpcoming = task.dueWithTime >= lastTime;
+          const isUpcoming = task.dueWithTime >= now;
+          if (wasUpcoming !== isUpcoming) return true;
+        }
+        const old = previous[i];
+        return task !== old && !isTimeSpentTick(task, old);
+      })
+    ) {
+      snapshot = entities;
+    }
+    previous = tasks;
+    lastTime = now;
+    return snapshot;
+  };
+};
+
+export const selectWidgetTaskEntities = createSelector(
+  selectAllTasks,
+  selectTaskEntities,
+  createWidgetTaskSnapshot(),
+);
+
+const selectWidgetOverdueTasks = createSelector(
+  selectOverdueTaskIds,
+  selectWidgetTaskEntities,
+  toTasks,
+);
+
 /** When a task became due, for listing overdue tasks oldest first. */
 const getDueSortKey = (task: Task): number => {
   if (task.dueWithTime) {
@@ -262,7 +315,7 @@ const getDueSortKey = (task: Task): number => {
  */
 export const selectWidgetData = createSelector(
   selectTodayTaskIds,
-  selectTaskEntities,
+  selectWidgetTaskEntities,
   selectProjectFeatureState,
   selectUnarchivedVisibleProjects,
   selectTodayStr,
@@ -272,7 +325,7 @@ export const selectWidgetData = createSelector(
   selectSectionsByContextIdMap,
   selectWidgetNextDayPlans,
   selectAllTagsWithoutMyDay,
-  selectOverdueTasks,
+  selectWidgetOverdueTasks,
   (
     todayTaskIds,
     taskEntities,

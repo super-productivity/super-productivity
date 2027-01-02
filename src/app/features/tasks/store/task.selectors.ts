@@ -484,6 +484,17 @@ export const selectUndoneOverdueDeadlineTasks = createSelector(
   },
 );
 
+// A timed plan takes precedence over a stale dueDay (architecture decision #1).
+// An unusable timestamp falls back to dueDay: `isTodayWithOffset` throws on one.
+export const isTaskPlannedForToday = (
+  task: Pick<Task, 'dueWithTime' | 'dueDay'>,
+  todayStr: string,
+  startOfNextDayDiffMs: number,
+): boolean =>
+  task.dueWithTime && new Date(task.dueWithTime).getTime() > 0
+    ? isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)
+    : task.dueDay === todayStr;
+
 export const selectUnplannedDeadlineTasksForToday = createSelector(
   selectAllTasksInActiveProjects,
   selectTodayStr,
@@ -491,25 +502,13 @@ export const selectUnplannedDeadlineTasksForToday = createSelector(
   (tasks, todayStr, startOfNextDayDiffMs): Task[] => {
     if (!todayStr) return [];
 
-    const today = dateStrToUtcDate(todayStr);
-    today.setHours(0, 0, 0, 0);
-    const todayStartMs = today.getTime() + startOfNextDayDiffMs;
-    const oneDayMs = 24 * 60 * 60 * 1000;
-    const todayEndMs = todayStartMs + oneDayMs;
-
     return tasks.filter(
       (task): task is Task =>
         !task.isDone &&
         // Has a date-only deadline for today (time-specific deadlines are excluded
         // because they have their own reminder mechanism via deadlineRemindAt)
         task.deadlineDay === todayStr &&
-        // Not already planned for today (dueDay or dueWithTime)
-        task.dueDay !== todayStr &&
-        !(
-          task.dueWithTime &&
-          task.dueWithTime >= todayStartMs &&
-          task.dueWithTime < todayEndMs
-        ),
+        !isTaskPlannedForToday(task, todayStr, startOfNextDayDiffMs),
     );
   },
 );
@@ -683,14 +682,8 @@ export const selectLaterTodayStructure = createSelector(
     const now = Date.now();
     const todayEndTime = getEndOfTodayTime(todayStr, startOfNextDayDiffMs);
 
-    // Helper to check if task is "in TODAY" via virtual tag pattern
-    // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity)
-    const isInToday = (snap: SchedulingSnapshot): boolean => {
-      if (snap.dueWithTime) {
-        return isTodayWithOffset(snap.dueWithTime, todayStr, startOfNextDayDiffMs);
-      }
-      return snap.dueDay === todayStr;
-    };
+    const isInToday = (snap: SchedulingSnapshot): boolean =>
+      isTaskPlannedForToday(snap, todayStr, startOfNextDayDiffMs);
 
     // The tracked task is current, not upcoming: once you work on an
     // appointment it belongs in the main list, even if it starts later. The

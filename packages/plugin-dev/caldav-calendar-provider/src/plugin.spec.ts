@@ -314,11 +314,144 @@ describe('CalDAV Calendar Plugin', () => {
       expect(body).toContain('DESCRIPTION:New notes');
     });
 
+    it('preserves the current duration when only the start changes', async () => {
+      mockHttp.get.mockResolvedValue(
+        sampleIcal
+          .replace('DTSTART:', 'DTSTART;VALUE=DATE-TIME:')
+          .replace('T110000Z', 'T113000Z'),
+      );
+      await definition.updateIssue!(
+        'event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      expect(mockHttp.get).toHaveBeenCalledTimes(1);
+      expect(mockHttp.put.mock.calls[0][1]).toContain('DTEND:20260320T143000Z');
+    });
+
+    it.each([
+      ['20260329', '013000', '120000'], // 2 hours across the spring change
+      ['20261025', '013000', '140000'], // 4 hours across the autumn change
+      ['20261025', '023000', '130000'], // first occurrence of 02:30
+      ['20260329', '023000', '110000'], // skipped 02:30 uses the previous offset
+    ])(
+      'preserves elapsed time across Berlin clock changes on %s at %s',
+      async (day, time, end) => {
+        mockHttp.get.mockResolvedValue(
+          sampleIcal
+            .replace(
+              'DTSTART:20260320T100000Z',
+              `DTSTART;TZID=Europe/Berlin:${day}T${time}`,
+            )
+            .replace('DTEND:20260320T110000Z', `DTEND;TZID=Europe/Berlin:${day}T043000`),
+        );
+        await definition.updateIssue!(
+          'event-1',
+          { start_dateTime: '2026-03-30T10:00:00Z' },
+          cfg,
+          mockHttp,
+        );
+        expect(mockHttp.put.mock.calls[0][1]).toContain(`DTEND:20260330T${end}Z`);
+      },
+    );
+
+    it('resolves a quoted TZID across a clock change', async () => {
+      mockHttp.get.mockResolvedValue(
+        sampleIcal
+          .replace(
+            'DTSTART:20260320T100000Z',
+            'DTSTART;TZID="America/New_York":20260308T013000',
+          )
+          .replace(
+            'DTEND:20260320T110000Z',
+            'DTEND;TZID="America/New_York":20260308T043000',
+          ),
+      );
+      await definition.updateIssue!(
+        'event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      expect(mockHttp.put.mock.calls[0][1]).toContain('DTEND:20260320T150000Z');
+    });
+
+    it('keeps the repeating alarm and its interval separate from the event duration', async () => {
+      const alarm = [
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:Reminder',
+        'TRIGGER:-PT15M',
+        'REPEAT:2',
+        'DURATION:PT5M',
+        'END:VALARM',
+      ].join('\r\n');
+      mockHttp.get.mockResolvedValue(
+        sampleIcal.replace('END:VEVENT', alarm + '\r\nEND:VEVENT'),
+      );
+      const event = await definition.getById!('event-1', cfg, mockHttp);
+      expect(definition.extractSyncValues!(event).duration_ms).toBe(3600000);
+      await definition.updateIssue!(
+        'event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      const [, body] = mockHttp.put.mock.calls[0];
+      expect(body).toContain('DTEND:20260320T140000Z');
+      expect(body).toContain(alarm);
+    });
+
+    it('does not write when the current end cannot be parsed', async () => {
+      mockHttp.get.mockResolvedValue(sampleIcal.replace('20260320T110000Z', 'invalid'));
+      await expect(
+        definition.updateIssue!(
+          'event-1',
+          { start_dateTime: '2026-03-20T13:00:00Z' },
+          cfg,
+          mockHttp,
+        ),
+      ).rejects.toThrow('Cannot determine calendar event duration');
+      expect(mockHttp.put).not.toHaveBeenCalled();
+    });
+
+    it('keeps DURATION when moving an event without DTEND', async () => {
+      mockHttp.get.mockResolvedValue(
+        sampleIcal.replace('DTEND:20260320T110000Z', 'DURATION:PT1H30M'),
+      );
+      await definition.updateIssue!(
+        'event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      const [, body] = mockHttp.put.mock.calls[0];
+      expect(body).toContain('DTSTART:20260320T130000Z');
+      expect(body).toContain('DURATION:PT1H30M');
+      expect(body).not.toContain('DTEND');
+    });
+
+    it('uses the default duration when converting an all-day event', async () => {
+      mockHttp.get.mockResolvedValue(
+        sampleIcal
+          .replace('DTSTART:20260320T100000Z', 'DTSTART;VALUE=DATE:20260320')
+          .replace('DTEND:20260320T110000Z', 'DTEND;VALUE=DATE:20260321'),
+      );
+      await definition.updateIssue!(
+        'event-1',
+        { start_dateTime: '2026-03-20T13:00:00Z' },
+        cfg,
+        mockHttp,
+      );
+      expect(mockHttp.put.mock.calls[0][1]).toContain('DTEND:20260320T133000Z');
+    });
+
     it('should update DTSTART/DTEND for timed event changes', async () => {
       const startIso = '2026-03-20T14:00:00.000Z';
       await definition.updateIssue!(
         'event-1',
-        { start_dateTime: startIso, duration_ms: 3600000 },
+        { start_dateTime: startIso, duration_ms: 7200000 },
         cfg as any,
         mockHttp as any,
       );
@@ -326,7 +459,7 @@ describe('CalDAV Calendar Plugin', () => {
       expect(mockHttp.put).toHaveBeenCalledTimes(1);
       const [, body] = mockHttp.put.mock.calls[0];
       expect(body).toContain('DTSTART:20260320T140000Z');
-      expect(body).toContain('DTEND:20260320T150000Z');
+      expect(body).toContain('DTEND:20260320T160000Z');
     });
 
     it('should update DTSTART/DTEND for all-day event changes', async () => {

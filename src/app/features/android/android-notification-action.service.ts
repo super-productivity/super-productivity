@@ -228,17 +228,34 @@ export class AndroidNotificationActionService {
     switch (action.type) {
       case 'PAUSE':
         if (!isAfterRecovery && timer.purpose !== null && timer.isRunning) {
-          if (timer.purpose === 'work') {
+          // A task can keep tracking through a break. Credit it before the
+          // pause effect unsets it and the resume tap consumes the paused gap.
+          if (timer.purpose === 'work' || this._currentTaskId()) {
             this._creditFocusTicksUntil(action.at, timer);
           }
           this._store.dispatch(
-            focusModeActions.pauseFocusSession({ pausedTaskId: this._currentTaskId() }),
+            focusModeActions.pauseFocusSession({
+              pausedTaskId: this._currentTaskId(),
+              at: action.at,
+            }),
           );
         }
         return;
       case 'RESUME':
         if (!isAfterRecovery && timer.purpose !== null && !timer.isRunning) {
-          this._store.dispatch(focusModeActions.unPauseFocusSession());
+          // Consume the paused gap before resuming the task. Otherwise the next
+          // tick (including a queued Complete) also credits the paused minutes.
+          if (!this._currentTaskId()) {
+            const { duration } = this._globalTrackingInterval.triggerWakeUpTickUntil(
+              action.at,
+              ANDROID_BACKGROUND_TICK_CAP_MS,
+            );
+            // Drop what the cap left out, or the next tick credits it to the task.
+            if (duration === ANDROID_BACKGROUND_TICK_CAP_MS) {
+              this._globalTrackingInterval.resetTrackingStart(action.at);
+            }
+          }
+          this._store.dispatch(focusModeActions.unPauseFocusSession({ at: action.at }));
         }
         return;
       case 'SKIP':

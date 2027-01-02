@@ -216,6 +216,22 @@ const createBlockerBlocksForWorkStartEnd = (
     devError('Timeline: Invalid work start/end time in schedule config');
     return blockedBlocks;
   }
+  const addBlock = (start: number, end: number): void => {
+    blockedBlocks.push({
+      start,
+      end,
+      entries: [
+        { type: BlockedBlockType.WorkdayStartEnd, data: workStartEndCfg, start, end },
+      ],
+    });
+  };
+  // Later mornings are covered by the previous evening's overnight block. A night
+  // shift (start after end) is still at work in the morning, so nothing is blocked.
+  const firstWorkStart = getDateTimeFromClockString(workStartEndCfg.startTime, now);
+  const firstWorkEnd = getDateTimeFromClockString(workStartEndCfg.endTime, now);
+  if (nrOfDays > 0 && now < firstWorkStart && firstWorkStart < firstWorkEnd) {
+    addBlock(new Date(now).setHours(0, 0, 0, 0), firstWorkStart);
+  }
   let i: number = 0;
   while (i < nrOfDays) {
     // Calculate proper day start instead of adding 24-hour increments
@@ -235,18 +251,7 @@ const createBlockerBlocksForWorkStartEnd = (
       currentDayTimestamp,
     );
     const end = getDateTimeFromClockString(workStartEndCfg.startTime, nextDayTimestamp);
-    blockedBlocks.push({
-      start,
-      end,
-      entries: [
-        {
-          type: BlockedBlockType.WorkdayStartEnd,
-          data: workStartEndCfg,
-          start,
-          end,
-        },
-      ],
-    });
+    addBlock(start, end);
     i++;
   }
 

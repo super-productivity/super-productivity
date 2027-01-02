@@ -138,7 +138,7 @@ export const createScheduleDays = (
 
     const nonScheduledBudgetForDay = getBudgetLeftForDay(
       blockerBlocksForDay,
-      i === nowDayIndex ? nowForDisplayedDay : undefined,
+      i === nowDayIndex ? nowForDisplayedDay : dayStartTime,
     );
 
     let viewEntries: SVE[] = [];
@@ -429,20 +429,9 @@ const uniqueTasksById = <T extends ScheduleFlowTask>(tasks: T[]): T[] => {
 
 export const getBudgetLeftForDay = (
   blockerBlocksForDay: BlockedBlock[],
-  nowIfToday?: number,
-): number => {
-  if (typeof nowIfToday === 'number') {
-    return blockerBlocksForDay.reduce((acc, currentValue) => {
-      const diff =
-        Math.max(nowIfToday, currentValue.end) - Math.max(nowIfToday, currentValue.start);
-      return acc - diff;
-    }, msLeftToday(nowIfToday));
-  }
-
-  return blockerBlocksForDay.reduce(
-    (acc, currentValue) => {
-      return acc - (currentValue.end - currentValue.start);
-    },
-    24 * 60 * 60 * 1000,
-  );
-};
+  from: number,
+): number =>
+  blockerBlocksForDay.reduce((remaining, { start, end }) => {
+    const blocked = Math.max(from, end) - Math.max(from, start);
+    return remaining - blocked;
+  }, msLeftToday(from));

@@ -3,9 +3,13 @@ import { HttpClient } from '@angular/common/http';
 import {
   catchError,
   distinctUntilChanged,
+  filter,
   first,
   map,
+  pairwise,
+  scan,
   shareReplay,
+  startWith,
   switchMap,
   tap,
 } from 'rxjs/operators';
@@ -13,8 +17,7 @@ import { getRelevantEventsForCalendarIntegrationFromIcal } from '../schedule/ica
 import {
   BehaviorSubject,
   combineLatest,
-  defer,
-  forkJoin,
+  EMPTY,
   from,
   merge,
   Observable,
@@ -65,6 +68,7 @@ import { selectEnabledIssueProviders } from '../issue/store/issue-provider.selec
 import { PluginSearchResult } from '../../plugins/issue-provider/plugin-issue-provider.model';
 import { HiddenCalendarEventsService } from './hidden-calendar-events.service';
 import { TaskArchiveService } from '../archive/task-archive.service';
+import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
 import { passesCalendarEventRegexFilter } from './calendar-event-regex-filter';
 import { isLikelyIcal, NotIcalResponseError } from '../schedule/ical/is-likely-ical';
 import { sanitizeIcalUrlForDisplay } from '../issue/mapping-helper/get-issue-provider-tooltip';
@@ -99,31 +103,35 @@ export class CalendarIntegrationService {
    * set → emits here), so a completed-and-archived calendar event stays hidden from the
    * schedule instead of re-surfacing as "not yet added" the next day (#7971).
    */
-  private _allLinkedCalendarEventIds$: Observable<string[]> = this._store
-    .select(selectAllCalendarTaskEventIds)
-    .pipe(
-      // Gate the archive read on a real value change: selectAllCalendarTaskEventIds emits
-      // a new array reference on every task mutation (incl. the per-second time-tracking
-      // tick), and store.select only dedups by reference. Without this guard the
-      // full-archive load() below would run on each of those.
-      distinctUntilChanged(fastArrayCompare),
-      switchMap((activeIds) =>
-        from(this._taskArchiveService.load()).pipe(
-          map((archive) => {
-            const archivedEventIds = archive.ids
-              .map((id) => archive.entities[id])
-              .filter(isCalendarIssueTask)
-              .map((task) => task.issueId as string);
-            return [...activeIds, ...archivedEventIds];
-          }),
-          catchError(() => of(activeIds)),
-        ),
+  private _allLinkedCalendarEventIds$: Observable<string[]> = combineLatest([
+    // Time tracking produces fresh arrays even when the linked IDs are unchanged.
+    this._store
+      .select(selectAllCalendarTaskEventIds)
+      .pipe(distinctUntilChanged(fastArrayCompare)),
+    // An archive can change independently of the active tasks. Recheck after
+    // sync and on explicit refresh, without reloading on ordinary feed polls.
+    merge(
+      this._refreshTrigger$,
+      inject(HydrationStateService).isInSyncWindow$.pipe(
+        pairwise(),
+        filter(([wasInWindow, isInWindow]) => wasInWindow && !isInWindow),
       ),
-      distinctUntilChanged(fastArrayCompare),
-      // Cold field shared by the cache path and every poll/refresh cycle; share so the
-      // archive is loaded once per change instead of once per subscriber.
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
+    ).pipe(startWith(null)),
+  ]).pipe(
+    switchMap(([activeIds]) =>
+      from(this._taskArchiveService.load()).pipe(
+        map((archive) => {
+          const archivedEventIds = archive.ids
+            .map((id) => archive.entities[id])
+            .filter(isCalendarIssueTask)
+            .map((task) => task.issueId as string);
+          return [...activeIds, ...archivedEventIds];
+        }),
+        catchError(() => of(activeIds)),
+      ),
+    ),
+    distinctUntilChanged(fastArrayCompare),
+  );
 
   calendarEvents$: Observable<ScheduleCalendarMapEntry[]> = combineLatest([
     this._store
@@ -151,25 +159,33 @@ export class CalendarIntegrationService {
     ),
   ]).pipe(
     switchMap(([icalProviders, pluginCalProviders]) => {
-      if (!icalProviders?.length && !pluginCalProviders?.length) {
-        return of([]) as Observable<ScheduleCalendarMapEntry[]>;
+      const activeIcalProviders = icalProviders.filter((p) => p.isEnabled && p.icalUrl);
+      const providers = [...activeIcalProviders, ...pluginCalProviders];
+      if (!providers.length) {
+        return of([]);
       }
-      const minInterval = this._getCombinedRefreshInterval(
-        icalProviders,
-        pluginCalProviders,
+
+      const cached = this._groupCachedEventsByProvider(this._getCalProviderFromCache());
+      const initial = providers.map((p) => ({ items: cached.get(p.id) ?? [] }));
+      const polls = providers.map((provider, index) =>
+        this._pollProvider$(provider).pipe(map((items) => ({ index, items }))),
       );
-      return merge(
-        // Emit from the raw cache immediately on subscription and provider changes.
-        this._getFilteredCalProviderFromCache$(icalProviders, pluginCalProviders).pipe(
-          first(),
-        ),
-        // Offline, the cached emission above stays in place until the connection is back.
-        pollWhileOnline(this._isOnline$, [
-          timer(0, minInterval),
-          this._refreshTrigger$,
-        ]).pipe(
-          switchMap(() => this._fetchAllCombined(icalProviders, pluginCalProviders)),
-        ),
+      // Keep other feeds' last results even when a provider is slow or unavailable.
+      // Only raw updates go into the cache, never local filter changes.
+      const entries$ = merge(...polls).pipe(
+        scan((entries, { index, items }) => {
+          const updated = entries.slice();
+          updated[index] = { items };
+          return updated;
+        }, initial),
+        tap((entries) => saveToRealLs(LS.CAL_EVENTS_CACHE, entries)),
+        startWith(initial),
+      );
+
+      return this._getViewFilteredCalendarEntries$(
+        entries$,
+        activeIcalProviders,
+        pluginCalProviders,
       );
     }),
     shareReplay({ bufferSize: 1, refCount: true }),
@@ -179,100 +195,39 @@ export class CalendarIntegrationService {
     this._refreshTrigger$.next();
   }
 
-  private _fetchAllCombined(
-    icalProviders: IssueProviderCalendar[],
-    pluginCalProviders: IssueProviderPluginType[],
-  ): Observable<ScheduleCalendarMapEntry[]> {
-    const icalFetches = icalProviders.map((calProvider) => {
-      if (!calProvider.isEnabled) {
-        return of({
-          itemsForProvider: [] as CalendarIntegrationEvent[],
-          providerId: calProvider.id,
-          didError: false,
-        });
-      }
-      return this.requestEventsForSchedule$(calProvider, true).pipe(
-        first(),
-        map((itemsForProvider: CalendarIntegrationEvent[]) => ({
-          itemsForProvider,
-          providerId: calProvider.id,
-          didError: false,
-        })),
-        catchError(() =>
-          of({
-            itemsForProvider: [] as CalendarIntegrationEvent[],
-            providerId: calProvider.id,
-            didError: true,
+  private _pollProvider$(
+    provider: IssueProviderCalendar | IssueProviderPluginType,
+  ): Observable<CalendarIntegrationEvent[]> {
+    const interval =
+      provider.issueProviderKey === 'ICAL'
+        ? getEffectiveCheckInterval(provider)
+        : (this._pluginRegistry.getProvider(provider.issueProviderKey)?.pollIntervalMs ??
+          PLUGIN_CALENDAR_POLL_INTERVAL);
+
+    return pollWhileOnline(this._isOnline$, [
+      timer(0, interval),
+      this._refreshTrigger$,
+    ]).pipe(
+      switchMap(() => {
+        const events$ =
+          provider.issueProviderKey === 'ICAL'
+            ? this.requestEventsForSchedule$(provider, true)
+            : from(this._fetchPluginCalendarEvents(provider));
+        return events$.pipe(
+          first(),
+          catchError((err) => {
+            if (provider.issueProviderKey !== 'ICAL') {
+              Log.warn('Failed to fetch plugin calendar events', err);
+            }
+            return EMPTY;
           }),
-        ),
-      );
-    });
-
-    const pluginFetches = pluginCalProviders.map((pluginProvider) =>
-      from(this._fetchPluginCalendarEvents(pluginProvider)).pipe(
-        map((itemsForProvider) => ({
-          itemsForProvider,
-          providerId: pluginProvider.id,
-          didError: false,
-        })),
-        catchError((err) => {
-          Log.warn('Failed to fetch plugin calendar events', err);
-          return of({
-            itemsForProvider: [] as CalendarIntegrationEvent[],
-            providerId: pluginProvider.id,
-            didError: true,
-          });
-        }),
-      ),
-    );
-
-    const allFetches = [...icalFetches, ...pluginFetches];
-    if (!allFetches.length) {
-      return of([]);
-    }
-
-    return forkJoin(allFetches).pipe(
-      switchMap((resultForProviders) => {
-        const cachedByProviderId = this._groupCachedEventsByProvider(
-          this._getCalProviderFromCache(),
-        );
-
-        // Build unfiltered entries first so the cache preserves raw fetch data.
-        // Regex filters are intentionally excluded here — they are view-level concerns
-        // and must not permanently remove events that could reappear if the filter changes.
-        const unfilteredEntries: ScheduleCalendarMapEntry[] = resultForProviders.map(
-          ({ itemsForProvider, providerId, didError }) => ({
-            items: didError
-              ? (cachedByProviderId.get(providerId) ?? [])
-              : (itemsForProvider as ScheduleFromCalendarEvent[]),
-          }),
-        );
-        saveToRealLs(LS.CAL_EVENTS_CACHE, unfilteredEntries);
-
-        return this._getViewFilteredCalendarEntries$(
-          unfilteredEntries,
-          icalProviders,
-          pluginCalProviders,
         );
       }),
     );
   }
 
-  private _getFilteredCalProviderFromCache$(
-    icalProviders: IssueProviderCalendar[],
-    pluginCalProviders: IssueProviderPluginType[],
-  ): Observable<ScheduleCalendarMapEntry[]> {
-    return defer(() =>
-      this._getViewFilteredCalendarEntries$(
-        this._getCalProviderFromCache(),
-        icalProviders,
-        pluginCalProviders,
-      ),
-    );
-  }
-
   private _getViewFilteredCalendarEntries$(
-    entries: ScheduleCalendarMapEntry[],
+    entries$: Observable<ScheduleCalendarMapEntry[]>,
     icalProviders: IssueProviderCalendar[],
     pluginCalProviders: IssueProviderPluginType[],
   ): Observable<ScheduleCalendarMapEntry[]> {
@@ -282,13 +237,14 @@ export class CalendarIntegrationService {
     );
 
     return combineLatest([
+      entries$,
       this._allLinkedCalendarEventIds$,
       this.skippedEventIds$.pipe(distinctUntilChanged(fastArrayCompare)),
       this._hiddenEventsService.hiddenEventIds$.pipe(
         distinctUntilChanged(fastArrayCompare),
       ),
     ]).pipe(
-      map(([allCalendarTaskEventIds, skippedEventIds, hiddenEventIds]) =>
+      map(([entries, allCalendarTaskEventIds, skippedEventIds, hiddenEventIds]) =>
         this._filterCalendarEntriesForView(
           entries,
           activeProviderMap,
@@ -380,26 +336,6 @@ export class CalendarIntegrationService {
         color: getCalendarProviderColor(pluginProvider, r.color),
         ...(typeof r.color === 'string' ? { calendarColor: r.color } : {}),
       }));
-  }
-
-  private _getCombinedRefreshInterval(
-    icalProviders: IssueProviderCalendar[],
-    pluginCalProviders: IssueProviderPluginType[],
-  ): number {
-    const intervals: number[] = [];
-    const enabledIcal = icalProviders.filter((p) => p.isEnabled && p.icalUrl);
-    if (enabledIcal.length) {
-      intervals.push(...enabledIcal.map((p) => getEffectiveCheckInterval(p)));
-    }
-    if (pluginCalProviders.length) {
-      intervals.push(
-        ...pluginCalProviders.map((p) => {
-          const reg = this._pluginRegistry.getProvider(p.issueProviderKey);
-          return reg?.pollIntervalMs ?? PLUGIN_CALENDAR_POLL_INTERVAL;
-        }),
-      );
-    }
-    return intervals.length ? Math.min(...intervals) : 2 * 60 * 60 * 1000;
   }
 
   public readonly skippedEventIds$ = new BehaviorSubject<string[]>([]);

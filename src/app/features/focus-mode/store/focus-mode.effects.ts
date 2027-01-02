@@ -930,9 +930,8 @@ export class FocusModeEffects {
         // session that was paused/cancelled) and task-electron.effects
         // publishes the task's own progress instead. Clear the bar exactly
         // once on the owned -> null handoff, else it stays frozen at the last
-        // session value; nothing else clears it since focus mode dispatches
-        // unsetCurrentTask, not the setCurrentTask that setTaskBarNoProgress$
-        // listens for. Consecutive nulls (Flowtime ticks) send nothing so we
+        // session value when there is no tracked task to unset.
+        // Consecutive nulls (Flowtime ticks) send nothing so we
         // don't fight the task writer every 500ms.
         startWith(null),
         pairwise(),

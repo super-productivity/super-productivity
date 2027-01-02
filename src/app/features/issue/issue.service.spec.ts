@@ -1883,6 +1883,76 @@ describe('IssueService', () => {
     });
   });
 
+  describe('backlog import batches', () => {
+    const poll = (): Promise<void> =>
+      service.checkAndImportNewIssuesToBacklogForProject('JIRA', 'provider', true);
+
+    beforeEach(() => {
+      const provider = service.ISSUE_SERVICE_MAP['JIRA'];
+      provider.getNewIssuesToAddToBacklog = async () => [
+        { id: '1', title: 'First' },
+        { id: '2', title: 'Second' },
+      ];
+      provider.getAddTaskData = (issue) => ({ title: String(issue.id) });
+      taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([]);
+      taskServiceSpy.add.and.returnValue('new-id');
+    });
+
+    it('rechecks the archive once after fetching and waits for the imports', async () => {
+      await poll();
+
+      expect(taskServiceSpy.add).toHaveBeenCalledTimes(2);
+      expect(
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere,
+      ).toHaveBeenCalledTimes(2);
+      expect(
+        taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere,
+      ).not.toHaveBeenCalled();
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.F.ISSUE.S.IMPORTED_MULTIPLE_ISSUES }),
+      );
+    });
+
+    it('checks a match added during the fetch and reports only the new task', async () => {
+      taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.returnValues(
+        Promise.resolve([]),
+        Promise.resolve(['1']),
+      );
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo({
+        task: createMockTask({ issueId: '1' }),
+        isFromArchive: false,
+        subTasks: null,
+      });
+
+      await poll();
+
+      expect(taskServiceSpy.add).toHaveBeenCalledTimes(1);
+      expect(
+        taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere,
+      ).toHaveBeenCalledOnceWith('1', 'JIRA', 'provider');
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          msg: T.F.ISSUE.S.IMPORTED_SINGLE_ISSUE,
+          translateParams: jasmine.objectContaining({ issueTitle: '2' }),
+        }),
+      );
+    });
+
+    it('waits for valid imports before reporting a failure in the same batch', async () => {
+      service.ISSUE_SERVICE_MAP['JIRA'].getNewIssuesToAddToBacklog = async () => [
+        { id: '', title: 'Invalid' },
+        { id: '2', title: 'Second' },
+      ];
+
+      const result = poll().catch((error: unknown) => {
+        expect(taskServiceSpy.add).toHaveBeenCalledTimes(1);
+        throw error;
+      });
+      await expectAsync(result).toBeRejectedWithError('No issueData');
+      expect(snackServiceSpy.open).not.toHaveBeenCalled();
+    });
+  });
+
   // #11223: the built-in OpenProject returned numeric work package ids while
   // task.issueId is stored as a string, so already imported work packages were
   // re-imported (and moved to the current context) on every poll. The string

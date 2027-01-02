@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Action } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, of } from 'rxjs';
 import {
@@ -18,12 +19,15 @@ import {
 } from '../focus-mode/store/focus-mode.selectors';
 import { TimerState } from '../focus-mode/focus-mode.model';
 import * as focusModeActions from '../focus-mode/store/focus-mode.actions';
+import { focusModeReducer, initialState } from '../focus-mode/store/focus-mode.reducer';
 import { createTask } from '../tasks/task.test-helper';
 import { ANDROID_BACKGROUND_TICK_CAP_MS } from '../../app.constants';
 import { Task } from '../tasks/task.model';
 
 const MIN = 60_000;
+const TWO_MIN = 2 * MIN;
 const FIVE_MIN = 5 * MIN;
+const HOUR = 60 * MIN;
 const IDLE_TIMER: TimerState = {
   isRunning: false,
   startedAt: null,
@@ -260,19 +264,30 @@ describe('AndroidNotificationActionService', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
-    it('pauses a running work session, crediting ticks up to the tap', () => {
-      native.getFocusActionQueue.and.returnValue(queue('PAUSE'));
-      const timer = workTimer();
-      const service = setup({ timer, currentTaskId: 't1' });
+    for (const purpose of ['work', 'break'] as const) {
+      it(`credits the tracked task before pausing a ${purpose} session`, () => {
+        native.getFocusActionQueue.and.returnValue(queue('PAUSE'));
+        const timer = workTimer({ purpose });
+        const service = setup({ timer, currentTaskId: 't1' });
 
-      service.drainFocus();
-      expect(globalTracking.triggerWakeUpTickUntil).toHaveBeenCalledWith(
-        1000,
-        jasmine.any(Number),
-      );
-      expect(store.dispatch).toHaveBeenCalledOnceWith(
-        focusModeActions.pauseFocusSession({ pausedTaskId: 't1' }),
-      );
+        service.drainFocus();
+        expect(globalTracking.triggerWakeUpTickUntil).toHaveBeenCalledWith(
+          1000,
+          jasmine.any(Number),
+        );
+        expect(globalTracking.triggerWakeUpTickUntil).toHaveBeenCalledBefore(
+          store.dispatch as jasmine.Spy,
+        );
+        expect(store.dispatch).toHaveBeenCalledOnceWith(
+          focusModeActions.pauseFocusSession({ pausedTaskId: 't1', at: 1000 }),
+        );
+      });
+    }
+
+    it('does not credit a task when tracking is already paused for the break', () => {
+      native.getFocusActionQueue.and.returnValue(queue('PAUSE'));
+      setup({ timer: workTimer({ purpose: 'break' }) }).drainFocus();
+      expect(globalTracking.triggerWakeUpTickUntil).not.toHaveBeenCalled();
     });
 
     it('resumes a paused session', () => {
@@ -281,8 +296,70 @@ describe('AndroidNotificationActionService', () => {
 
       service.drainFocus();
       expect(store.dispatch).toHaveBeenCalledOnceWith(
-        focusModeActions.unPauseFocusSession(),
+        focusModeActions.unPauseFocusSession({ at: 1000 }),
       );
+    });
+
+    it('excludes the paused interval when Pause, Resume and Complete drain together', () => {
+      const start = 10 * MIN;
+      spyOn(Date, 'now').and.returnValue(22 * MIN);
+      native.getFocusActionQueue.and.returnValue(
+        JSON.stringify([
+          { type: 'PAUSE', at: 15 * MIN },
+          { type: 'RESUME', at: 18 * MIN },
+          { type: 'COMPLETE', at: 21 * MIN },
+        ]),
+      );
+      let state = { ...initialState, timer: workTimer({ startedAt: start, elapsed: 0 }) };
+      const service = setup({ timer: state.timer });
+      (store.dispatch as jasmine.Spy).and.callFake((action: Action) => {
+        state = focusModeReducer(state, action);
+        store.overrideSelector(selectTimer, state.timer);
+        store.refreshState();
+      });
+      let lastTick = start;
+      globalTracking.triggerWakeUpTickUntil.and.callFake((at) => {
+        const duration = at - lastTick;
+        lastTick = at;
+        return { duration, date: '2026-10-10', timestamp: Date.now() };
+      });
+
+      service.drainFocus();
+      expect(state.lastCompletedDuration).toBe(8 * MIN);
+      expect(globalTracking.triggerWakeUpTickUntil).toHaveBeenCalledWith(
+        18 * MIN,
+        ANDROID_BACKGROUND_TICK_CAP_MS,
+      );
+    });
+
+    it('caps a long pause for running stopwatches and never credits it to the task', () => {
+      TestBed.overrideProvider(GlobalTrackingIntervalService, {
+        useFactory: () => new GlobalTrackingIntervalService(),
+        deps: [],
+      });
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 9, 10, 8));
+      try {
+        const service = setup({ timer: workTimer({ isRunning: false }) });
+        const tracking = TestBed.inject(GlobalTrackingIntervalService);
+        const credited: number[] = [];
+        const sub = tracking.tick$.subscribe(({ duration }) => credited.push(duration));
+        const resumedAt = Date.now() + ANDROID_BACKGROUND_TICK_CAP_MS + HOUR;
+        jasmine.clock().mockDate(new Date(resumedAt + TWO_MIN));
+        native.getFocusActionQueue.and.returnValue(
+          JSON.stringify([{ type: 'RESUME', at: resumedAt }]),
+        );
+
+        service.drainFocus();
+        // Only the two minutes since the tap are left for the resumed task.
+        const sinceResume = tracking.triggerWakeUpTick().duration;
+        sub.unsubscribe();
+
+        expect(credited).toEqual([ANDROID_BACKGROUND_TICK_CAP_MS, TWO_MIN]);
+        expect(sinceResume).toBe(TWO_MIN);
+      } finally {
+        jasmine.clock().uninstall();
+      }
     });
 
     it('skips a break', () => {

@@ -1,8 +1,10 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick as advance } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { TaskElectronEffects } from './task-electron.effects';
+import { unsetCurrentTask } from './task.actions';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
 import {
   adjustRemainingTime,
@@ -446,6 +448,52 @@ describe('TaskElectronEffects', () => {
   });
 
   describe('setTaskBarProgress$', () => {
+    for (const action of [
+      unsetCurrentTask(),
+      TaskSharedActions.updateTask({ task: { id: task.id, changes: { isDone: true } } }),
+    ]) {
+      it(`clears the bar and discards trailing progress on ${action.type}`, fakeAsync(() => {
+        const sub = effects.setTaskBarProgress$.subscribe();
+        sub.add(effects.setTaskBarNoProgress$.subscribe());
+        actions$.next(addTimeSpent());
+        advance(1000);
+        actions$.next(addTimeSpent());
+        setProgressBarSpy.calls.reset();
+
+        store.overrideSelector(selectCurrentTaskId, null);
+        store.refreshState();
+        actions$.next(action);
+        advance(3000);
+        sub.unsubscribe();
+
+        expect(setProgressBarSpy).toHaveBeenCalledOnceWith({
+          progress: -1,
+          progressBarMode: 'none',
+        });
+      }));
+    }
+
+    it('keeps the bar when another task than the tracked one is done', () => {
+      const sub = effects.setTaskBarNoProgress$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'other', changes: { isDone: true } },
+        }),
+      );
+      sub.unsubscribe();
+      expect(setProgressBarSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not clear a running focus session when tracking stops', () => {
+      store.overrideSelector(selectCurrentTaskId, null);
+      store.overrideSelector(selectIsOsProgressBarOwnedBySession, true);
+      store.refreshState();
+      const sub = effects.setTaskBarNoProgress$.subscribe();
+      actions$.next(unsetCurrentTask());
+      sub.unsubscribe();
+      expect(setProgressBarSpy).not.toHaveBeenCalled();
+    });
+
     it('should publish task progress while no focus session owns the bar', () => {
       const sub = effects.setTaskBarProgress$.subscribe();
       actions$.next(addTimeSpent());

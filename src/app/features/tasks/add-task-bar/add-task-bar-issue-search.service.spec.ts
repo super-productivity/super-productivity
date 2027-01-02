@@ -12,17 +12,17 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { IssueService } from '../../issue/issue.service';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { selectMainTasksWithoutProject } from '../store/task.selectors';
-import { SearchResultItem } from '../../issue/issue.model';
+import { SearchResultItemWithProviderId } from '../../issue/issue.model';
 import { AddTaskSuggestion } from './add-task-suggestions.model';
 import { Task } from '../task.model';
 
 describe('AddTaskBarIssueSearchService', () => {
   let service: AddTaskBarIssueSearchService;
-  let issueSearch$: Subject<SearchResultItem[]>;
+  let issueSearch$: Subject<SearchResultItemWithProviderId[]>;
   let backlogTasks$: BehaviorSubject<Task[]>;
 
   beforeEach(() => {
-    issueSearch$ = new Subject<SearchResultItem[]>();
+    issueSearch$ = new Subject<SearchResultItemWithProviderId[]>();
     backlogTasks$ = new BehaviorSubject<Task[]>([]);
     TestBed.configureTestingModule({
       providers: [
@@ -93,6 +93,44 @@ describe('AddTaskBarIssueSearchService', () => {
     tick();
 
     expect(emissions[emissions.length - 1].map((s) => s.taskId)).toEqual(['b1', 'o1']);
+    sub.unsubscribe();
+  }));
+
+  it('only hides an imported issue from the same provider', fakeAsync(() => {
+    backlogTasks$.next([
+      {
+        id: 't1',
+        title: 'Bug A',
+        projectId: 'p1',
+        issueProviderId: 'a',
+        issueId: '42',
+      } as Task,
+    ]);
+    TestBed.inject(MockStore).overrideSelector(selectMainTasksWithoutProject, [
+      {
+        id: 't2',
+        title: 'Bug B',
+        projectId: 'p2',
+        issueProviderId: 'b',
+        issueId: '42',
+      } as Task,
+    ]);
+    let results: AddTaskSuggestion[] = [];
+    const sub = service
+      .getFilteredIssueSuggestions$(of('bug'), of(true), signal(false))
+      .subscribe((items) => (results = items));
+    tick(300);
+    issueSearch$.next(
+      ['a', 'b', 'c'].map((issueProviderId) => ({
+        issueProviderId,
+        issueType: 'GITHUB',
+        title: 'Bug ' + issueProviderId,
+        issueData: { id: '42', title: 'Bug ' + issueProviderId },
+      })),
+    );
+    tick();
+
+    expect(results.map((item) => item.title)).toEqual(['Bug A', 'Bug B', 'Bug c']);
     sub.unsubscribe();
   }));
 

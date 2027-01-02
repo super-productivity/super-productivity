@@ -200,7 +200,7 @@ const getIcalPropParams = (lines: string[], name: string): string => {
 /**
  * Parse iCal date/time value to a JS Date.
  * Handles: 20260320T100000Z (UTC), 20260320T100000 (floating/local),
- *          TZID=America/New_York:20260320T100000 (timezone — treated as local),
+ *          TZID=America/New_York:20260320T100000 (named time zone),
  *          20260320 (date-only, VALUE=DATE).
  */
 const parseIcalDateTime = (value: string, params: string): Date | null => {
@@ -229,11 +229,10 @@ const parseIcalDateTime = (value: string, params: string): Date | null => {
   // Try to resolve TZID via Intl API.
   // Uses formatToParts to extract timezone-shifted components without
   // local-timezone contamination from Date string parsing.
-  const tzidMatch = params.match(/TZID=([^;:]+)/);
+  const tzidMatch = params.match(/(?:^|;)TZID="?([^";:]+)/i);
   if (tzidMatch) {
     try {
       const utcMs = Date.UTC(y, m, d, h, min, s);
-      const utcDate = new Date(utcMs);
       const fmt = new Intl.DateTimeFormat('en-US', {
         timeZone: tzidMatch[1],
         year: 'numeric',
@@ -242,22 +241,31 @@ const parseIcalDateTime = (value: string, params: string): Date | null => {
         hour: 'numeric',
         minute: 'numeric',
         second: 'numeric',
-        hour12: false,
+        hourCycle: 'h23',
       });
-      const parts = fmt.formatToParts(utcDate);
-      const g = (t: string): number =>
-        parseInt(parts.find((p) => p.type === t)?.value || '0', 10);
-      const inTzMs = Date.UTC(
-        g('year'),
-        g('month') - 1,
-        g('day'),
-        g('hour'),
-        g('minute'),
-        g('second'),
-      );
-      const offset = inTzMs - utcMs;
-      const result = new Date(utcMs - offset);
-      if (!isNaN(result.getTime())) return result;
+      const offsetAt = (instant: number): number => {
+        const parts = fmt.formatToParts(instant);
+        const part = (type: string): number =>
+          Number(parts.find((p) => p.type === type)?.value);
+        const localMs = Date.UTC(
+          part('year'),
+          part('month') - 1,
+          part('day'),
+          part('hour'),
+          part('minute'),
+          part('second'),
+        );
+        return localMs - instant;
+      };
+      // Start with the pre-transition offset, then verify it at the actual
+      // instant. RFC 5545 uses the first occurrence of a repeated hour and
+      // the previous offset for a skipped hour (neither candidate matches).
+      const first = utcMs - offsetAt(utcMs - 86_400_000);
+      const adjusted = utcMs - offsetAt(first);
+      if (first === adjusted || adjusted + offsetAt(adjusted) === utcMs) {
+        return new Date(adjusted);
+      }
+      return new Date(first);
     } catch {
       // Unknown TZID — fall through to local time
     }
@@ -268,7 +276,7 @@ const parseIcalDateTime = (value: string, params: string): Date | null => {
 
 /** Check if a DTSTART is a date-only value (VALUE=DATE) */
 const isDateOnly = (value: string, params: string): boolean =>
-  value.length === 8 || params.includes('VALUE=DATE');
+  value.length === 8 || params.split(';').includes('VALUE=DATE');
 
 /**
  * Parse iCal DURATION (RFC 5545 Section 3.3.6) to milliseconds.
@@ -313,6 +321,18 @@ const ymdToIsoDate = (ymd: string): string =>
 /** Format a timestamp as UTC ISO 8601 */
 const toUTCISO = (timestamp: number): string => new Date(timestamp).toISOString();
 
+// Feed lines in order. A nested VALARM has its own DURATION and DESCRIPTION,
+// which must be left alone when reading or rewriting the event.
+const createEventPropertyFilter = (): ((line: string) => boolean) => {
+  const components: string[] = [];
+  return (line) => {
+    if (line.startsWith('BEGIN:')) components.push(line);
+    else if (line.startsWith('END:')) components.pop();
+    else return components.at(-1) === 'BEGIN:VEVENT';
+    return false;
+  };
+};
+
 /** Parse VEVENT blocks from unfolded iCal data */
 const parseVEvents = (icalData: string): ParsedVEvent[] => {
   const unfolded = unfoldIcal(icalData);
@@ -324,7 +344,7 @@ const parseVEvents = (icalData: string): ParsedVEvent[] => {
     const end = unfolded.indexOf('END:VEVENT', start);
     if (end === -1) break;
     const block = unfolded.slice(start, end + 'END:VEVENT'.length);
-    const lines = block.split(/\r?\n/).filter((l) => l.length > 0);
+    const lines = block.split(/\r?\n/).filter(createEventPropertyFilter());
     const dtstartRaw = getIcalProp(lines, 'DTSTART');
     const dtendRaw = getIcalProp(lines, 'DTEND');
     events.push({
@@ -343,6 +363,25 @@ const parseVEvents = (icalData: string): ParsedVEvent[] => {
     pos = end + 'END:VEVENT'.length;
   }
   return events;
+};
+
+const getTimedUpdateDuration = (
+  currentIcal: string,
+  durationMs: number | undefined,
+): number | undefined => {
+  const defaultDuration = 30 * 60 * 1000;
+  if (durationMs !== undefined) return durationMs || defaultDuration;
+
+  const [current] = parseVEvents(currentIcal);
+  if (!current) throw new Error('Calendar event not found');
+  if (isDateOnly(current.dtstart, current.dtstartParams)) return defaultDuration;
+  // A relative DURATION already moves with DTSTART. Only an absolute
+  // DTEND needs shifting on a start-only edit.
+  if (!current.dtend) return undefined;
+  const start = parseIcalDateTime(current.dtstart, current.dtstartParams);
+  const end = parseIcalDateTime(current.dtend, current.dtendParams);
+  if (!start || !end) throw new Error('Cannot determine calendar event duration');
+  return end.getTime() - start.getTime();
 };
 
 /** Build a full iCalendar string for a VEVENT */
@@ -419,21 +458,15 @@ const modifyICalEvent = (icalData: string, changes: Record<string, string>): str
   const replaced = new Set<string>();
   const result: string[] = [];
   let seqBumped = false;
-  let inVevent = false;
+  const isEventProperty = createEventPropertyFilter();
 
   for (const line of lines) {
-    const baseName = line.split(/[;:]/)[0];
-
-    if (line === 'BEGIN:VEVENT') inVevent = true;
-    if (line === 'END:VEVENT') inVevent = false;
-
-    // Only modify properties inside the VEVENT block to avoid
-    // corrupting VTIMEZONE or other component blocks.
-    if (!inVevent) {
+    if (!isEventProperty(line)) {
       result.push(line);
       continue;
     }
 
+    const baseName = line.split(/[;:]/)[0];
     if (stripProps.has(baseName)) continue;
 
     if (changesByBase.has(baseName) && !replaced.has(baseName)) {
@@ -1597,10 +1630,15 @@ PluginAPI.registerIssueProvider({
         icalChanges['DTEND;VALUE=DATE'] = toIcalDate(tmrw);
       } else {
         const startDate = new Date(changes.start_dateTime as string);
-        const durationMs = (changes.duration_ms as number) || 30 * 60 * 1000;
-        const endDate = new Date(startDate.getTime() + durationMs);
         icalChanges['DTSTART'] = toIcalUtcDateTime(startDate);
-        icalChanges['DTEND'] = toIcalUtcDateTime(endDate);
+        const durationMs = getTimedUpdateDuration(
+          currentIcal,
+          changes.duration_ms as number | undefined,
+        );
+        if (durationMs !== undefined) {
+          const endDate = new Date(startDate.getTime() + durationMs);
+          icalChanges['DTEND'] = toIcalUtcDateTime(endDate);
+        }
       }
     } else if (changes.duration_ms !== undefined) {
       // Duration changed but start didn't — parse current start and compute new end
