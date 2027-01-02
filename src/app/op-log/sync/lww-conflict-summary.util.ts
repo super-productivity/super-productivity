@@ -1,11 +1,7 @@
-import {
-  deepEqual,
-  extractUpdateChanges,
-  OpType,
-  type LwwResolvedConflict,
-} from '@sp/sync-core';
+import { deepEqual, OpType, type LwwResolvedConflict } from '@sp/sync-core';
 import { isLwwUpdateActionType } from '../core/lww-update-action-types';
 import type { EntityConflict, Operation } from '../core/operation.types';
+import { mergeChangedFields } from './conflict-disjoint-merge.util';
 import { aggregateEntityConflict } from './conflict-field-patch.util';
 
 type ResolvedConflict = LwwResolvedConflict<Operation, EntityConflict>;
@@ -33,12 +29,13 @@ const TASK_CONTENT_FIELDS: readonly string[] = ['title', 'notes', 'subTaskIds'];
 const collectContentUpdates = (
   ops: Operation[],
   payloadKey: string,
+  entityId: string,
 ): Map<string, unknown> => {
   const values = new Map<string, unknown>();
   for (const op of ops) {
     if (op.opType !== OpType.Update) continue;
     for (const [field, value] of Object.entries(
-      extractUpdateChanges(op.payload, payloadKey),
+      mergeChangedFields([op], payloadKey, entityId),
     )) {
       if (TASK_CONTENT_FIELDS.includes(field)) values.set(field, value);
     }
@@ -121,9 +118,9 @@ const findContentConflicts = (
     const discardedOps = winner === 'remote' ? conflict.localOps : conflict.remoteOps;
     const retainedOps = winner === 'remote' ? conflict.remoteOps : conflict.localOps;
     const payloadKey = payloadKeyFor(conflict.entityType);
-    const discarded = collectContentUpdates(discardedOps, payloadKey);
+    const discarded = collectContentUpdates(discardedOps, payloadKey, conflict.entityId);
     if (discarded.size === 0) continue;
-    const retained = collectContentUpdates(retainedOps, payloadKey);
+    const retained = collectContentUpdates(retainedOps, payloadKey, conflict.entityId);
     // A delete or synthetic LWW row can replace the readable update's value.
     const retainedValueMayBeReplaced = retainedOps.some(
       (op) => op.opType === OpType.Delete || isLwwUpdateActionType(op.actionType),

@@ -3,7 +3,7 @@ import {
   findPatchContentConflicts,
 } from './lww-conflict-summary.util';
 import { OpType, type LwwResolvedConflict } from '@sp/sync-core';
-import type { ActionType, EntityConflict, Operation } from '../core/operation.types';
+import { ActionType, type EntityConflict, type Operation } from '../core/operation.types';
 
 const payloadKeyFor = (entityType: string): string => entityType.toLowerCase();
 
@@ -37,6 +37,25 @@ const wrappedUpdate = (
     opType: OpType.Update,
     payload: {
       actionPayload: { task: { id: overrides.entityId ?? 'task-1', changes } },
+      entityChanges: [],
+    },
+    ...overrides,
+  });
+
+const scheduleOp = (title: string, overrides: Partial<Operation> = {}): Operation =>
+  op({
+    actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+    opType: OpType.Update,
+    payload: {
+      actionPayload: {
+        task: {
+          id: overrides.entityId ?? 'task-1',
+          title,
+          notes: 'Review the inbox',
+          subTaskIds: ['a'],
+        },
+        dueWithTime: 1_781_568_000_000,
+      },
       entityChanges: [],
     },
     ...overrides,
@@ -107,6 +126,39 @@ describe('findLwwContentConflicts', () => {
         [
           resolution('remote', [local], [create]),
           resolution('remote', [local], [remote]),
+        ],
+        payloadKeyFor,
+      ),
+    ).toEqual([]);
+  });
+
+  it('ignores a discarded schedule change against an LWW row (#12979)', () => {
+    const row = op({
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-1', title: 'Daily review' },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+      },
+    });
+
+    expect(
+      findLwwContentConflicts(
+        [resolution('remote', [scheduleOp('Daily review')], [row])],
+        payloadKeyFor,
+      ),
+    ).toEqual([]);
+  });
+
+  it('ignores a discarded schedule change against a rename (#12979)', () => {
+    expect(
+      findLwwContentConflicts(
+        [
+          resolution(
+            'remote',
+            [scheduleOp('Daily review')],
+            [wrappedUpdate({ title: 'Renamed' })],
+          ),
         ],
         payloadKeyFor,
       ),
