@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { CdkDropList } from '@angular/cdk/drag-drop';
 import { BehaviorSubject, merge, of, Subject, timer } from 'rxjs';
 import { map, startWith, switchMap } from 'rxjs/operators';
@@ -8,6 +8,24 @@ import { applyMidpointSortPatch } from './midpoint-sort-patch';
 export interface DragPointer {
   x: number;
   y: number;
+}
+
+export interface FirstSubtaskDragSession {
+  sourceId: string;
+  startX: number;
+}
+
+export interface FirstSubtaskHover {
+  row: HTMLElement;
+  parentId: string;
+  parentTitle: string;
+  x: number;
+  y: number;
+  rowX: number;
+  rowY: number;
+  rowWidth: number;
+  rowHeight: number;
+  targetListId: string;
 }
 
 /** The subtask list under the drag pointer. */
@@ -30,6 +48,14 @@ export class DropListService {
   // graph per emission, so without this every list mount would be
   // O(L²) total.
   readonly dropLists = new BehaviorSubject<CdkDropList[]>([]);
+
+  readonly firstSubtaskDrag = signal<FirstSubtaskDragSession | null>(null);
+  readonly firstSubtaskHover = signal<FirstSubtaskHover | null>(null);
+  firstSubtaskHit: {
+    session: FirstSubtaskDragSession;
+    event: MouseEvent | TouchEvent;
+    parentId: string;
+  } | null = null;
 
   blockAniTrigger$ = new Subject<void>();
   isBlockAniAfterDrop$ = this.blockAniTrigger$.pipe(

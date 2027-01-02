@@ -11,9 +11,13 @@ import { IssueService } from '../../issue/issue.service';
 import { TaskViewCustomizerService } from '../../task-view-customizer/task-view-customizer.service';
 import { NO_TAG_GROUP_ID } from '../../task-view-customizer/types';
 import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedule-external-drag.service';
-import { DropListService } from '../../../core-ui/drop-list/drop-list.service';
+import {
+  DropListService,
+  FirstSubtaskDragSession,
+  FirstSubtaskHover,
+} from '../../../core-ui/drop-list/drop-list.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { SectionService } from '../../section/section.service';
 import { moveSubTask } from '../store/task.actions';
 import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
@@ -29,7 +33,11 @@ describe('TaskListComponent', () => {
   let component: TaskListComponent;
   let fixture: ComponentFixture<TaskListComponent>;
   let sectionServiceMock: jasmine.SpyObj<SectionService>;
-  let dropListServiceMock: {
+  let dropListServiceMock: Pick<
+    DropListService,
+    'firstSubtaskDrag' | 'firstSubtaskHit' | 'firstSubtaskHover'
+  > & {
+    dropLists: BehaviorSubject<CdkDropList[]>;
     registerDropList: jasmine.Spy;
     unregisterDropList: jasmine.Spy;
     activeDragPointer: jasmine.Spy;
@@ -76,6 +84,10 @@ describe('TaskListComponent', () => {
       'removeTaskFromSection',
     ]);
     dropListServiceMock = {
+      firstSubtaskDrag: signal<FirstSubtaskDragSession | null>(null),
+      firstSubtaskHover: signal<FirstSubtaskHover | null>(null),
+      firstSubtaskHit: null,
+      dropLists: new BehaviorSubject<CdkDropList[]>([]),
       registerDropList: jasmine.createSpy('registerDropList'),
       unregisterDropList: jasmine.createSpy('unregisterDropList'),
       activeDragPointer: jasmine.createSpy('activeDragPointer').and.returnValue(null),
@@ -845,12 +857,14 @@ describe('TaskListComponent', () => {
   });
 
   describe('onDragStarted', () => {
-    const createStartEvent = (): { source: { _dragRef: unknown } } => ({
-      source: { _dragRef: {} },
+    const createStartEvent = (): {
+      source: { _dragRef: unknown; moved: typeof EMPTY };
+    } => ({
+      source: { _dragRef: {}, moved: EMPTY },
     });
 
     afterEach(() => {
-      // Tear down the window pointermove listener registered for subtask drags.
+      // Tear down the pointer listener registered for an eligible drag.
       component.onDragEnded();
     });
 
@@ -901,6 +915,61 @@ describe('TaskListComponent', () => {
         expect(isSet()).toBe(false);
       });
     });
+  });
+
+  it('targets the row before the sorted slot when pulled right and clears it on the left', () => {
+    const list = document.createElement('div');
+    const placeholder = list.appendChild(document.createElement('div'));
+    const row = document.createElement('div');
+    row.dataset['firstSubtaskCandidate'] = 'parent';
+    const title = document.createElement('task-title');
+    title.textContent = 'Parent task';
+    row.appendChild(title);
+    const hitTest = spyOn(document, 'elementFromPoint').and.returnValue(placeholder);
+    const getItemIndex = jasmine.createSpy('getItemIndex').and.returnValue(2);
+    const getItemAtIndex = jasmine
+      .createSpy('getItemAtIndex')
+      .and.returnValue({ getRootElement: () => row });
+    dropListServiceMock.dropLists.next([
+      {
+        id: 'drop-list',
+        element: { nativeElement: list },
+        _dropListRef: { getItemIndex, getItemAtIndex },
+      } as unknown as CdkDropList,
+    ]);
+    const moved = new Subject<{ source: unknown; event: MouseEvent }>();
+    const drag = { _dragRef: {}, getPlaceholderElement: () => placeholder, moved };
+    const source = { id: 'source' } as TaskWithSubTasks;
+    component.onDragPointerDown(
+      source,
+      new PointerEvent('pointerdown', { clientX: 100 }),
+    );
+    component.onDragStarted(source, { source: drag } as never);
+    const move = (clientX: number): void => {
+      moved.next({ source: drag, event: new MouseEvent('mousemove', { clientX }) });
+    };
+
+    move(120);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
+
+    move(136);
+    expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(row);
+    expect(dropListServiceMock.firstSubtaskHover()?.parentTitle).toBe('Parent task');
+    expect(getItemAtIndex).toHaveBeenCalledOnceWith(1);
+
+    move(135);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
+
+    getItemIndex.and.returnValue(0);
+    move(136);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
+
+    getItemIndex.and.returnValue(2);
+    hitTest.and.returnValue(null);
+    move(136);
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
+    component.onDragEnded();
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
   });
 
   // _move() routes drag drops to the correct dispatch path. The crux of the
@@ -1356,6 +1425,75 @@ describe('TaskListComponent', () => {
         previousIndex: 0,
         currentIndex: opts.currentIndex,
       }) as unknown as Parameters<TaskListComponent['drop']>[0];
+
+    it('consumes an explicit first-child hit before same-position sorting', async () => {
+      const source = {
+        listId: 'PARENT' as const,
+        listModelId: 'UNDONE',
+        filteredTasks: [{ id: 't1' }, { id: 'p1' }],
+      };
+      dropListServiceMock.dropLists.next([{ data: source } as CdkDropList]);
+      const event = new MouseEvent('mouseup');
+      const drop = dropEvent({
+        previous: source,
+        target: source,
+        dragged: { id: 't1' },
+        currentIndex: 0,
+      });
+      drop.event = event;
+      dropListServiceMock.firstSubtaskHit = {
+        event,
+        session: { sourceId: 't1', startX: 0 },
+        parentId: 'p1',
+      };
+
+      await component.drop(drop);
+      await component.drop(drop);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.convertToSubTask({
+          taskId: 't1',
+          targetParentId: 'p1',
+          afterTaskId: null,
+        }),
+      );
+    });
+
+    it('moves a nested first-child drop from the stored parent and clears its link', async () => {
+      const dragged = { id: 'child', parentId: 'root', nestedUnderId: 'middle' };
+      const source = {
+        listId: 'SUB' as const,
+        listModelId: 'middle',
+        isNestedList: true,
+        filteredTasks: [dragged],
+      };
+      const target = {
+        listId: 'PARENT' as const,
+        listModelId: 'UNDONE',
+        filteredTasks: [{ id: 'new-parent' }],
+      };
+      nest.targetById.set({ child: 'middle' });
+      dropListServiceMock.dropLists.next([{ data: target } as CdkDropList]);
+      const drop = dropEvent({ previous: source, target, dragged, currentIndex: 0 });
+      drop.event = new MouseEvent('mouseup');
+      dropListServiceMock.firstSubtaskHit = {
+        event: drop.event,
+        session: { sourceId: 'child', startX: 0 },
+        parentId: 'new-parent',
+      };
+
+      await component.drop(drop);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        moveSubTask({
+          taskId: 'child',
+          srcTaskId: 'root',
+          targetTaskId: 'new-parent',
+          afterTaskId: null,
+        }),
+      );
+      expect(nest.setNestTarget).toHaveBeenCalledOnceWith('child', null);
+    });
 
     it('changes nothing when the system cancels the touch', async () => {
       const list: ListData = {

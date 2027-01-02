@@ -56,6 +56,33 @@
   color: var(--text-color-muted);
 }
 
+.drag-subtask-msg {
+  position: fixed;
+  // The CDK drag preview uses a higher stacking level than regular task hints.
+  z-index: var(--z-dragged-nav-item);
+  pointer-events: none;
+  padding: var(--s-quarter) var(--s-half);
+  border-radius: var(--s-quarter);
+  background: var(--surface-floating);
+  color: var(--c-primary);
+  white-space: nowrap;
+}
+
+.drag-subtask-target-outline {
+  --outline-inset: var(--s-quarter);
+
+  position: fixed;
+  z-index: var(--z-dragged-nav-item);
+  box-sizing: border-box;
+  // Leave the row edges and their separators visible around the highlight.
+  margin: var(--outline-inset);
+  width: calc(var(--drag-subtask-target-width) - 2 * var(--outline-inset));
+  height: calc(var(--drag-subtask-target-height) - 2 * var(--outline-inset));
+  border: 1px dashed var(--c-primary);
+  border-radius: max(0px, calc(var(--task-border-radius) - var(--outline-inset)));
+  pointer-events: none;
+}
+
 // Reads as a quiet section label (like the work view header labels), not as
 // another task row.
 .expand-tasks-btn {

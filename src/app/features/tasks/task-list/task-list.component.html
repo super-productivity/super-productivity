@@ -22,6 +22,11 @@
   </div>
 }
 
+@let firstSubtaskSession =
+  acceptsFirstSubtaskTarget() ? dropListService.firstSubtaskDrag() : null;
+@let firstSubtaskSource = firstSubtaskSession?.sourceId;
+@let firstSubtaskHover = firstSubtaskSource ? dropListService.firstSubtaskHover() : null;
+
 <div
   cdkDropList
   [cdkDropListConnectedTo]="dropListService.dropLists | async"
@@ -43,10 +48,16 @@
   class="task-list-inner"
 >
   @for (task of filteredTasks(); track trackByFn($index, task); let i = $index) {
+    @let isFirstSubtaskCandidate =
+      !!firstSubtaskSource &&
+      firstSubtaskSource !== task.id &&
+      !task.parentId &&
+      !task.subTaskIds?.length;
     <task
       [isInSubTaskList]="isSubTaskList()"
       [isBacklog]="isBacklog()"
       [task]="task"
+      [attr.data-first-subtask-candidate]="isFirstSubtaskCandidate ? task.id : null"
       cdkDrag
       [cdkDragStartDelay]="dragDelayForTouch()"
       [cdkDragLockAxis]="isXs() ? 'y' : ''"
@@ -57,6 +68,7 @@
       "
       (pointerdown)="onDragPointerDown(task, $event)"
       (cdkDragStarted)="onDragStarted(task, $event)"
+      (cdkDragReleased)="onDragReleased($event)"
       (cdkDragEnded)="onDragEnded()"
     >
       @if (
@@ -77,3 +89,20 @@
     <div class="no-tasks">{{ noTasksMsg() }}</div>
   }
 </div>
+@if (firstSubtaskHover && firstSubtaskHover.targetListId === dropList()?.id) {
+  <div
+    class="drag-subtask-target-outline"
+    aria-hidden="true"
+    [style.left.px]="firstSubtaskHover.rowX"
+    [style.top.px]="firstSubtaskHover.rowY"
+    [style.--drag-subtask-target-width.px]="firstSubtaskHover.rowWidth"
+    [style.--drag-subtask-target-height.px]="firstSubtaskHover.rowHeight"
+  ></div>
+  <div
+    class="drag-subtask-msg"
+    [style.left.px]="firstSubtaskHover.x + 8"
+    [style.top.px]="firstSubtaskHover.y - 64"
+  >
+    {{ T.F.TASK.CMP.SUBTASK_OF | translate }} {{ firstSubtaskHover.parentTitle }}
+  </div>
+}

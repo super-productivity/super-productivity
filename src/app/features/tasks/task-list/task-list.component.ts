@@ -25,10 +25,12 @@ import { filterOutNestedRows, isHiddenAsDone } from '../../../util/nested-task';
 import { T } from '../../../t.const';
 import { taskListAnimation } from './task-list-ani';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import {
   CdkDrag,
   CdkDragDrop,
   CdkDragStart,
+  CdkDragRelease,
   CdkDragPreview,
   CdkDropList,
 } from '@angular/cdk/drag-drop';
@@ -48,6 +50,8 @@ import { Store } from '@ngrx/store';
 import {
   DragPointer,
   DropListService,
+  FirstSubtaskDragSession,
+  FirstSubtaskHover,
   PointerSubTaskList,
 } from '../../../core-ui/drop-list/drop-list.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
@@ -230,6 +234,17 @@ export class TaskListComponent implements OnDestroy {
   });
   allTasksLength = computed(() => this._tasksInScope().length);
 
+  readonly acceptsFirstSubtaskTarget = computed(
+    () => this.listId() === 'PARENT' && this._supportsFirstSubtaskDrop(),
+  );
+  private _firstSubtaskSession: FirstSubtaskDragSession | null = null;
+  private _firstSubtaskStartX = 0;
+  private _firstSubtaskMoves?: Subscription;
+
+  private _supportsFirstSubtaskDrop(): boolean {
+    return !this.isInView && !['OVERDUE', 'LATER_TODAY'].includes(this.listModelId());
+  }
+
   readonly dropList = viewChild(CdkDropList);
   protected isDraggingMiddleTask = false;
   // The detail panel and the main list can show the same parent's subtasks.
@@ -252,6 +267,8 @@ export class TaskListComponent implements OnDestroy {
   });
 
   ngOnDestroy(): void {
+    this._finishFirstSubtaskDrag();
+    this._clearFirstSubtaskHit();
     // A list that goes away mid-drag gets no drag end.
     if (this.isDraggingMiddleTask) {
       this._setDraggingMiddleTask(false);
@@ -266,6 +283,7 @@ export class TaskListComponent implements OnDestroy {
   }
 
   onDragPointerDown(task: TaskWithSubTasks, event: PointerEvent): void {
+    this._firstSubtaskStartX = event.clientX;
     // Seed the pointer position so subtask -> parent-list drags can hit-test
     // the source subtask list before the first pointermove (see
     // _pointerSubTaskList). A plain tap that never becomes a drag leaves this
@@ -284,6 +302,26 @@ export class TaskListComponent implements OnDestroy {
       performHapticFeedback('longPress');
     }
     this.multiDrag.start(task);
+    this.dropListService.firstSubtaskHit = null;
+    this.dropListService.firstSubtaskHover.set(null);
+    this._firstSubtaskSession =
+      this._supportsFirstSubtaskDrop() &&
+      !this.isXs() &&
+      !isTouchActive() &&
+      this.multiDrag.ids().length <= 1 &&
+      (task.parentId ? this.listId() === 'SUB' : canDropTaskIntoSubTaskList(task))
+        ? {
+            sourceId: task.id,
+            startX: this._firstSubtaskStartX,
+          }
+        : null;
+    this.dropListService.firstSubtaskDrag.set(this._firstSubtaskSession);
+    if (this._firstSubtaskSession) {
+      this._firstSubtaskMoves = event.source.moved.subscribe((move) => {
+        const target = this._firstSubtaskTargetAtSlot(move.source, move.event);
+        this.dropListService.firstSubtaskHover.set(target);
+      });
+    }
     // External schedule/tag drops remain single-task paths.
     this._scheduleExternalDragService.setActiveTask(
       this.multiDrag.ids().length > 1 ? null : task,
@@ -294,11 +332,90 @@ export class TaskListComponent implements OnDestroy {
       // top-level lists show as drop targets even though the pointer is still
       // over the source subtask list (see isMarkingDropTargets).
       this.dropListService.startMarkingDropTargets();
+    }
+    if (task.parentId) {
       this._startDragPointerTracking();
     }
   }
 
+  onDragReleased({ source, event }: CdkDragRelease): void {
+    const session = this._firstSubtaskSession;
+    if (!session || event.type === 'touchcancel' || this.multiDrag.isCancelled()) {
+      return;
+    }
+    const hover = this._firstSubtaskTargetAtSlot(source, event);
+    if (hover) {
+      this.dropListService.firstSubtaskHit = { session, event, parentId: hover.parentId };
+    }
+  }
+
+  private _firstSubtaskTargetAtSlot(
+    source: CdkDrag,
+    event: MouseEvent | TouchEvent,
+  ): FirstSubtaskHover | null {
+    const session = this._firstSubtaskSession;
+    if (!session || 'changedTouches' in event || event.clientX - session.startX < 36) {
+      return null;
+    }
+    const { clientX: x, clientY: y } = event;
+    // CDK moves the placeholder into the current list and updates its sorted
+    // index before emitting moved. Read that order since DOM siblings keep
+    // their original order even after a visual swap.
+    const container = source.getPlaceholderElement().parentElement;
+    if (!container || !container.contains(document.elementFromPoint(x, y))) return null;
+    const list = this.dropListService.dropLists.value.find(
+      (candidate) => candidate.element.nativeElement === container,
+    );
+    if (!list) return null;
+    const listRef = list._dropListRef;
+    const index = listRef.getItemIndex(source._dragRef);
+    if (index <= 0) return null;
+    const row = listRef.getItemAtIndex(index - 1)?.getRootElement();
+    const parentId = row?.dataset['firstSubtaskCandidate'];
+    if (!row || !parentId || parentId === session.sourceId) {
+      return null;
+    }
+    const bounds = row.getBoundingClientRect();
+
+    return {
+      row,
+      parentId,
+      parentTitle: row.querySelector('task-title')?.textContent?.trim() ?? '',
+      x,
+      y,
+      rowX: bounds.x,
+      rowY: bounds.y,
+      rowWidth: bounds.width,
+      rowHeight: bounds.height,
+      targetListId: list.id,
+    };
+  }
+
+  private _finishFirstSubtaskDrag(): void {
+    this._firstSubtaskMoves?.unsubscribe();
+    this._firstSubtaskMoves = undefined;
+    if (this.dropListService.firstSubtaskDrag() === this._firstSubtaskSession) {
+      this.dropListService.firstSubtaskDrag.set(null);
+      this.dropListService.firstSubtaskHover.set(null);
+    }
+  }
+
+  private _clearFirstSubtaskHit(): void {
+    if (this.dropListService.firstSubtaskHit?.session === this._firstSubtaskSession) {
+      this.dropListService.firstSubtaskHit = null;
+    }
+  }
+
   onDragEnded(): void {
+    this._finishFirstSubtaskDrag();
+    // CDK emits ended before dropped in the same stack. Keep the release hit until then.
+    const session = this._firstSubtaskSession;
+    queueMicrotask(() => {
+      if (this._firstSubtaskSession === session) {
+        this._clearFirstSubtaskHit();
+        this._firstSubtaskSession = null;
+      }
+    });
     this._setDraggingMiddleTask(false);
     this.multiDrag.finish();
     this._clearDragPointerTracking?.();
@@ -615,6 +732,20 @@ export class TaskListComponent implements OnDestroy {
       return;
     }
 
+    const hit = this.dropListService.firstSubtaskHit;
+    if (
+      hit &&
+      hit.event === ev.event &&
+      'id' in draggedTask &&
+      hit.session.sourceId === draggedTask.id
+    ) {
+      this.dropListService.firstSubtaskHit = null;
+      if (typeof srcListData !== 'string') {
+        this._dropFirstSubtask(srcListData, hit.session.sourceId, hit.parentId);
+      }
+      return;
+    }
+
     const isGroupLeaderAtSamePosition =
       this._isListGroupDrag() &&
       ev.previousContainer === ev.container &&
@@ -880,6 +1011,51 @@ export class TaskListComponent implements OnDestroy {
     const next = [...ids];
     next.splice(index, 0, anchorId);
     return next;
+  }
+
+  private _dropFirstSubtask(
+    source: DropModelDataForList,
+    sourceId: string,
+    parentId: string,
+  ): void {
+    const task = source.filteredTasks.find((row) => row.id === sourceId);
+    const parent = this.dropListService.dropLists.value
+      .map((list) => list.data as DropModelDataForList | undefined)
+      .filter((data) => data?.listId === 'PARENT' && data.filteredTasks)
+      .flatMap((data) => data?.filteredTasks ?? [])
+      .find((row) => row.id === parentId);
+    if (
+      !task ||
+      !parent ||
+      parent.parentId ||
+      parent.subTaskIds?.length ||
+      task.id === parent.id
+    ) {
+      return;
+    }
+    if (source.listId === 'SUB') {
+      const displayParentId = source.isNestedList
+        ? this._nestedTaskService.targetById()[task.id]
+        : task.parentId;
+      if (!task.parentId || displayParentId !== source.listModelId) {
+        return;
+      }
+    } else if (!canDropTaskIntoSubTaskList(task)) {
+      return;
+    }
+    this.dropListService.blockAniTrigger$.next();
+    this._moveIntoSubTaskList(
+      task,
+      source,
+      {
+        listId: 'SUB',
+        listModelId: parent.id,
+        filteredTasks: [],
+        isNestedList: false,
+      },
+      [task.id],
+    );
+    this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
   }
 
   // Dispatches a drag-drop to the right list-type action (regular/backlog/
