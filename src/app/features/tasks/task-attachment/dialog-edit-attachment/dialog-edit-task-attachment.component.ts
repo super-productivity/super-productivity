@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+} from '@angular/core';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
@@ -14,13 +20,14 @@ import {
 } from '../task-attachment.model';
 import { T } from '../../../../t.const';
 import { FormsModule } from '@angular/forms';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { TranslatePipe } from '@ngx-translate/core';
+import { MatTooltip } from '@angular/material/tooltip';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Store } from '@ngrx/store';
 import { selectTaskEntities } from '../../store/task.selectors';
 
@@ -54,6 +61,9 @@ const HAS_URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
     MatOption,
     MatDialogActions,
     MatButton,
+    MatIconButton,
+    MatSuffix,
+    MatTooltip,
     MatIcon,
     TranslatePipe,
   ],
@@ -62,6 +72,8 @@ export class DialogEditTaskAttachmentComponent {
   private _matDialogRef =
     inject<MatDialogRef<DialogEditTaskAttachmentComponent>>(MatDialogRef);
   private _store = inject(Store);
+  private _translateService = inject(TranslateService);
+  private _cd = inject(ChangeDetectorRef);
   data = inject<DialogEditTaskAttachmentData>(MAT_DIALOG_DATA);
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
 
@@ -77,6 +89,7 @@ export class DialogEditTaskAttachmentComponent {
   types: TaskAttachmentSelectType[];
   attachmentCopy: TaskAttachmentCopy;
   T: typeof T = T;
+  readonly isElectron = IS_ELECTRON;
 
   constructor() {
     this.attachmentCopy = { ...this.data.attachment } as TaskAttachmentCopy;
@@ -91,6 +104,29 @@ export class DialogEditTaskAttachmentComponent {
     if (IS_ELECTRON) {
       this.types.push({ type: 'FILE', title: T.F.ATTACHMENT.DIALOG_EDIT.TYPES.FILE });
     }
+  }
+
+  // Lets users pick a local file instead of typing its absolute path (#6201).
+  // Only the path is stored, matching the existing FILE attachment behavior.
+  async pickFile(): Promise<void> {
+    if (!window.ea?.showOpenDialog) {
+      return;
+    }
+    const currentPath = this.attachmentCopy.path?.trim();
+    const filePaths = await window.ea.showOpenDialog({
+      properties: ['openFile'],
+      title: this._translateService.instant(T.F.ATTACHMENT.DIALOG_EDIT.LABELS.FILE),
+      defaultPath: currentPath || undefined,
+    });
+    const picked = filePaths?.[0];
+    if (!picked) {
+      return;
+    }
+    this.attachmentCopy.path = picked;
+    if (!this.attachmentCopy.title?.trim()) {
+      this.attachmentCopy.title = picked.split(/[\\/]/).pop() || picked;
+    }
+    this._cd.markForCheck();
   }
 
   close(attachment?: TaskAttachment): void {
