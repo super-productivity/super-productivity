@@ -406,6 +406,34 @@ describe('taskSharedSchedulingMetaReducer', () => {
       );
     });
 
+    // #10534: "Add to Today" in the planner lists overdue sub tasks on their own.
+    it('should plan a subtask of a parent in Today when no parentTaskMap is passed', () => {
+      const testState = createStateWithExistingTasks([], [], [], ['parent-task']);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueDay: '2024-06-15',
+        subTaskIds: ['subtask1'],
+      });
+      testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
+        id: 'subtask1',
+        parentId: 'parent-task',
+        dueDay: '2024-06-14',
+      });
+      (testState[TASK_FEATURE_NAME].ids as string[]).push('subtask1');
+
+      metaReducer(
+        testState,
+        TaskSharedActions.planTasksForToday({
+          taskIds: ['subtask1'],
+          today: '2024-06-15',
+          startOfNextDayDiffMs: 0,
+        }),
+      );
+
+      const updatedState = mockReducer.calls.mostRecent().args[0];
+      expect(updatedState[TASK_FEATURE_NAME].entities.subtask1.dueDay).toBe('2024-06-15');
+    });
+
     it('should add subtask when parent is NOT in Today', () => {
       const testState = createStateWithExistingTasks([], [], [], []);
       // Create parent and subtask entities
