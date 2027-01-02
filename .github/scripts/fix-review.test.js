@@ -170,6 +170,26 @@ test('model text cannot post links, HTML or mentions', () => {
   }
 });
 
+test('the table shows a comment without its signs, and marks a text that was cut', () => {
+  const quote = 'Compares the clock time rather than subtracting\n * the offset.';
+  const review = parseReview(
+    answer({
+      changes: [
+        { ...change, before: 'word '.repeat(99), proof: { path: 'src/app/a.ts', quote } },
+      ],
+    }),
+  );
+  const body = buildComment({
+    review,
+    route: 'maintainer',
+    reasons: [],
+    sha: 'abcdef123',
+  });
+  assert.match(body, /rather than subtracting the offset\./);
+  assert.match(body, / word…/);
+  assert.ok(body.split('|').every((text) => text.length < 420));
+});
+
 test('the comment says whether the fix merges on its own', () => {
   const body = (isAutoMergeOn) =>
     buildComment({
