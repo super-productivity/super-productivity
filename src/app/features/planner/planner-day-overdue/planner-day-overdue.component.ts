@@ -18,10 +18,14 @@ import { PlannerDeadlineTaskComponent } from '../planner-deadline-task/planner-d
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { RoundDurationPipe } from '../../../ui/pipes/round-duration.pipe';
 import { MatIcon } from '@angular/material/icon';
+import { MatButton } from '@angular/material/button';
+import { Store } from '@ngrx/store';
 import { TaskCopy } from '../../tasks/task.model';
 import { OVERDUE_LIST_ID } from '../planner.model';
 import { TranslatePipe } from '@ngx-translate/core';
-import { dragDelayForTouch } from '../../../util/input-intent';
+import { dragDelayForTouch, isTouchActive } from '../../../util/input-intent';
+import { DateService } from '../../../core/date/date.service';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { TaskMultiDragService } from '../../tasks/task-multi-drag.service';
 import { TaskGroupDragPreviewComponent } from '../../tasks/task-group-drag-preview/task-group-drag-preview.component';
@@ -40,6 +44,7 @@ import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedu
     CdkDragPreview,
     TaskGroupDragPreviewComponent,
     MatIcon,
+    MatButton,
     MsToStringPipe,
     RoundDurationPipe,
     TranslatePipe,
@@ -48,6 +53,8 @@ import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedu
 export class PlannerDayOverdueComponent {
   protected readonly multiSelect = inject(TaskMultiSelectService);
   protected readonly multiDrag = inject(TaskMultiDragService);
+  private _store = inject(Store);
+  private _dateService = inject(DateService);
   private _layoutService = inject(LayoutService);
   private _externalDragService = inject(ScheduleExternalDragService);
   overdueTasks = input<TaskCopy[] | null>();
@@ -64,6 +71,20 @@ export class PlannerDayOverdueComponent {
   // Lock Y-axis on small screens only — on wider screens the planner uses a
   // multi-column grid where cross-column dragging requires horizontal movement.
   protected readonly isXs = this._layoutService.isXs;
+
+  addAllToToday(): void {
+    const taskIds = (this.overdueTasks() ?? []).map((task) => task.id);
+    // No parentTaskMap: with it, a sub task whose parent is planned for today
+    // would be skipped and stay in this list.
+    this._store.dispatch(
+      TaskSharedActions.planTasksForToday({
+        taskIds,
+        today: this._dateService.todayStr(),
+        startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+      }),
+    );
+    this._focusFirstMovedCard(taskIds);
+  }
 
   // A single overdue card registers no external drag (unchanged); a selected
   // group registers its drag so the side nav can move it to a project.
@@ -88,5 +109,21 @@ export class PlannerDayOverdueComponent {
 
   enterPredicate(drag: CdkDrag, drop: CdkDropList): boolean {
     return false;
+  }
+
+  // The focused button leaves with the tasks, so keyboard focus follows them.
+  private _focusFirstMovedCard(taskIds: string[]): void {
+    if (isTouchActive()) {
+      return;
+    }
+    setTimeout(() => {
+      for (const id of taskIds) {
+        const card = this.multiSelect.findLiveRowEl(id);
+        if (card) {
+          card.focus({ preventScroll: true });
+          return;
+        }
+      }
+    });
   }
 }

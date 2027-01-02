@@ -8,6 +8,19 @@
       <span>{{ (overdueTasks() || []).length }}</span>
     }
   </div>
+
+  @if (overdueTasks()?.length) {
+    <button
+      mat-stroked-button
+      color="primary"
+      class="add-all-btn"
+      type="button"
+      (click)="addAllToToday()"
+    >
+      <mat-icon>wb_sunny</mat-icon>
+      {{ T.F.TASK.CMP.ADD_TO_MY_DAY | translate }}
+    </button>
+  }
 </header>
 
 <div

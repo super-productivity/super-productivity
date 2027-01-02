@@ -60,6 +60,11 @@
   }
 }
 
+.add-all-btn {
+  display: flex;
+  margin: 0 auto var(--s);
+}
+
 .day-estimate {
   margin-top: var(--s);
   font-size: 16px;
