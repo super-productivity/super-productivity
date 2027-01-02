@@ -88,14 +88,19 @@ export const getNewTaskFields = (
 };
 
 /**
- * What the add-task bar shows as chips (project, tags, planned day). For a task created there the user's choice wins: the panel's rules
- * don't change these afterwards.
+ * What the add-task bar shows as chips (project, tags, planned day,
+ * priority). For a task created there the user's choice wins: the panel's
+ * rules don't change these afterwards. Priority belongs here since the bar
+ * carries it from a typed `p1`-`p3` token or the priority button: without it
+ * a panel's priority rule overwrote that choice after creation (#11976 —
+ * p2/p3 tasks added in a High panel all came out High).
  */
 const BAR_CHOICE_KEYS: readonly (keyof TaskMatchChanges)[] = [
   'projectId',
   'tagIds',
   'scheduleDay',
   'isUnschedule',
+  'priority',
 ];
 
 /** The changes without the ones the add-task bar left to the user. */
