@@ -454,6 +454,29 @@ is [`types.ts`](../packages/plugin-api/src/types.ts) (`interface PluginAPI`).
 
 Feature-detect `getDayContext`, `startTracking`, `stopTracking` and `openProject` on older hosts.
 
+#### Email
+
+> [!NOTE]
+> Not released yet: `parseEml` ships in the first stable release after v20.4.0.
+
+- `parseEml(raw)` - Read a raw email (a string or `Uint8Array`, max. 10 MB) with the parser the app uses for dropped `.eml` files. Resolves to `{ from, subject, text }`; a field is missing when the email does not have it. `text` is the first plain-text body, so HTML-only emails have none. Attachments are ignored. Pass bytes if you have them; a string is read as UTF-8.
+
+The result is text written by the sender. Keep the title verbatim, limit the length because both sync to every device, and put the body in a code fence that the body cannot close, because notes render Markdown and load remote images:
+
+```js
+if (typeof PluginAPI.parseEml === 'function') {
+  const mail = await PluginAPI.parseEml(rawEmail);
+  const text = (mail.text ?? '').slice(0, 20000);
+  const longestRun = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longestRun + 1);
+  await PluginAPI.addTask({
+    title: (mail.subject || mail.from?.address || 'Email').slice(0, 300),
+    notes: text && `${fence}\n${text}\n${fence}`,
+    isIgnoreShortSyntax: true,
+  });
+}
+```
+
 #### Application State
 
 - `getAppState()` - Get the current application state (read-only; returns `PluginAppState`). An overview of the data returned is the JSON file exported via `Settings > Sync & Backup > Import/Export > Export data`. Example: `const state = await PluginAPI.getAppState();`

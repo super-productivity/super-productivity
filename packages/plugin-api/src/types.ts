@@ -379,6 +379,15 @@ export interface PluginDayContext {
   startOfNextDayDiffMs: number;
 }
 
+/** An email read by `parseEml`. Fields the email lacks are missing. */
+export interface PluginParsedEml {
+  /** First sender. */
+  from?: { address: string; name?: string };
+  subject?: string;
+  /** First plain-text body. Missing for HTML-only emails and unsupported encodings. */
+  text?: string;
+}
+
 // Map hook types to their payload types
 export interface HookPayloadMap {
   [PluginHooks.TASK_CREATED]: TaskCreatedPayload;
@@ -793,6 +802,13 @@ export interface PluginAPI {
    * created. Rejects for an unknown project. Feature-detect on older hosts.
    */
   openProject?(projectId: string): Promise<void>;
+
+  /**
+   * Read a raw email with the parser the app uses for dropped `.eml` files.
+   * Rejects input over 10 MB or without a header/body separator. The result is
+   * untrusted text from the sender. Feature-detect on older hosts.
+   */
+  parseEml?(raw: string | Uint8Array): Promise<PluginParsedEml>;
 
   /**
    * Mount this plugin's index.html inside the work-view body, in place of

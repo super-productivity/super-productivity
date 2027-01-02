@@ -8,7 +8,7 @@ import { T } from '../../t.const';
 // Parsing runs on the main thread, and the body becomes a note that syncs to every
 // device. Bound the untrusted input so a pathological .eml can't freeze the UI or
 // balloon the op-log.
-const MAX_EML_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+export const MAX_EML_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 // The title and body sync to every device as ops. Bound them independently of the
 // file size: the literal fence can up to double the body length, and a crafted
 // `.eml` can carry a multi-MB Subject, either of which would bloat the op-log.
