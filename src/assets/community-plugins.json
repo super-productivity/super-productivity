@@ -486,5 +486,18 @@
     "author": "Khk-NL",
     "authorUrl": "https://github.com/Khk-NL",
     "id": "study-courses"
+  },
+  {
+    "name": "Personal Ledger",
+    "shortDescription": "Manage customer balances, debit and credit transactions, settlements and CSV statements in an offline personal ledger.",
+    "url": "https://github.com/drSenkuIshigami/personal-ledger",
+    "author": "drSenkuIshigami",
+    "authorUrl": "https://github.com/drSenkuIshigami",
+    "id": "personal-ledger",
+    "release": {
+      "version": "0.1.0",
+      "downloadUrl": "https://github.com/drSenkuIshigami/personal-ledger/releases/download/v0.1.0/personal-ledger-0.1.0.zip",
+      "sha256": "60fdaf327aab2bdd2b22e87055ccf1f2be9c4605cf4491cf0fa9355e52e9b386"
+    }
   }
 ]
