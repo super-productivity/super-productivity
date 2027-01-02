@@ -22,6 +22,7 @@ import { getWeekRange } from '../../../util/get-week-range';
 import { getWeekdaysMin } from '../../../util/get-weekdays-min';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import { PlannerDateJumpComponent } from '../planner-date-jump/planner-date-jump.component';
 import {
   CalendarGestureHandler,
   DAYS_IN_VIEW,
@@ -48,6 +49,7 @@ interface CalendarDay {
   templateUrl: './planner-calendar-nav.component.html',
   styleUrl: './planner-calendar-nav.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PlannerDateJumpComponent],
 })
 export class PlannerCalendarNavComponent {
   private _globalConfigService = inject(GlobalConfigService);

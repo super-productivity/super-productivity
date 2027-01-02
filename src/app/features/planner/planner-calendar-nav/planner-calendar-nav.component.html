@@ -2,7 +2,12 @@
   class="month-label"
   aria-live="polite"
 >
-  {{ monthLabel() }}
+  <span>{{ monthLabel() }}</span>
+  <planner-date-jump
+    [compact]="true"
+    [visibleDayDate]="visibleDayDate()"
+    (dateSelected)="onDayTap($event)"
+  />
 </div>
 
 <div

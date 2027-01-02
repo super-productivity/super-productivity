@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { MatNativeDateModule } from '@angular/material/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import {
@@ -58,8 +60,9 @@ describe('PlannerCalendarNavComponent', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [PlannerCalendarNavComponent],
+      imports: [PlannerCalendarNavComponent, MatNativeDateModule],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         {
           provide: GlobalTrackingIntervalService,
