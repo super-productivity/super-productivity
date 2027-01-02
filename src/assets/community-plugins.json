@@ -485,6 +485,11 @@
     "url": "https://github.com/Khk-NL/sp-study-courses",
     "author": "Khk-NL",
     "authorUrl": "https://github.com/Khk-NL",
-    "id": "study-courses"
+    "id": "study-courses",
+    "release": {
+      "version": "2.7.1",
+      "downloadUrl": "https://github.com/Khk-NL/sp-study-courses/releases/download/v2.7.1/sp-study-courses.zip",
+      "sha256": "1d80aef3fc6d5fe7cf2a3c993dd147587fd6a0c3171a1d815616370ab3f99650"
+    }
   }
 ]
