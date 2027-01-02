@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   input,
+  output,
 } from '@angular/core';
 import { ScheduleEvent } from '../schedule.model';
 import { ScheduleEventComponent } from '../schedule-event/schedule-event.component';
@@ -47,6 +48,9 @@ export class ScheduleMonthComponent {
   readonly weeksToShow = input<number>(6);
   readonly firstDayOfWeek = input<number>(1);
   readonly deadlineTasksByDay = input<Record<string, TaskCopy[]> | null>(null);
+  readonly todayDateStr = input<string | undefined>(undefined);
+
+  readonly openDay = output<string>();
 
   // Generate weekday headers based on firstDayOfWeek setting
   readonly weekdayHeaders = computed(() => {
@@ -83,6 +87,26 @@ export class ScheduleMonthComponent {
     const map: Record<string, string> = {};
     for (const day of this.daysToShow()) {
       map[day] = safeFormatDate(day, 'd', locale);
+    }
+    return map;
+  });
+
+  // The day number alone says nothing as a button name.
+  readonly dayLabelByDay = computed<Record<string, string>>(() => {
+    const locale = this._dateTimeFormatService.textLocale();
+    const map: Record<string, string> = {};
+    for (const day of this.daysToShow()) {
+      map[day] = safeFormatDate(day, 'fullDate', locale);
+    }
+    return map;
+  });
+
+  // The day view starts at today, so a past day has nothing to open.
+  readonly isOpenableByDay = computed<Record<string, boolean>>(() => {
+    const today = this.todayDateStr();
+    const map: Record<string, boolean> = {};
+    for (const day of this.daysToShow()) {
+      map[day] = !!today && day >= today;
     }
     return map;
   });

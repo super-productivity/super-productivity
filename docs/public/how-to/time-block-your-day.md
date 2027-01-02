@@ -63,7 +63,12 @@ To change this, open **Settings → Time & Tracking** and go to **Schedule**:
 
 ## See the week
 
+> [!NOTE]
+> Not released yet: opening a day from the month view ships in the first stable release after v20.4.0.
+
 Open **Schedule** in the side menu, and switch between the day, week, and month views to see the coming days.
+In the month view, click the number of today or a later day to open that day.
+On a phone, each day shows one task, and tapping the **+** count below it opens the day too.
 
 ## Check the result
 

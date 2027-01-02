@@ -471,6 +471,23 @@ describe('ScheduleComponent', () => {
       expect(mockLayoutService.selectedTimeView()).toBe('day');
       expect(component['_selectedDate']()).toBeNull();
     });
+
+    it('opens the day picked in the month view', () => {
+      mockLayoutService.selectedTimeView.set('month');
+      mockScheduleService.getMonthDaysToShow.and.returnValue([
+        '2026-01-20',
+        '2026-01-22',
+      ]);
+      fixture.detectChanges();
+
+      fixture.nativeElement
+        .querySelector('schedule-month [data-day="2026-01-22"] .month-day-open')
+        .click();
+
+      const d = component['_selectedDate']();
+      expect(mockLayoutService.selectedTimeView()).toBe('day');
+      expect([d?.getFullYear(), d?.getMonth(), d?.getDate()]).toEqual([2026, 0, 22]);
+    });
   });
 
   describe('goToPreviousPeriod', () => {
