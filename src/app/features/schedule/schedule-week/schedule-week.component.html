@@ -191,6 +191,7 @@
   }
 
   @if (isDragging() && currentDragEvent() && dragPreviewStyle()) {
+    @let pinTime = isHorizontalScrollMode() && dragPreviewContext()?.kind === 'time';
     <schedule-event
       class="custom-drag-preview"
       [event]="currentDragEvent()!"
@@ -199,12 +200,20 @@
       [class.isScheduleForDay]="isShiftNoScheduleMode()"
       [isDragPreview]="true"
     >
-      @if (dragPreviewLabel()) {
+      @if (!pinTime && dragPreviewLabel()) {
         <div class="drag-preview-time-badge">
           {{ dragPreviewLabel() }}
         </div>
       }
     </schedule-event>
+    @if (pinTime) {
+      <div
+        class="drag-preview-time-badge"
+        [style]="dragPreviewStyle()!"
+      >
+        {{ dragPreviewLabel() }}
+      </div>
+    }
   }
 </div>
 
