@@ -11,6 +11,7 @@ export const ASSISTANT_ACCESS_SCOPES = [
   'tasks:read_notes',
   'tasks:capture',
   'tasks:track',
+  'tasks:update',
 ] as const;
 
 export type AssistantAccessScope = (typeof ASSISTANT_ACCESS_SCOPES)[number];

@@ -147,10 +147,18 @@ async function launch() {
     assert.deepEqual(task.tagIds, []);
     assert.equal(task.notes, undefined);
     assert.equal((await call('get_task', { id, includeNotes: true })).isError, true);
+    const denied = await rpc('tools/call', {
+      name: 'update_task',
+      arguments: { id, status: 'done' },
+    });
+    assert.equal(denied.status, 200);
+    assert.deepEqual(denied.body.error, { code: -32602, message: 'Unknown tool' });
+    assert.equal((await call('get_task', { id })).structuredContent.task.isDone, false);
     await page.evaluate(() =>
       window.ea.setAssistantAccessScopes([
         'tasks:read',
         'tasks:read_notes',
+        'tasks:update',
         'tasks:capture',
       ]),
     );
@@ -159,7 +167,12 @@ async function launch() {
       'smoke note',
     );
     await page.evaluate(() =>
-      window.ea.setAssistantAccessScopes(['tasks:read', 'tasks:track']),
+      window.ea.setAssistantAccessScopes([
+        'tasks:read',
+        'tasks:track',
+        'tasks:update',
+        'tasks:capture',
+      ]),
     );
     assert.deepEqual((await call('set_current_task', { id })).structuredContent, {
       currentTaskId: id,
@@ -168,6 +181,24 @@ async function launch() {
     assert.equal((await call('get_current_task')).structuredContent.task.id, id);
     assert.equal((await call('stop_tracking')).isError, undefined);
     assert.equal((await call('get_current_task')).structuredContent.task, null);
+    const sameTitle = await call('create_task', { title: task.title });
+    const keepId = sameTitle.structuredContent.id;
+    for (const priority of [1, 3, 2, null, 2]) {
+      const desired = { id, priority };
+      assert.deepEqual((await call('update_task', desired)).structuredContent, desired);
+    }
+    for (const status of ['done', 'open', 'wont-do', 'wont-do']) {
+      const desired = { id, status };
+      assert.deepEqual((await call('update_task', desired)).structuredContent, desired);
+      assert.equal(
+        (await call('get_task', { id })).structuredContent.task.isDone,
+        status !== 'open',
+      );
+    }
+    assert.equal(
+      (await call('get_task', { id: keepId })).structuredContent.task.isDone,
+      false,
+    );
     await page.evaluate(() => window.ea.setLocalRestApiEnabled(true));
     await app.close();
     app = undefined;
@@ -178,6 +209,16 @@ async function launch() {
       (await call('get_task', { id })).structuredContent.task.title,
       'MCP smoke #literal',
     );
+    const restToken = await page.evaluate(() => window.ea.getLocalRestApiToken());
+    const saved = await fetch('http://127.0.0.1:3876/tasks/' + id, {
+      headers: { Authorization: 'Bearer ' + restToken },
+    });
+    assert.equal(saved.status, 200);
+    const savedTask = (await saved.json()).data;
+    assert.equal(savedTask.priority, 2);
+    assert.equal(savedTask.isDone, true);
+    assert.equal(savedTask.wontDoOn, savedTask.doneOn);
+    assert.equal(typeof savedTask.doneOn, 'number');
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].minimize(),
     );

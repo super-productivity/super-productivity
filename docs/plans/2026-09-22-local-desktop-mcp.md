@@ -2,7 +2,7 @@
 
 Implementation plan · 22 September 2026 · **rev. 4** · shipped in #10251 (see §8). Revised after three independent reviews: repo claims, external facts, and an implementation-readiness review. The rev. 1–3 history is in git (`git log -p -- docs/plans/2026-09-22-local-desktop-mcp.md`).
 
-**Decision.** Add an opt-in MCP endpoint to the running desktop app. It is served by the existing loopback listener and reuses the REST API's renderer routes for reads. The protocol handler is small and built in-repo, with no new dependency. There is a single credential with explicit scopes. Bounded read access ships first, then Inbox capture. Editing is out of scope until usage shows a need.
+**Decision.** Add an opt-in MCP endpoint to the running desktop app. It is served by the existing loopback listener and reuses the REST API's renderer routes for reads. The protocol handler is small and built in-repo, with no new dependency. There is a single credential with explicit scopes. Bounded read access ships first, then Inbox capture. Editing existing tasks uses its own permission, which is off by default. The initial editing tool can set task priority and status.
 
 **Maintainer decisions (2026-09-22):**
 
@@ -85,7 +85,7 @@ REST and MCP reads return `APP_NOT_READY` until `DataInitStateService.isAllDataL
 
 ### Settings and credential
 
-- **simpleStore** `ASSISTANT_ACCESS` holds `{isEnabled, scopes: ('tasks:read' | 'tasks:read_notes' | 'tasks:capture' | 'tasks:track')[]}`. All scopes default off. `read_notes` requires `read`.
+- **simpleStore** `ASSISTANT_ACCESS` holds `{isEnabled, scopes: ('tasks:read' | 'tasks:read_notes' | 'tasks:capture' | 'tasks:track' | 'tasks:update')[]}`. All scopes default off. `read_notes` requires `read`.
 - **Credential.** 32 random bytes, base64url, shown in settings. Only a SHA-256 verifier is stored, in `userData/assistant-access-verifier` (0600). Because only the verifier is stored, **the credential is shown only right after it is generated or rotated.** Rotating replaces the verifier.
 - **Revoking.** Rotating the credential or disabling access persists first, then swaps state, then calls `closeAllConnections()` if the listener is no longer needed. Scopes are re-checked after the body is read and before forwarding.
 - Nothing here syncs, and nothing is in backups.
@@ -115,10 +115,15 @@ Reads are forwarded to the existing REST routes. The MCP module in main then app
 | `get_current_task`            | `{}` → `{task: TaskSummary \| null}`                                                                           | `tasks:read`          |
 | `set_current_task`            | `{id}` → `{currentTaskId, previousTaskId}`. Open tasks without subtasks only. #11729                           | `tasks:track`         |
 | `stop_tracking`               | `{}` → `{currentTaskId: null}`                                                                                 | `tasks:track`         |
+| `update_task`                 | `{id, priority?, status?}` → the ID and verified values of the supplied fields.                                | `tasks:update`        |
 
 - `TaskSummary` = id, title, isDone, projectId, tagIds, parentId, dueDay, dueWithTime, deadlineDay, deadlineWithTime, timeEstimate, timeSpent.
 - Only active tasks. The response is capped at 256 KB.
 - Messages use stable codes and never include task content.
+
+### Editing existing tasks
+
+The **Edit existing tasks** grant is independent of reading and Inbox capture. The renderer applies changes to one active task with the native task update action. Repeating the same request leaves the task unchanged. The tool waits for pending writes and compares the saved values with the request before returning success. Existing two-way issue sync can send a completion change to a linked issue.
 
 ### Capture (M4)
 
