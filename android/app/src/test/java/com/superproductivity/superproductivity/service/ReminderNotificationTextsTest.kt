@@ -8,7 +8,8 @@ class ReminderNotificationTextsTest {
 
     // The keys AndroidReminderTextsEffects sends.
     private val german = """{"task":"Erinnerung","dueDate":"Fällige Aufgabe","deadline":"Fristen-Erinnerung",
-        "summary":"Aufgaben-Erinnerungen","done":"Erledigt","snooze10m":"In 10 Min.","snooze1h":"In 60 Min."}"""
+        "summary":"Aufgaben-Erinnerungen","done":"Erledigt","snooze10m":"In 10 Min.","snooze":"Schlummern",
+        "oneHour":"in einer Stunde","threeHours":"in 3 Stunden","tomorrow":"Morgen"}"""
 
     @Test
     fun `reads every text the app sends`() {
@@ -20,7 +21,10 @@ class ReminderNotificationTextsTest {
                 summary = "Aufgaben-Erinnerungen",
                 done = "Erledigt",
                 snooze10m = "In 10 Min.",
-                snooze1h = "In 60 Min.",
+                snooze = "Schlummern",
+                oneHour = "in einer Stunde",
+                threeHours = "in 3 Stunden",
+                tomorrow = "Morgen",
             ),
             ReminderNotificationTexts.fromJson(german),
         )

@@ -131,6 +131,14 @@
       android:theme="@style/AppTheme.QuickAdd"
       android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
 
+    <activity
+      android:name=".SnoozePickerActivity"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@style/AppTheme.WidgetConfigure" />
+
     <!-- All new Super-Productivity main activity, based on Capacitor to support offline use -->
     <activity
       android:name=".CapacitorMainActivity"

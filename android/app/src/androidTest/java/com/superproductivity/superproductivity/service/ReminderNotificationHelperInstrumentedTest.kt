@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,18 @@ class ReminderNotificationHelperInstrumentedTest {
         }
     }
 
+    private fun assertReminderActions(notification: Notification) {
+        val actions = notification.actions
+        assertEquals(listOf("Done", "Snooze 10m", "Snooze…"), actions.map { it.title.toString() })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            assertTrue(actions[0].actionIntent.isBroadcast)
+            assertTrue(actions[1].actionIntent.isBroadcast)
+            assertTrue(actions[2].actionIntent.isActivity)
+        }
+        assertNotEquals(notification.contentIntent, actions[2].actionIntent)
+        assertNotEquals(notification.fullScreenIntent, actions[2].actionIntent)
+    }
+
     @Test
     fun alarmStyleReminderCarriesFullScreenIntent() {
         ReminderNotificationHelper.showNotification(
@@ -87,6 +100,7 @@ class ReminderNotificationHelperInstrumentedTest {
         // Full content plus Done/Snooze actions must be usable on the lock screen,
         // where this notification now appears.
         assertEquals(Notification.VISIBILITY_PUBLIC, notification!!.visibility)
+        assertReminderActions(notification)
         assertEquals(Notification.CATEGORY_ALARM, notification.category)
         // Only fdroid declares USE_FULL_SCREEN_INTENT; without it the system may
         // drop the intent, so the remaining checks only hold for fdroid.
@@ -114,6 +128,7 @@ class ReminderNotificationHelperInstrumentedTest {
         // Regular reminders stay calm by default — no screen takeover (#10071).
         assertNull(notification!!.fullScreenIntent)
         assertNotEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+        assertReminderActions(notification)
         assertEquals(Notification.CATEGORY_REMINDER, notification.category)
     }
 }
