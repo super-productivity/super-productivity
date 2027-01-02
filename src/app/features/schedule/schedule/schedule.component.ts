@@ -39,6 +39,7 @@ import {
 import { debounceTime, distinctUntilChanged, map, startWith } from 'rxjs/operators';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
 import { safeFormatDate } from '../../../util/safe-format-date';
+import { formatWeekRange } from '../../../util/format-week-range';
 import { TaskService } from '../../tasks/task.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { MatIconButton } from '@angular/material/button';
@@ -318,18 +319,12 @@ export class ScheduleComponent {
     const start = parseDbDateStr(days[0]);
     const end = parseDbDateStr(days[days.length - 1]);
     const weekNr = getWeekNumber(start, this.firstDayOfWeek());
-    const sameMonth =
-      start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
-    const startStr = safeFormatDate(start, 'MMM d', locale);
-    const endStr = sameMonth
-      ? safeFormatDate(end, 'd', locale)
-      : safeFormatDate(end, 'MMM d', locale);
     const labelKey = this._isCompact()
       ? T.F.WORKLOG.CMP.WEEK_NR_SHORT
       : T.F.WORKLOG.CMP.WEEK_NR;
     const label = this._translate.instant(labelKey, { nr: weekNr });
     if (this._isVeryCompact()) return label;
-    return `${label} · ${startStr} – ${endStr}`;
+    return `${label} · ${formatWeekRange(start, end, locale)}`;
   });
 
   firstDayOfWeek = computed(() => {
