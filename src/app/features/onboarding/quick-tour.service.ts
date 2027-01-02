@@ -208,6 +208,15 @@ export class QuickTourService {
     this._advance();
   }
 
+  previous(): void {
+    const state = this._state();
+    if (!state || state.index === 0) {
+      return;
+    }
+    this._clearAck();
+    this._setState({ ...state, index: state.index - 1 });
+  }
+
   /** The user did what `step` asks: show ✓, then move on. */
   complete(step: QuickTourStep): void {
     if (this._rawStep() !== step || this.isAcknowledging()) {

@@ -74,6 +74,15 @@
               {{ T.ONBOARDING.HINTS.OR_PRESS | translate }} <kbd>{{ shortcut }}</kbd>
             }
           </span>
+          @if (isTourStep() && quickTourService.stepNr() > 1) {
+            <button
+              type="button"
+              class="hint-action is-quiet"
+              (click)="quickTourService.previous()"
+            >
+              {{ T.ONBOARDING.TOUR.BACK | translate }}
+            </button>
+          }
           @if (action === 'offer') {
             <button
               type="button"

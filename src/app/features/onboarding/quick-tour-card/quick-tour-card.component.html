@@ -45,6 +45,15 @@
     }
 
     <div class="actions">
+      @if (quickTourService.stepNr() > 1) {
+        <button
+          type="button"
+          class="card-action"
+          (click)="quickTourService.previous()"
+        >
+          {{ T.ONBOARDING.TOUR.BACK | translate }}
+        </button>
+      }
       <button
         type="button"
         class="card-action"
