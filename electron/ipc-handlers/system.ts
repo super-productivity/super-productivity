@@ -5,8 +5,12 @@ import { isOpenTaskUrl } from '../shared-with-frontend/open-task-url';
 import { processProtocolUrl } from '../protocol-handler';
 import { isLocalFileUrl, openLocalPath, openPathOrAllowedUrl } from '../open-url';
 import { getWin } from '../main-window';
+import { savePluginBinaryFile } from '../save-plugin-binary-file';
 
 export const initSystemIpc = (): void => {
+  ipcMain.handle(IPC.SAVE_BINARY_FILE_DIALOG, (_ev, request: unknown) =>
+    savePluginBinaryFile(getWin(), request),
+  );
   ipcMain.on(IPC.OPEN_PATH, (ev, path: string) => {
     // Enforces the guards this sink needs: reject UNC / remote file:// paths
     // (NTLM-hash leak) and schemes that are not allowlisted, and never launch an

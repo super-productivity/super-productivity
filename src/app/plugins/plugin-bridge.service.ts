@@ -105,6 +105,7 @@ import { PluginBridgeTaskUpdateService } from './plugin-bridge-task-update.servi
 import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
+import { downloadPluginTextFile, savePluginBinaryFile } from './plugin-file-download';
 
 type SplitOffBoundMethods = PluginContextBoundMethods & PluginProjectBoundMethods;
 
@@ -265,6 +266,7 @@ export class PluginBridgeService implements OnDestroy {
     listSyncedDataKeys: (prefix?: string) => Promise<string[]>;
     getConfig: () => Promise<unknown>;
     downloadFile: (filename: string, data: string) => Promise<void>;
+    saveBinaryFile: typeof savePluginBinaryFile;
     registerHeaderButton: (cfg: PluginHeaderBtnCfg) => void;
     registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) => void;
     registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) => void;
@@ -326,7 +328,8 @@ export class PluginBridgeService implements OnDestroy {
       listSyncedDataKeys: (prefix?: string) =>
         listPluginDataKeys(this._store, pluginId, prefix),
       getConfig: () => this._getConfig(pluginId),
-      downloadFile: (filename, data) => this._downloadFile(filename, data),
+      downloadFile: downloadPluginTextFile,
+      saveBinaryFile: savePluginBinaryFile,
 
       // UI registration
       registerHeaderButton: (cfg) => this._registerHeaderButton(pluginId, cfg),
@@ -649,14 +652,6 @@ export class PluginBridgeService implements OnDestroy {
     return this._pluginIssueProviderRegistry
       .getConfigFields(registeredKey)
       .find((f) => f.type === 'oauthButton' && f.oauthConfig)?.oauthConfig;
-  }
-
-  private async _downloadFile(filename: string, data: string): Promise<void> {
-    pluginAssert.string(filename);
-    pluginAssert.string(data);
-
-    const { download } = await import('../util/download');
-    await download(filename, data);
   }
 
   /**

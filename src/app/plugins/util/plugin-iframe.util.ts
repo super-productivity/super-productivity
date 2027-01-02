@@ -86,6 +86,7 @@ const ALLOWED_IFRAME_API_METHODS = new Set([
   'getAppState',
   'persistDataSynced',
   'loadPersistedData',
+  'saveBinaryFile',
   'triggerSync',
   'listSyncedDataKeys',
   'registerHook',
@@ -384,6 +385,8 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
               callId: id
             }, '*');
 
+            // A native save dialog can still write the file after a timeout.
+            if (method === 'saveBinaryFile') return;
             // Timeout after 30 seconds; sign-in waits on the user, so it gets
             // the host's OAUTH_REDIRECT_TIMEOUT_MS (5 min, plugin-oauth.service) plus a margin.
             setTimeout(() => {
@@ -472,6 +475,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           persistDataSynced: (data, key) => callApi('persistDataSynced', [data, key]),
           loadPersistedData: (key) => callApi('loadPersistedData', [key]),
           loadSyncedData: (key) => callApi('loadPersistedData', [key]), // Alias
+          saveBinaryFile: (request) => callApi('saveBinaryFile', [request]),
           triggerSync: () => callApi('triggerSync'),
           listSyncedDataKeys: (prefix) => callApi('listSyncedDataKeys', [prefix]),
 
