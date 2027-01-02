@@ -516,15 +516,15 @@ describe('ScheduleComponent', () => {
       expect(newDate?.getHours()).toBe(0); // Normalized to midnight
     });
 
-    it('should not navigate backward when already viewing today', () => {
+    it('should navigate backward when already viewing today', () => {
       // Arrange - viewing today (null selected date)
       component['_selectedDate'].set(null);
 
       // Act
       component.goToPreviousPeriod();
 
-      // Assert - prev nav is disabled when today is in view
-      expect(component['_selectedDate']()).toBeNull();
+      // Assert - history navigation is allowed
+      expect(component['_selectedDate']()).not.toBeNull();
     });
 
     it('should go to previous month in month view', () => {
@@ -605,7 +605,7 @@ describe('ScheduleComponent', () => {
         expect(component.daysToShow()).toEqual(['2026-10-01']);
 
         component.goToPreviousPeriod();
-        expect(component['_selectedDate']()).toBeNull();
+        expect(component['_selectedDate']()).toEqual(new Date(2026, 8, 30));
         expect(component.daysToShow()).toEqual(['2026-09-30']);
       });
 

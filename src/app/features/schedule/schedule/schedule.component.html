@@ -91,7 +91,6 @@
     <button
       mat-icon-button
       (click)="navigatePrevious()"
-      [disabled]="isViewingToday()"
       [attr.aria-label]="
         (isMonthView()
           ? T.F.SCHEDULE.PREVIOUS_MONTH

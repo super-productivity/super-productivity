@@ -197,7 +197,7 @@ END:VCALENDAR`;
         discardPeriodicTasks();
       }));
 
-      it('should filter out events older than one week from cache', fakeAsync(() => {
+      it('should keep cached historical events', fakeAsync(() => {
         const ONE_WEEK = 60 * 60 * 1000 * 24 * 7;
         const cachedProvider = createMockProvider({ id: 'provider-1' });
         const cachedData = [
@@ -243,10 +243,11 @@ END:VCALENDAR`;
         subscriptions.push(sub);
 
         tick(0);
-        // Old event (> 1 week) is filtered; recent past and future events are kept
-        expect((emittedValue as any[])[0].items.length).toBe(2);
-        expect((emittedValue as any[])[0].items[0].id).toBe('recent-past-event');
-        expect((emittedValue as any[])[0].items[1].id).toBe('future-event');
+        // Historical events are kept; range is controlled per provider
+        expect((emittedValue as any[])[0].items.length).toBe(3);
+        expect((emittedValue as any[])[0].items[0].id).toBe('old-event');
+        expect((emittedValue as any[])[0].items[1].id).toBe('recent-past-event');
+        expect((emittedValue as any[])[0].items[2].id).toBe('future-event');
         discardPeriodicTasks();
       }));
 

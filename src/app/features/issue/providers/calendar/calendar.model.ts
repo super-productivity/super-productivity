@@ -10,6 +10,8 @@ export interface CalendarProviderCfg extends BaseIssueProviderCfg {
   color?: string;
   icon?: string;
   checkUpdatesEvery: number;
+  syncRangePast?: 'today' | 'week' | 'month' | 'year' | 'all';
+  syncRangeFutureWeeks?: string | number;
   showBannerBeforeThreshold: number | null | undefined;
   isDisabledForWebApp?: boolean;
   filterIncludeRegex?: string | null;

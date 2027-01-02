@@ -40,6 +40,8 @@ export const DEFAULT_CALENDAR_CFG: CalendarProviderCfg = {
   isAutoImportForCurrentDay: false,
   isReferenceCalendar: false,
   checkUpdatesEvery: 2 * 60 * 60000,
+  syncRangePast: 'week',
+  syncRangeFutureWeeks: '4',
   showBannerBeforeThreshold: 2 * 60 * 60000,
   isDisabledForWebApp: false,
   filterIncludeRegex: null,
@@ -94,6 +96,30 @@ export const CALENDAR_FORM_CFG_NEW: ConfigFormSection<IssueProviderCalendar> = {
       templateOptions: {
         label: T.GCF.CALENDARS.CHECK_UPDATES,
         description: T.G.DURATION_DESCRIPTION,
+      },
+    },
+    {
+      type: 'select',
+      key: 'syncRangePast',
+      templateOptions: {
+        label: T.GCF.CALENDARS.SYNC_RANGE_PAST,
+        description: T.GCF.CALENDARS.SYNC_RANGE_PAST_DESCRIPTION,
+        options: [
+          { label: '1 week', value: 'week' },
+          { label: 'Today only', value: 'today' },
+          { label: '1 month', value: 'month' },
+          { label: '1 year', value: 'year' },
+          { label: 'All history', value: 'all' },
+        ],
+      },
+    },
+    {
+      type: 'input',
+      key: 'syncRangeFutureWeeks',
+      templateOptions: {
+        label: T.GCF.CALENDARS.SYNC_RANGE_FUTURE_WEEKS,
+        description: T.GCF.CALENDARS.SYNC_RANGE_FUTURE_WEEKS_DESCRIPTION,
+        pattern: '^[0-9]*$',
       },
     },
     {

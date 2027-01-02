@@ -2839,7 +2839,11 @@
       "INVALID_REGEX": "Invalid regular expression",
       "HELP": "Add calendars in iCal format to see their events, get reminders and add them as tasks. Each calendar must be reachable by URL or as a file.",
       "REFERENCE_CALENDAR": "Reference calendar (display only, no task creation)",
-      "SHOW_BANNER_THRESHOLD": "Show a notification X before the event (blank for disabled)"
+      "SHOW_BANNER_THRESHOLD": "Show a notification X before the event (blank for disabled)",
+      "SYNC_RANGE_PAST": "Past sync range",
+      "SYNC_RANGE_PAST_DESCRIPTION": "How far back to load events. \"All history\" loads every past event.",
+      "SYNC_RANGE_FUTURE_WEEKS": "Future sync range (weeks)",
+      "SYNC_RANGE_FUTURE_WEEKS_DESCRIPTION": "How many weeks ahead to load events. Defaults to 4."
     },
     "CLIPBOARD_IMAGES": {
       "DELETE": "Delete image",
