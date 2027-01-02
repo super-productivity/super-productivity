@@ -28,6 +28,7 @@ const AUTOMATION_CONDITION_TYPES = [
   'projectIs',
   'hasTag',
   'weekdayIs',
+  'priorityIs',
 ] as const satisfies readonly ConditionType[];
 void (true satisfies _AssertEq<ConditionType, (typeof AUTOMATION_CONDITION_TYPES)[number]>);
 
@@ -37,6 +38,7 @@ const AUTOMATION_ACTION_TYPES = [
   'addTag',
   'removeTag',
   'moveToProject',
+  'setPriority',
   'displaySnack',
   'displayDialog',
   'webhook',
