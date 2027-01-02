@@ -69,9 +69,6 @@
         cdkDrag
         [cdkDragData]="row.board"
         [cdkDragStartDelay]="dragDelayForTouch()"
-        [matTooltip]="row.board.title | translate"
-        [matTooltipDisabled]="showLabels()"
-        matTooltipPosition="right"
       >
         <nav-item
           [container]="'route'"

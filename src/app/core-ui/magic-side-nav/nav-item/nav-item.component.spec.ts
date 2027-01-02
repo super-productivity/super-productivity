@@ -4,6 +4,7 @@ import { CdkDragPlaceholder } from '@angular/cdk/drag-drop';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuModule } from '@angular/material/menu';
+import { MatTooltip } from '@angular/material/tooltip';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { provideRouter, RouterLink, RouterModule } from '@angular/router';
@@ -42,6 +43,7 @@ class WorkContextMenuStubComponent {
       [label]="'Projects'"
       [expanded]="expanded()"
       [ariaControls]="'projects-children'"
+      [showLabels]="showLabels()"
       [menuTriggerFor]="withMenu() ? menu : null"
     ></nav-item>
     <mat-menu #menu="matMenu">
@@ -53,6 +55,7 @@ class WorkContextMenuStubComponent {
 class HostComponent {
   readonly expanded = signal(false);
   readonly withMenu = signal(false);
+  readonly showLabels = signal(true);
 }
 
 describe('NavItemComponent group header', () => {
@@ -86,6 +89,22 @@ describe('NavItemComponent group header', () => {
     fixture.componentInstance.expanded.set(true);
     fixture.detectChanges();
     expect(headerBtn().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  // A collapsed sidebar shows only icons (#12573).
+  it('names the row in a tooltip only while the labels are hidden', () => {
+    fixture.detectChanges();
+    const tooltip = fixture.debugElement
+      .query(By.css('button.nav-link'))
+      .injector.get(MatTooltip);
+    expect(tooltip.message).toBe('Projects');
+    expect(tooltip.disabled).toBeTrue();
+    // matTooltip would otherwise set touch-action: none on the row and block scrolling
+    expect(tooltip.touchGestures).toBe('off');
+
+    fixture.componentInstance.showLabels.set(false);
+    fixture.detectChanges();
+    expect(tooltip.disabled).toBeFalse();
   });
 
   it('reports a section that starts expanded as expanded', () => {
@@ -225,6 +244,7 @@ describe('NavItemComponent task count badges', () => {
             MatIcon,
             MatMenuItem,
             MatMenuModule,
+            MatTooltip,
             TranslatePipe,
             PluginIconComponent,
             WorkContextMenuStubComponent,
