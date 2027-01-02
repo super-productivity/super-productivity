@@ -47,6 +47,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isAutoMarkParentAsDone: false,
     isTrayShowCurrent: true,
     defaultProjectId: INBOX_PROJECT.id,
+    defaultRepeatTaskOrder: 0,
     isMarkdownFormattingInNotesEnabled: true,
     notesTemplate: defaultTaskNotesTemplate,
     priorityIconPreset: 'chevrons',
