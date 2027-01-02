@@ -7,6 +7,7 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
 import { DialogViewArchivedTaskComponent } from '../../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
 import { SearchItemRow, SearchPanelComponent, SearchRow } from './search-panel.component';
+import { GlobalConfigService } from '../../config/global-config.service';
 import { TaskService } from '../../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
 import { RecentlyDeletedService } from '../../tasks/recently-deleted/recently-deleted.service';
@@ -140,6 +141,7 @@ describe('SearchPanelComponent', () => {
         { provide: LayoutService, useValue: layoutService },
         { provide: NavigateToTaskService, useValue: navigateToTask },
         { provide: TaskService, useValue: { allTasks$ } },
+        { provide: GlobalConfigService, useValue: { cfg: signal(undefined) } },
         { provide: TaskArchiveOrchestratorService, useValue: archive },
         { provide: RecentlyDeletedService, useValue: recentlyDeleted },
         { provide: NoteService, useValue: { notes$ } },
@@ -259,6 +261,7 @@ describe('SearchPanelComponent', () => {
     create();
     type('tax');
     expect(ids()).toEqual(['cfg']);
+    expect(itemRows()[0].isLiveTask).toBeFalse();
     expect(doneToggle()).toEqual(jasmine.objectContaining({ count: 1 }));
 
     component.onKeydown(key('Enter'));

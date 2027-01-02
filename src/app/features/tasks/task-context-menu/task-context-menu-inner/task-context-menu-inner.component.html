@@ -240,6 +240,7 @@
   <!-- On touch the done box of the task being tracked pauses it instead
   (task.component isTouchPauseToggle), so its menu offers completing it. -->
   @if (
+    showCompletionAction() ||
     (!isTouchActive() && !isAdvancedControls()) ||
     (isAdvancedControls() &&
       isTouchActive() &&

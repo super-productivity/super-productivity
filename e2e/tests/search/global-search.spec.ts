@@ -61,6 +61,52 @@ test.describe('Global Search', () => {
     await expect(taskPage.getTaskByText(target)).toBeFocused();
   });
 
+  test('completes consecutive results without closing search or changing the query', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const query = `${testPrefix}-Finish`;
+    const first = `${query} first`;
+    const second = `${query} second`;
+    await workViewPage.addTask(first);
+    await workViewPage.addTask(second);
+
+    const input = await searchFor(page, query);
+    const menu = page.getByRole('menu');
+    const markCompleted = menu.getByRole('menuitem', { name: 'Mark as completed' });
+
+    await searchResult(page, first).click({ button: 'right' });
+    await markCompleted.click();
+    await expect(menu).toBeHidden();
+    await expect(searchResult(page, first)).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(query);
+
+    await input.press('Shift+F10');
+    await markCompleted.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(query);
+    await expect(page.locator(SEARCH.DONE_TOGGLE)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(page.locator(`${SEARCH.RESULT}.is-done`)).toHaveCount(2);
+    await expect(page).toHaveURL(/\/#\/tag\/TODAY\/tasks/);
+
+    await input.press('ContextMenu');
+    await expect(
+      menu.getByRole('menuitem', { name: 'Mark as not completed' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(input).toBeFocused();
+    await input.press('q');
+    await expect(input).toHaveValue(query + 'q');
+  });
+
   test('closes with Escape and gives focus back', async ({
     page,
     workViewPage,
@@ -79,5 +125,52 @@ test.describe('Global Search', () => {
 
     await expect(page.locator(SEARCH.PANEL)).toHaveCount(0);
     await expect(task).toBeFocused();
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({
+      contextOptions: {
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 390, height: 844 },
+      },
+    });
+
+    test('completes a result through the long-press menu', async ({
+      page,
+      workViewPage,
+      testPrefix,
+    }) => {
+      await workViewPage.waitForTaskList();
+      const title = `${testPrefix}-Touch search result`;
+      await page
+        .locator('mobile-bottom-nav')
+        .getByRole('button', { name: 'Add new task', exact: true })
+        .tap();
+      await workViewPage.addTask(title);
+      const input = await searchFor(page, title);
+
+      const row = searchResult(page, title);
+      await expect(row).toBeVisible();
+      const bounds = (await row.boundingBox())!;
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [
+          {
+            x: bounds.x + Math.floor(bounds.width / 2),
+            y: bounds.y + Math.floor(bounds.height / 2),
+          },
+        ],
+      });
+      const markCompleted = page.getByRole('menuitem', { name: 'Mark as completed' });
+      await expect(markCompleted).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+      await markCompleted.tap();
+      await expect(row).toHaveClass(/is-done/);
+      await expect(input).toHaveValue(title);
+      await expect(page).toHaveURL(/\/#\/tag\/TODAY\/tasks/);
+    });
   });
 });
