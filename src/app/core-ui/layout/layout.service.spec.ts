@@ -1,6 +1,6 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
-import { LayoutService } from './layout.service';
+import { findTaskFocusTarget, LayoutService } from './layout.service';
 import { hideAddTaskBar, showAddTaskBar } from './store/layout.actions';
 import { of } from 'rxjs';
 import { BreakpointObserver } from '@angular/cdk/layout';
@@ -591,5 +591,32 @@ describe('LayoutService', () => {
       tick(3000);
       expect(second.classList.contains('highlight-searched-task')).toBeFalse();
     }));
+  });
+
+  describe('findTaskFocusTarget', () => {
+    it('finds focusable planner-task cards by data-task-id when no t- element exists', () => {
+      const plannerCard = document.createElement('planner-task');
+      plannerCard.setAttribute('data-task-id', 'planner-1');
+      plannerCard.setAttribute('tabindex', '0');
+      document.body.appendChild(plannerCard);
+
+      try {
+        expect(findTaskFocusTarget('planner-1')).toBe(plannerCard);
+      } finally {
+        plannerCard.remove();
+      }
+    });
+
+    it('ignores non-focusable planner-task cards without tabindex', () => {
+      const plannerCard = document.createElement('planner-task');
+      plannerCard.setAttribute('data-task-id', 'planner-2');
+      document.body.appendChild(plannerCard);
+
+      try {
+        expect(findTaskFocusTarget('planner-2')).toBeNull();
+      } finally {
+        plannerCard.remove();
+      }
+    });
   });
 });
