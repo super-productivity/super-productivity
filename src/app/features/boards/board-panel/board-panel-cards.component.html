@@ -147,9 +147,18 @@
     </button>
   }
   @if (task.deadlineWithTime || task.deadlineDay) {
+    @let daysLeft = deadlineDaysLeft(task);
     <button
       (click)="panel.editDeadline(task, $event)"
-      [title]="T.F.TASK.ADDITIONAL_INFO.DEADLINE | translate"
+      [title]="
+        (T.F.TASK.ADDITIONAL_INFO.DEADLINE | translate) +
+        (daysLeft === 0
+          ? ''
+          : ' · ' +
+            (daysLeft === 1
+              ? (T.GLOBAL_RELATIVE_TIME.FUTURE.A_DAY | translate)
+              : (T.GLOBAL_RELATIVE_TIME.FUTURE.DAYS | translate: { count: daysLeft })))
+      "
       class="ico-btn schedule-btn"
       [class.has-year-badge]="
         task.deadlineWithTime || task.deadlineDay | dateHasOtherYear: todayDateStr()
