@@ -4,6 +4,8 @@ import { EntityType, Operation } from '../core/operation.types';
 import { convertOpToAction } from '../apply/operation-converter.util';
 import { simpleCounterReducer } from '../../features/simple-counter/store/simple-counter.reducer';
 import { SimpleCounterState } from '../../features/simple-counter/simple-counter.model';
+import { boardsReducer } from '../../features/boards/store/boards.reducer';
+import { BoardCfg } from '../../features/boards/boards.model';
 
 type EntityReducer = (
   state: EntityState<unknown>,
@@ -26,15 +28,26 @@ type EntityReducer = (
  * field read. `convertOpToAction` marks the action remote, which
  * `syncSimpleCounterTime` requires to apply.
  *
+ * `updateBoard({ id, updates })` has no such payload either: its fields are
+ * under `updates`, so the recreated board missed the edit (#12899).
+ *
  * List a type here when its persisted single-entity updates include semantic
- * actions and its feature reducer applies them from the entity alone (no
- * other slice, no meta-reducer). TASK is not listed: its updates go through
- * meta-reducers, and its one semantic update (`syncTimeSpent`) is folded by
- * `foldSyncTimeSpentDeltas`.
+ * actions, or a payload the field read does not know, and its feature reducer
+ * applies them from the entity alone (no other slice, no meta-reducer). TASK is
+ * not listed: its updates go through meta-reducers, and its one semantic update
+ * (`syncTimeSpent`) is folded by `foldSyncTimeSpentDeltas`.
  */
 const RECREATE_REPLAY_REDUCERS: Partial<Record<EntityType, EntityReducer>> = {
   SIMPLE_COUNTER: (state, action) =>
     simpleCounterReducer(state as SimpleCounterState, action),
+  // Boards are stored as an array.
+  BOARD: (state, action) => {
+    const before = { boardCfgs: Object.values(state.entities) as BoardCfg[] };
+    const after = boardsReducer(before, action);
+    return after === before
+      ? state
+      : { ...state, entities: Object.fromEntries(after.boardCfgs.map((b) => [b.id, b])) };
+  },
 };
 
 /** Whether the type's updates replay through their own reducer on a recreate. */

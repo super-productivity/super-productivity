@@ -29,6 +29,7 @@ import {
 import { Task } from '../../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../../features/project/project.const';
 import { RECREATE_FALLBACK } from '../../../op-log/core/recreate-fallback.const';
+import { BoardCfg } from '../../../features/boards/boards.model';
 import { OpLog } from '../../../core/log';
 import { filterTaskIdArraysFromTagOrProjectPayload } from '../../../op-log/apply/bulk-archive-filter.util';
 import { appStateFeatureKey } from '../../app-state/app-state.reducer';
@@ -585,6 +586,16 @@ const syncExistingNoteProjectMembership = (
  */
 const ARRAY_RECREATE_UNSAFE_ENTITY_TYPES: ReadonlySet<string> = new Set(['REMINDER']);
 
+/**
+ * Fields without which an absent item is not appended. A `removeBoard` from a
+ * released client carries only the id, so the board recreated from it has just
+ * the id and the edited fields. It would fail typia validation after every sync
+ * (#12899). It stays deleted on this device instead.
+ */
+const ARRAY_RECREATE_REQUIRED_KEYS: Partial<Record<string, readonly string[]>> = {
+  BOARD: ['title', 'cols', 'panels'] satisfies readonly (keyof BoardCfg)[],
+};
+
 const applyArrayEntityLwwUpdate = (options: {
   rootState: RootState;
   featureName: string;
@@ -619,6 +630,19 @@ const applyArrayEntityLwwUpdate = (options: {
       `lwwUpdateMetaReducer: Skipping ${entityType} recreate for absent item — ` +
         'the action envelope cannot carry its required `type` field, so the ' +
         'appended item would fail schema validation',
+    );
+    return undefined;
+  }
+  const missingKeys =
+    index === -1
+      ? (ARRAY_RECREATE_REQUIRED_KEYS[entityType] ?? []).filter(
+          (key) => entityData[key] === undefined,
+        )
+      : [];
+  if (missingKeys.length) {
+    OpLog.warn(
+      `lwwUpdateMetaReducer: Skipping ${entityType} recreate for absent item ${id} — ` +
+        `payload lacks ${missingKeys.join(', ')}`,
     );
     return undefined;
   }

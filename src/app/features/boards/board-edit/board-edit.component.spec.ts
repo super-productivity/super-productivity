@@ -259,6 +259,16 @@ describe('BoardEditComponent with the view editor', () => {
       );
     });
 
+    it('deletes with the view as stored, not as it was opened (#12899)', async () => {
+      const cmp = await open(stored);
+      const synced = { ...stored, title: 'Synced in' };
+      boards.set([synced]);
+      cmp.removeBoard();
+      expect(dispatch).toHaveBeenCalledOnceWith(
+        BoardsActions.removeBoard({ id: 'v', board: synced }),
+      );
+    });
+
     it('keeps a task order and a field that synced in while it was open', async () => {
       const cmp = await open(stored);
       boards.set([

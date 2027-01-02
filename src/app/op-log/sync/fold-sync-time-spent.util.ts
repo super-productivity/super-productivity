@@ -235,8 +235,9 @@ export const remoteWinsInServerOrder = (
  * Leaves out each delete that lost: a newer remote edit brings its entities back.
  * Such a delete also has a win, because detection makes one conflict per remote op
  * and it beats every older edit of the entity. Sent again, it would delete the
- * entity on the other devices (#10861). One that carries only the id (a board, a
- * section) brings back a stub at most, so it stays.
+ * entity on the other devices (#10861). One that carries only the id (a section,
+ * or a board deleted by a released client) brings back a stub at most, so it
+ * stays.
  */
 const withoutLostDeletes = (
   localWins: Operation[],

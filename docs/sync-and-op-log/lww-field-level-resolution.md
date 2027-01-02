@@ -717,8 +717,8 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   device's own unsent edits don't reach the others. The re-sent delete could even
   this out: a device answered it with its whole entity if it had another unsent
   edit, or, on a file provider, still had the newer edit in its log. A delete
-  that carries only ids (a board, section, project or repeat config) brings
-  nothing back and is still sent.
+  that carries only ids (a section, project or repeat config, or a board deleted
+  by a released client) brings nothing back and is still sent.
 - **An edit beside a remote edit and its delete (#10861):** the mirrored case. A
   local edit is judged once per remote op as well, so it beats the older edit
   and loses to the delete. Its win was sent as a row of the whole entity, which
