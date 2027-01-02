@@ -59,6 +59,7 @@ import {
   updateTags,
 } from './task-shared-helpers';
 import { plannerFeatureKey } from '../../../features/planner/store/planner.reducer';
+import { addSubTask } from '../../../features/tasks/store/task.actions';
 
 // =============================================================================
 // ACTION HANDLERS
@@ -1096,6 +1097,12 @@ const handleUpdateTask = (
 // =============================================================================
 
 const createActionHandlers = (state: RootState, action: Action): ActionHandlerMap => ({
+  [addSubTask.type]: () => {
+    const { task, isPreserveTagIds } = action as ReturnType<typeof addSubTask>;
+    return isPreserveTagIds
+      ? handleTagUpdates(state, task.id, [], task.tagIds ?? [])
+      : state;
+  },
   [TaskSharedActions.addTask.type]: () => {
     const { task, isAddToBottom, isAddToBacklog } = action as ReturnType<
       typeof TaskSharedActions.addTask

@@ -56,14 +56,16 @@ const openTaskDetail = async (page: Page, taskName: string): Promise<void> => {
 };
 
 test.describe('Recurring task inherited subtasks (#9728)', () => {
-  test('creates each inherited subtask exactly once on the next day instance', async ({
+  test('creates inherited subtasks once and preserves their tags on the next instance', async ({
     page,
     workViewPage,
+    tagPage,
     testPrefix,
   }) => {
     const parentName = `${testPrefix}-Routine9728`;
     const sub1 = `${testPrefix}-Step1`;
     const sub2 = `${testPrefix}-Step2`;
+    const bonusTag = `${testPrefix}-Bonus`;
 
     await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T23:55:00'));
@@ -71,8 +73,13 @@ test.describe('Recurring task inherited subtasks (#9728)', () => {
     await workViewPage.waitForTaskList();
 
     // 1. A parent with two subtasks.
+    await tagPage.createTag(bonusTag);
     await workViewPage.addTask(parentName);
     await addSubtask(page, parentName, sub1);
+    await tagPage.assignTagToTask(
+      page.locator(`.sub-tasks task:has-text("${sub1}")`).first(),
+      bonusTag,
+    );
     await addSubtask(page, parentName, sub2);
 
     // 2. Make it a daily repeat. shouldInheritSubtasks defaults to true when the
@@ -111,6 +118,11 @@ test.describe('Recurring task inherited subtasks (#9728)', () => {
     await expect(day16.locator('.sub-tasks task')).toHaveCount(2, { timeout: 15000 });
     await expect(day16.locator(`.sub-tasks task:has-text("${sub1}")`)).toHaveCount(1);
     await expect(day16.locator(`.sub-tasks task:has-text("${sub2}")`)).toHaveCount(1);
+    const repeatedSub1 = day16.locator(`.sub-tasks task:has-text("${sub1}")`).first();
+    const repeatedSub2 = day16.locator(`.sub-tasks task:has-text("${sub2}")`).first();
+    // The tagged source subtask keeps its tag; its untagged sibling stays untagged (#6617).
+    await expect(tagPage.getTagOnTask(repeatedSub1, bonusTag)).toBeVisible();
+    await expect(tagPage.getTagOnTask(repeatedSub2, bonusTag)).not.toBeVisible();
   });
 
   // Survey 2026: "removing a subtask does not carry over". The subtask list

@@ -748,6 +748,7 @@ export class TaskRepeatCfgService {
           title: subTask.title,
           id: getId(i),
           additional: {
+            tagIds: (subTask.tagIds ?? []).filter((tagId) => tagId !== TODAY_TAG.id),
             notes: subTask.notes ?? '',
             timeEstimate: subTask.timeEstimate ?? 0,
             parentId: parent.id,
@@ -756,6 +757,7 @@ export class TaskRepeatCfgService {
           },
         }),
         parentId: parent.id,
+        isPreserveTagIds: true,
       }),
     );
   }

@@ -248,6 +248,27 @@ describe('Task Reducer', () => {
       expect(result.entities['subTask']!.tagIds).toEqual([]);
       expect(result.entities['subTask']!.projectId).toBe('parent-project');
     });
+
+    it('should preserve tags when a repeat template creates a subtask', () => {
+      const parent = createTask('parent');
+      const subTask = createTask('subTask', { tagIds: ['bonus-tag'] });
+      const state: TaskState = {
+        ...initialTaskState,
+        ids: ['parent'],
+        entities: { parent },
+      };
+
+      const result = taskReducer(
+        state,
+        fromActions.addSubTask({
+          task: subTask,
+          parentId: 'parent',
+          isPreserveTagIds: true,
+        }),
+      );
+
+      expect(result.entities['subTask']!.tagIds).toEqual(['bonus-tag']);
+    });
   });
 
   describe('moveSubTask (anchor-based)', () => {

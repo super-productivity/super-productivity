@@ -181,21 +181,40 @@ const cleanupTaskRepeatCfgs = (
   const tagIdsToRemoveSet = new Set(tagIdsToRemove);
 
   Object.values(taskRepeatCfgState.entities).forEach((cfg) => {
-    if (!cfg || !cfg.tagIds) return;
+    if (!cfg) return;
 
-    const hasDeletedTag = cfg.tagIds.some((tagId) => tagIdsToRemoveSet.has(tagId));
-    if (!hasDeletedTag) return;
+    const remainingTagIds = (cfg.tagIds ?? []).filter(
+      (tagId) => !tagIdsToRemoveSet.has(tagId),
+    );
+    const hasDeletedTag = remainingTagIds.length !== (cfg.tagIds ?? []).length;
+    const hasDeletedSubTaskTemplateTag = (cfg.subTaskTemplates ?? []).some((template) =>
+      (template.tagIds ?? []).some((tagId) => tagIdsToRemoveSet.has(tagId)),
+    );
+    if (!hasDeletedTag && !hasDeletedSubTaskTemplateTag) return;
 
-    const remainingTagIds = cfg.tagIds.filter((tagId) => !tagIdsToRemoveSet.has(tagId));
-
-    if (remainingTagIds.length === 0 && !cfg.projectId) {
+    if (hasDeletedTag && remainingTagIds.length === 0 && !cfg.projectId) {
       // Config becomes orphaned - delete it
       cfgIdsToDelete.push(cfg.id as string);
     } else {
-      // Config still has tags or project - update to remove deleted tags
+      // Remove deleted tags from both the config and its inherited subtasks.
+      const changes = {
+        ...(hasDeletedTag ? { tagIds: remainingTagIds } : {}),
+        ...(hasDeletedSubTaskTemplateTag && cfg.subTaskTemplates
+          ? {
+              subTaskTemplates: cfg.subTaskTemplates.map((template) => ({
+                ...template,
+                ...(template.tagIds && {
+                  tagIds: template.tagIds.filter(
+                    (tagId) => !tagIdsToRemoveSet.has(tagId),
+                  ),
+                }),
+              })),
+            }
+          : {}),
+      };
       cfgUpdates.push({
         id: cfg.id as string,
-        changes: { tagIds: remainingTagIds },
+        changes,
       });
     }
   });

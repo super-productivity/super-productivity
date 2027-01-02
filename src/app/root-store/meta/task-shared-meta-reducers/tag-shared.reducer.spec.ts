@@ -18,7 +18,10 @@ import {
 } from '../../../features/tag/store/tag.actions';
 import { TODAY_TAG } from '../../../features/tag/tag.const';
 import { TASK_REPEAT_CFG_FEATURE_NAME } from '../../../features/task-repeat-cfg/store/task-repeat-cfg.selectors';
-import { TaskRepeatCfgState } from '../../../features/task-repeat-cfg/task-repeat-cfg.model';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TaskRepeatCfgState,
+} from '../../../features/task-repeat-cfg/task-repeat-cfg.model';
 import { TIME_TRACKING_FEATURE_KEY } from '../../../features/time-tracking/store/time-tracking.reducer';
 import { TimeTrackingState } from '../../../features/time-tracking/time-tracking.model';
 import { ISSUE_PROVIDER_FEATURE_KEY } from '../../../features/issue/store/issue-provider.reducer';
@@ -575,6 +578,29 @@ describe('tagSharedMetaReducer', () => {
   // =============================================================================
 
   describe('deleteTag action', () => {
+    it('should remove deleted tags from inherited subtask templates', () => {
+      const testState = createBaseState();
+      testState[TASK_REPEAT_CFG_FEATURE_NAME] = {
+        ids: ['cfg1'],
+        entities: {
+          cfg1: {
+            ...DEFAULT_TASK_REPEAT_CFG,
+            id: 'cfg1',
+            projectId: 'project1',
+            tagIds: [],
+            subTaskTemplates: [{ title: 'Bonus step', tagIds: ['tag1'] }],
+          },
+        },
+      } as TaskRepeatCfgState;
+
+      metaReducer(testState, deleteTag({ id: 'tag1' }));
+
+      const passedState = mockReducer.calls.mostRecent().args[0];
+      expect(
+        passedState[TASK_REPEAT_CFG_FEATURE_NAME].entities.cfg1.subTaskTemplates,
+      ).toEqual([{ title: 'Bonus step', tagIds: [] }]);
+    });
+
     it('should remove tag reference from tasks', () => {
       const testState = createStateWithExistingTasks(
         ['task1', 'task2'],

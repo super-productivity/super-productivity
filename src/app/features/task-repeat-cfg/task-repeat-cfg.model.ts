@@ -106,6 +106,7 @@ export interface TaskRepeatCfgCopy {
     title: string;
     timeEstimate?: number;
     notes?: string;
+    tagIds?: string[];
   }[];
   // Exception list for deleted instances (ISO date strings YYYY-MM-DD)
   deletedInstanceDates?: string[];
