@@ -433,14 +433,16 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     const host = this._elementRef.nativeElement as HTMLElement;
     const current = host;
     const currentIndex = rows.indexOf(current);
+    const isVertical = !!current.closest('planner-plan-view.isVertical');
     let target: HTMLElement | undefined;
     if (key === 'ArrowUp' || key === 'ArrowDown') {
       const scope = current.closest('[data-planner-selection-scope]');
-      const scopedRows = rows.filter(
-        (row) => row.closest('[data-planner-selection-scope]') === scope,
-      );
-      const index = scopedRows.indexOf(current);
-      target = scopedRows[key === 'ArrowDown' ? index + 1 : index - 1];
+      // Stacked days read as one list, a column ends with its day.
+      const reachableRows = isVertical
+        ? rows
+        : rows.filter((row) => row.closest('[data-planner-selection-scope]') === scope);
+      const index = reachableRows.indexOf(current);
+      target = reachableRows[key === 'ArrowDown' ? index + 1 : index - 1];
     } else {
       const scopes = Array.from(
         document.querySelectorAll<HTMLElement>('[data-planner-selection-scope]'),
@@ -458,7 +460,8 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
               ),
             )
           : [];
-        const rowIndex = Math.max(0, currentScopeRows.indexOf(current));
+        // Only columns have a card beside this one.
+        const rowIndex = isVertical ? 0 : Math.max(0, currentScopeRows.indexOf(current));
         const nextRows = Array.from(
           nextScope.querySelectorAll<HTMLElement>(
             'planner-task[data-task-selectable="true"]',

@@ -1,5 +1,12 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
+import {
+  ComponentRef,
+  createComponent,
+  EnvironmentInjector,
+  NO_ERRORS_SCHEMA,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import { provideTranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 import { PlannerTaskComponent } from './planner-task.component';
@@ -821,6 +828,75 @@ describe('PlannerTaskComponent', () => {
           data: jasmine.objectContaining({ isFocusConfirm: true }),
         }),
       );
+    });
+
+    describe('moving the focus between days', () => {
+      let planView: HTMLElement;
+      let cards: ComponentRef<PlannerTaskComponent>[];
+      // Two cards overdue, none today, two tomorrow.
+      const days: Record<string, string[]> = {
+        overdue: ['o1', 'o2'],
+        today: [],
+        tomorrow: ['t1', 't2'],
+      };
+
+      beforeEach(() => {
+        cards = [];
+        planView = document.createElement('planner-plan-view');
+        for (const [day, ids] of Object.entries(days)) {
+          const scope = document.createElement('div');
+          scope.setAttribute('data-planner-selection-scope', day);
+          for (const id of ids) {
+            // TestBed hosts a component in a div, the navigation looks for the tag.
+            const hostElement = scope.appendChild(document.createElement('planner-task'));
+            const card = createComponent(PlannerTaskComponent, {
+              environmentInjector: TestBed.inject(EnvironmentInjector),
+              hostElement,
+            });
+            card.setInput('task', makeTask({ id }));
+            card.setInput('focusable', true);
+            card.changeDetectorRef.detectChanges();
+            cards.push(card);
+          }
+          planView.appendChild(scope);
+        }
+        document.body.appendChild(planView);
+      });
+
+      afterEach(() => {
+        cards.forEach((card) => card.destroy());
+        planView.remove();
+      });
+
+      const focusedAfter = (from: string, key: string): string | null | undefined => {
+        const card = planView.querySelector<HTMLElement>(`[data-task-id="${from}"]`);
+        card?.focus();
+        card?.dispatchEvent(
+          new KeyboardEvent('keydown', { key, code: key, bubbles: true }),
+        );
+        return document.activeElement?.getAttribute('data-task-id');
+      };
+
+      const cases: [from: string, key: string, inColumns: string, inVertical: string][] =
+        [
+          ['o1', 'ArrowDown', 'o2', 'o2'],
+          ['o2', 'ArrowDown', 'o2', 't1'],
+          ['t1', 'ArrowUp', 't1', 'o2'],
+          ['o1', 'ArrowUp', 'o1', 'o1'],
+          ['t2', 'ArrowDown', 't2', 't2'],
+          ['o2', 'ArrowRight', 't2', 't1'],
+          ['t2', 'ArrowLeft', 'o2', 'o1'],
+          ['o2', 'ArrowLeft', 'o2', 'o2'],
+        ];
+      for (const [from, key, inColumns, inVertical] of cases) {
+        it(`takes ${key} on ${from} to ${inColumns} in columns and ${inVertical} in the vertical layout`, () => {
+          expect(focusedAfter(from, key)).toBe(inColumns);
+
+          planView.classList.add('isVertical');
+
+          expect(focusedAfter(from, key)).toBe(inVertical);
+        });
+      }
     });
 
     describe('reordering all-day cards', () => {

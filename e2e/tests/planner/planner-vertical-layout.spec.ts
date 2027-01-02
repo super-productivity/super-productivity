@@ -72,6 +72,44 @@ test.describe('Planner vertical layout', () => {
     await expectSideBySide(page);
   });
 
+  test('moves the focus through the days as one list', async ({
+    page,
+    workViewPage,
+    plannerPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const todaySecond = `${testPrefix}-Today second`;
+    const todayFirst = `${testPrefix}-Today first`;
+    const tomorrowAllDay = `${testPrefix}-Tomorrow all day`;
+    const tomorrowTimed = `${testPrefix}-Tomorrow timed`;
+    await workViewPage.addTask(todaySecond);
+    await workViewPage.addTask(todayFirst);
+    await workViewPage.addTask(`${tomorrowAllDay} @tomorrow`, false, null);
+    await workViewPage.addTask(`${tomorrowTimed} @tomorrow 12:00`, false, null);
+    await plannerPage.navigateToPlanner();
+    await layoutOption(page, 'Vertical').click();
+
+    const press = async (key: string, expected: string): Promise<void> => {
+      await page.keyboard.press(key);
+      await expect(card(page, expected)).toBeFocused();
+    };
+    await card(page, todayFirst).focus();
+    await press('ArrowDown', todaySecond);
+    await press('ArrowDown', tomorrowAllDay);
+    await press('j', tomorrowTimed);
+    await press('ArrowUp', tomorrowAllDay);
+    await press('k', todaySecond);
+    // From the second card of a day: to the first one of the other day.
+    await press('ArrowRight', tomorrowAllDay);
+    await press('ArrowDown', tomorrowTimed);
+    await press('ArrowLeft', todayFirst);
+
+    await page.keyboard.press('Control+Shift+ArrowRight');
+    await expect(day(page, 1).locator('planner-task')).toHaveCount(3);
+    await expect(day(page, 1).locator(card(page, todayFirst))).toBeFocused();
+  });
+
   test('takes a task dragged to the day below', async ({
     page,
     workViewPage,
