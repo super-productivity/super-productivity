@@ -51,8 +51,9 @@ export const parseImageDimensionsFromTitle = (
 // URL — without it, `![a]( u =10x20)` parsed differently depending on which
 // renderer was on screen (#10153). It is horizontal whitespace only: the live
 // editor matches a single line (CodeMirror splits on `\r\n?|\n`), so an image
-// with a line break after the paren stays raw there and has to stay raw here.
-const SIZED_IMAGE_RE = /!\[([^\]]*)\]\([^\S\r\n]*([^\s)]+)\s+=(\d*)x(\d*)\)/g;
+// with a line break after the paren or before `=WxH` stays raw there and has
+// to stay raw here (#10160).
+const SIZED_IMAGE_RE = /!\[([^\]]*)\]\([^\S\r\n]*([^\s)]+)[^\S\r\n]+=(\d*)x(\d*)\)/g;
 
 /**
  * An opening or closing code fence: up to three spaces, then ``` or ~~~.
