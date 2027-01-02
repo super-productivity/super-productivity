@@ -2838,6 +2838,7 @@
       "FILTER_INCLUDE_REGEX_DESCRIPTION": "Only events whose title matches this regular expression will be shown. Leave empty to include all events. Example: meeting|standup",
       "INVALID_REGEX": "Invalid regular expression",
       "HELP": "Add calendars in iCal format to see their events, get reminders and add them as tasks. Each calendar must be reachable by URL or as a file.",
+      "IMPORT_EVENT_START_AS_DEADLINE": "Import event start as deadline",
       "REFERENCE_CALENDAR": "Reference calendar (display only, no task creation)",
       "SHOW_BANNER_THRESHOLD": "Show a notification X before the event (blank for disabled)"
     },

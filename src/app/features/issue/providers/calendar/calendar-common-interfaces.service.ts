@@ -44,6 +44,33 @@ const getDueChanges = (calEv: ICalIssueReduced, task: Task): Partial<Task> => {
     ? {}
     : { dueDay: firstDay, dueWithTime: null };
 };
+/**
+ * Deadline equivalent of getDueChanges: return only the deadline fields a poll
+ * needs to write, or an empty object when the task already follows the event.
+ *
+ * Timed events use their start as the deadline time. All-day events use their
+ * first day, preserving an existing time within the event's days because we
+ * cannot distinguish a user-set time from one left over when the event was
+ * timed. Otherwise, clear the time with null: undefined is dropped from the op
+ * and would not replay on other devices (#9776).
+ */
+const getDeadlineChanges = (calEv: ICalIssueReduced, task: Task): Partial<Task> => {
+  if (!calEv.isAllDay) {
+    return task.deadlineWithTime === calEv.start && !task.deadlineDay
+      ? {}
+      : { deadlineWithTime: calEv.start };
+  }
+  const firstDay = getDbDateStr(calEv.start);
+  if (typeof task.deadlineWithTime !== 'number') {
+    return task.deadlineDay === firstDay ? {} : { deadlineDay: firstDay };
+  }
+  // The end is exclusive: midnight after the last day.
+  const lastDay = getDbDateStr(calEv.start + Math.max(calEv.duration - 1, 0));
+  const taskDay = getDbDateStr(task.deadlineWithTime);
+  return firstDay <= taskDay && taskDay <= lastDay
+    ? {}
+    : { deadlineDay: firstDay, deadlineWithTime: null };
+};
 
 @Injectable({
   providedIn: 'root',
@@ -79,9 +106,38 @@ export class CalendarCommonInterfacesService extends BaseIssueProviderService<Is
   getAddTaskData(
     calEv: ICalIssueReduced,
   ): Partial<Readonly<TaskCopy>> & { title: string } {
-    const dueDateFields = calEv.isAllDay
-      ? { dueDay: getDbDateStr(calEv.start) }
-      : { dueWithTime: calEv.start };
+    return this._getAddTaskData(calEv, false);
+  }
+
+  // Called with the provider cfg by IssueService.addTaskFromIssue, which covers
+  // search, banner and auto-import adds; the deadline option is only reachable
+  // through it (#10719).
+  getAddTaskDataForCfg(
+    calEv: ICalIssueReduced,
+    cfg: IssueProviderCalendar,
+  ): Partial<Readonly<TaskCopy>> & { title: string } {
+    return this._getAddTaskData(calEv, !!cfg.isImportEventStartAsDeadline);
+  }
+
+  private _getAddTaskData(
+    calEv: ICalIssueReduced,
+    isImportAsDeadline: boolean,
+  ): Partial<Readonly<TaskCopy>> & { title: string } {
+    let dateFields: {
+      dueDay?: string;
+      dueWithTime?: number;
+      deadlineDay?: string;
+      deadlineWithTime?: number;
+    };
+    if (calEv.isAllDay) {
+      dateFields = isImportAsDeadline
+        ? { deadlineDay: getDbDateStr(calEv.start) }
+        : { dueDay: getDbDateStr(calEv.start) };
+    } else {
+      dateFields = isImportAsDeadline
+        ? { deadlineWithTime: calEv.start }
+        : { dueWithTime: calEv.start };
+    }
 
     return {
       title: calEv.title,
@@ -92,7 +148,7 @@ export class CalendarCommonInterfacesService extends BaseIssueProviderService<Is
       notes: calEv.description || '',
       issueWasUpdated: false,
       issueLastUpdated: new Date().getTime(),
-      ...dueDateFields,
+      ...dateFields,
     };
   }
 
@@ -186,20 +242,25 @@ export class CalendarCommonInterfacesService extends BaseIssueProviderService<Is
 
         // Feed descriptions seed new tasks; existing notes belong to the user.
         // A title/time update must not replace their meeting notes.
-        const taskData = { ...this.getAddTaskData(matchingEvent) };
-        const dueChanges = getDueChanges(matchingEvent, task);
+        const isImportAsDeadline = !!cfg.isImportEventStartAsDeadline;
+        const taskData = { ...this._getAddTaskData(matchingEvent, isImportAsDeadline) };
+        const dateChanges = isImportAsDeadline
+          ? getDeadlineChanges(matchingEvent, task)
+          : getDueChanges(matchingEvent, task);
         delete taskData.notes;
         delete taskData.dueDay;
         delete taskData.dueWithTime;
+        delete taskData.deadlineDay;
+        delete taskData.deadlineWithTime;
         const hasChanges =
-          Object.keys(dueChanges).length > 0 ||
+          Object.keys(dateChanges).length > 0 ||
           taskData.title !== task.title ||
           taskData.timeEstimate !== task.timeEstimate;
 
         if (hasChanges) {
           results.push({
             task,
-            taskChanges: { ...taskData, ...dueChanges, issueWasUpdated: true },
+            taskChanges: { ...taskData, ...dateChanges, issueWasUpdated: true },
             issue: matchingEvent as unknown as IssueData,
           });
         }

@@ -12,6 +12,12 @@ export interface CalendarProviderCfg extends BaseIssueProviderCfg {
   checkUpdatesEvery: number;
   showBannerBeforeThreshold: number | null | undefined;
   isDisabledForWebApp?: boolean;
+  /**
+   * Import the event start as the task deadline (deadlineDay/deadlineWithTime)
+   * instead of the planned date (dueDay/dueWithTime). Optional: when missing,
+   * imports behave as they do today (#10719).
+   */
+  isImportEventStartAsDeadline?: boolean;
   filterIncludeRegex?: string | null;
   filterExcludeRegex?: string | null;
 }
