@@ -14,6 +14,7 @@ import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridg
 import { TODAY_TAG } from '../tag/tag.const';
 import { DateService } from '../../core/date/date.service';
 import { Task, TaskWithSubTasks, TaskArchive } from './task.model';
+import { selectTaskEntities } from './store/task.selectors';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import {
   LocalRestApiRequestPayload,
@@ -96,6 +97,26 @@ describe('LocalRestApiTaskRoutesService', () => {
       throw new Error(`Expected success response, got ${response.body.error.code}`);
     }
     expect((response.body.data as Task[]).map((task) => task.id)).toEqual(expectedIds);
+  };
+
+  const setTaskEntities = (tasks: Task[]): void => {
+    store.overrideSelector(
+      selectTaskEntities,
+      Object.fromEntries(tasks.map((task) => [task.id, task])),
+    );
+  };
+
+  const expectErrorResponse = (
+    response: LocalRestApiResponsePayload,
+    expected: { status: number; code: string; message: string },
+  ): void => {
+    expect(response.status).toBe(expected.status);
+    expect(response.body.ok).toBe(false);
+    if (response.body.ok) {
+      throw new Error('Expected an error response');
+    }
+    expect(response.body.error.code).toBe(expected.code);
+    expect(response.body.error.message).toBe(expected.message);
   };
 
   beforeEach(() => {
@@ -191,6 +212,10 @@ describe('LocalRestApiTaskRoutesService', () => {
     service = TestBed.inject(LocalRestApiTaskRoutesService);
     store = TestBed.inject(MockStore);
     dispatchSpy = spyOn(store, 'dispatch');
+  });
+
+  afterEach(() => {
+    store.resetSelectors();
   });
 
   const expectInvalidDueDay = (
@@ -1300,6 +1325,298 @@ describe('LocalRestApiTaskRoutesService', () => {
           expect(response.status).toBe(400);
           expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
           expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+        });
+
+        describe('nestedUnderId', () => {
+          const createParent = (subTaskIds: string[] = ['sibling-1']): Task =>
+            createMockTask('parent-1', { projectId: 'project-1', subTaskIds });
+          const createSibling = (id = 'sibling-1'): Task =>
+            createMockTask(id, { parentId: 'parent-1' });
+          const stubTaskLookup = (parent: Task, created: Task): void => {
+            Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+              get: () => (id: string) => of(id === parent.id ? parent : created),
+            });
+          };
+
+          it('should create a subtask nested under a valid sibling', async () => {
+            const parent = createParent();
+            const sibling = createSibling();
+            const created = createMockTask('new-subtask-id', {
+              parentId: 'parent-1',
+              projectId: 'project-1',
+              nestedUnderId: 'sibling-1',
+            });
+            setTaskEntities([parent, sibling]);
+            stubTaskLookup(parent, created);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: {
+                  title: 'Child',
+                  parentId: 'parent-1',
+                  nestedUnderId: 'sibling-1',
+                },
+              }),
+            );
+
+            expect(response.status).toBe(201);
+            expect(response.body.ok).toBe(true);
+            expect(taskServiceMock.addSubTaskTo).toHaveBeenCalledOnceWith('parent-1', {
+              title: 'Child',
+              nestedUnderId: 'sibling-1',
+            });
+            expect((response.body as any).data.nestedUnderId).toBe('sibling-1');
+          });
+
+          it('should pass nestedUnderId through with isIgnoreShortSyntax', async () => {
+            const parent = createParent();
+            const sibling = createSibling();
+            const created = createMockTask('literal-sub', {
+              parentId: 'parent-1',
+              projectId: 'project-1',
+              nestedUnderId: 'sibling-1',
+            });
+            setTaskEntities([parent, sibling]);
+            featureBridgeMock.addLiteralSubTask.and.returnValue('literal-sub');
+            stubTaskLookup(parent, created);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: {
+                  title: 'Child #x',
+                  parentId: 'parent-1',
+                  nestedUnderId: 'sibling-1',
+                  isIgnoreShortSyntax: true,
+                },
+              }),
+            );
+
+            expect(response.status).toBe(201);
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+            expect(featureBridgeMock.addLiteralSubTask).toHaveBeenCalledOnceWith(
+              'parent-1',
+              {
+                title: 'Child #x',
+                nestedUnderId: 'sibling-1',
+              },
+            );
+            expect((response.body as any).data.nestedUnderId).toBe('sibling-1');
+          });
+
+          it('should reject a top-level task with a non-null nestedUnderId', async () => {
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: { title: 'Top-level', nestedUnderId: 'sibling-1' },
+              }),
+            );
+
+            expectErrorResponse(response, {
+              status: 400,
+              code: 'INVALID_INPUT',
+              message:
+                'nestedUnderId is only allowed on subtasks created with a parentId',
+            });
+            expect(taskServiceMock.add).not.toHaveBeenCalled();
+          });
+
+          it('should reject a whitespace-only nestedUnderId on a top-level task', async () => {
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: { title: 'Top-level', nestedUnderId: '   ' },
+              }),
+            );
+
+            expect(response.status).toBe(400);
+            expect(response.body.ok).toBe(false);
+            if (response.body.ok) {
+              throw new Error('Expected an error response');
+            }
+            expect(response.body.error.code).toBe('INVALID_INPUT');
+            expect(typeof response.body.error.message).toBe('string');
+            expect(response.body.error.message.length).toBeGreaterThan(0);
+            expect(taskServiceMock.add).not.toHaveBeenCalled();
+          });
+
+          it('should ignore a null nestedUnderId on a top-level task', async () => {
+            Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+              get: () => (_id: string) => of(createMockTask('new-task-id')),
+            });
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: { title: 'Top-level', nestedUnderId: null },
+              }),
+            );
+
+            expect(response.status).toBe(201);
+            expect(taskServiceMock.add).toHaveBeenCalledOnceWith('Top-level', false, {
+              title: 'Top-level',
+            });
+          });
+
+          it('should return 404 when the nested target is missing', async () => {
+            const parent = createParent();
+            const sibling = createSibling();
+            setTaskEntities([parent, sibling]);
+            stubTaskLookup(parent, sibling);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: { title: 'Child', parentId: 'parent-1', nestedUnderId: 'ghost' },
+              }),
+            );
+
+            expectErrorResponse(response, {
+              status: 404,
+              code: 'TASK_NOT_FOUND',
+              message: 'Nested target task ghost not found',
+            });
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+          });
+
+          it('should return 404 when the nested target is archived', async () => {
+            const parent = createParent();
+            const sibling = createSibling();
+            setTaskEntities([parent, sibling]);
+            stubTaskLookup(parent, sibling);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: {
+                  title: 'Child',
+                  parentId: 'parent-1',
+                  nestedUnderId: 'archived-sibling',
+                },
+              }),
+            );
+
+            expectErrorResponse(response, {
+              status: 404,
+              code: 'TASK_NOT_FOUND',
+              message: 'Nested target task archived-sibling not found',
+            });
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+          });
+
+          it('should reject a nested target from another parent', async () => {
+            const parent = createParent();
+            const sibling = createSibling();
+            const otherChild = createMockTask('other-child', { parentId: 'parent-2' });
+            setTaskEntities([parent, sibling, otherChild]);
+            stubTaskLookup(parent, sibling);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: {
+                  title: 'Child',
+                  parentId: 'parent-1',
+                  nestedUnderId: 'other-child',
+                },
+              }),
+            );
+
+            expectErrorResponse(response, {
+              status: 400,
+              code: 'INVALID_INPUT',
+              message:
+                'nestedUnderId must reference a sibling subtask with the same parentId',
+            });
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+          });
+
+          it('should reject a target that is already nested', async () => {
+            const parent = createParent(['holder-1', 'target-1']);
+            const holder = createSibling('holder-1');
+            const target = createMockTask('target-1', {
+              parentId: 'parent-1',
+              nestedUnderId: 'holder-1',
+            });
+            setTaskEntities([parent, holder, target]);
+            stubTaskLookup(parent, target);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: {
+                  title: 'Child',
+                  parentId: 'parent-1',
+                  nestedUnderId: 'target-1',
+                },
+              }),
+            );
+
+            expectErrorResponse(response, {
+              status: 400,
+              code: 'INVALID_INPUT',
+              message:
+                'nestedUnderId target cannot hold nested tasks (already nested or exceeding 3 levels)',
+            });
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+          });
+
+          it('should reject an empty or whitespace-only nestedUnderId', async () => {
+            const parent = createParent();
+            stubTaskLookup(parent, createSibling());
+
+            for (const nestedUnderId of ['', '   ']) {
+              const response = await sendRequestAndWait(
+                createRequest('POST', '/tasks', {
+                  body: { title: 'Child', parentId: 'parent-1', nestedUnderId },
+                }),
+              );
+
+              expectErrorResponse(response, {
+                status: 400,
+                code: 'INVALID_INPUT',
+                message: 'nestedUnderId must be a non-empty string or null',
+              });
+            }
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+          });
+
+          it('should reject a non-string nestedUnderId', async () => {
+            for (const nestedUnderId of [123, true, {}, ['sibling-1']]) {
+              const response = await sendRequestAndWait(
+                createRequest('POST', '/tasks', {
+                  body: { title: 'Child', parentId: 'parent-1', nestedUnderId },
+                }),
+              );
+
+              expect(response.status).toBe(400);
+              expect(response.body.ok).toBe(false);
+              if (response.body.ok) {
+                throw new Error('Expected an error response');
+              }
+              expect(response.body.error.code).toBe('INVALID_INPUT');
+              expect(response.body.error.details).toContain(
+                jasmine.objectContaining({ path: '$input.nestedUnderId' }),
+              );
+            }
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+            expect(featureBridgeMock.addLiteralSubTask).not.toHaveBeenCalled();
+          });
+
+          it('should reject prototype-property names as missing nested targets', async () => {
+            const parent = createParent();
+            setTaskEntities([parent]);
+            stubTaskLookup(parent, parent);
+
+            const response = await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: {
+                  title: 'Child',
+                  parentId: 'parent-1',
+                  nestedUnderId: 'constructor',
+                },
+              }),
+            );
+
+            expectErrorResponse(response, {
+              status: 404,
+              code: 'TASK_NOT_FOUND',
+              message: 'Nested target task constructor not found',
+            });
+            expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+          });
         });
       });
     });
@@ -2626,6 +2943,262 @@ describe('LocalRestApiTaskRoutesService', () => {
           expect(response.body.error.code).toBe('INVALID_INPUT');
         }
         expect(taskServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      describe('nestedUnderId', () => {
+        const provideTask = (task: Task, entities: Task[]): void => {
+          setTaskEntities(entities);
+          Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+            get: () => (_id: string) => of(task),
+          });
+        };
+        const patchNestedUnderId = (
+          taskId: string,
+          nestedUnderId: unknown,
+        ): Promise<LocalRestApiResponsePayload> =>
+          sendRequestAndWait(
+            createRequest('PATCH', `/tasks/${taskId}`, {
+              body: { nestedUnderId },
+            }),
+          );
+
+        it('should indent a subtask under a valid sibling', async () => {
+          const parent = createMockTask('parent-1', {
+            subTaskIds: ['sub-1', 'sibling-1'],
+          });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          const sibling = createMockTask('sibling-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask, sibling]);
+
+          const response = await patchNestedUnderId('sub-1', 'sibling-1');
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledOnceWith('sub-1', {
+            nestedUnderId: 'sibling-1',
+          });
+        });
+
+        it('should clear nestedUnderId to outdent a subtask', async () => {
+          const parent = createMockTask('parent-1', {
+            subTaskIds: ['sub-1', 'sibling-1'],
+          });
+          const subTask = createMockTask('sub-1', {
+            parentId: 'parent-1',
+            nestedUnderId: 'sibling-1',
+          });
+          const sibling = createMockTask('sibling-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask, sibling]);
+
+          const response = await patchNestedUnderId('sub-1', null);
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledOnceWith('sub-1', {
+            nestedUnderId: null,
+          });
+        });
+
+        it('should not write an unchanged nestedUnderId', async () => {
+          const parent = createMockTask('parent-1', {
+            subTaskIds: ['sub-1', 'sibling-1'],
+          });
+          const subTask = createMockTask('sub-1', {
+            parentId: 'parent-1',
+            nestedUnderId: 'sibling-1',
+          });
+          const sibling = createMockTask('sibling-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask, sibling]);
+
+          const response = await patchNestedUnderId('sub-1', 'sibling-1');
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should drop a stale nestedUnderId echo whose target was deleted', async () => {
+          const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+          const subTask = createMockTask('sub-1', {
+            parentId: 'parent-1',
+            nestedUnderId: 'deleted-middle-id',
+          });
+          provideTask(subTask, [parent, subTask]);
+
+          const response = await sendRequestAndWait(
+            createRequest('PATCH', '/tasks/sub-1', {
+              body: { nestedUnderId: 'deleted-middle-id', notes: 'updated' },
+            }),
+          );
+
+          expect(response.status).toBe(200);
+          expect(response.body.ok).toBe(true);
+          expect(taskServiceMock.update).toHaveBeenCalledOnceWith('sub-1', {
+            notes: 'updated',
+          });
+        });
+
+        it('should ignore a null nestedUnderId on a top-level task', async () => {
+          const task = createMockTask('task-1');
+          provideTask(task, [task]);
+
+          const response = await patchNestedUnderId('task-1', null);
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject prototype-property names as missing nested targets', async () => {
+          const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask]);
+
+          const response = await patchNestedUnderId('sub-1', 'constructor');
+
+          expectErrorResponse(response, {
+            status: 404,
+            code: 'TASK_NOT_FOUND',
+            message: 'Nested target task constructor not found',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject nesting a task under itself', async () => {
+          const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask]);
+
+          const response = await patchNestedUnderId('sub-1', 'sub-1');
+
+          expectErrorResponse(response, {
+            status: 400,
+            code: 'INVALID_INPUT',
+            message: 'A task cannot be nested under itself',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject a nested target from another parent', async () => {
+          const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          const otherChild = createMockTask('other-child', { parentId: 'parent-2' });
+          provideTask(subTask, [parent, subTask, otherChild]);
+
+          const response = await patchNestedUnderId('sub-1', 'other-child');
+
+          expectErrorResponse(response, {
+            status: 400,
+            code: 'INVALID_INPUT',
+            message:
+              'nestedUnderId must reference a sibling subtask with the same parentId',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should return 404 when the nested target is missing', async () => {
+          const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask]);
+
+          const response = await patchNestedUnderId('sub-1', 'ghost');
+
+          expectErrorResponse(response, {
+            status: 404,
+            code: 'TASK_NOT_FOUND',
+            message: 'Nested target task ghost not found',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject a target that is already nested', async () => {
+          const parent = createMockTask('parent-1', {
+            subTaskIds: ['sub-1', 'holder-1', 'target-1'],
+          });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          const holder = createMockTask('holder-1', { parentId: 'parent-1' });
+          const target = createMockTask('target-1', {
+            parentId: 'parent-1',
+            nestedUnderId: 'holder-1',
+          });
+          provideTask(subTask, [parent, subTask, holder, target]);
+
+          const response = await patchNestedUnderId('sub-1', 'target-1');
+
+          expectErrorResponse(response, {
+            status: 400,
+            code: 'INVALID_INPUT',
+            message:
+              'nestedUnderId target cannot hold nested tasks (already nested or exceeding 3 levels)',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject a task that already has nested children', async () => {
+          const parent = createMockTask('parent-1', {
+            subTaskIds: ['sub-1', 'nested-child-1', 'sibling-1'],
+          });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          const nestedChild = createMockTask('nested-child-1', {
+            parentId: 'parent-1',
+            nestedUnderId: 'sub-1',
+          });
+          const sibling = createMockTask('sibling-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask, nestedChild, sibling]);
+
+          const response = await patchNestedUnderId('sub-1', 'sibling-1');
+
+          expectErrorResponse(response, {
+            status: 400,
+            code: 'INVALID_INPUT',
+            message: 'A subtask with nested children cannot be nested',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject a non-null nestedUnderId on a top-level task', async () => {
+          const task = createMockTask('task-1');
+          provideTask(task, [task]);
+
+          const response = await patchNestedUnderId('task-1', 'sibling-1');
+
+          expectErrorResponse(response, {
+            status: 400,
+            code: 'INVALID_INPUT',
+            message: 'nestedUnderId is only allowed on subtasks with a parentId',
+          });
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject an empty or whitespace-only nestedUnderId', async () => {
+          const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+          const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+          provideTask(subTask, [parent, subTask]);
+
+          for (const nestedUnderId of ['', '   ']) {
+            const response = await patchNestedUnderId('sub-1', nestedUnderId);
+
+            expectErrorResponse(response, {
+              status: 400,
+              code: 'INVALID_INPUT',
+              message: 'nestedUnderId must be a non-empty string or null',
+            });
+          }
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject a non-string nestedUnderId', async () => {
+          for (const nestedUnderId of [123, true, {}, ['sibling-1']]) {
+            const response = await patchNestedUnderId('sub-1', nestedUnderId);
+
+            expect(response.status).toBe(400);
+            expect(response.body.ok).toBe(false);
+            if (response.body.ok) {
+              throw new Error('Expected an error response');
+            }
+            expect(response.body.error.code).toBe('INVALID_INPUT');
+            expect(response.body.error.details).toContain(
+              jasmine.objectContaining({ path: '$input.nestedUnderId' }),
+            );
+          }
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
       });
     });
 

@@ -32,6 +32,11 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
 import { getTaskPriority } from './task-priority.const';
 import {
+  createNestedUnderHandlers,
+  extractNestedUnderId,
+  hasOwn,
+} from './local-rest-api-nested-under.util';
+import {
   LocalRestApiRequestPayload,
   LocalRestApiResponsePayload,
 } from '../../../../electron/shared-with-frontend/local-rest-api.model';
@@ -55,6 +60,7 @@ const ALLOWED_TASK_FIELDS = new Set<string>([
   'deadlineWithTime',
   'deadlineRemindAt',
   'priority',
+  'nestedUnderId',
 ]);
 
 /**
@@ -117,6 +123,7 @@ interface WritableTaskFields {
    * so GET→PATCH round trips keep working; `normalizePriority` stores numbers.
    */
   priority?: Task['priority'];
+  nestedUnderId?: string | null;
 }
 
 type FieldTypeError = { path: string; expected: string };
@@ -153,9 +160,6 @@ type DeadlineChange =
     }
   | { type: 'clearReminder' }
   | { type: 'remove' };
-
-const hasOwn = (value: object, key: string): boolean =>
-  Object.prototype.hasOwnProperty.call(value, key);
 
 /**
  * Writes an explicit priority change as a number, the encoding the app's own
@@ -392,6 +396,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
   private readonly _dateService = inject(DateService);
   private readonly _featureBridge = inject(LocalRestApiFeatureBridgeService);
   private readonly _store = inject(Store);
+  private readonly _nested = createNestedUnderHandlers(this._store);
   private readonly _trackingPresence = inject(TrackingPresenceService);
 
   private _dispatchDeadlineChange(taskId: string, change: DeadlineChange): void {
@@ -635,6 +640,8 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
     normalizePriority(writableFields);
 
+    const nestedUnderId = extractNestedUnderId(writableFields);
+
     const dateValidationError = validateDateFields(writableFields);
     if (dateValidationError) {
       return createErrorResponse(requestId, 400, 'INVALID_INPUT', dateValidationError);
@@ -702,21 +709,26 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         );
       }
 
+      const err = await this._nested.create(requestId, nestedUnderId, body.parentId);
+      if (err) return err;
+
+      const subTaskFields = {
+        title,
+        ...additionalFields,
+        ...(nestedUnderId != null ? { nestedUnderId } : {}),
+      };
       const subTaskId = isIgnoreShortSyntax
-        ? this._featureBridge.addLiteralSubTask(body.parentId, {
-            title,
-            ...additionalFields,
-          })
-        : this._taskService.addSubTaskTo(body.parentId, {
-            title,
-            ...additionalFields,
-          });
+        ? this._featureBridge.addLiteralSubTask(body.parentId, subTaskFields)
+        : this._taskService.addSubTaskTo(body.parentId, subTaskFields);
       if (deadlineResolution.change?.type === 'set') {
         this._dispatchDeadlineChange(subTaskId, deadlineResolution.change);
       }
       const createdSubTask = await this._getTaskById(subTaskId);
       return createSuccessResponse(requestId, 201, createdSubTask);
     }
+
+    const topErr = this._nested.topLevel(requestId, nestedUnderId);
+    if (topErr) return topErr;
 
     if (
       backlog.isBacklog &&
@@ -865,6 +877,8 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         }
         normalizePriority(writableFields);
 
+        const nestedUnderId = extractNestedUnderId(writableFields);
+
         const dateValidationError = validateDateFields(writableFields);
         if (dateValidationError) {
           return createErrorResponse(
@@ -891,6 +905,8 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         ) {
           delete writableFields.priority;
         }
+        const nested = await this._nested.change(requestId, nestedUnderId, task);
+        if (nested.error) return nested.error;
 
         const deadlineFields = Object.fromEntries(
           DEADLINE_FIELDS.filter((field) => hasOwn(writableFields, field)).map(
@@ -910,6 +926,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
           delete writableFields[field];
         }
         const changes = mapLegacyPlannedAt(writableFields);
+        if (nested.isChange) changes.nestedUnderId = nestedUnderId ?? null;
 
         const backlog = this._resolveBacklogPlacement(requestId, body, task);
         if ('status' in backlog) return backlog;
