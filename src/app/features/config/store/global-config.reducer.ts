@@ -83,6 +83,10 @@ const createConfigSectionSelector = <K extends keyof GlobalConfigState>(
 
 export const selectLocalizationConfig = createConfigSectionSelector('localization');
 export const selectTasksConfig = createConfigSectionSelector('tasks');
+export const selectIsOverdueByDeadlineOnly = createSelector(
+  selectTasksConfig,
+  (tasks) => tasks.isOverdueByDeadlineOnly ?? false,
+);
 export const selectMiscConfig = createConfigSectionSelector('misc');
 export const selectShortSyntaxConfig = createConfigSectionSelector('shortSyntax');
 export const selectSoundConfig = createConfigSectionSelector('sound');

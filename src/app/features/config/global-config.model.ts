@@ -83,6 +83,8 @@ export type TaskPriorityIconPreset = 'chevrons' | 'numbers';
 export type TasksConfig = Readonly<{
   isAutoMarkParentAsDone: boolean;
   isAutoAddWorkedOnToToday: boolean;
+  /** Missing in older configs; false preserves the existing plan-date overdue behavior. */
+  isOverdueByDeadlineOnly?: boolean;
   isConfirmBeforeDelete?: boolean;
   isTrayShowCurrent: boolean;
   isMarkdownFormattingInNotesEnabled: boolean;

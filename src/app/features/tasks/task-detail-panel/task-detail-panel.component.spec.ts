@@ -64,6 +64,7 @@ describe('TaskDetailPanelComponent', () => {
   let todayDateStr: WritableSignal<string>;
   let clockTimestamp: WritableSignal<number>;
   let clockMinute: WritableSignal<number>;
+  let deadlineOnlySetting: WritableSignal<boolean>;
 
   beforeEach(async () => {
     isXs = signal(true);
@@ -71,6 +72,7 @@ describe('TaskDetailPanelComponent', () => {
     todayDateStr = signal(getDbDateStr());
     clockTimestamp = signal(Date.now());
     clockMinute = signal(Math.floor(Date.now() / 60000));
+    deadlineOnlySetting = signal(false);
     mockClipboardImageService = jasmine.createSpyObj('ClipboardImageService', [
       'handlePasteWithProgress',
     ]);
@@ -101,9 +103,10 @@ describe('TaskDetailPanelComponent', () => {
       cfg: jasmine.createSpy().and.returnValue({ keyboard: {} }),
       // Formatting off keeps these specs on the plain-textarea notes path; the
       // live markdown editor (#9910) has its own specs and an e2e.
-      tasks: jasmine
-        .createSpy()
-        .and.returnValue({ isMarkdownFormattingInNotesEnabled: false }),
+      tasks: jasmine.createSpy().and.callFake(() => ({
+        isMarkdownFormattingInNotesEnabled: false,
+        isOverdueByDeadlineOnly: deadlineOnlySetting(),
+      })),
       clipboardImages: jasmine.createSpy().and.returnValue(null),
       misc: jasmine.createSpy().and.returnValue({}),
     });
@@ -491,6 +494,20 @@ describe('TaskDetailPanelComponent', () => {
       setClock(new Date(2026, 4, 6, 12, 0));
       componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05', isDone: true });
       expect(component.isOverdue()).toBe(false);
+    });
+
+    it('uses a missed deadline instead of an earlier plan when deadline-only mode is enabled', () => {
+      setClock(new Date(2026, 4, 6, 12, 0));
+      deadlineOnlySetting.set(true);
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05' });
+      expect(component.isOverdue()).toBe(false);
+
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        dueDay: '2026-05-05',
+        deadlineDay: '2026-05-05',
+      });
+      expect(component.isOverdue()).toBe(true);
     });
 
     it('stops showing "Today" once the day rolls past the due day', () => {

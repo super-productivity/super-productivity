@@ -46,7 +46,7 @@ It is also the **index** of accepted decisions: a decision recorded somewhere el
 
 **Status**: ✅ Active (established pattern)
 
-**Decision**: `TODAY_TAG` (ID: `'TODAY'`) is a **virtual tag** whose membership is determined by `task.dueWithTime` or `task.dueDay`, not by `task.tagIds`. The tag's `taskIds` field stores only the ordering of tasks, not membership.
+**Decision**: `TODAY_TAG` (ID: `'TODAY'`) is a **virtual tag** whose membership is derived from `task.dueWithTime` or `task.dueDay`, not from `task.tagIds`. By default, only tasks planned for the logical current day are members. When the optional deadline-only overdue setting is enabled, unfinished earlier-day plans without a missed deadline also appear in Today; their planned dates are not changed. The tag's `taskIds` field stores only the ordering of tasks, not membership.
 
 **Key Invariant**: `TODAY_TAG.id` must NEVER be added to `task.tagIds`
 

@@ -44,6 +44,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
   tasks: {
     isConfirmBeforeDelete: true,
     isAutoAddWorkedOnToToday: true,
+    isOverdueByDeadlineOnly: false,
     isAutoMarkParentAsDone: false,
     isTrayShowCurrent: true,
     defaultProjectId: INBOX_PROJECT.id,

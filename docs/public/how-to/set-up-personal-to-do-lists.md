@@ -48,7 +48,8 @@ In **Make task recurring**, choose **After I complete it…** under **Repeats**.
 4. For each chapter, open its details, click **Schedule Task**, and pick the day you want to study it.
 
 Each chapter appears in Today on the day you picked, and **Planner** shows the chapters day by day.
-A chapter that you leave undone moves to **From previous days**, below the main list in Today.
+By default, an unfinished chapter planned for an earlier day moves to **From previous days** in Today.
+The [Today explanation](../explanation/your-first-week.md#today-the-planner-and-the-schedule-are-views-by-date) describes the setting that changes this behavior.
 On the exam day, `Exam` moves into Today unless you planned it for a later day.
 
 ## Check the result
