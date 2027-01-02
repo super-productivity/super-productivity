@@ -53,7 +53,6 @@ import {
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { IssueService } from '../../issue/issue.service';
 import { SearchResultItem } from '../../issue/issue.model';
-import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { TaskComponent } from '../task/task.component';
 import { AsyncPipe } from '@angular/common';
@@ -117,7 +116,6 @@ export interface DropModelDataForList {
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [taskListAnimation, expandFadeFastAnimation],
   imports: [
-    MatButton,
     MatIcon,
     CdkDropList,
     CdkDrag,
