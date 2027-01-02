@@ -1,8 +1,10 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
 import { firstValueFrom, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { Store } from '@ngrx/store';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
+import { selectAllSections } from '../../section/store/section.selectors';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { AddTaskBarRepeat } from './add-task-bar.const';
 import {
@@ -34,6 +36,7 @@ import { Log } from '../../../core/log';
 interface PreviousParseResult {
   cleanText: string | null;
   projectId: string | null;
+  sectionId: string | null;
   tagIds: string[];
   newTagTitles: string[];
   timeSpentOnDay: TimeSpentOnDay | null;
@@ -77,6 +80,9 @@ const isSameRepeat = (
 export class AddTaskBarParserService implements OnDestroy {
   private readonly _stateService = inject(AddTaskBarStateService);
   private readonly _dateService = inject(DateService);
+  private readonly _store = inject(Store);
+  // A signal, as this is read on every keystroke.
+  private readonly _allSections = this._store.selectSignal(selectAllSections);
   private _previousParseResult: PreviousParseResult | null = null;
   private _parseRunId = 0;
   // Exactly which characters of which input the parser last consumed, so a
@@ -168,6 +174,11 @@ export class AddTaskBarParserService implements OnDestroy {
       return;
     }
 
+    // What a "/Section" without a "+Project" resolves against: the project the
+    // text was typed against. The result is checked against the final project below.
+    const sectionContextProjectId =
+      this._stateService.state().projectId || defaultProject?.id;
+    const allSections = this._allSections();
     let parseResult: Awaited<ReturnType<typeof shortSyntax>>;
     try {
       // tagIdsFromTxt holds only the tags the text names (picked tags live in
@@ -183,6 +194,8 @@ export class AddTaskBarParserService implements OnDestroy {
         true,
         dateLocale,
         this._dateService.todayStr(),
+        allSections,
+        sectionContextProjectId,
       );
     } catch (e) {
       // e.g. the date-parser chunk failed to load. A submit waits for this
@@ -240,6 +253,7 @@ export class AddTaskBarParserService implements OnDestroy {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
+        sectionId: null,
         tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
@@ -346,6 +360,7 @@ export class AddTaskBarParserService implements OnDestroy {
       currentResult = {
         cleanText: parseResult.taskChanges.title || text,
         projectId: parseResult.projectId || null,
+        sectionId: parseResult.sectionId || null,
         tagIds: tagIds,
         newTagTitles: newTagTitles,
         timeSpentOnDay: parseResult.taskChanges.timeSpentOnDay || null,
@@ -385,6 +400,26 @@ export class AddTaskBarParserService implements OnDestroy {
           this._stateService.updateProjectId(defaultProject.id);
         }
       }
+    }
+
+    // After the project, as updateProjectId resets the section. The section must
+    // belong to the project the task lands in, and the context handed to the
+    // parser can be one edit behind: with "+Work" deleted, "/Design" was still
+    // resolved against Work.
+    const finalProjectId = this._stateService.state().projectId;
+    currentResult.sectionId =
+      currentResult.sectionId &&
+      allSections.some(
+        (s) => s.id === currentResult.sectionId && s.contextId === finalProjectId,
+      )
+        ? currentResult.sectionId
+        : null;
+    if (
+      !this._previousParseResult ||
+      this._previousParseResult.sectionId !== currentResult.sectionId ||
+      this._stateService.state().sectionId !== currentResult.sectionId
+    ) {
+      this._stateService.updateSectionId(currentResult.sectionId);
     }
 
     if (

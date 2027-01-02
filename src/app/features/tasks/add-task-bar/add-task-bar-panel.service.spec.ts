@@ -378,6 +378,61 @@ describe('AddTaskBarPanelService', () => {
     }
   });
 
+  describe('typed section', () => {
+    beforeEach(() => setup());
+
+    it('completes the title of a section of the set project', async () => {
+      await typeInAddTaskBar('Anna +Work /des');
+      expect(getChoices().map(({ id }) => id)).toEqual(['DESIGN', 'REVIEWS']);
+      expect(service.view()?.field).toBe('project');
+
+      service.moveMark(1);
+      await pick(service.markedChoice()!);
+      expect(stateService.inputTxt()).toBe('Anna +Work /Design Reviews ');
+      expect(stateService.state().sectionId).toBe('REVIEWS');
+      expect(service.view()).toBeNull();
+    });
+
+    it('offers all of them after the slash alone', async () => {
+      await typeInAddTaskBar('Anna /');
+      expect(getChoices().map(({ id }) => id)).toEqual(['HOME']);
+    });
+
+    it('marks nothing once the title is typed in full', async () => {
+      await typeInAddTaskBar('Anna +Work /design');
+      expect(getChoice('DESIGN').isSet).toBeTrue();
+      expect(service.markedChoice()).toBeNull();
+    });
+
+    it('marks no longer title either, as the typed one is read already', async () => {
+      for (const text of ['Anna +Work /Design ', 'Anna +Work /Design rev']) {
+        await typeInAddTaskBar(text);
+        expect(getChoices().map(({ id }) => id))
+          .withContext(text)
+          .toEqual(['REVIEWS']);
+        expect(service.markedChoice()).withContext(text).toBeNull();
+        expect(stateService.state().sectionId).withContext(text).toBe('DESIGN');
+      }
+    });
+
+    it('stays closed for a slash that starts no section, so Enter adds the task', async () => {
+      // "Home" contains "me", but the short syntax reads "/me" as plain text
+      for (const text of ['Call /me', 'Fix /etc/hosts', 'Anna /home now']) {
+        await typeInAddTaskBar(text);
+        expect(service.view()).withContext(text).toBeNull();
+        expect(service.markedChoice()).withContext(text).toBeNull();
+      }
+    });
+
+    it('is off together with the project syntax', async () => {
+      TestBed.resetTestingModule();
+      setup({ isEnableProject: false });
+
+      await typeInAddTaskBar('Anna /ho');
+      expect(service.view()).toBeNull();
+    });
+  });
+
   describe('typed tag', () => {
     beforeEach(() => setup());
 

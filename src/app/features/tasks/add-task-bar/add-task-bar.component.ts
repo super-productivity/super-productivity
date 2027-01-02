@@ -32,6 +32,8 @@ import { expandFadeAnimation } from '../../../ui/animations/expand.ani';
 import { TaskCopy, TaskReminderOptionId } from '../task.model';
 import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
+import { SectionService } from '../../section/section.service';
+import { selectAllSections } from '../../section/store/section.selectors';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { WorkContext, WorkContextType } from '../../work-context/work-context.model';
 import { ProjectService } from '../../project/project.service';
@@ -160,6 +162,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   readonly draftImages = inject(AddTaskBarImagesService);
   private readonly _taskService = inject(TaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
+  private readonly _sectionService = inject(SectionService);
   private readonly _workContextService = inject(WorkContextService);
   private readonly _projectService = inject(ProjectService);
   private readonly _tagService = inject(TagService);
@@ -174,6 +177,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private readonly _injector = inject(Injector);
   private readonly _translateService = inject(TranslateService);
   private readonly _store = inject(Store);
+  private readonly _allSections = this._store.selectSignal(selectAllSections);
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private readonly _markdownPasteService = inject(MarkdownPasteService);
   private readonly _dateService = inject(DateService);
@@ -773,6 +777,23 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         taskData,
         this.isAddToBottom(),
       );
+
+      // A section lists its tasks itself, so the new one is put into it in a second
+      // step, as when a task is dragged into a section. Not in the backlog, which
+      // has no sections: the task would be in one without showing there.
+      const section =
+        !this.isAddToBacklog() &&
+        this._allSections().find(
+          (s) => s.id === state.sectionId && s.contextId === state.projectId,
+        );
+      if (section) {
+        this._sectionService.addTaskToSection(
+          section.id,
+          taskId,
+          this.isAddToBottom() ? (section.taskIds.at(-1) ?? null) : null,
+          null,
+        );
+      }
 
       // Resolve remind option once for both scheduleTask and repeat config paths
       const resolvedRemindOption =

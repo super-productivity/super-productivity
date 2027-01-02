@@ -57,9 +57,18 @@ export class AddTaskBarStateService {
   }
 
   updateProjectId(projectId: string): void {
-    this._taskInputState.update((state) => ({ ...state, projectId }));
+    this._taskInputState.update((state) => ({
+      ...state,
+      projectId,
+      // A section only makes sense within its project
+      sectionId: null,
+    }));
     // Clear auto-detected flag when manually changing project
     this.isAutoDetected.set(false);
+  }
+
+  updateSectionId(sectionId: string | null): void {
+    this._taskInputState.update((state) => ({ ...state, sectionId }));
   }
 
   updateDate(date: string | null, time?: string | null, cleanedInputTxt?: string): void {
@@ -241,6 +250,8 @@ export class AddTaskBarStateService {
       time: null,
       remindOption: null,
       estimate: null,
+      // The section came from the text that is now cleared, and nothing else shows it.
+      sectionId: null,
       tagIds: [],
       tagIdsFromTxt: [],
       newTagTitles: [],
