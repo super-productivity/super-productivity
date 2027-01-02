@@ -32,7 +32,12 @@ import {
 import { MatDivider } from '@angular/material/divider';
 import { DateAdapter, MatRipple } from '@angular/material/core';
 import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
-import { Task, TaskPriority, TaskWithSubTasks } from '../../task.model';
+import {
+  Task,
+  TaskPriority,
+  TaskReminderOptionId,
+  TaskWithSubTasks,
+} from '../../task.model';
 import { VIEW_TASK_LIST, ViewTaskListHost } from '../../view-task-list.token';
 import { ViewTaskListRegistry } from '../../view-task-list-registry.service';
 import { from, Observable, of, ReplaySubject, Subject } from 'rxjs';
@@ -75,11 +80,13 @@ import { Store } from '@ngrx/store';
 import { selectTaskByIdWithSubTaskData } from '../../store/task.selectors';
 import { MatTooltip } from '@angular/material/tooltip';
 import { getDbDateStr, getDbDateStrWithOffset } from '../../../../util/get-db-date-str';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 import { formatDayMonthStr } from '../../../../util/format-day-month-str';
 import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
 import { PlannerActions } from '../../../planner/store/planner.actions';
 import { combineDateAndTime } from '../../../../util/combine-date-and-time';
 import { getNextWeekDayOffset } from '../../../../util/get-next-week-day-offset';
+import { DRAG_DELAY_FOR_TOUCH } from '../../../../app.constants';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../../issue/issue.const';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../../issue/issue-icon/issue-icon.pipe';
@@ -116,11 +123,17 @@ import { getWontDoChanges } from '../../util/is-wont-do-task';
 import { Tag } from '../../../tag/tag.model';
 import { isSingleEmoji } from '../../../../util/extract-first-emoji';
 import { getQuickTags } from './get-quick-tags';
+import {
+  getQuickTimeDueDate,
+  QuickTimeOptionId,
+  QUICK_TIME_OPTIONS,
+} from './quick-time-options';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
 import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace-api.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
+import { millisecondsDiffToRemindOption } from '../../util/remind-option-to-milliseconds';
 
 // At most three short names fit before the "all tags" arrow at the menu's
 // width; with longer names fewer show (see `.tag-chips`). The touch menu runs
@@ -245,6 +258,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   >('contextMenuTriggerEl', { read: ElementRef });
 
   readonly contextMenu = viewChild('contextMenu', { read: MatMenu });
+  readonly quickTimeRow = viewChild<ElementRef<HTMLElement>>('quickTimeRow');
 
   task!: TaskWithSubTasks | Task;
   priority: TaskPriority | null = null;
@@ -252,6 +266,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   activeQuickDate: QuickDateItem | 0 = 0;
   /** The date shortcuts; their tooltips name the day, as the captions don't. */
   quickDates: (QuickDate & { dayStr: string })[] = [];
+  readonly quickTimeOptions = QUICK_TIME_OPTIONS;
+  activeQuickTimeDate = signal<QuickDateItem | null>(null);
 
   isCurrent: boolean = false;
   // A middle task shows its children's sum, so its estimate isn't set from the
@@ -310,6 +326,12 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   private _restoreFocusTo?: HTMLElement;
   private _touchMenuTimeout: ReturnType<typeof setTimeout> | undefined;
   private _touchMenuRafId: number | undefined;
+  private _quickTimeFocusTimeout: ReturnType<typeof setTimeout> | undefined;
+  private _quickDateHoldTimeout: ReturnType<typeof setTimeout> | undefined;
+  private _quickDateClickSuppressionTimeout: ReturnType<typeof setTimeout> | undefined;
+  private _quickDateHoldItem: QuickDateItem | null = null;
+  private _didQuickDateHold = false;
+  private _suppressQuickDateClick = false;
   private readonly _closeContextMenu = (): void => {
     this.contextMenuTrigger()?.closeMenu();
   };
@@ -320,6 +342,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this.task = v;
     this.priority = getTaskPriority(v.priority);
     this.activeQuickDate = this._getActiveQuickDate(v);
+    this.activeQuickTimeDate.set(null);
+    this._cancelQuickDateHold();
     this._pluginTaskContextMenuTarget.set(v.parentId ? 'SUBTASK' : 'TASK');
     this.isCurrent = this._taskService.currentTaskId() === v.id;
     this.hasChildTasks =
@@ -389,6 +413,13 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     }
     if (this._touchMenuRafId !== undefined) {
       cancelAnimationFrame(this._touchMenuRafId);
+    }
+    if (this._quickTimeFocusTimeout !== undefined) {
+      clearTimeout(this._quickTimeFocusTimeout);
+    }
+    this._cancelQuickDateHold();
+    if (this._quickDateClickSuppressionTimeout !== undefined) {
+      clearTimeout(this._quickDateClickSuppressionTimeout);
     }
   }
 
@@ -527,6 +558,9 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   }
 
   onClose(): void {
+    this.activeQuickTimeDate.set(null);
+    this._cancelQuickDateHold();
+    this._suppressQuickDateClick = false;
     // Don't manually set focusedTaskId to null here - let the task component's
     // focus/blur handlers manage it automatically to avoid race conditions
     this._clearActiveContextMenu();
@@ -552,7 +586,9 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
 
   quickAccessKeydown(ev: KeyboardEvent): void {
     const t = ev.target as HTMLElement;
-    const btns = getShownButtons(t?.closest('.quick-access, .tag-chips'));
+    const btns = getShownButtons(t?.closest('.quick-access, .tag-chips')).filter(
+      (btn) => !btn.disabled,
+    );
 
     const currentIndex = btns.indexOf(t as HTMLButtonElement);
 
@@ -576,7 +612,10 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
    */
   focusQuickAccessRow(ev: FocusEvent): void {
     const btns = getShownButtons((ev.target as HTMLElement)?.nextElementSibling);
-    const btn = btns.find((b) => b.getAttribute('aria-pressed') === 'true') ?? btns[0];
+    const enabledBtns = btns.filter((b) => !b.disabled);
+    const btn =
+      enabledBtns.find((b) => b.getAttribute('aria-pressed') === 'true') ??
+      enabledBtns[0];
     btn?.focus();
   }
 
@@ -609,12 +648,14 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this._store.dispatch(showFocusOverlay());
   }
 
-  scheduleTask(): void {
+  scheduleTask(targetDay?: string): void {
+    this.activeQuickTimeDate.set(null);
+    this._cancelQuickDateHold();
     this._matDialog
       .open(DialogScheduleTaskComponent, {
         // we focus inside dialog instead
         autoFocus: false,
-        data: { task: this.task },
+        data: { task: this.task, ...(targetDay ? { targetDay } : {}) },
       })
       .afterClosed()
       // .pipe(takeUntil(this._destroy$))
@@ -929,7 +970,150 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
 
   /** Schedules the shortcut's day; on the day the task is already due, only says so. */
   quickAccessBtnClick(item: QuickDateItem): void {
+    if (this._suppressQuickDateClick) {
+      this._suppressQuickDateClick = false;
+      if (this._quickDateClickSuppressionTimeout !== undefined) {
+        clearTimeout(this._quickDateClickSuppressionTimeout);
+        this._quickDateClickSuppressionTimeout = undefined;
+      }
+      return;
+    }
+    this._cancelQuickDateHold();
+    this.activeQuickTimeDate.set(null);
     this._schedule(this._getQuickDate(item));
+  }
+
+  onQuickDatePointerDown(item: QuickDateItem): void {
+    if (!isTouchActive()) {
+      return;
+    }
+    this._cancelQuickDateHold();
+    this._quickDateHoldItem = item;
+    this._quickDateHoldTimeout = setTimeout(() => {
+      if (this._quickDateHoldItem === item) {
+        this.activeQuickTimeDate.set(item);
+        this._didQuickDateHold = true;
+        this._quickDateHoldTimeout = undefined;
+      }
+    }, DRAG_DELAY_FOR_TOUCH);
+  }
+
+  onQuickDatePointerUp(): void {
+    const didHold = this._didQuickDateHold;
+    this._cancelQuickDateHold();
+    if (!didHold) {
+      return;
+    }
+    this._suppressQuickDateClick = true;
+    if (this._quickDateClickSuppressionTimeout !== undefined) {
+      clearTimeout(this._quickDateClickSuppressionTimeout);
+    }
+    this._quickDateClickSuppressionTimeout = setTimeout(() => {
+      this._suppressQuickDateClick = false;
+      this._quickDateClickSuppressionTimeout = undefined;
+    });
+  }
+
+  private _cancelQuickDateHold(): void {
+    if (this._quickDateHoldTimeout !== undefined) {
+      clearTimeout(this._quickDateHoldTimeout);
+    }
+    this._quickDateHoldTimeout = undefined;
+    this._quickDateHoldItem = null;
+    this._didQuickDateHold = false;
+  }
+
+  onQuickDateKeydown(ev: KeyboardEvent, item: QuickDateItem): void {
+    if (isImeKeyEvent(ev)) {
+      return;
+    }
+    if (ev.shiftKey && ev.key === 'Enter') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.activeQuickTimeDate.set(item);
+      if (this._quickTimeFocusTimeout !== undefined) {
+        clearTimeout(this._quickTimeFocusTimeout);
+      }
+      this._quickTimeFocusTimeout = setTimeout(() => {
+        this._focusFirstQuickTimeOption();
+        this._quickTimeFocusTimeout = undefined;
+      });
+    }
+  }
+
+  private _focusFirstQuickTimeOption(): void {
+    const buttons = getShownButtons(this.quickTimeRow()?.nativeElement).filter(
+      (button) => !button.disabled,
+    );
+    buttons[0]?.focus();
+  }
+
+  isQuickTimeOptionDisabled(
+    option: QuickTimeOptionId,
+    item = this.activeQuickTimeDate(),
+  ): boolean {
+    if (
+      item === null ||
+      ((option === 'previous' || option === 'oneHourBefore') && !this.task.dueWithTime)
+    ) {
+      return true;
+    }
+
+    if (
+      (option === 'morning' || option === 'evening') &&
+      getDbDateStr(this._getQuickDate(item)) === this._dateService.todayStr()
+    ) {
+      const selectedDay = this._getQuickDate(item);
+      const dueDate = getQuickTimeDueDate({
+        option,
+        selectedDay,
+        startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+      });
+      return !dueDate || dueDate.getTime() < Date.now();
+    }
+
+    return false;
+  }
+
+  quickTimeOptionClick(
+    option: QuickTimeOptionId,
+    item = this.activeQuickTimeDate(),
+  ): void {
+    if (!item || this.isQuickTimeOptionDisabled(option, item)) {
+      return;
+    }
+
+    if (option === 'custom') {
+      this.activeQuickTimeDate.set(null);
+      this.scheduleTask(getDbDateStr(this._getQuickDate(item)));
+      return;
+    }
+
+    const selectedDay = this._getQuickDate(item);
+    const dueDate = getQuickTimeDueDate({
+      option,
+      selectedDay,
+      startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+      existingDueWithTime: this.task.dueWithTime,
+    });
+    if (!dueDate) {
+      return;
+    }
+
+    const reminderOption =
+      option === 'oneHourBefore'
+        ? TaskReminderOptionId.h1
+        : this.task.dueWithTime
+          ? millisecondsDiffToRemindOption(this.task.dueWithTime, this.task.remindAt)
+          : (this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
+            DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!);
+    this._taskSchedulingService.scheduleTask(
+      this.task,
+      dueDate.getTime(),
+      reminderOption,
+      false,
+    );
+    this.activeQuickTimeDate.set(null);
   }
 
   // Today, tomorrow, or the first day of next week, on the logical day:

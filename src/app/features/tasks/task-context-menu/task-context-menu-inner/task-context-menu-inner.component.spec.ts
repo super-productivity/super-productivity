@@ -22,13 +22,20 @@ import { selectTaskByIdWithSubTaskData } from '../../store/task.selectors';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { DateService } from '../../../../core/date/date.service';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
+import { combineDateAndTime } from '../../../../util/combine-date-and-time';
 import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
 import { Project } from '../../../project/project.model';
 import { Tag } from '../../../tag/tag.model';
-import { DEFAULT_TASK, Task, TaskWithSubTasks } from '../../task.model';
+import {
+  DEFAULT_TASK,
+  Task,
+  TaskReminderOptionId,
+  TaskWithSubTasks,
+} from '../../task.model';
+import { DialogScheduleTaskComponent } from '../../../planner/dialog-schedule-task/dialog-schedule-task.component';
 import { By } from '@angular/platform-browser';
 import { MatMenu } from '@angular/material/menu';
 import { TaskDuplicateService } from '../../task-duplicate.service';
@@ -63,6 +70,7 @@ const tagInTreeOrder = (id: string, title: string): Tag =>
 /** A quick-access option's caption, which is also its accessible name. */
 const caption = (btn: Element): string | undefined =>
   btn.querySelector('.quick-option-caption')?.textContent?.trim();
+const ONE_HOUR_MS = 60 * 60 * 1000;
 
 describe('TaskContextMenuInnerComponent', () => {
   let component: TaskContextMenuInnerComponent;
@@ -605,7 +613,9 @@ describe('TaskContextMenuInnerComponent', () => {
       openMenu();
 
       const rows = Array.from(
-        document.querySelectorAll('.cdk-overlay-container .quick-access'),
+        document.querySelectorAll(
+          '.cdk-overlay-container .quick-access:not(.quick-time-access)',
+        ),
       );
       expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
         T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
@@ -624,6 +634,156 @@ describe('TaskContextMenuInnerComponent', () => {
       ).toEqual(['wb_sunny', 'wb_twilight', 'next_week', 'today']);
       // The caption is the name: no aria-label hides it from voice control.
       expect(dateBtns.filter((btn) => btn.hasAttribute('aria-label'))).toEqual([]);
+      closeMenus();
+    }));
+
+    it('reveals time choices for a selected date and disables unavailable options', fakeAsync(() => {
+      openMenu();
+
+      component.activeQuickTimeDate.set(2);
+      fixture.detectChanges();
+
+      const timeRow = document.querySelector<HTMLElement>(
+        '.cdk-overlay-container .quick-time-access',
+      )!;
+      const timeBtns = Array.from(timeRow.querySelectorAll('button'));
+      expect(timeRow.hidden).toBeFalse();
+      expect(timeBtns.map(caption)).toEqual([
+        T.F.TASK.D_SCHEDULE_TASK.QA_TIME_PREVIOUS,
+        T.F.TASK.D_SCHEDULE_TASK.QA_TIME_ONE_HOUR_BEFORE,
+        T.F.TASK.D_SCHEDULE_TASK.QA_TIME_MORNING,
+        T.F.TASK.D_SCHEDULE_TASK.QA_TIME_EVENING,
+        T.F.TASK.D_SCHEDULE_TASK.QA_TIME_CUSTOM,
+      ]);
+      expect(timeBtns.map((btn) => btn.disabled)).toEqual([
+        true,
+        true,
+        false,
+        false,
+        false,
+      ]);
+      closeMenus();
+    }));
+
+    it('opens the time choices from the keyboard and focuses the first available option', fakeAsync(() => {
+      openMenu();
+
+      const dateButton = document.querySelector<HTMLButtonElement>(
+        '.cdk-overlay-container .quick-access:not(.quick-time-access) button:nth-of-type(2)',
+      )!;
+      dateButton.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      fixture.detectChanges();
+      tick();
+
+      const timeRow = document.querySelector<HTMLElement>(
+        '.cdk-overlay-container .quick-time-access',
+      )!;
+      expect(component.activeQuickTimeDate()).toBe(2);
+      expect(document.activeElement).toBe(timeRow.querySelectorAll('button')[2]);
+      closeMenus();
+    }));
+
+    it('reuses the task time and reminder lead on the selected day', fakeAsync(() => {
+      const previousDue = new Date(2030, 5, 21, 14, 30).getTime();
+      const previousReminder = previousDue - ONE_HOUR_MS;
+      openMenu({ dueWithTime: previousDue, remindAt: previousReminder });
+      const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
+      component.activeQuickTimeDate.set(2);
+
+      const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
+      selectedDay.setDate(selectedDay.getDate() + 1);
+      const expectedDue = combineDateAndTime(
+        selectedDay,
+        new Date(previousDue),
+        TestBed.inject(DateService).getStartOfNextDayDiffMs(),
+      );
+      component.quickTimeOptionClick('previous');
+
+      expect(scheduleTask).toHaveBeenCalledOnceWith(
+        component.task,
+        expectedDue.getTime(),
+        TaskReminderOptionId.h1,
+        false,
+      );
+      expect(component.activeQuickTimeDate()).toBeNull();
+      closeMenus();
+    }));
+
+    for (const [option, hour] of [
+      ['morning', 9],
+      ['evening', 18],
+    ] as const) {
+      it(`schedules ${option} on the selected day`, fakeAsync(() => {
+        openMenu();
+        const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
+        component.activeQuickTimeDate.set(2);
+
+        const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
+        selectedDay.setDate(selectedDay.getDate() + 1);
+        const time = new Date(selectedDay);
+        time.setHours(hour, 0, 0, 0);
+        const expectedDue = combineDateAndTime(
+          selectedDay,
+          time,
+          TestBed.inject(DateService).getStartOfNextDayDiffMs(),
+        );
+        component.quickTimeOptionClick(option);
+
+        expect(scheduleTask).toHaveBeenCalledOnceWith(
+          component.task,
+          expectedDue.getTime(),
+          jasmine.anything(),
+          false,
+        );
+        closeMenus();
+      }));
+    }
+
+    it('sets a one-hour reminder while reusing the task time on the selected day', fakeAsync(() => {
+      const previousDue = new Date(2030, 5, 21, 14, 30).getTime();
+      openMenu({ dueWithTime: previousDue });
+      const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
+      component.activeQuickTimeDate.set(2);
+      const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
+      selectedDay.setDate(selectedDay.getDate() + 1);
+      const expectedDue = combineDateAndTime(
+        selectedDay,
+        new Date(previousDue),
+        TestBed.inject(DateService).getStartOfNextDayDiffMs(),
+      );
+      component.quickTimeOptionClick('oneHourBefore');
+
+      expect(scheduleTask).toHaveBeenCalledOnceWith(
+        component.task,
+        expectedDue.getTime(),
+        TaskReminderOptionId.h1,
+        false,
+      );
+      closeMenus();
+    }));
+
+    it('opens the scheduler with the chosen day for a custom time', fakeAsync(() => {
+      openMenu();
+      const dialogOpen = spyOn(TestBed.inject(MatDialog), 'open').and.callThrough();
+      component.activeQuickTimeDate.set(2);
+      const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
+      selectedDay.setDate(selectedDay.getDate() + 1);
+
+      component.quickTimeOptionClick('custom');
+
+      expect(dialogOpen).toHaveBeenCalledWith(
+        DialogScheduleTaskComponent,
+        jasmine.objectContaining({
+          data: { task: component.task, targetDay: getDbDateStr(selectedDay) },
+        }),
+      );
       closeMenus();
     }));
 
