@@ -10,7 +10,7 @@ import {
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { select, Store } from '@ngrx/store';
 import { filter, map, mergeMap, withLatestFrom } from 'rxjs/operators';
-import { mapSubTasksToTask, selectTaskFeatureState } from './task.selectors';
+import { selectTaskFeatureState } from './task.selectors';
 import {
   selectConfigFeatureState,
   selectTasksConfig,
@@ -28,8 +28,9 @@ import { DateService } from '../../../core/date/date.service';
 import { markAutomaticAction } from '../../calendar-integration/time-block/automatic-actions';
 import { filterOutTodayTag } from '../../../root-store/meta/task-shared-meta-reducers/task-shared-helpers';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
-import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
-import { getEndOfTodayTime, isLaterTodayEntryUpcoming } from '../util/later-today-window';
+import { TODAY_TAG } from '../../tag/tag.const';
+import { getEndOfTodayTime } from '../util/later-today-window';
+import { getNextTaskIdNowFirst } from '../util/get-next-task-id';
 
 @Injectable()
 export class TaskInternalEffects {
@@ -358,103 +359,14 @@ export class TaskInternalEffects {
     todaysTaskIds: string[],
     oldCurrentId?: string,
   ): string | null {
-    if (this._workContextSession.activeWorkContextId !== TODAY_TAG.id) {
-      return this._findNextTask(state, todaysTaskIds, oldCurrentId);
-    }
-    const now = Date.now();
-    const endOfTodayTime = getEndOfTodayTime(
-      this._dateService.todayStr(),
-      this._dateService.getStartOfNextDayDiffMs(),
-    );
-    const isInProgress = (task: Task): boolean =>
-      !task.isDone && task.tagIds.includes(IN_PROGRESS_TAG.id);
-    const nowTaskIds = todaysTaskIds.filter((id) => {
-      const task = mapSubTasksToTask(state.entities[id] ?? null, state);
-      return (
-        !task ||
-        id === oldCurrentId ||
-        isInProgress(task) ||
-        task.subTasks.some(isInProgress) ||
-        !isLaterTodayEntryUpcoming(task, now, endOfTodayTime)
-      );
+    return getNextTaskIdNowFirst(state, todaysTaskIds, {
+      isTodayContext: this._workContextSession.activeWorkContextId === TODAY_TAG.id,
+      now: Date.now(),
+      endOfTodayTime: getEndOfTodayTime(
+        this._dateService.todayStr(),
+        this._dateService.getStartOfNextDayDiffMs(),
+      ),
+      oldCurrentId,
     });
-    return (
-      this._findNextTask(state, nowTaskIds, oldCurrentId) ??
-      this._findNextTask(state, todaysTaskIds, oldCurrentId)
-    );
-  }
-
-  private _findNextTask(
-    state: TaskState,
-    todaysTaskIds: string[],
-    oldCurrentId?: string,
-  ): string | null {
-    let nextId: string | null = null;
-    const { entities } = state;
-
-    // A parent can list a subtask that a later part of a plugin batch creates
-    const filterUndoneNotCurrent = (id: string): boolean =>
-      !!entities[id] && !entities[id].isDone && id !== oldCurrentId;
-    const flattenToSelectable = (arr: string[]): string[] =>
-      arr.reduce((acc: string[], next: string) => {
-        return (entities[next] as Task).subTaskIds.length > 0
-          ? acc.concat((entities[next] as Task).subTaskIds)
-          : acc.concat(next);
-      }, []);
-
-    if (oldCurrentId) {
-      const oldCurTask = entities[oldCurrentId];
-      if (oldCurTask && oldCurTask.parentId) {
-        (entities[oldCurTask.parentId] as Task).subTaskIds.some((id) => {
-          return filterUndoneNotCurrent(id)
-            ? (nextId = id) && true // assign !!!
-            : false;
-        });
-      }
-
-      if (!nextId) {
-        const oldCurIndex = todaysTaskIds.indexOf(oldCurrentId);
-        const mainTasksBefore = todaysTaskIds.slice(0, oldCurIndex);
-        const mainTasksAfter = todaysTaskIds.slice(oldCurIndex + 1);
-        const selectableBefore = flattenToSelectable(mainTasksBefore);
-        const selectableAfter = flattenToSelectable(mainTasksAfter);
-        nextId =
-          selectableAfter.find(filterUndoneNotCurrent) ||
-          selectableBefore.reverse().find(filterUndoneNotCurrent) ||
-          null;
-        nextId = Array.isArray(nextId) ? nextId[0] : nextId;
-      }
-    } else {
-      const lastTask = state.lastCurrentTaskId && entities[state.lastCurrentTaskId];
-      const isLastSelectable =
-        state.lastCurrentTaskId &&
-        lastTask &&
-        !lastTask.isDone &&
-        !lastTask.subTaskIds.length;
-      if (isLastSelectable) {
-        nextId = state.lastCurrentTaskId;
-      } else {
-        const selectableIds = flattenToSelectable(todaysTaskIds);
-        const isInProgress = (id: string): boolean => {
-          const task = entities[id];
-          if (!task) {
-            return false;
-          }
-          if (task.tagIds?.includes(IN_PROGRESS_TAG.id)) {
-            return true;
-          }
-          const parent = task.parentId ? entities[task.parentId] : undefined;
-          return (
-            !!parent && !parent.isDone && !!parent.tagIds?.includes(IN_PROGRESS_TAG.id)
-          );
-        };
-        nextId =
-          selectableIds.find((id) => filterUndoneNotCurrent(id) && isInProgress(id)) ??
-          selectableIds.find(filterUndoneNotCurrent) ??
-          null;
-      }
-    }
-
-    return nextId;
   }
 }
