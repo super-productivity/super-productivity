@@ -46,8 +46,11 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
   readonly T = T;
   filteredIcons = signal<string[]>([]);
   isEmoji = signal(false);
+  isInputFocused = false;
   private readonly _destroyRef = inject(DestroyRef);
   private _iconLoader = inject(MaterialIconsLoaderService);
+  // Invalidates in-flight icon loads when the panel closes, Escape is pressed, or the field is destroyed
+  private _loadToken = 0;
   // Guards against duplicate processing when Windows emoji picker triggers multiple events
   private _lastSetValue: string | null = null;
 
@@ -59,6 +62,9 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
   }
 
   ngOnInit(): void {
+    this._destroyRef.onDestroy(() => {
+      this._loadToken++;
+    });
     this.formControl.valueChanges
       .pipe(startWith(this.formControl.value), takeUntilDestroyed(this._destroyRef))
       .subscribe((val: string | null) => {
@@ -70,28 +76,64 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
     return i;
   }
 
-  async onFocus(): Promise<void> {
-    // Show initial icons when field is focused and no filter applied yet
-    if (this.filteredIcons().length === 0) {
-      const currentValue = this.formControl.value || '';
+  // MatAutocompleteTrigger attaches its overlay on click, typing and ArrowDown and
+  // shows the panel once there are options, so it is enough to provide them here
+  async onInputClick(): Promise<void> {
+    if (this.filteredIcons().length > 0) {
+      return;
+    }
+    const currentValue = this.formControl.value || '';
+    if (currentValue) {
+      // A click is a new user action, so ignore the last programmatic value guard
+      this._lastSetValue = null;
+      await this.onInputValueChange(currentValue);
+      return;
+    }
 
-      try {
-        if (currentValue) {
-          // If there's a current value, filter by it
-          await this.onInputValueChange(currentValue);
-        } else {
-          // Show first 50 icons when empty
-          const icons = await this._iconLoader.loadIcons();
-          this.filteredIcons.set(icons.slice(0, 50));
-        }
-      } catch (error) {
-        Log.err('Failed to load material icons:', error);
-        this.filteredIcons.set([]);
+    const loadToken = this._loadToken;
+    try {
+      const icons = await this._iconLoader.loadIcons();
+      // Options set after blur would open the panel on an unfocused field
+      if (loadToken === this._loadToken && this.isInputFocused) {
+        // Show first 50 icons when empty
+        this.filteredIcons.set(icons.slice(0, 50));
       }
+    } catch (error) {
+      Log.err('Failed to load material icons:', error);
     }
   }
 
+  onInputKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this._loadToken++;
+    } else if (
+      event.key === 'ArrowDown' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      void this.onInputClick();
+    }
+  }
+
+  onInputFocus(): void {
+    // Only track focus here; plain focus must not open the suggestions
+    this.isInputFocused = true;
+  }
+
+  onInputBlur(): void {
+    this.isInputFocused = false;
+  }
+
+  onPanelClosed(): void {
+    // Drop pending results so closing the panel is not undone by a late load
+    this._loadToken++;
+    // Clear the options so a later plain focus cannot reopen the panel on its own
+    this.filteredIcons.set([]);
+  }
+
   async onInputValueChange(val: string): Promise<void> {
+    const loadToken = this._loadToken;
     // Skip if this is the value we just set programmatically (prevents double processing)
     if (val === this._lastSetValue) {
       this._lastSetValue = null;
@@ -100,11 +142,22 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
 
     try {
       const icons = await this._iconLoader.loadIcons();
+      if (loadToken !== this._loadToken) {
+        return;
+      }
+      // The option selection can arrive before the icon list finishes loading
+      if (val === this._lastSetValue) {
+        this._lastSetValue = null;
+        return;
+      }
       const arr = icons.filter(
         (icoStr) => icoStr && icoStr.toLowerCase().includes(val.toLowerCase()),
       );
       arr.length = Math.min(150, arr.length);
-      this.filteredIcons.set(arr);
+      // Only skip the options after blur; the value below must still be saved
+      if (this.isInputFocused) {
+        this.filteredIcons.set(arr);
+      }
 
       const hasEmoji = containsEmoji(val);
 
@@ -128,6 +181,9 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
         this.isEmoji.set(false);
       }
     } catch (error) {
+      if (loadToken !== this._loadToken) {
+        return;
+      }
       Log.err('Failed to filter icons:', error);
       this.filteredIcons.set([]);
     }

@@ -5,7 +5,10 @@
 <input
   [ngModel]="formControl.value"
   (ngModelChange)="onInputValueChange($event)"
-  (focus)="onFocus()"
+  (click)="onInputClick()"
+  (focus)="onInputFocus()"
+  (blur)="onInputBlur()"
+  (keydown)="onInputKeydown($event)"
   (paste)="onPaste($event)"
   [formlyAttributes]="field"
   [matAutocomplete]="auto"
@@ -16,6 +19,7 @@
 
 <mat-autocomplete
   #auto="matAutocomplete"
+  (closed)="onPanelClosed()"
   (optionSelected)="onIconSelect($event.option.value)"
   [autoActiveFirstOption]="false"
 >
