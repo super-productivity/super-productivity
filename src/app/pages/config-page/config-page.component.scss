@@ -14,6 +14,12 @@ $tabs-wrap-below: 640px;
   scrollbar-gutter: stable;
 }
 
+// Fills the page so short tabs can be swiped below their last section. It wraps
+// the footer too, which would otherwise be pushed below the fold.
+.swipe-area {
+  min-height: 100%;
+}
+
 .page-settings {
   text-align: start;
 
