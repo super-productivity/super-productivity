@@ -13,7 +13,6 @@ import { getRelevantEventsForCalendarIntegrationFromIcal } from '../schedule/ica
 import {
   BehaviorSubject,
   combineLatest,
-  defer,
   forkJoin,
   from,
   merge,
@@ -32,7 +31,8 @@ import {
   isCalendarIssueTask,
   selectAllCalendarTaskEventIds,
 } from '../tasks/store/task.selectors';
-import { loadFromRealLs, saveToRealLs } from '../../core/persistence/local-storage';
+import { loadFromRealLs } from '../../core/persistence/local-storage';
+import { loadCalendarEventsCache, saveCalendarEventsCache } from './calendar-event-cache';
 import { lsGetJSON, lsSetJSON } from '../../util/ls-util';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { Store } from '@ngrx/store';
@@ -90,6 +90,20 @@ export class CalendarIntegrationService {
   private _taskArchiveService = inject(TaskArchiveService);
   private _isOnline$ = inject(IS_ONLINE$);
   private _refreshTrigger$ = new Subject<void>();
+  private _calEventsCache: ScheduleCalendarMapEntry[] =
+    typeof indexedDB === 'undefined'
+      ? ((loadFromRealLs(LS.CAL_EVENTS_CACHE) as ScheduleCalendarMapEntry[]) ?? [])
+      : [];
+  private _calEventsCacheReady?: Promise<void>;
+
+  private _ensureCalEventsCacheLoaded(): Promise<void> {
+    if (!this._calEventsCacheReady) {
+      this._calEventsCacheReady = loadCalendarEventsCache().then((entries) => {
+        this._calEventsCache = entries;
+      });
+    }
+    return this._calEventsCacheReady;
+  }
 
   /**
    * Event ids of every calendar task the user has already handled — both live tasks
@@ -232,29 +246,36 @@ export class CalendarIntegrationService {
     }
 
     return forkJoin(allFetches).pipe(
-      switchMap((resultForProviders) => {
-        const cachedByProviderId = this._groupCachedEventsByProvider(
-          this._getCalProviderFromCache(),
-        );
+      switchMap((resultForProviders) =>
+        from(this._ensureCalEventsCacheLoaded()).pipe(
+          map(() => {
+            const cachedByProviderId = this._groupCachedEventsByProvider(
+              this._getCalProviderFromCache(),
+            );
 
-        // Build unfiltered entries first so the cache preserves raw fetch data.
-        // Regex filters are intentionally excluded here — they are view-level concerns
-        // and must not permanently remove events that could reappear if the filter changes.
-        const unfilteredEntries: ScheduleCalendarMapEntry[] = resultForProviders.map(
-          ({ itemsForProvider, providerId, didError }) => ({
-            items: didError
-              ? (cachedByProviderId.get(providerId) ?? [])
-              : (itemsForProvider as ScheduleFromCalendarEvent[]),
+            // Build unfiltered entries first so the cache preserves raw fetch data.
+            // Regex filters are intentionally excluded here — they are view-level concerns
+            // and must not permanently remove events that could reappear if the filter changes.
+            const unfilteredEntries: ScheduleCalendarMapEntry[] = resultForProviders.map(
+              ({ itemsForProvider, providerId, didError }) => ({
+                items: didError
+                  ? (cachedByProviderId.get(providerId) ?? [])
+                  : (itemsForProvider as ScheduleFromCalendarEvent[]),
+              }),
+            );
+            this._calEventsCache = unfilteredEntries;
+            void saveCalendarEventsCache(unfilteredEntries);
+            return unfilteredEntries;
           }),
-        );
-        saveToRealLs(LS.CAL_EVENTS_CACHE, unfilteredEntries);
-
-        return this._getViewFilteredCalendarEntries$(
-          unfilteredEntries,
-          icalProviders,
-          pluginCalProviders,
-        );
-      }),
+          switchMap((entries) =>
+            this._getViewFilteredCalendarEntries$(
+              entries,
+              icalProviders,
+              pluginCalProviders,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -262,11 +283,13 @@ export class CalendarIntegrationService {
     icalProviders: IssueProviderCalendar[],
     pluginCalProviders: IssueProviderPluginType[],
   ): Observable<ScheduleCalendarMapEntry[]> {
-    return defer(() =>
-      this._getViewFilteredCalendarEntries$(
-        this._getCalProviderFromCache(),
-        icalProviders,
-        pluginCalProviders,
+    return from(this._ensureCalEventsCacheLoaded()).pipe(
+      switchMap(() =>
+        this._getViewFilteredCalendarEntries$(
+          this._getCalProviderFromCache(),
+          icalProviders,
+          pluginCalProviders,
+        ),
       ),
     );
   }
@@ -644,27 +667,16 @@ export class CalendarIntegrationService {
   }
 
   private _getCalProviderFromCache(): ScheduleCalendarMapEntry[] {
-    const now = Date.now();
-    const cached = loadFromRealLs(LS.CAL_EVENTS_CACHE);
-
-    // Validate that cached data is an array
-    if (!Array.isArray(cached)) {
-      return [];
-    }
-
-    return (
-      cached
-        // filter out cached entries older than one week
-        .map((provider) => ({
-          ...provider,
-          items: provider.items
-            .filter((item) => item.start + item.duration >= now - ONE_WEEK)
-            // Backfill issueProviderKey for events cached before it became required
-            .map((item) =>
-              item.issueProviderKey ? item : { ...item, issueProviderKey: 'ICAL' },
-            ),
-        }))
-    );
+    return this._calEventsCache
+      .filter((entry) => entry && Array.isArray(entry.items))
+      .map((provider) => ({
+        ...provider,
+        items: provider.items
+          // Backfill issueProviderKey for events cached before it became required
+          .map((item) =>
+            item.issueProviderKey ? item : { ...item, issueProviderKey: 'ICAL' },
+          ),
+      }));
   }
 
   private _groupCachedEventsByProvider(

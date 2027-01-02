@@ -7,6 +7,12 @@ import type {
   PluginWorkSession,
 } from '@super-productivity/plugin-api';
 import ICAL from 'ical.js';
+import {
+  CachedCalendar,
+  CachedResource,
+  loadCalendarCache,
+  saveCalendarCache,
+} from './calendar-cache';
 
 declare const PluginAPI: {
   registerIssueProvider(definition: IssueProviderPluginDefinition): void;
@@ -23,6 +29,7 @@ interface CaldavCalendarConfig {
   password?: string;
   readCalendarIds?: string[];
   writeCalendarId?: string;
+  syncRangePast?: string;
   syncRangeWeeks?: string;
   isAutoTimeBlock?: boolean;
   isAutoTimeBlockAllDay?: boolean;
@@ -477,6 +484,7 @@ const modifyICalEvent = (icalData: string, changes: Record<string, string>): str
 const DAV_NS = 'DAV:';
 const CALDAV_NS = 'urn:ietf:params:xml:ns:caldav';
 const CS_NS = 'http://calendarserver.org/ns/';
+const APPLE_ICAL_NS = 'http://apple.com/ns/ical/';
 
 /**
  * Parse an XML string into a Document, throwing on parser errors.
@@ -497,14 +505,73 @@ const parseXmlDoc = (xml: string): Document => {
 /** Build PROPFIND body for calendar discovery */
 const buildPropfindBody = (): string =>
   `<?xml version="1.0" encoding="UTF-8"?>
-<d:propfind xmlns:d="DAV:" xmlns:cs="${CS_NS}" xmlns:c="${CALDAV_NS}">
+<d:propfind xmlns:d="DAV:" xmlns:cs="${CS_NS}" xmlns:ical="${APPLE_ICAL_NS}" xmlns:c="${CALDAV_NS}">
   <d:prop>
     <d:displayname/>
     <d:resourcetype/>
     <cs:getctag/>
+    <cs:calendar-color/>
+    <ical:calendar-color/>
     <c:supported-calendar-component-set/>
   </d:prop>
 </d:propfind>`;
+
+const buildCalendarColorPropfindBody = (): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:cs="${CS_NS}" xmlns:ical="${APPLE_ICAL_NS}">
+  <d:prop>
+    <cs:calendar-color/>
+    <ical:calendar-color/>
+  </d:prop>
+</d:propfind>`;
+
+/** Parse a calendar colour from the 200 OK propstat (iCloud uses the Apple namespace). */
+const parseCalendarColor = (xml: string): string | undefined => {
+  let doc: Document;
+  try {
+    doc = parseXmlDoc(xml);
+  } catch {
+    return undefined;
+  }
+  const responses = doc.getElementsByTagNameNS(DAV_NS, 'response');
+  for (let i = 0; i < responses.length; i++) {
+    const propstats = responses[i].getElementsByTagNameNS(DAV_NS, 'propstat');
+    for (let j = 0; j < propstats.length; j++) {
+      const propstat = propstats[j];
+      const status = getXmlText(propstat, 'status');
+      if (status && !/\b200\b/.test(status)) continue;
+      for (const ns of [APPLE_ICAL_NS, CS_NS]) {
+        const el = propstat.getElementsByTagNameNS(ns, 'calendar-color')[0];
+        const value = el?.textContent?.trim();
+        if (value) return value;
+      }
+      const all = propstat.getElementsByTagName('*');
+      for (let k = 0; k < all.length; k++) {
+        if (all[k].localName === 'calendar-color') {
+          const value = all[k].textContent?.trim();
+          if (value) return value;
+        }
+      }
+    }
+  }
+  return undefined;
+};
+
+const fetchCalendarColor = async (
+  http: PluginHttp,
+  calUrl: string,
+): Promise<string | undefined> => {
+  const xml = await http.request<string>(
+    'PROPFIND',
+    ensureTrailingSlash(calUrl),
+    buildCalendarColorPropfindBody(),
+    {
+      headers: { ...caldavHeaders(), Depth: '0' },
+      responseType: 'text',
+    },
+  );
+  return parseCalendarColor(xml);
+};
 
 /** Build REPORT body for time-range event query */
 const buildCalendarQueryBody = (start: string, end: string): string =>
@@ -906,6 +973,7 @@ const veventToOccurrence = (
   calendarHref: string,
   eventHref: string,
   occurrenceMs?: number,
+  calendarColor?: string,
 ): PluginSearchResult => {
   const summary = vevent.getFirstPropertyValue('summary');
   const description = vevent.getFirstPropertyValue('description');
@@ -919,6 +987,7 @@ const veventToOccurrence = (
     duration: durationMs,
     isAllDay,
     description: typeof description === 'string' ? description : undefined,
+    ...(calendarColor ? { color: calendarColor } : {}),
   };
 };
 
@@ -946,6 +1015,7 @@ const expandIcalToSearchResults = (
   eventHref: string,
   rangeStartMs: number,
   rangeEndMs: number,
+  calendarColor?: string,
 ): PluginSearchResult[] => {
   let parsed: unknown;
   try {
@@ -1016,6 +1086,8 @@ const expandIcalToSearchResults = (
               isAllDay,
               calendarHref,
               eventHref,
+              undefined,
+              calendarColor,
             ),
           );
         }
@@ -1058,7 +1130,16 @@ const expandIcalToSearchResults = (
         if (!overlapsRange(ms, durationMs, range)) continue;
         if (exceptionTimes.has(ms)) continue;
         out.push(
-          veventToOccurrence(ve, ms, durationMs, isAllDay, calendarHref, eventHref, ms),
+          veventToOccurrence(
+            ve,
+            ms,
+            durationMs,
+            isAllDay,
+            calendarHref,
+            eventHref,
+            ms,
+            calendarColor,
+          ),
         );
         if (++emitted >= MAX_OCCURRENCES_PER_EVENT) break;
       }
@@ -1078,6 +1159,7 @@ const expandIcalToSearchResults = (
             calendarHref,
             eventHref,
             ex.recurrenceMs,
+            calendarColor,
           ),
         );
       }
@@ -1097,17 +1179,17 @@ const expandIcalToSearchResults = (
   return out;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Minimum lookback for the read window, like the iCal provider's START_OFFSET. */
 const LOOKBACK_MS = 2 * 60 * 60 * 1000;
 
-/** Fetch events from a single calendar via REPORT */
-const fetchEventsForCalendar = async (
-  http: PluginHttp,
-  calendarHref: string,
+const computeEventRange = (
   cfg: CaldavCalendarConfig,
-): Promise<PluginSearchResult[]> => {
+  nowMs: number,
+): { rangeStartMs: number; rangeEndMs: number } => {
   const syncRangeWeeks = Math.max(parseInt(cfg.syncRangeWeeks || '', 10) || 2, 1);
-  const now = new Date();
+  const now = new Date(nowMs);
   // Start the window at the user's LOCAL start of day, so events that started
   // earlier today (including one still in progress) stay visible, or
   // LOOKBACK_MS ago if that is earlier, so a late-evening event is still shown
@@ -1118,8 +1200,383 @@ const fetchEventsForCalendar = async (
     now.getMonth(),
     now.getDate(),
   ).getTime();
-  const rangeStartMs = Math.min(localStartOfDayMs, now.getTime() - LOOKBACK_MS);
-  const rangeEndMs = now.getTime() + syncRangeWeeks * 7 * 24 * 60 * 60 * 1000;
+  let rangeStartMs = Math.min(localStartOfDayMs, nowMs - LOOKBACK_MS);
+  switch (cfg.syncRangePast) {
+    case 'all':
+      rangeStartMs = 0;
+      break;
+    case 'year':
+      rangeStartMs = nowMs - 365 * DAY_MS;
+      break;
+    case 'month':
+      rangeStartMs = nowMs - 31 * DAY_MS;
+      break;
+    case 'week':
+      rangeStartMs = nowMs - 7 * DAY_MS;
+      break;
+    case 'today':
+    default:
+      break;
+  }
+  return {
+    rangeStartMs,
+    rangeEndMs: nowMs + syncRangeWeeks * 7 * DAY_MS,
+  };
+};
+
+/**
+ * Incremental sync is opt-in via the past-range setting so existing configs
+ * keep the old calendar-query path (and servers without sync-collection keep
+ * working through the fallback in fetchEventsForCalendar).
+ */
+const useIncrementalSync = (cfg: CaldavCalendarConfig): boolean =>
+  !!cfg.syncRangePast && cfg.syncRangePast !== 'today';
+
+const escapeXml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const buildSyncCollectionBody = (syncToken?: string): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<d:sync-collection xmlns:d="DAV:">
+  ${syncToken ? `<d:sync-token>${escapeXml(syncToken)}</d:sync-token>` : '<d:sync-token/>'}
+  <d:sync-level>1</d:sync-level>
+  <d:prop>
+    <d:getetag/>
+  </d:prop>
+</d:sync-collection>`;
+
+const buildMultigetBody = (hrefs: string[]): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<c:calendar-multiget xmlns:d="DAV:" xmlns:c="${CALDAV_NS}">
+  <d:prop>
+    <d:getetag/>
+    <c:calendar-data/>
+  </d:prop>
+  ${hrefs.map((href) => `<d:href>${escapeXml(href)}</d:href>`).join('\n  ')}
+</c:calendar-multiget>`;
+
+const normalizeHref = (rawHref: string): string =>
+  rawHref.startsWith('http://') || rawHref.startsWith('https://')
+    ? new URL(rawHref).pathname
+    : rawHref;
+
+const normalizeCollectionHref = (href: string): string => {
+  const path = normalizeHref(href);
+  return path.endsWith('/') ? path : path + '/';
+};
+
+const hashString = (value: string): string => {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+};
+
+const cacheKeyFor = (cfg: CaldavCalendarConfig, calendarHref: string): string =>
+  `cal-${hashString(`${getServerUrl(cfg)}|${cfg.username ?? ''}|${calendarHref}`)}`;
+
+interface SyncCollectionResult {
+  syncToken: string;
+  changed: Array<{ href: string; etag?: string }>;
+  deleted: string[];
+}
+
+const parseSyncCollectionResponse = (xml: string): SyncCollectionResult | null => {
+  let doc: Document;
+  try {
+    doc = parseXmlDoc(xml);
+  } catch {
+    return null;
+  }
+  const tokenEl = doc.getElementsByTagNameNS(DAV_NS, 'sync-token')[0];
+  const syncToken = tokenEl?.textContent?.trim();
+  if (!syncToken) return null;
+
+  const responses = doc.getElementsByTagNameNS(DAV_NS, 'response');
+  const changed: SyncCollectionResult['changed'] = [];
+  const deleted: string[] = [];
+  for (let i = 0; i < responses.length; i++) {
+    const resp = responses[i];
+    const rawHref = getXmlText(resp, 'href');
+    if (!rawHref) continue;
+    const href = normalizeHref(rawHref);
+    const directStatus =
+      Array.from(resp.children)
+        .find((child) => child.localName === 'status')
+        ?.textContent?.trim() ?? '';
+    if (/\b404\b/.test(directStatus)) {
+      deleted.push(href);
+      continue;
+    }
+    const etag = getXmlText(resp, 'getetag').replace(/"/g, '');
+    changed.push({ href, etag: etag || undefined });
+  }
+  return { syncToken, changed, deleted };
+};
+
+const isSyncUnsupportedError = (err: unknown): boolean =>
+  [400, 404, 405, 501].some((status) => isHttpStatus(err, status));
+
+const isInvalidSyncTokenError = (err: unknown): boolean =>
+  [403, 409, 412, 507].some((status) => isHttpStatus(err, status));
+
+const MULTIGET_BATCH_SIZE = 50;
+
+const EXPANSION_HORIZON_BUFFER_MS = DAY_MS;
+
+const eventOverlapsRange = (
+  event: PluginSearchResult,
+  rangeStartMs: number,
+  rangeEndMs: number,
+): boolean => {
+  const start = event.start ?? 0;
+  const duration = event.duration ?? 0;
+  return start < rangeEndMs && (start >= rangeStartMs || start + duration > rangeStartMs);
+};
+
+/**
+ * Return cached expanded events for the requested range, expanding only what
+ * is missing (changed resources or a range outside the cached horizon).
+ */
+const expandCachedCalendar = (
+  cache: CachedCalendar,
+  calendarHref: string,
+  rangeStartMs: number,
+  rangeEndMs: number,
+): { events: PluginSearchResult[]; changed: boolean } => {
+  let changed = false;
+  const hasValidRange =
+    cache.expandedStartMs !== undefined &&
+    cache.expandedEndMs !== undefined &&
+    rangeStartMs >= cache.expandedStartMs &&
+    rangeEndMs <= cache.expandedEndMs;
+
+  if (!hasValidRange) {
+    const bucketEndMs = rangeEndMs + EXPANSION_HORIZON_BUFFER_MS;
+    for (const [href, resource] of Object.entries(cache.resources)) {
+      resource.events = expandIcalToSearchResults(
+        resource.ical,
+        calendarHref,
+        href,
+        rangeStartMs,
+        bucketEndMs,
+        cache.color,
+      );
+    }
+    cache.expandedStartMs = rangeStartMs;
+    cache.expandedEndMs = bucketEndMs;
+    changed = true;
+  } else {
+    for (const [href, resource] of Object.entries(cache.resources)) {
+      if (!resource.events) {
+        resource.events = expandIcalToSearchResults(
+          resource.ical,
+          calendarHref,
+          href,
+          rangeStartMs,
+          cache.expandedEndMs!,
+          cache.color,
+        );
+        changed = true;
+      }
+    }
+  }
+
+  const events: PluginSearchResult[] = [];
+  for (const resource of Object.values(cache.resources)) {
+    for (const event of resource.events ?? []) {
+      if (cache.color && event.color !== cache.color) {
+        event.color = cache.color;
+        changed = true;
+      }
+      if (eventOverlapsRange(event, rangeStartMs, rangeEndMs)) {
+        events.push(event);
+      }
+    }
+  }
+  events.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  return { events, changed };
+};
+
+const syncCalendarIncremental = async (
+  http: PluginHttp,
+  calendarHref: string,
+  cfg: CaldavCalendarConfig,
+  rangeStartMs: number,
+  rangeEndMs: number,
+): Promise<PluginSearchResult[] | null> => {
+  const calUrl = resolveHref(cfg, calendarHref);
+  const calPath = normalizeCollectionHref(calUrl);
+  const cacheKey = cacheKeyFor(cfg, calendarHref);
+  const cache: CachedCalendar = (await loadCalendarCache(cacheKey)) ?? {
+    key: cacheKey,
+    resources: {},
+    updatedAt: 0,
+  };
+  let dirty = false;
+  if (!cache.color) {
+    try {
+      const fetchedColor = await fetchCalendarColor(http, calUrl);
+      if (fetchedColor && fetchedColor !== cache.color) {
+        cache.color = fetchedColor;
+        dirty = true;
+      }
+    } catch {
+      // Colour is optional; keep the provider fallback if the server omits it.
+    }
+  }
+
+  let token = cache.syncToken;
+  let xml: string;
+  try {
+    xml = await http.request<string>(
+      'REPORT',
+      calUrl,
+      buildSyncCollectionBody(token),
+      {
+        headers: { ...caldavHeaders(), Depth: '1' },
+        responseType: 'text',
+      },
+    );
+  } catch (err) {
+    if (token && isInvalidSyncTokenError(err)) {
+      token = undefined;
+      cache.syncToken = undefined;
+      try {
+        xml = await http.request<string>(
+          'REPORT',
+          calUrl,
+          buildSyncCollectionBody(),
+          {
+            headers: { ...caldavHeaders(), Depth: '1' },
+            responseType: 'text',
+          },
+        );
+      } catch (retryErr) {
+        if (Object.keys(cache.resources).length > 0) {
+          PluginAPI.log.warn('[CalDAV] Using cached events after failed resync');
+          const fallback = expandCachedCalendar(
+            cache,
+            calendarHref,
+            rangeStartMs,
+            rangeEndMs,
+          );
+          if (dirty || fallback.changed) await saveCalendarCache(cache);
+          return fallback.events;
+        }
+        throw retryErr;
+      }
+    } else if (isSyncUnsupportedError(err)) {
+      return null;
+    } else if (Object.keys(cache.resources).length > 0) {
+      PluginAPI.log.warn('[CalDAV] Using cached events after sync failure');
+      const fallback = expandCachedCalendar(
+        cache,
+        calendarHref,
+        rangeStartMs,
+        rangeEndMs,
+      );
+      if (dirty || fallback.changed) await saveCalendarCache(cache);
+      return fallback.events;
+    } else {
+      throw err;
+    }
+  }
+
+  const sync = parseSyncCollectionResponse(xml);
+  if (!sync) return null;
+
+  const isFullListing = !token;
+  const changed = new Map<string, string | undefined>();
+  for (const item of sync.changed) {
+    if (item.href === calPath || item.href.endsWith('/')) continue;
+    changed.set(item.href, item.etag);
+  }
+  for (const deletedHref of sync.deleted) {
+    if (cache.resources[deletedHref]) {
+      delete cache.resources[deletedHref];
+      dirty = true;
+    }
+  }
+  if (isFullListing) {
+    for (const href of Object.keys(cache.resources)) {
+      if (!changed.has(href)) {
+        delete cache.resources[href];
+        dirty = true;
+      }
+    }
+  }
+
+  const toFetch: string[] = [];
+  for (const [href, etag] of changed) {
+    const existing = cache.resources[href];
+    if (!existing || !etag || existing.etag !== etag) {
+      toFetch.push(href);
+    } else if (etag) {
+      existing.etag = etag;
+    }
+  }
+
+  for (let i = 0; i < toFetch.length; i += MULTIGET_BATCH_SIZE) {
+    const batch = toFetch.slice(i, i + MULTIGET_BATCH_SIZE);
+    const multigetXml = await http.request<string>(
+      'REPORT',
+      calUrl,
+      buildMultigetBody(batch),
+      {
+        headers: { ...caldavHeaders(), Depth: '1' },
+        responseType: 'text',
+      },
+    );
+    const fetched = parseEventResponses(multigetXml);
+    for (const response of fetched) {
+      const resource: CachedResource = {
+        etag: response.etag || cache.resources[response.href]?.etag,
+        ical: response.calendarData,
+      };
+      cache.resources[response.href] = resource;
+      dirty = true;
+    }
+  }
+
+  if (cache.syncToken !== sync.syncToken) {
+    cache.syncToken = sync.syncToken;
+    dirty = true;
+  }
+  const result = expandCachedCalendar(cache, calendarHref, rangeStartMs, rangeEndMs);
+  if (dirty || result.changed) {
+    cache.updatedAt = Date.now();
+    await saveCalendarCache(cache);
+  }
+  return result.events;
+};
+
+/** Fetch events from a single calendar via REPORT */
+const fetchEventsForCalendar = async (
+  http: PluginHttp,
+  calendarHref: string,
+  cfg: CaldavCalendarConfig,
+): Promise<PluginSearchResult[]> => {
+  const nowMs = Date.now();
+  const { rangeStartMs, rangeEndMs } = computeEventRange(cfg, nowMs);
+
+  if (useIncrementalSync(cfg)) {
+    const incremental = await syncCalendarIncremental(
+      http,
+      calendarHref,
+      cfg,
+      rangeStartMs,
+      rangeEndMs,
+    );
+    if (incremental) return incremental;
+  }
+
   const start = toIcalUtcDateTime(new Date(rangeStartMs));
   const end = toIcalUtcDateTime(new Date(rangeEndMs));
 
@@ -1305,9 +1762,24 @@ PluginAPI.registerIssueProvider({
       loadOptions: loadCalendars,
     },
     {
+      key: 'syncRangePast',
+      type: 'select' as const,
+      label: 'Past sync range',
+      description:
+        'How far back to sync events. "All history" loads every past event once and keeps it up to date incrementally. Defaults to today only.',
+      required: false,
+      options: [
+        { label: 'Today only', value: 'today' },
+        { label: '1 week', value: 'week' },
+        { label: '1 month', value: 'month' },
+        { label: '1 year', value: 'year' },
+        { label: 'All history', value: 'all' },
+      ],
+    },
+    {
       key: 'syncRangeWeeks',
       type: 'input' as const,
-      label: 'Sync range (weeks)',
+      label: 'Future sync range (weeks)',
       description: 'How many weeks ahead to sync events. Defaults to 2.',
       required: false,
       pattern: '^[0-9]*$',
@@ -1492,9 +1964,13 @@ PluginAPI.registerIssueProvider({
   async getNewIssuesForBacklog(
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { existingIssueIds: string[] },
   ): Promise<PluginSearchResult[]> {
     const cfg = config as unknown as CaldavCalendarConfig;
-    return fetchEvents(http, cfg, { maxResults: 100 });
+    // The schedule/planner calls this with two arguments and needs the full
+    // event list (including historical events); the backlog import passes
+    // existingIssueIds and keeps its old 100-item cap.
+    return fetchEvents(http, cfg, ctx?.existingIssueIds ? { maxResults: 100 } : undefined);
   },
 
   issueDisplay: [

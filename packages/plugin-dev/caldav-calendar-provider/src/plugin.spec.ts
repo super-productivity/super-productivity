@@ -2284,4 +2284,149 @@ END:VCALENDAR`);
       expect(http.request).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('incremental CalDAV sync', () => {
+    const cfgFor = (serverUrl: string) =>
+      ({
+        serverUrl,
+        username: 'admin',
+        password: 'pass',
+        readCalendarIds: ['/dav/cal/'],
+        syncRangePast: 'all',
+        syncRangeWeeks: '52',
+      }) as any;
+
+    const ics = (summary: string, start: string) => `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:${summary}-uid
+DTSTART:${start}
+DTEND:${start.replace('T100000Z', 'T110000Z')}
+SUMMARY:${summary}
+END:VEVENT
+END:VCALENDAR`;
+
+    const syncXml = (token: string, responses = '') => `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:sync-token>${token}</d:sync-token>
+  ${responses}
+</d:multistatus>`;
+
+    const colorXml = (color: string) => `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:propstat>
+      <d:prop><calendar-color xmlns="http://apple.com/ns/ical/">${color}</calendar-color></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+    <d:propstat>
+      <d:prop><calendar-color xmlns="http://calendarserver.org/ns/"/></d:prop>
+      <d:status>HTTP/1.1 404 Not Found</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+
+    const eventResponse = (href: string, etag: string, data?: string) => `
+  <d:response>
+    <d:href>${href}</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"${etag}"</d:getetag>
+        ${data ? `<cal:calendar-data xmlns:cal="urn:ietf:params:xml:ns:caldav">${data}</cal:calendar-data>` : ''}
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>`;
+
+    it('does an initial sync-collection + multiget, then polls incrementally without refetching bodies', async () => {
+      const serverUrl = 'https://example.com/test-inc-1';
+      const bodies: string[] = [];
+      const request = vi.fn(async (method: string, _url: string, body: string) => {
+        bodies.push(body);
+        if (method === 'PROPFIND') return colorXml('#FF383CFF');
+        if (body.includes('<d:sync-collection')) {
+          if (body.includes('<d:sync-token/>')) {
+            return syncXml('tok-1', eventResponse('/dav/cal/old.ics', 'e1'));
+          }
+          return syncXml('tok-2');
+        }
+        if (body.includes('calendar-multiget')) {
+          return syncXml(
+            'unused',
+            eventResponse(
+              '/dav/cal/old.ics',
+              'e1',
+              ics('Old event', '20150101T100000Z'),
+            ),
+          );
+        }
+        throw new Error('unexpected request');
+      });
+
+      const events1 = await definition.getNewIssuesForBacklog!(cfgFor(serverUrl), {
+        request,
+      } as any);
+      expect(events1).toHaveLength(1);
+      expect(events1[0].title).toBe('Old event');
+      expect(events1[0].color).toBe('#FF383CFF');
+      expect(request).toHaveBeenCalledTimes(3);
+
+      const events2 = await definition.getNewIssuesForBacklog!(cfgFor(serverUrl), {
+        request,
+      } as any);
+      expect(events2).toHaveLength(1);
+      expect(events2[0].title).toBe('Old event');
+      expect(request).toHaveBeenCalledTimes(4);
+      expect(bodies[3]).toContain('<d:sync-token>tok-1</d:sync-token>');
+    });
+
+    it('applies incremental changes and deletions', async () => {
+      const serverUrl = 'https://example.com/test-inc-2';
+      let poll = 0;
+      const request = vi.fn(async (method: string, _url: string, body: string) => {
+        if (method === 'PROPFIND') return colorXml('#1FB37CFF');
+        if (body.includes('<d:sync-collection')) {
+          if (body.includes('<d:sync-token/>')) {
+            return syncXml('tok-1', eventResponse('/dav/cal/old.ics', 'e1'));
+          }
+          poll++;
+          return syncXml(
+            'tok-2',
+            `${eventResponse('/dav/cal/new.ics', 'e2')}
+             <d:response>
+               <d:href>/dav/cal/old.ics</d:href>
+               <d:status>HTTP/1.1 404 Not Found</d:status>
+             </d:response>`,
+          );
+        }
+        if (body.includes('calendar-multiget')) {
+          const isNew = body.includes('/dav/cal/new.ics');
+          return syncXml(
+            'unused',
+            isNew
+              ? eventResponse(
+                  '/dav/cal/new.ics',
+                  'e2',
+                  ics('New event', '20200101T100000Z'),
+                )
+              : eventResponse(
+                  '/dav/cal/old.ics',
+                  'e1',
+                  ics('Old event', '20150101T100000Z'),
+                ),
+          );
+        }
+        throw new Error('unexpected request');
+      });
+
+      await definition.getNewIssuesForBacklog!(cfgFor(serverUrl), {
+        request,
+      } as any);
+      const events = await definition.getNewIssuesForBacklog!(cfgFor(serverUrl), {
+        request,
+      } as any);
+      expect(poll).toBe(1);
+      expect(events.map((e) => e.title)).toEqual(['New event']);
+    });
+  });
 });
