@@ -17,8 +17,6 @@
   transition-property: background-color, box-shadow;
 
   &.isDone {
-    opacity: var(--task-is-done-dim-opacity);
-
     .title {
       text-decoration: line-through;
     }
