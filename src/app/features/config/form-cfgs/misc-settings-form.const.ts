@@ -21,6 +21,11 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
       type: 'checkbox',
       templateOptions: { label: T.GCF.MISC.IS_HIDE_NAV_TASK_COUNT },
     },
+    {
+      key: 'isKeepCompletedInPlace',
+      type: 'checkbox',
+      templateOptions: { label: T.GCF.MISC.IS_KEEP_COMPLETED_IN_PLACE },
+    },
     ...(IS_ELECTRON
       ? ([
           {

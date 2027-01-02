@@ -190,7 +190,7 @@
                 }}
               </p>
             } @else if (
-              !undoneTasks().length &&
+              !mainRows().length &&
               !localSubtaskParents().length &&
               !backlogTasks().length &&
               !teamRows().length
@@ -206,8 +206,9 @@
             }
           } @else if (
             isOnTodayList()
-              ? !undoneTasks().length
-              : !(workContextService.isHasTasksToWorkOn$ | async)
+              ? !mainRows().length
+              : separateDoneRows().length === doneTasks().length &&
+                !(workContextService.isHasTasksToWorkOn$ | async)
           ) {
             <!-- The archived count loads asynchronously (null until then). Wait
                  for it, so headline and hint render once in their final form
@@ -473,7 +474,7 @@
                     [listId]="'PARENT'"
                     [listModelId]="'UNDONE'"
                     [noTasksMsg]="
-                      undoneTasks().length
+                      mainRows().length
                         ? (T.WW.NO_TASKS_IN_MAIN_LIST | translate)
                         : undefined
                     "
@@ -767,9 +768,9 @@
               </div>
             }
           </ng-template>
-          @if (doneTasks().length) {
+          @if (separateDoneRows().length) {
             @let nrOfDoneArchived =
-              doneTasks()?.length === 0
+              separateDoneRows()?.length === 0
                 ? (workContextService.doneTodayArchived$ | async)
                 : 0;
             <div
@@ -782,7 +783,7 @@
                 [title]="
                   (T.WW.DONE_TASKS | translate) +
                   ' (' +
-                  (doneTasks()?.length || 0) +
+                  (separateDoneRows()?.length || 0) +
                   (nrOfDoneArchived ? ' + ' + nrOfDoneArchived : '') +
                   ')'
                 "
@@ -798,7 +799,7 @@
                       (nrOfDoneArchived ? T.WW.DONE_TASKS_IN_ARCHIVE : T.WW.NO_DONE_TASKS)
                         | translate
                     "
-                    [tasks]="doneTasks()"
+                    [tasks]="separateDoneRows()"
                     listId="PARENT"
                     listModelId="DONE"
                   ></task-list>
@@ -806,7 +807,7 @@
                 <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
               </collapsible>
             </div>
-          } @else if (hasNestedDoneTasks()) {
+          } @else if (hasDoneTasks()) {
             <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
           }
 

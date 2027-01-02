@@ -30,6 +30,7 @@ export type MiscConfig = Readonly<{
   isMinimizeToTray: boolean;
   /** Optional for compatibility with settings saved before this option existed. */
   isHideNavTaskCount?: boolean;
+  isKeepCompletedInPlace?: boolean;
   /** Desktop only; absent in older persisted settings, defaults to off. */
   isShowDueTaskBadge?: boolean;
   // Legacy: the local REST API switch is device-local now (Electron main's
