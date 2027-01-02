@@ -272,6 +272,61 @@ describe('legal pages', () => {
       expect(fs.existsSync(PRIVACY_OUTPUT)).toBe(false);
     });
 
+    it('writes generated pages into SUPERSYNC_PUBLIC_DIR using the package templates', async () => {
+      setFullPrivacyEnv();
+      const customPublic = fs.mkdtempSync(path.join(os.tmpdir(), 'supersync-public-'));
+      tmpDataDirs.push(customPublic);
+      process.env.SUPERSYNC_PUBLIC_DIR = customPublic;
+      // Templates are read-only and have no override; this must be ignored.
+      process.env.SUPERSYNC_TEMPLATES_DIR = path.join(customPublic, 'missing-templates');
+
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      expect(fs.existsSync(path.join(customPublic, 'index.html'))).toBe(true);
+      expect(fs.existsSync(path.join(customPublic, 'privacy.html'))).toBe(true);
+      expect(fs.existsSync(INDEX_OUTPUT)).toBe(false);
+      expect(fs.existsSync(PRIVACY_OUTPUT)).toBe(false);
+      expect(fs.readFileSync(path.join(customPublic, 'privacy.html'), 'utf-8')).toContain(
+        'Test Operator',
+      );
+    });
+
+    it('creates a missing SUPERSYNC_PUBLIC_DIR inside DATA_DIR', async () => {
+      const dataDir = makeDataDir();
+      const customPublic = path.join(dataDir, 'public');
+      expect(fs.existsSync(customPublic)).toBe(false);
+      process.env.SUPERSYNC_PUBLIC_DIR = customPublic;
+
+      const { createServer } = await importServer();
+      createServer({ dataDir });
+
+      expect(fs.existsSync(path.join(customPublic, 'index.html'))).toBe(true);
+      expect(fs.existsSync(INDEX_OUTPUT)).toBe(false);
+    });
+
+    it('refuses to serve DATA_DIR itself as the public directory', async () => {
+      const dataDir = makeDataDir();
+      process.env.SUPERSYNC_PUBLIC_DIR = dataDir;
+
+      const { createServer } = await importServer();
+      expect(() => createServer({ dataDir })).toThrow(
+        /must not be the same as or contain DATA_DIR/,
+      );
+    });
+
+    it('refuses to serve a parent of DATA_DIR as the public directory', async () => {
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'supersync-public-parent-'));
+      tmpDataDirs.push(base);
+      const dataDir = path.join(base, 'data');
+      process.env.SUPERSYNC_PUBLIC_DIR = base;
+
+      const { createServer } = await importServer();
+      expect(() => createServer({ dataDir })).toThrow(
+        /must not be the same as or contain DATA_DIR/,
+      );
+    });
+
     it('omits the consent notice from index.html when no legal pages exist', async () => {
       const { createServer } = await importServer();
       createServer({ dataDir: makeDataDir() });

@@ -233,7 +233,53 @@ const resolvePackageDir = (name: string): string => {
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0];
 };
 
-const resolvePublicDir = (): string => resolvePackageDir('public');
+/**
+ * Directory served unauthenticated at `/`.
+ *
+ * Packaged deployments (e.g. NixOS) keep the package directory read-only. Setting
+ * SUPERSYNC_PUBLIC_DIR redirects the entire served directory to a writable path;
+ * generated legal pages are written there too. Because it replaces the shipped
+ * `public/`, the directory must contain a copy of the shipped `public/` contents
+ * (refreshed on every start or upgrade, as the Helm chart's `copy-public` init
+ * container does). Relative paths resolve against the process working directory.
+ */
+const resolvePublicDir = (): string => {
+  const override = process.env.SUPERSYNC_PUBLIC_DIR?.trim();
+  if (override) {
+    return path.resolve(override);
+  }
+  return resolvePackageDir('public');
+};
+
+/**
+ * Ensures the public directory exists and refuses to serve DATA_DIR (or a parent of
+ * it) unauthenticated at `/`: DATA_DIR holds the generated jwt-secret and other
+ * server state when JWT_SECRET_AUTOGENERATE=true.
+ */
+const preparePublicDir = (dataDir: string): void => {
+  const publicDir = resolvePublicDir();
+  if (!fs.existsSync(publicDir)) {
+    fs.mkdirSync(publicDir, { recursive: true });
+    Logger.info(`Created public directory: ${publicDir}`);
+  }
+
+  const resolvedPublic = fs.realpathSync(publicDir);
+  const resolvedData = fs.realpathSync(dataDir);
+  const relativeData = path.relative(resolvedPublic, resolvedData);
+  const dataInsidePublic =
+    relativeData === '' ||
+    (relativeData !== '..' &&
+      !relativeData.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativeData));
+  if (dataInsidePublic) {
+    throw new Error(
+      `Refusing to start: the public directory (${publicDir}) must not be the same as ` +
+        `or contain DATA_DIR (${dataDir}); it is served unauthenticated at / and would ` +
+        'expose server data such as jwt-secret. Set SUPERSYNC_PUBLIC_DIR to a directory ' +
+        'outside DATA_DIR.',
+    );
+  }
+};
 
 /** Values of PRIVACY_DATA_REGION that entitle an instance to show the EU-hosting badge. */
 const EU_DATA_REGIONS = new Set(['EU', 'EEA']);
@@ -476,6 +522,9 @@ export const createServer = (
     fs.mkdirSync(fullConfig.dataDir, { recursive: true });
     Logger.info(`Created data directory: ${fullConfig.dataDir}`);
   }
+
+  // Resolve/create the served public directory and refuse to expose DATA_DIR through it.
+  preparePublicDir(fullConfig.dataDir);
 
   // Generate the legal pages, then tell the API whether consent can be required at all.
   // Order matters: index.html must reflect the pages that were actually written.
