@@ -1,5 +1,18 @@
 [
   {
+    "name": "Activity Calendar",
+    "shortDescription": "See task completion and daily Focus Mode time for sessions started with a selected task. Switch between a year heatmap and a monthly calendar.",
+    "url": "https://github.com/Sibuprakash24680/super-productivity-activity-calendar",
+    "author": "Sibuprakash24680",
+    "authorUrl": "https://github.com/Sibuprakash24680",
+    "id": "activity-calendar",
+    "release": {
+      "version": "1.7.0",
+      "downloadUrl": "https://github.com/Sibuprakash24680/super-productivity-activity-calendar/releases/download/v1.7.0/super-productivity-activity-calendar-v1.7.0.zip",
+      "sha256": "f8ce43a3429f025347ea9bf6360e9ea37fa49522759b153e72f6a9152fa01bc1"
+    }
+  },
+  {
     "name": "Task Colors",
     "shortDescription": "Choose colors for tasks and subtasks, or apply them automatically by priority. Includes a configurable palette, bulk application and recovery; requires Super Productivity 19.3.1.",
     "url": "https://github.com/Zombiehamser/sp-task-color-plugin",
