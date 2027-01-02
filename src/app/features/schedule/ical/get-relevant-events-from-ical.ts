@@ -621,7 +621,9 @@ const getAllPossibleEventsAfterStartFromIcal = (
           return true;
         }
         if (typeof (until as { toJSDate?: () => Date }).toJSDate === 'function') {
-          return (until as { toJSDate: () => Date }).toJSDate() > start;
+          // UNTIL is inclusive: an all-day series ending today has UNTIL = midnight,
+          // which is where today's query window starts.
+          return (until as { toJSDate: () => Date }).toJSDate() >= start;
         }
         // If until exists but doesn't have toJSDate, include it to be safe
         return true;
