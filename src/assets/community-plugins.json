@@ -486,5 +486,18 @@
     "author": "Khk-NL",
     "authorUrl": "https://github.com/Khk-NL",
     "id": "study-courses"
+  },
+  {
+    "name": "Kairos",
+    "shortDescription": "Plan two to seven days around fixed appointments and protected time. Review and confirm each task change before applying it.",
+    "url": "https://github.com/drSenkuIshigami/Kairos",
+    "author": "drSenkuIshigami",
+    "authorUrl": "https://github.com/drSenkuIshigami",
+    "id": "kairos",
+    "release": {
+      "version": "0.4.0",
+      "downloadUrl": "https://github.com/drSenkuIshigami/Kairos/releases/download/v0.4.0/plugin.zip",
+      "sha256": "bca95e201df8c2d8bebb070aa36968ec202326d416dbbc5d020bf2de406b9ac4"
+    }
   }
 ]
