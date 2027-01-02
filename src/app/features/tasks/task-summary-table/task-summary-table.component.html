@@ -34,11 +34,22 @@
           </inline-input>
           <button
             (click)="viewTaskDetails(task)"
-            [title]="T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate"
+            [attr.aria-label]="
+              (task.notes
+                ? T.F.TASK.ADDITIONAL_INFO.NOTES
+                : T.F.WORKLOG.CMP.VIEW_TASK_DETAILS
+              ) | translate
+            "
             class="view-details-btn"
+            [matTooltip]="
+              (task.notes
+                ? T.F.TASK.ADDITIONAL_INFO.NOTES
+                : T.F.WORKLOG.CMP.VIEW_TASK_DETAILS
+              ) | translate
+            "
             mat-icon-button
           >
-            <mat-icon>info</mat-icon>
+            <mat-icon>{{ task.notes ? 'description' : 'info' }}</mat-icon>
           </button>
         </div>
       </td>
